@@ -32,7 +32,7 @@ from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 HEADROOM = 8
 MUT = "src/compiler/evaluator_primitives_mutate.cpp"
 TEST = "tests/compiler/test_engine_metrics_facade.cpp"
-CHECK3339 = "scripts/coverage/modules/agent_decision_facade_headroom.py"
+CHECK_PATH = "scripts/coverage/modules/agent_decision_facade_headroom.py"
 BUILD = "build.py"
 GF = "scripts/coverage/simple_check_grandfather.txt"
 MANIFEST = "scripts/coverage/manifests/compiler.json"
@@ -72,7 +72,7 @@ def main() -> int:
 
     mut = _read(MUT)
     test = _read(TEST)
-    c3339 = _read(CHECK3339)
+    check_src = _read(CHECK_PATH)
     gf = _read(GF)
     man = _read(MANIFEST)
     evix = _read("src/compiler/evaluator.ixx")
@@ -88,8 +88,8 @@ def main() -> int:
         fails.append(f"AC1: planned {planned} < actual {actual} + {HEADROOM} headroom")
     must("insert_kv_checked", "AC1 checked insert", block)
     must("kReloadRecoveryStatePlannedKeys = 140", "AC1 planned 112", mut)
-    must("query:reload-recovery-state", "AC1 in #3339 facades", c3339)
-    must("kReloadRecoveryStatePlannedKeys", "AC1 #3339 PlannedKeys name", c3339)
+    must("query:reload-recovery-state", "AC1 in #3339 facades", check_src)
+    must("kReloadRecoveryStatePlannedKeys", "AC1 #3339 PlannedKeys name", check_src)
     must("query:reload-recovery-state", "AC1 test kFacades", test)
     must("kAgentDecisionFacadeHeadroom = 8", "AC1 headroom 8", evix)
     must("reload-recovery-state #3846", "AC1 evaluator.ixx cite", evix)
@@ -106,7 +106,7 @@ def main() -> int:
     must("schema-schema-v", "AC2 playbook schema-schema-v", mut)
     must("schema-schema-v", "AC2 test schema-schema-v", test)
     must("residual-force-auto-heal-wired", "AC2 test heal wired", test)
-    must("#3847", "AC2 cites sibling #3847", mut + test + c3339)
+    must("#3847", "AC2 cites sibling #3847", mut + test + check_src)
 
     # AC3 — no rename of existing keys (spot-check stable names retained)
     for k in (

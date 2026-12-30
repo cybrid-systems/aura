@@ -56,7 +56,7 @@ def main() -> int:
     fh = _read("src/serve/fiber.h")
     msg = _read("src/compiler/evaluator_primitives_messaging.cpp")
     test = _read("tests/serve/test_mailbox_recv_mutation_boundary.cpp")
-    l2680 = _read("scripts/coverage/modules/mailbox_boundary_interleave.py")
+    linter_src = _read("scripts/coverage/modules/mailbox_boundary_interleave.py")
 
     # AC1 — sole helper + push/fanout sites
     must("Issue #2849", "AC1", mb)
@@ -114,7 +114,7 @@ def main() -> int:
     must("mailbox_hold_starvation_hard_total", "AC6 residual", mb)
     must("check_domain_serve", "AC6", wired_text)
     # #2680 linter still green under sole-helper refactor
-    must("note_mailbox_deferred_under_boundary", "AC6 #2680 linter", l2680)
+    must("note_mailbox_deferred_under_boundary", "AC6 #2680 linter", linter_src)
 
     if fails:
         for f in fails:

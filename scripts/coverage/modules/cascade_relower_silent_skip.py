@@ -50,9 +50,9 @@ def main() -> int:
     # Window must cover #2813 re-lower block (after #2815 multi-define expand).
     win = mut[cascade : cascade + 8000] if cascade >= 0 else ""
     # Prefer the dedicated #2813 block if present (more stable than fixed length).
-    p2813 = mut.find("Issue #2813", cascade if cascade >= 0 else 0)
-    if p2813 >= 0:
-        win = mut[p2813 : p2813 + 2500]
+    check_path = mut.find("Issue #2813", cascade if cascade >= 0 else 0)
+    if check_path >= 0:
+        win = mut[check_path : check_path + 2500]
 
     # AC1
     must("Issue #2813", "AC1", win)

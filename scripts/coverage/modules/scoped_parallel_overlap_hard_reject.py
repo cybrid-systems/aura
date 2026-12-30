@@ -54,7 +54,7 @@ def main() -> int:
     qh = _read("src/compiler/evaluator_primitives_query_reflect.cpp")
     q = read_query_prims() + qws
     t = _read("tests/compiler/test_workspace_region_concurrency.cpp")
-    lint2990 = _read("scripts/coverage/manifests/compiler.json")
+    linter_check = _read("scripts/coverage/manifests/compiler.json")
 
     must("kWorkspaceScopedParallelOverlapHardIssue = 3039", "AC1", hh)
     must("Issue #3039", "AC1 policy", hh)
@@ -82,7 +82,7 @@ def main() -> int:
     must("ac3039_5_linter_and_suite", "AC5", t)
     must("ac2990_3_overlap_fallback", "AC5 #2990 kept", t)
     must("check_domain_misc", "AC6", wired_text)
-    must('"issue": 2990', "AC6 2990 manifest entry", lint2990)
+    must('"issue": 2990', "AC6 2990 manifest entry", linter_check)
     if (ROOT / "tests" / "compiler" / "test_issue_3039.cpp").is_file():
         fails.append("AC5: test_issue_3039.cpp present (forbidden #81967)")
     docs = ROOT / "docs" / "design"

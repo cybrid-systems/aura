@@ -129,8 +129,8 @@ def _check_steal_complete_reconsult(fiber: str) -> list[str]:
     # The re-consult must come BEFORE the existing LCP stamp helper
     # (which is at the comment "Issue #2888: stamp unified LifetimeConsistencyProof").
     reconsult_pos = fiber.find("g_lcp_last_would_allow_commit")
-    stamp2888_pos = fiber.find("Issue #2888: stamp unified LifetimeConsistencyProof")
-    if reconsult_pos > 0 and stamp2888_pos > 0 and reconsult_pos > stamp2888_pos:
+    stamp_pos_b = fiber.find("Issue #2888: stamp unified LifetimeConsistencyProof")
+    if reconsult_pos > 0 and stamp_pos_b > 0 and reconsult_pos > stamp_pos_b:
         failures.append(
             "AC4: re-consult must come BEFORE the Issue #2888 stamp helper (otherwise the densify state is overwritten)"
         )

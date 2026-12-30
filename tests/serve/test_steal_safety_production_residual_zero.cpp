@@ -840,7 +840,7 @@ int run_test_steal_safety_production_residual_zero() {
     //    residuals grew between RELEASE runs. The deploy-AND accessor
     //    AND-s (1) the #3195 multi-worker Ready latch, (2) the soak hard
     //    gate arm (AURA_CHAOS_SOAK_HARD_GATE=1, the env
-    //    cmd_chaos_soak_hard_gate_2722 sets), (3) the residual-zero SSOT,
+    //    cmd_chaos_soak_hard_gate sets), (3) the residual-zero SSOT,
     //    (4) sticky-clear. Soft-green soak can never satisfy the AND (not
     //    Soft-as-vuln); skipping the soak arm fails the gate; a residual
     //    bump fail-closes + sets sticky. No new residual bus (existing
@@ -865,10 +865,10 @@ int run_test_steal_safety_production_residual_zero() {
         // Continuous deploy wiring: build.py deploy gate AND + table row +
         // release.yml step (machine-checked on every gate by
         // scripts/coverage_chaos_ready_residual_gate.py).
-        must_inline(build, "def cmd_production_concurrency_ready_gate_4159(");
+        must_inline(build, "def cmd_production_concurrency_ready_gate(");
         must_inline(
             build,
-            R"("production-concurrency-ready-gate-4159": cmd_production_concurrency_ready_gate_4159,)");
+            R"("production-concurrency-ready-gate-4159": cmd_production_concurrency_ready_gate,)");
         must_inline(release, "production-concurrency-ready-gate-4159");
         CHECK(sh.find("g_4159_") == std::string::npos, "AC18: no g_4159_* residual bus");
         CHECK(sh.find("schema-4159") == std::string::npos, "AC18: no new query key");

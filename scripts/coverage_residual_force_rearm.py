@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 CPP = ROOT / "src" / "compiler" / "hot_update_registry.cpp"
-TST3096 = ROOT / "tests" / "compiler" / "test_residual_force_auto_heal.cpp"
+TEST_PATH = ROOT / "tests" / "compiler" / "test_residual_force_auto_heal.cpp"
 TSTREC = ROOT / "tests" / "compiler" / "test_reload_recovery_query.cpp"
 
 FN = "void HotUpdateRegistry::observe_residual_force_stale() noexcept {"
@@ -80,7 +80,7 @@ def _strip_comments(text: str) -> str:
 def main() -> int:
     cpp_raw = CPP.read_text() if CPP.exists() else ""
     cpp = _strip_comments(cpp_raw)
-    tst3096 = TST3096.read_text() if TST3096.exists() else ""
+    test_src = TEST_PATH.read_text() if TEST_PATH.exists() else ""
     tstrec = TSTREC.read_text() if TSTREC.exists() else ""
     allow = (ROOT / "scripts" / "coverage" / "root_check_allowlist.txt").read_text()
     ok = True
@@ -174,8 +174,8 @@ def main() -> int:
         "ac4147_soft_zero_cost",
     )
     for r in runners:
-        defined = f"static void {r}(CompilerService& cs)" in tst3096
-        dispatched = tst3096.count(f"{r}(cs);") == 1
+        defined = f"static void {r}(CompilerService& cs)" in test_src
+        dispatched = test_src.count(f"{r}(cs);") == 1
         report(
             f"AC5.{r}",
             defined and dispatched,
@@ -183,7 +183,7 @@ def main() -> int:
         )
     report(
         "AC5.restated_ac3",
-        "no-op heal cleared residual_force_auto_heal_last_mask" in tst3096 and "Issue #4147" in tst3096,
+        "no-op heal cleared residual_force_auto_heal_last_mask" in test_src and "Issue #4147" in test_src,
         "test_residual_force_auto_heal.cpp cites #4147 with the restated AC3 fixture",
     )
     report(

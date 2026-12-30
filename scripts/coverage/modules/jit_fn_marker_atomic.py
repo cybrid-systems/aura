@@ -47,7 +47,7 @@ def main() -> int:
     hdr = _read("src/compiler/runtime_shared.h")
     test = _read("tests/compiler/test_jit_macro_introduced_preserve.cpp")
     arena = _read("tests/core/test_arena_lifecycle.cpp")
-    l3264 = _read("scripts/coverage/modules/cascade_dep_graph_atomic.py")
+    linter_src = _read("scripts/coverage/modules/cascade_dep_graph_atomic.py")
 
     must("Issue #3265", "AC1 cite", rt)
     must("std::atomic<std::uint8_t> g_jit_fn_source_marker", "AC1 marker", rt)
@@ -91,7 +91,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3265", "AC5 extend 3264 linter", l3264)
+    must("3265", "AC5 extend 3264 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3265.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3265.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3265.cpp").is_file():

@@ -47,7 +47,7 @@ def main() -> int:
     ast = _read("src/core/ast.ixx")
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     t = _read("tests/core/test_pcv_exclusive_with_set.cpp")
-    lint3233 = _read("scripts/coverage/manifests/core.json")
+    linter_check = _read("scripts/coverage/manifests/core.json")
 
     must("kPcvSharedCowTlsIssue = 3429", "AC1 stamp", hh)
     must("flatast_locked_move_out_exclusive_total", "AC1 exclusive metric", ast)
@@ -73,7 +73,7 @@ def main() -> int:
     must("ac3233_2_live_span_still_cows", "AC3 3233 AC2", t)
     must("ac3393_2_soft_off_does_not_arm", "AC3 3393 AC2", t)
     must("ac3429_3_soft_flag_off_unchanged", "AC3 test", t)
-    must("3233", "AC3 3233 linter kept", lint3233)
+    must("3233", "AC3 3233 linter kept", linter_check)
 
     must("check_domain_misc", "AC4 wiring", wired_text)
     must("ac3429_4_extend_suite_no_invent", "AC4 test", t)

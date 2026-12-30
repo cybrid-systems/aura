@@ -71,7 +71,7 @@ def main() -> int:
     slo = _read("src/core/wal_append_fail_slo.h")
     test = _read("tests/compiler/test_security_event_wal_replay.cpp")
     # Lineage / additive-only references (must remain unchanged in meaning).
-    check3109 = _read("scripts/coverage/modules/wal_append_fail_closed.py")
+    check_result = _read("scripts/coverage/modules/wal_append_fail_closed.py")
 
     # ── AC1: inject fail + fwrite_miss stamp rec.mutation_id (NOT seq) ─────
     must("Issue #3178", "AC1 fix marker in inject_fail", sew)
@@ -132,9 +132,9 @@ def main() -> int:
 
     # ── AC5: #3109 posture keys unchanged in meaning ─────────────────
     # The #3109 linter file still passes (its contract is unchanged).
-    must("wal_append_fail_closed_active", "AC5 #3109 linter preserved", check3109)
-    must("wal-overflow-ring-depth", "AC5 #3109 depth key in linter", check3109)
-    must("schema-wal-overflow-ring-wrap-refuse-total-compat", "AC5 #3109 schema preserved in linter", check3109)
+    must("wal_append_fail_closed_active", "AC5 #3109 linter preserved", check_result)
+    must("wal-overflow-ring-depth", "AC5 #3109 depth key in linter", check_result)
+    must("schema-wal-overflow-ring-wrap-refuse-total-compat", "AC5 #3109 schema preserved in linter", check_result)
     # run_checks.py gates the #3109 linter (lineage intact).
     must("check_domain_core", "AC5 run_checks.py gates #3109 linter", wired_text)
 

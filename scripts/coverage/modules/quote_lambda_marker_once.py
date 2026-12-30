@@ -48,7 +48,7 @@ def main() -> int:
     br = _read("src/compiler/aura_jit_bridge.cpp")
     hdr_stub = _read("src/compiler/aura_jit_bridge_stub.cpp")
     test = _read("tests/compiler/test_jit_macro_deopt_hygiene.cpp")
-    l3262 = _read("scripts/coverage/modules/gc_safepoint_restamp_lock.py")
+    linter_src = _read("scripts/coverage/modules/gc_safepoint_restamp_lock.py")
 
     pos = low.find("Issue #3263: propagate SyntaxMarker")
     end = low.find("if (state.current_flat && state.current_pool)", pos)
@@ -82,7 +82,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3263", "AC5 extend 3262 linter", l3262)
+    must("3263", "AC5 extend 3262 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3263.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3263.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3263.cpp").is_file():

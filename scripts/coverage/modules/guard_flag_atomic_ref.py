@@ -47,7 +47,7 @@ def main() -> int:
     fib = _read("src/compiler/evaluator_fiber_mutation.cpp")
     tree = _read("src/compiler/evaluator_workspace_tree.cpp")
     test = _read("tests/compiler/test_mutation_guard_unit_batch.cpp")
-    l3267 = _read("scripts/coverage/modules/env_publish_lock.py")
+    linter_src = _read("scripts/coverage/modules/env_publish_lock.py")
 
     pos = cpp.find("Issue #3268: single exchange")
     win = cpp[pos : pos + 500] if pos >= 0 else ""
@@ -95,7 +95,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3268", "AC5 extend 3267 linter", l3267)
+    must("3268", "AC5 extend 3267 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3268.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3268.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3268.cpp").is_file():

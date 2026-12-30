@@ -51,9 +51,9 @@ def main() -> int:
     sec = _read("src/compiler/evaluator_primitives_security.cpp")
     test = _read("tests/compiler/test_security_posture_trail.cpp")
     tdev = _read("src/compiler/typed_mutation_audit.h")
-    lint3109 = _read("scripts/coverage/modules/wal_append_fail_closed.py")
-    lint3056 = _read("scripts/coverage/modules/wal_append_fail_slo.py")
-    lint3211 = _read("scripts/coverage/modules/wal_append_fail_schedule.py")
+    linter_check_b = _read("scripts/coverage/modules/wal_append_fail_closed.py")
+    linter_check = _read("scripts/coverage/modules/wal_append_fail_slo.py")
+    linter_check_c = _read("scripts/coverage/modules/wal_append_fail_schedule.py")
 
     # ── AC1 Soft zero cost ──────────────────────────────────────────────
     must("aura_production_defaults_active_probe() == 0", "AC1 Soft probe gate", slo)
@@ -123,9 +123,9 @@ def main() -> int:
     must("check_domain_core", "AC6 3109 linter still wired", wired_text)
     must("check_domain_core", "AC6 3056 linter still wired", wired_text)
     must("check_domain_core", "AC6 3211 linter still wired", wired_text)
-    must("3109", "AC6 3109 lineage", lint3109)
-    must("3056", "AC6 3056 lineage", lint3056)
-    must("3211", "AC6 3211 lineage", lint3211)
+    must("3109", "AC6 3109 lineage", linter_check_b)
+    must("3056", "AC6 3056 lineage", linter_check)
+    must("3211", "AC6 3211 lineage", linter_check_c)
     must("3302 AC6", "AC6 test marker", test)
     if (ROOT / "tests" / "compiler" / "test_issue_3302.cpp").is_file():
         fails.append("AC6: test_issue_3302.cpp present (forbidden #81967)")

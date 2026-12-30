@@ -40,7 +40,7 @@ def main() -> int:
 
     arena = _read("src/core/arena.ixx")
     t = _read("tests/core/test_arena_required_cover_no_value_only.cpp")
-    l3420 = _read("scripts/coverage/modules/factory_refuse_uncovered.py")
+    linter_src = _read("scripts/coverage/modules/factory_refuse_uncovered.py")
 
     must("kDestroyDtorIndexIssue = 3456", "AC1 stamp", arena)
     must("dtor_index_", "AC1 index", arena)
@@ -65,7 +65,7 @@ def main() -> int:
     must("e.size", "AC3 Moving size", arena)
     must("e.align", "AC3 Moving align", arena)
     must("kFactoryRefuseUncoveredIssue = 3420", "AC3 #3420 stamp", arena)
-    must("check_domain_misc", "AC3 #3420 linter", l3420)
+    must("check_domain_misc", "AC3 #3420 linter", linter_src)
 
     must("ac3456_destroy_dtor_index", "AC1 test", t)
     must("check_domain_misc", "AC5 wiring", wired_text)

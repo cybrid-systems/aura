@@ -45,8 +45,8 @@ def main() -> int:
     impl = _read("src/compiler/type_checker_impl.cpp")
     hdr = _read("src/compiler/type_checker.ixx")
     test = _read("tests/compiler/test_bidirectional_match_check.cpp")
-    lint3330 = _read("scripts/coverage/modules/bidirectional_uncovered_no_dynamic.py")
-    lint3044 = _read("scripts/coverage/modules/bidirectional_tag_coverage.py")
+    linter_check_b = _read("scripts/coverage/modules/bidirectional_uncovered_no_dynamic.py")
+    linter_check = _read("scripts/coverage/modules/bidirectional_tag_coverage.py")
 
     start = impl.find("TypeId InferenceEngine::synthesize_flat")
     pair = impl.find("case Tag::Pair:", start) if start >= 0 else -1
@@ -77,8 +77,8 @@ def main() -> int:
 
     must("check_domain_gc", "AC4 wiring", wired_text)
     must("3432 AC4", "AC4 test", test)
-    must("3330", "AC4 3330 linter kept", lint3330)
-    must("3044", "AC4 3044 linter kept", lint3044)
+    must("3330", "AC4 3330 linter kept", linter_check_b)
+    must("3044", "AC4 3044 linter kept", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC4: #3432 linter must run (both gated)", wired_text)

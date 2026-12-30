@@ -51,7 +51,7 @@ def main() -> int:
     hh = _read("src/core/cpp26_contract_stats.h")
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_hot_contract_placement.cpp")
-    lint3043 = _read("scripts/coverage/modules/hot_contract_soft_observe.py")
+    linter_check = _read("scripts/coverage/modules/hot_contract_soft_observe.py")
 
     # ── AC1: harden-armed CHECK path bumps both counters + aborts ───────
     must("Issue #3106", "AC1 header", hh)
@@ -151,7 +151,7 @@ def main() -> int:
     must("3106 AC5", "AC5 test", test)
 
     # ── AC6 (lineage): 3043 linter still passes; no docs/design/ file ───
-    must("3043", "lineage", lint3043)
+    must("3043", "lineage", linter_check)
     if (ROOT / "tests" / "compiler" / "test_issue_3106.cpp").is_file():
         fails.append("AC6: test_issue_3106.cpp present (forbidden #81967)")
     if (ROOT / "tests" / "core" / "test_issue_3106.cpp").is_file():

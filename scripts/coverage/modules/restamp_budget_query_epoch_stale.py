@@ -55,7 +55,7 @@ def main() -> int:
     q = read_query_prims() + qfile
     sla = _read("tests/core/test_restamp_sla_observability.cpp")
     iso = _read("tests/core/test_tenant_isolation_enforcement.cpp")
-    lint2934 = _read("scripts/coverage/manifests/core.json")
+    linter_check = _read("scripts/coverage/manifests/core.json")
 
     must("kRestampBudgetQueryEpochStaleIssue = 3041", "AC1", epoch)
     must("force_query_epoch_stale_from_restamp_budget", "AC1", epoch)
@@ -87,7 +87,7 @@ def main() -> int:
     must("#3041", "AC4 isolation", iso)
 
     must("check_domain_observability", "AC5", wired_text)
-    must('"issue": 2934', "AC5 2934 manifest entry", lint2934)
+    must('"issue": 2934', "AC5 2934 manifest entry", linter_check)
     if (ROOT / "tests" / "core" / "test_issue_3041.cpp").is_file():
         fails.append("AC5: test_issue_3041.cpp present (forbidden #81967)")
     if (ROOT / "tests" / "compiler" / "test_issue_3041.cpp").is_file():

@@ -47,7 +47,7 @@ def main() -> int:
     hh = _read("src/compiler/mutate_dispatch.hh")
     guard_lint = _read("scripts/coverage/modules/mutation_guard_coverage.py")
     t = _read("tests/compiler/test_mutation_guard_try_acquire_unit.cpp")
-    t1964 = _read("tests/python/process/test_arch_simplify.py")
+    test_src = _read("tests/python/process/test_arch_simplify.py")
 
     must("mutate_dispatch_try_acquire", "AC1", hh)
     must("kMutateDispatchSoleGuardIssue = 3074", "AC1", hh)
@@ -147,7 +147,7 @@ def main() -> int:
         fails.append(f"AC5: expected 0 residual try_acquire, found {residual}")
 
     must("ac3074_1_structural_routes_dispatch", "AC5", t)
-    must("mutate_dispatch_note(MutateKind::SetBody", "AC5 1964", t1964)
+    must("mutate_dispatch_note(MutateKind::SetBody", "AC5 1964", test_src)
     must("check_domain_compiler", "AC5", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3074.cpp").is_file():
         fails.append("AC5: tests/compiler/test_issue_3074.cpp present (forbidden invent)")

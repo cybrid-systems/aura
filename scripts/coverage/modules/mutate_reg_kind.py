@@ -42,7 +42,7 @@ def main() -> int:
     mut = _read("src/compiler/evaluator_primitives_mutate.cpp")
     disp = _read("src/compiler/mutate_dispatch.hh")
     audit = _read("src/compiler/typed_mutation_audit.h")
-    l3074 = _read("scripts/coverage/modules/mutate_dispatch_sole_guard.py")
+    linter_src = _read("scripts/coverage/modules/mutate_dispatch_sole_guard.py")
     t = _read("tests/compiler/test_mutation_guard_try_acquire_unit.cpp")
 
     lines = mut.splitlines()
@@ -55,7 +55,7 @@ def main() -> int:
         win = "\n".join(lines[max(0, i - 12) : i + 16])
         if "GUARD_EXEMPT" not in win or "MetadataGuardExempt" not in win:
             fails.append(f'AC1: raw add("mutate: at mutate.cpp:{i} is not EXEMPT')
-    must("AC3452: raw add", "AC1 3074 extra", l3074)
+    must("AC3452: raw add", "AC1 3074 extra", linter_src)
     must("ac3452_1_raw_add_exempt_only", "AC1 test", t)
 
     for name in (

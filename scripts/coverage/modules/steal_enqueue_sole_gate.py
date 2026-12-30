@@ -218,7 +218,7 @@ def main() -> int:
     hdr = _read("src/serve/steal_safety.h")
     qjit = _read("src/compiler/evaluator_primitives_obs_jit.cpp")
     test = _read("tests/serve/test_steal_complete_restamp_txn.cpp")
-    lint2844 = _read("scripts/coverage/modules/steal_sole_enqueue_gate.py")
+    linter_check = _read("scripts/coverage/modules/steal_sole_enqueue_gate.py")
 
     # AC1 — scanner rejects a naked steal→push (synthetic) and scans all src/.
     naked = "Fiber* stolen = victim->try_steal();\nlocal_queue_.push(stolen);\n"
@@ -300,7 +300,7 @@ def main() -> int:
     must("g_steal_safety_transaction_reject_hard_total", "AC4 #2699 reject", hdr)
     must("g_steal_safety_residual_boundary_unsafe_total", "AC4 #2721 residual", hdr)
     must("kStealSafetyInvariantTableIssue = 2929", "AC4 #2929", hdr)
-    must("check_domain_compiler", "AC4 #2844 linter preserved", lint2844)
+    must("check_domain_compiler", "AC4 #2844 linter preserved", linter_check)
 
     # schema-2844 is optional in query (2844 was source-cite). Require
     # schema-steal-enqueue-vs-ok-delta-compat which is the transaction surface.

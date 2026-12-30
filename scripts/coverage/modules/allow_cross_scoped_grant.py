@@ -45,7 +45,7 @@ def main() -> int:
     iso = _read("src/core/workspace_isolation.hh")
     sec = _read("src/compiler/evaluator_security.cpp")
     test_iso = _read("tests/core/test_tenant_isolation_enforcement.cpp")
-    lint3010 = _read("scripts/coverage/modules/allow_cross_tenant_admin.py")
+    linter_check = _read("scripts/coverage/modules/allow_cross_tenant_admin.py")
 
     must("kAllowCrossScopedGrantIssue = 3332", "AC1 stamp", iso)
     must("Issue #3010", "AC1 #3010 write gate", iso)
@@ -70,7 +70,7 @@ def main() -> int:
     must("the zero-cost bypass", "AC5 comment", iso)
     must("Soft/Off keep", "AC5 Soft/Off gate", iso)
     must("3332 AC5: Off allow_cross still short-circuits", "AC5 test", test_iso)
-    must("Issue #3010", "AC5 #3010 linter retained", lint3010)
+    must("Issue #3010", "AC5 #3010 linter retained", linter_check)
 
     must("3332 AC6: A without grant still denies", "AC6 dual-eval", test_iso)
     must("check_domain_core", "AC6 wiring", wired_text)

@@ -47,7 +47,7 @@ def main() -> int:
     met = _read("src/compiler/observability_metrics.h")
     hyg = _read("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
     batch = _read("tests/compiler/test_mutation_boundary_batch.cpp")
-    l3196 = _read("scripts/coverage/modules/nested_guard_authority_gap.py")
+    linter_src = _read("scripts/coverage/modules/nested_guard_authority_gap.py")
 
     must("Issue #3312", "AC1 boundary", mb)
     must("restamp_hot_cone_after_budget", "AC1 reuse collector", mb)
@@ -96,7 +96,7 @@ def main() -> int:
     if docs.is_dir():
         for f in sorted(docs.glob("3312-*")):
             fails.append(f"AC5: docs/design/{f.name} present (forbidden #1655)")
-    must("3312", "AC5 extend 3196 linter", l3196)
+    must("3312", "AC5 extend 3196 linter", linter_src)
 
     if fails:
         print("FAIL #3312 nested_return_not_triad:")

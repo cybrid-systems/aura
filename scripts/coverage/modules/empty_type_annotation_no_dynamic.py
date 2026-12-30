@@ -43,7 +43,7 @@ def main() -> int:
     impl = _read("src/compiler/type_checker_impl.cpp")
     hdr = _read("src/compiler/type_checker.ixx")
     test = _read("tests/compiler/test_bidirectional_match_check.cpp")
-    lint3330 = _read("scripts/coverage/modules/bidirectional_uncovered_no_dynamic.py")
+    linter_check = _read("scripts/coverage/modules/bidirectional_uncovered_no_dynamic.py")
 
     must("kBidirectionalEmptyTypeAnnotationNoDynamicIssue = 3830", "AC1 stamp", hdr)
     must("Issue #3830", "AC1 cite", impl)
@@ -75,7 +75,7 @@ def main() -> int:
     must("note_uncovered_bidirectional_tag", "AC3 3330 default kept", impl)
     must("3830 AC3", "AC3 test", test)
     must("check_domain_compiler", "AC3 wiring", wired_text)
-    must("3330", "AC3 3330 linter kept", lint3330)
+    must("3330", "AC3 3330 linter kept", linter_check)
     if "schema-3830" in impl or "schema-3830" in hdr:
         fails.append("AC3: new schema-3830 query key")
     if "g_3830_" in impl or "g_3830_" in hdr:

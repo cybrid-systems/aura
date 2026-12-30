@@ -85,8 +85,8 @@ def main() -> int:
 
     rel_pos = ixx.find("std::size_t CompilerService::relower_dirty_defines_from_workspace()")
     peel = ixx[rel_pos : rel_pos + 18000] if rel_pos >= 0 else ""
-    b3381 = peel.find("Issue #3381")
-    block = peel[b3381 : b3381 + 9000] if b3381 >= 0 else ""
+    build_src = peel.find("Issue #3381")
+    block = peel[build_src : build_src + 9000] if build_src >= 0 else ""
     must("Issue #3474", "AC1 peel cite", block)
     must("std::deque<std::string> bfs", "AC1 peel FIFO", block)
     must("bfs.pop_front()", "AC1 peel pop_front", block)
@@ -99,10 +99,10 @@ def main() -> int:
     must_not("dep_graph_generation_.fetch_add", "AC5 peel no generation", block)
     must("partial_forced_full_by_impact_total", "AC2 take-full", block)
 
-    h3345 = svc.find("void CompilerService::mark_direct_hybrid_dependents_body_dirty_")
-    n3345 = svc.find("\nvoid CompilerService::", h3345 + 1) if h3345 >= 0 else -1
-    w3345 = svc[h3345:n3345] if h3345 >= 0 and n3345 > h3345 else ""
-    if "std::queue" in w3345 or "std::deque" in w3345:
+    header_src = svc.find("void CompilerService::mark_direct_hybrid_dependents_body_dirty_")
+    node_src = svc.find("\nvoid CompilerService::", header_src + 1) if header_src >= 0 else -1
+    walk_src = svc[header_src:node_src] if header_src >= 0 and node_src > header_src else ""
+    if "std::queue" in walk_src or "std::deque" in walk_src:
         fails.append("AC5: #3345 helper must stay direct-only (no BFS queue/deque)")
 
     parity = ixx.find("void fail_closed_soft_dual_graph_parity_before_partial_")

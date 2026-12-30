@@ -45,7 +45,7 @@ def main() -> int:
     ls = _read("src/core/layout_stamp.hh")
     pcv = _read("src/core/persistent_child_vector.hh")
     test = _read("tests/compiler/test_ir_soa_layout_stamp.cpp")
-    lint3292 = _read("scripts/coverage/modules/pcv_hotpath_metrics_layout.py")
+    linter_check = _read("scripts/coverage/modules/pcv_hotpath_metrics_layout.py")
 
     # ── AC1: IR SoA dirty/column + additional hot structs ──
     must("Issue #3314", "AC1 ir_soa cite", soa)
@@ -76,7 +76,7 @@ def main() -> int:
 
     # 3292 PCV stamps remain the pattern / lineage.
     must("sizeof(PcvHotpathMetrics) == 136", "AC1 PCV 3292 lineage intact", pcv)
-    must("3292", "AC1 3292 linter lineage", lint3292)
+    must("3292", "AC1 3292 linter lineage", linter_check)
 
     # ── AC2: no new runtime counters ──
     for name, hay in (("ir_soa", soa), ("densify", dens), ("layout_stamp", ls)):

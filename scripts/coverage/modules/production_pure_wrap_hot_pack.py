@@ -51,8 +51,8 @@ def main() -> int:
     svc = _read("src/compiler/service.ixx")
     t = _read("tests/compiler/test_soa_dirty_aware_pipeline.cpp")
     opt = _read("tests/compiler/test_optimization_passes_contracts.cpp")
-    l3454 = _read("scripts/coverage/modules/production_pure_wrap_soa.py")
-    l3329 = _read("scripts/coverage/modules/production_pipeline_purity.py")
+    linter_src_b = _read("scripts/coverage/modules/production_pure_wrap_soa.py")
+    linter_src = _read("scripts/coverage/modules/production_pipeline_purity.py")
 
     must("kProductionPureWrapHotPackIssue = 3488", "AC1 stamp", concepts)
     must("kProductionPureWrapHotPackIssue = 3488", "AC1 header stamp", sig)
@@ -103,9 +103,9 @@ def main() -> int:
     must("3488 AC1: CK ProductionPureWrapPass", "AC5 live AC1", t)
     must("3488 AC4: clean blocks skipped (no full-function AoS rebuild)", "AC5 live AC4", t)
     must("3488", "AC5 contracts suite cite", opt)
-    must("check_domain_compiler", "AC5 #3454 linter stays", l3454)
-    must("check_domain_misc", "AC5 #3329 linter stays", l3329)
-    must("static_assert(ProductionPureWrapPass<ComputeKindWrap>", "AC5 #3454 CK updated", l3454)
+    must("check_domain_compiler", "AC5 #3454 linter stays", linter_src_b)
+    must("check_domain_misc", "AC5 #3329 linter stays", linter_src)
+    must("static_assert(ProductionPureWrapPass<ComputeKindWrap>", "AC5 #3454 CK updated", linter_src_b)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

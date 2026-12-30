@@ -16,8 +16,8 @@ from collections.abc import Callable
 
 from tools.build.chaos import (
     cmd_chaos_pr_hard_fail_gate,
-    cmd_chaos_release_blocker_2902,
-    cmd_soak_pr_short_3387_coverage,
+    cmd_chaos_release_blocker,
+    cmd_soak_pr_short_coverage,
 )
 from tools.build.checks import (
     cmd_aot_env_linear_stamp,
@@ -326,7 +326,7 @@ def _gate_steps(*, fix: bool, changed: bool, scripts_only: bool) -> list[tuple[s
             ("aot-env-linear-stamp", cmd_aot_env_linear_stamp),
             ("legacy-test-inventory", cmd_legacy_test_inventory),
             ("cmake-no-llvm", _cmd_cmake_no_llvm_configure),
-            ("soak-pr-short-3387", cmd_soak_pr_short_3387_coverage),
+            ("soak-pr-short-3387", cmd_soak_pr_short_coverage),
             ("coverage", lambda: _run_parallel_coverage_checks(changed=changed)),
         ]
     )
@@ -389,7 +389,7 @@ def cmd_gate():
         info("changed mode: skipping chaos runtime profiles (static coverage already ran)")
     else:
         rc = (
-            cmd_chaos_release_blocker_2902()
+            cmd_chaos_release_blocker()
             or cmd_chaos_pr_hard_fail_gate()
             or _cmd_memory_regression_gate()
             or _cmd_subset_c_gate()

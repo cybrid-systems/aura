@@ -94,7 +94,7 @@ def main() -> int:
     ffi = _read("src/compiler/ffi_primitives_impl.cpp")
     ev = _read("src/compiler/evaluator_eval_flat.cpp")
     test = _read("tests/core/test_moving_densify_fail_closed.cpp")
-    lint3274 = _read("scripts/coverage/modules/ffi_opaque_densify_cover.py")
+    linter_check = _read("scripts/coverage/modules/ffi_opaque_densify_cover.py")
 
     # ── G1: every opaque push site classified ──
     naked_sites: list[str] = []
@@ -159,7 +159,7 @@ def main() -> int:
 
     # ── G7: gate wiring + #3274 preserved ──
     must("check_domain_misc" in wired_text, "G7: run_checks.py gates linter")
-    must("Issue #3274" in lint3274, "G7: #3274 linter preserved")
+    must("Issue #3274" in linter_check, "G7: #3274 linter preserved")
 
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

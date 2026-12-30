@@ -43,8 +43,8 @@ def main() -> int:
 
     cap = _read("src/core/capability_model.hh")
     test = _read("tests/core/test_capability_single_use_consume.cpp")
-    lint2707 = _read("scripts/coverage/modules/mid_join_fail_closed.py")
-    lint3126 = _read("scripts/coverage/modules/capability_admin_fence.py")
+    linter_check = _read("scripts/coverage/modules/mid_join_fail_closed.py")
+    linter_check_b = _read("scripts/coverage/modules/capability_admin_fence.py")
 
     must("kProvenanceContributingMidIssue = 3333", "AC1 stamp", cap)
     must("required != Effect::None && !has_effect(g.effects, required)", "AC1 filter", cap)
@@ -58,7 +58,7 @@ def main() -> int:
     must("fail_closed_mid", "AC3 #2707", cap)
     must("prov.mutation_id == 0", "AC3 zero mid", cap)
     must("ac3333_3_zero_mid_fail_closed", "AC3 test", test)
-    must("Issue #2707", "AC3 lineage", lint2707)
+    must("Issue #2707", "AC3 lineage", linter_check)
 
     must("skip-when-zero", "AC4 Soft skip", cap)
     must("ac3333_4_soft_zero_skip", "AC4 test", test)
@@ -70,7 +70,7 @@ def main() -> int:
     must("check_domain_misc", "AC6 wiring", wired_text)
     must("check_domain_misc", "AC6 #2707 linter wired", wired_text)
     must("ac3333_6_source_and_linter", "AC6 test", test)
-    must("provenance_ok(TenantId tenant, const EffectProvenance& prov", "AC6 3126 prefix", lint3126)
+    must("provenance_ok(TenantId tenant, const EffectProvenance& prov", "AC6 3126 prefix", linter_check_b)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC6: linter must be gated by run_checks.py (both gated)", wired_text)

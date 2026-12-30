@@ -65,8 +65,8 @@ def main() -> int:
     peel = ixx[rel : rel + 20000] if rel >= 0 else ""
     must("Issue #3486", "AC1 peel cite", peel)
     must("fail_closed_soft_dual_graph_parity_before_partial_", "AC1 reuses #3255", peel)
-    b3486 = peel.find("Issue #3486")
-    block = peel[b3486 : b3486 + 2500] if b3486 >= 0 else ""
+    build_src = peel.find("Issue #3486")
+    block = peel[build_src : build_src + 2500] if build_src >= 0 else ""
     must("production_defaults_active()", "AC3 production gate", block)
 
     must("rebuild_node_dep_graph_from_string", "AC4 rebuild", dirty)

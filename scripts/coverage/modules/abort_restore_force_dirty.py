@@ -287,29 +287,31 @@ def main() -> int:
 
     # Issue #3864: production bypass of the frame-budget cascade defer
     # (extend #3184, no new check file).
-    sd3864 = (Path(__file__).resolve().parents[3] / "src/compiler/service_dirty.cpp").read_text(
+    service_dirty_src = (Path(__file__).resolve().parents[3] / "src/compiler/service_dirty.cpp").read_text(
         encoding="utf-8", errors="replace"
     )
-    must3864 = [
+    assert_must = [
         ("Issue #3864", "AC3864 defer-site cite"),
         ("frame_budget::active() && !", "AC3864 notify bypass"),
         ("frame_budget::defer_cascade(name)", "AC3864 Soft defer retained"),
     ]
-    for needle, label in must3864:
-        if needle not in sd3864:
+    for needle, label in assert_must:
+        if needle not in service_dirty_src:
             fails.append(f"{label}: missing {needle!r}")
-    t3864 = (Path(__file__).resolve().parents[3] / "tests/compiler/test_abort_ir_cache_fence_first.cpp").read_text(
+    test_src = (Path(__file__).resolve().parents[3] / "tests/compiler/test_abort_ir_cache_fence_first.cpp").read_text(
         encoding="utf-8", errors="replace"
     )
-    if "Issue #3864" not in t3864:
+    if "Issue #3864" not in test_src:
         fails.append("AC3864 test cite: missing Issue #3864")
 
     # Issue #3865: abort_restore_dual_topology restores the dirty SoA family
     # (extend #3184, no new check file).
-    root3865 = Path(__file__).resolve().parents[3]
-    ast3865 = (root3865 / "src/core/ast.ixx").read_text(encoding="utf-8", errors="replace")
-    mb3865 = (root3865 / "src/compiler/evaluator_mutation_boundary.cpp").read_text(encoding="utf-8", errors="replace")
-    t3865 = (root3865 / "tests/compiler/test_abort_ir_cache_fence_first.cpp").read_text(
+    root_src = Path(__file__).resolve().parents[3]
+    ast_src = (root_src / "src/core/ast.ixx").read_text(encoding="utf-8", errors="replace")
+    boundary_src = (root_src / "src/compiler/evaluator_mutation_boundary.cpp").read_text(
+        encoding="utf-8", errors="replace"
+    )
+    test_src_b = (root_src / "tests/compiler/test_abort_ir_cache_fence_first.cpp").read_text(
         encoding="utf-8", errors="replace"
     )
     for needle, label in [
@@ -317,24 +319,24 @@ def main() -> int:
         ("snapshot_dirty_soa", "AC3865 snapshot fn"),
         ("restore_dirty_soa", "AC3865 restore fn"),
     ]:
-        if needle not in ast3865:
+        if needle not in ast_src:
             fails.append(f"{label}: missing {needle!r}")
-    if "std::move(cp.dirty_soa_snapshot)" not in mb3865:
+    if "std::move(cp.dirty_soa_snapshot)" not in boundary_src:
         fails.append("AC3865: caller does not pass the dirty snapshot")
-    if "Issue #3865" not in t3865:
+    if "Issue #3865" not in test_src_b:
         fails.append("AC3865 test cite: missing Issue #3865")
     # Issue #3897: every abort_restore_dual_topology call site passes the
     # enter dirty snapshot (persist-reject, inbody, force-rollback, Strict
     # reflect-validate, and the synth-hard-fail success arm).
-    n_call = mb3865.count("workspace_flat_->abort_restore_dual_topology(")
-    n_move = mb3865.count("std::move(cp.dirty_soa_snapshot)")
+    n_call = boundary_src.count("workspace_flat_->abort_restore_dual_topology(")
+    n_move = boundary_src.count("std::move(cp.dirty_soa_snapshot)")
     if n_call != 5:
         fails.append(f"AC3897: expected 5 abort_restore_dual_topology call sites, got {n_call}")
     if n_move != 5:
         fails.append(f"AC3897: expected 5 std::move(cp.dirty_soa_snapshot), got {n_move}")
-    if "Issue #3897" not in mb3865:
+    if "Issue #3897" not in boundary_src:
         fails.append("AC3897: mutation_boundary.cpp missing Issue #3897 cite")
-    if "Issue #3897" not in t3865:
+    if "Issue #3897" not in test_src_b:
         fails.append("AC3897 test cite: missing Issue #3897")
 
     if fails:

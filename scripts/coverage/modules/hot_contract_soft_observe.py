@@ -39,7 +39,7 @@ def main() -> int:
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_hot_contract_placement.cpp")
     unify = _read("tests/compiler/test_hot_contract_unify.cpp")
-    lint2435 = _read("scripts/coverage/modules/hot_contract_placement.py")
+    linter_check = _read("scripts/coverage/modules/hot_contract_placement.py")
 
     # ── AC1: production default still OFF ──
     must("Issue #3043", "AC1 header", hh)
@@ -83,7 +83,7 @@ def main() -> int:
 
     # ── AC6: wired + no invent / no design ──
     must("check_domain_serve", "AC6", wired_text)
-    must("3043", "AC6 2435 lineage", lint2435)
+    must("3043", "AC6 2435 lineage", linter_check)
     if (ROOT / "tests" / "compiler" / "test_issue_3043.cpp").is_file():
         fails.append("AC6: test_issue_3043.cpp present (forbidden #81967)")
     if (ROOT / "tests" / "core" / "test_issue_3043.cpp").is_file():

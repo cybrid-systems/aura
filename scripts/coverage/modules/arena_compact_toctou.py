@@ -46,7 +46,7 @@ def main() -> int:
     ixx = _read("src/compiler/evaluator.ixx")
     compile_p = _read("src/compiler/evaluator_primitives_compile.cpp")
     test = _read("tests/core/test_arena_defrag.cpp")
-    l3268 = _read("scripts/coverage/modules/guard_flag_atomic_ref.py")
+    linter_src = _read("scripts/coverage/modules/guard_flag_atomic_ref.py")
 
     must("Issue #3269", "AC1 cite", mem)
     must("with_arena_compact_idle", "AC1 helper", mem)
@@ -83,7 +83,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3269", "AC5 extend 3268 linter", l3268)
+    must("3269", "AC5 extend 3268 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3269.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3269.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3269.cpp").is_file():

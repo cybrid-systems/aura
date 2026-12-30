@@ -45,8 +45,8 @@ def main() -> int:
     tma = _read("src/compiler/typed_mutation_audit.h")
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_hot_contract_placement.cpp")
-    lint3313 = _read("scripts/coverage/modules/hot_contract_production_harden.py")
-    lint3428 = _read("scripts/coverage/modules/hot_contract_view_at_harden.py")
+    linter_check = _read("scripts/coverage/modules/hot_contract_production_harden.py")
+    linter_check_b = _read("scripts/coverage/modules/hot_contract_view_at_harden.py")
 
     must("kHotContractHardenCacheIssue = 3490", "AC1 stamp", hh)
     must("hot_contract_harden_armed_cache", "AC1 cache", hh)
@@ -81,8 +81,8 @@ def main() -> int:
     must("record_hotpath_contract_harden_trap", "AC4 trap helper", hh)
     must("3490 AC4", "AC4 test", test)
     must("check_domain_misc", "AC4 3428 linter kept", wired_text)
-    must("3428", "AC4 3428 linter body", lint3428)
-    must("3313", "AC4 3313 linter body", lint3313)
+    must("3428", "AC4 3428 linter body", linter_check_b)
+    must("3313", "AC4 3313 linter body", linter_check)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

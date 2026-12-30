@@ -94,7 +94,7 @@ def main() -> int:
     iso = _read("src/core/workspace_isolation.hh")
     posture = _read("src/compiler/evaluator_primitives_security.cpp")
     test_iso = _read("tests/core/test_tenant_isolation_enforcement.cpp")
-    lint2942 = _read("scripts/coverage/modules/side_effect_node_id_mandate.py")
+    linter_check = _read("scripts/coverage/modules/side_effect_node_id_mandate.py")
 
     # ── AC1: residual sites gate before mutate body ──
     must("gate_compile_node_effect", "AC1 helper", compile_cpp)
@@ -172,7 +172,7 @@ def main() -> int:
     must("ac3040_1_", "AC5 test AC1", test_iso)
     must("ac3040_2_", "AC5 test AC2", test_iso)
     must("ac3040_5_", "AC5 test AC5", test_iso)
-    must("3040", "AC5 2942 lineage", lint2942)
+    must("3040", "AC5 2942 lineage", linter_check)
 
     # ── AC6: linter wired + no invent / no design ──
     must("check_domain_misc", "AC6", wired_text)

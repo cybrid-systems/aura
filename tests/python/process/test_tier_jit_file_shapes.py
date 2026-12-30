@@ -322,7 +322,7 @@ class TierJitFileShapes(unittest.TestCase):
             text,
             r"\[tier4682\] (?:tw )?\S+ ineligible\n",
         )
-        doc = (ROOT / "docs" / "tier-ineligible-5988.md").read_text(encoding="utf-8")
+        doc = (ROOT / "docs" / "tier-ineligible.md").read_text(encoding="utf-8")
         for needle in ("pump!", "one-step!", "state-msg", "live-kernel-step", "send-new-chunks"):
             self.assertIn(needle, doc)
 

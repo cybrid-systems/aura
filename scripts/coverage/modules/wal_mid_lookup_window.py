@@ -46,8 +46,8 @@ def main() -> int:
     sec = _read("src/compiler/evaluator_primitives_security.cpp")
     replay = _read("tests/compiler/test_security_event_wal_replay.cpp")
     unify = _read("tests/compiler/test_security_audit_unify.cpp")
-    lint3205 = _read("scripts/coverage/modules/evolution_audit_decision_durable.py")
-    lint3109 = _read("scripts/coverage/modules/wal_append_fail_closed.py")
+    linter_check_b = _read("scripts/coverage/modules/evolution_audit_decision_durable.py")
+    linter_check = _read("scripts/coverage/modules/wal_append_fail_closed.py")
 
     must("kWalMidLookupWindowIssue = 3338", "AC1 stamp", slo)
     must("wal_mid_lookup_segments", "AC1 helper", slo)
@@ -82,8 +82,8 @@ def main() -> int:
 
     must("check_domain_core", "AC5 wiring", wired_text)
     must("check_domain_core", "AC5 #3205 wired", wired_text)
-    must("Issue #3205", "AC5 #3205 linter retained", lint3205)
-    must("Issue #3109", "AC5 #3109 linter retained", lint3109)
+    must("Issue #3205", "AC5 #3205 linter retained", linter_check_b)
+    must("Issue #3109", "AC5 #3109 linter retained", linter_check)
     must("ac3338_5_no_invent", "AC5 test", replay)
     must("schema-aura-core-wal-slo-k-wal-mid-lookup-window", "AC5 unify", unify)
     # Ordering was a property of the deleted sequential chain (#5246):

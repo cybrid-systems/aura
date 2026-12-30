@@ -60,9 +60,9 @@ def main() -> int:
 
     must("check_domain_compiler", "AC4 wiring", wired_text)
     must("check_domain_compiler", "AC4 after #3299", wired_text)
-    i3299 = wired_text.find("check_domain_compiler.py")
-    i3353 = wired_text.find("check_domain_compiler.py")
-    if i3299 < 0 or i3353 < 0 or i3353 < i3299:
+    impl_src = wired_text.find("check_domain_compiler.py")
+    impl_src_b = wired_text.find("check_domain_compiler.py")
+    if impl_src < 0 or impl_src_b < 0 or impl_src_b < impl_src:
         fails.append("AC4: #3353 linter must run after #3299")
     must("kMutateOverlapKeys", "AC4 overlap snippet", test)
     must("ac3353_4_env_off", "AC4 env=0", test)

@@ -54,8 +54,8 @@ def main() -> int:
     fh = _read("src/serve/fiber.h")
     efm = _read("src/compiler/evaluator_fiber_mutation.cpp")
     test = _read("tests/serve/test_orch_soft_boundary_unified.cpp")
-    t2115 = _read("tests/serve/test_depth_safe_mutation_boundary_steal.cpp")
-    t2118 = _read("tests/serve/test_orch_agent_mutation_boundary.cpp")
+    test_src = _read("tests/serve/test_depth_safe_mutation_boundary_steal.cpp")
+    test_src_b = _read("tests/serve/test_orch_agent_mutation_boundary.cpp")
     cmake = _read("CMakeLists.txt")
 
     # AC1 — orch_soft_boundary_enter publishes held=true mirror.
@@ -94,9 +94,9 @@ def main() -> int:
     must("#2118", "AC4", fh)
     must("#2184", "AC4", fh)
     must("Issue #2515", "AC4", efm)
-    if not t2115:
+    if not test_src:
         fails.append("AC4: tests/serve/test_depth_safe_mutation_boundary_steal.cpp removed (must preserve)")
-    if not t2118:
+    if not test_src_b:
         fails.append("AC4: tests/serve/test_orch_agent_mutation_boundary.cpp removed (must preserve)")
 
     # AC5 — Zero extra cost pure-reasoning path + linter self-test.

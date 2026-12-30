@@ -76,8 +76,8 @@ def main() -> int:
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test = _read("tests/orch/test_bare_bp_resolve.cpp")
     # Lineage / additive-only references (must remain unchanged in meaning).
-    check3015 = _read("scripts/coverage/modules/scope_bp_inherit.py")
-    check3147 = _read("scripts/coverage/modules/mailbox_bp_scope_handle.py")
+    check_result = _read("scripts/coverage/modules/scope_bp_inherit.py")
+    check_result_b = _read("scripts/coverage/modules/mailbox_bp_scope_handle.py")
 
     # ── AC1: production + bare spawn → non-empty non-process key ─────
     # The resolver must exist and be wired into spawn_agent_with_mailbox.
@@ -146,11 +146,11 @@ def main() -> int:
     # ── Lineage preservation ──────────────────────────────────────────
     # #3015 linter still passes — its contract (Scope inherit) is
     # unchanged. The new resolver is additive.
-    must("production_scope_bp_inherit", "AC lineage #3015 linter intact", check3015)
-    must("bp_scope_id", "AC lineage #3015 scope field cited", check3015)
+    must("production_scope_bp_inherit", "AC lineage #3015 linter intact", check_result)
+    must("bp_scope_id", "AC lineage #3015 scope field cited", check_result)
     # #3147 linter (handle persistence) still passes — we persist on
     # h.bp_scope_id after the resolver runs.
-    must("h.bp_scope_id", "AC lineage #3147 handle persistence intact", check3147)
+    must("h.bp_scope_id", "AC lineage #3147 handle persistence intact", check_result_b)
     # run_checks.py gates the new linter.
     must("check_domain_misc", "AC run_checks.py gates #3179 linter", wired_text)
     # No new public query key required (additive only, AC4).

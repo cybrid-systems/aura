@@ -47,9 +47,9 @@ def main() -> int:
             fails.append(f"{label}: missing {n!r}")
 
     tma = _read("src/compiler/typed_mutation_audit.h")
-    t3379 = _read("tests/compiler/test_typed_audit_commit_readiness_live_policy.cpp")
-    t3305 = _read("tests/compiler/test_ir_typed_entry_proof_authority.cpp")
-    t2553 = _read("tests/compiler/test_commit_readiness_score.cpp")
+    test_src_c = _read("tests/compiler/test_typed_audit_commit_readiness_live_policy.cpp")
+    test_src_b = _read("tests/compiler/test_ir_typed_entry_proof_authority.cpp")
+    test_src = _read("tests/compiler/test_commit_readiness_score.cpp")
 
     must("kNoTlsLivePolicyDefaultSolvedIssue = 3414", "AC1 stamp", tma)
     lp = tma.find("inline CommitReadinessInput commit_readiness_live_policy() noexcept {")
@@ -101,9 +101,9 @@ def main() -> int:
     if "query:no-tls" in tma:
         fails.append("AC4: new query key")
 
-    must("ac3414_no_tls_default_solved_refused", "AC5 score test", t2553)
-    must("kNoTlsLivePolicyDefaultSolvedIssue = 3414", "AC5 3379 suite", t3379)
-    must("kTypeLinearProofOutcomeStamped", "AC5 3305 suite", t3305)
+    must("ac3414_no_tls_default_solved_refused", "AC5 score test", test_src)
+    must("kNoTlsLivePolicyDefaultSolvedIssue = 3414", "AC5 3379 suite", test_src_c)
+    must("kTypeLinearProofOutcomeStamped", "AC5 3305 suite", test_src_b)
     must("check_domain_core", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

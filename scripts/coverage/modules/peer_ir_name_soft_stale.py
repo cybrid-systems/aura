@@ -87,8 +87,8 @@ def main() -> int:
     must("check_domain_misc", "AC4 wiring", wired_text)
     # Ordering was a property of the deleted cmd_lint chain (#5246).
     must("check_domain_misc.py", "AC4: #3351 gated", wired_text)
-    i3229 = i3351 = 0  # retired: sequencing no longer exists
-    if i3229 < 0 or i3351 < 0 or i3351 < i3229:
+    impl_src = impl_src_b = 0  # retired: sequencing no longer exists
+    if impl_src < 0 or impl_src_b < 0 or impl_src_b < impl_src:
         fails.append("AC4: #3351 linter must run after #3229")
     must("ac3351_4_linter_no_invent", "AC4 test", test)
     must("aura_aot_mark_peer_ir_name_soft_stale", "AC4 stub", stub)

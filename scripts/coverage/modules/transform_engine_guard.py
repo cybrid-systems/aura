@@ -69,9 +69,9 @@ def main() -> int:
 
     must("check_domain_misc", "AC4 wiring", wired_text)
     must("check_domain_compiler", "AC4 after #3074", wired_text)
-    i3074 = wired_text.find("check_domain_compiler.py")
-    i3352 = wired_text.find("check_domain_misc.py")
-    if i3074 < 0 or i3352 < 0 or i3352 < i3074:
+    impl_src = wired_text.find("check_domain_compiler.py")
+    impl_src_b = wired_text.find("check_domain_misc.py")
+    if impl_src < 0 or impl_src_b < 0 or impl_src_b < impl_src:
         fails.append("AC4: #3352 linter must run after #3074")
     must("ac3352_4_run_all_once_and_linter", "AC4 test", test)
     must("/*ev=*/nullptr", "AC4 run_all inner nullptr", impl)

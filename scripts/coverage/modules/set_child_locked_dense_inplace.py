@@ -40,7 +40,7 @@ def main() -> int:
 
     ast = _read("src/core/ast.ixx")
     t = _read("tests/core/test_arena_required_cover_no_value_only.cpp")
-    l3402 = _read("scripts/coverage_dense_children_columns.py")
+    linter_src = _read("scripts/coverage_dense_children_columns.py")
 
     set_idx = ast.find("void set_child_locked(")
     set_end = ast.find("void insert_child_locked(", set_idx)
@@ -53,7 +53,7 @@ def main() -> int:
     if "dense_dirty_ = true" in head:
         fails.append("AC1: set_child_locked still unconditionally dirties at entry")
     must("ac3453_equal_length_set_inplace", "AC1 test", t)
-    must("AC3453: set_child_locked", "AC1 extend 3402 linter", l3402)
+    must("AC3453: set_child_locked", "AC1 extend 3402 linter", linter_src)
 
     ins = ast.find("void insert_child_locked(")
     rem = ast.find("void remove_child_locked(")

@@ -39,7 +39,7 @@ _configure_cmd = None
 # Issue #3387 — PR-level short soak path filter. When the diff touches
 # any of the named runtime/Guard/steal/restamp paths, run the
 # `soak-pr-short` ctest label on PRs; otherwise skip silently (AC2).
-# Used by cmd_soak_pr_short_3387_coverage below.
+# Used by cmd_soak_pr_short_coverage below.
 _SOAK_PR_SHORT_PATH_PATTERNS = (
     "src/serve/steal_safety",
     "src/serve/fiber",
@@ -85,7 +85,7 @@ def _collect_diff_paths() -> list[str]:
     return []
 
 
-def cmd_soak_pr_short_3387_coverage():
+def cmd_soak_pr_short_coverage():
     """Issue #3387: PR-level short soak fail-closed on hold-after-cancel +
     steal residual-zero + torn probe (I1/I3/I6 gate).
 
@@ -178,7 +178,7 @@ def cmd_soak_pr_short_3387_coverage():
     return 0
 
 
-def cmd_chaos_steal_gc_nightly_2931_coverage():
+def cmd_chaos_steal_gc_nightly_coverage():
     """Issue #2931: static contract for chaos steal-gc nightly hard gate.
 
     Nightly profile: AURA_CHAOS_STEAL_GC=1 AURA_CHAOS_DURATION_S≥600
@@ -195,7 +195,7 @@ def cmd_chaos_steal_gc_nightly_2931_coverage():
     return 0
 
 
-def cmd_chaos_steal_gc_nightly_2931():
+def cmd_chaos_steal_gc_nightly():
     """Issue #2931: nightly hard gate — steal×mutate×GC×mailbox chaos soak.
 
     Env matrix (hard-fail if residual/resume-fence unbounded):
@@ -207,7 +207,7 @@ def cmd_chaos_steal_gc_nightly_2931():
     CI gate job without cmake: static coverage only.
     """
     print(f"{B}=== chaos steal-gc nightly hard gate (#2931) ==={N}")
-    rc = cmd_chaos_steal_gc_nightly_2931_coverage()
+    rc = cmd_chaos_steal_gc_nightly_coverage()
     if rc != 0:
         return rc
 
@@ -278,7 +278,7 @@ def cmd_chaos_steal_gc_nightly_2931():
     return 0
 
 
-def cmd_chaos_release_blocker_2902_coverage():
+def cmd_chaos_release_blocker_coverage():
     """Issue #2902: static contract for chaos hard release blocker."""
     print(f"{B}=== chaos hard release blocker coverage (#2902) ==={N}")
     script = COVERAGE_CHECKS / "check_chaos_release_blocker_2902.py"
@@ -290,7 +290,7 @@ def cmd_chaos_release_blocker_2902_coverage():
     return 0
 
 
-def cmd_chaos_release_blocker_2902():
+def cmd_chaos_release_blocker():
     """Issue #2902: hard release blocker — multi-fiber chaos under production_defaults.
 
     Elevates #2856/#2554/#2722/#2755 into a hard pre-push/CI release gate:
@@ -316,7 +316,7 @@ def cmd_chaos_release_blocker_2902():
     CI gate job without cmake: static coverage only (same pattern as #2554).
     """
     print(f"{B}=== chaos hard release blocker (#2902) ==={N}")
-    rc = cmd_chaos_release_blocker_2902_coverage()
+    rc = cmd_chaos_release_blocker_coverage()
     if rc != 0:
         return rc
 
@@ -617,7 +617,7 @@ def cmd_production_concurrency():
     return 0
 
 
-def cmd_chaos_soak_hard_gate_2722():
+def cmd_chaos_soak_hard_gate():
     """Issue #2722: RELEASE hard deploy gate — chaos SOAK under production
     hard-fail-closed semantics. Required for any tag / release candidate
     that claims multi-fiber mutation safety. Closes the #2679 residual
@@ -681,11 +681,11 @@ def cmd_chaos_soak_hard_gate_2722():
     """
     print(f"{B}=== chaos SOAK hard deploy gate (#2722 + #2755 residual-zero) ==={N}")
     # Static contract first — fast fail on missing wire-up.
-    rc = cmd_chaos_soak_hard_gate_2722_coverage()
+    rc = cmd_chaos_soak_hard_gate_coverage()
     if rc != 0:
         return rc
     # Issue #2755: residual hard-AND zero contract (additive over #2722).
-    rc = cmd_chaos_soak_residual_zero_2755_coverage()
+    rc = cmd_chaos_soak_residual_zero_coverage()
     if rc != 0:
         return rc
 
@@ -789,11 +789,11 @@ def cmd_chaos_soak_hard_gate_2722():
     return 0
 
 
-def cmd_chaos_soak_hard_gate_2722_coverage():
+def cmd_chaos_soak_hard_gate_coverage():
     """Issue #2722: static contract for RELEASE chaos SOAK hard gate.
 
     Validates the #2722 contract:
-      AC1: cmd_chaos_soak_hard_gate_2722 exists in build.py
+      AC1: cmd_chaos_soak_hard_gate exists in build.py
       AC2: hard-fail env matrix forces production_defaults_active + Hard
       AC3: production envelope (workers=8, fibers=256, duration=300s)
            documented in the function docstring
@@ -812,10 +812,10 @@ def cmd_chaos_soak_hard_gate_2722_coverage():
     return 0
 
 
-def cmd_chaos_soak_residual_zero_2755_coverage():
+def cmd_chaos_soak_residual_zero_coverage():
     """Issue #2755: residual steal-safety hard-AND counters hard-zero under
     SOAK hard gate (extend #2722). Static contract only — full SOAK runtime
-    is still owned by cmd_chaos_soak_hard_gate_2722.
+    is still owned by cmd_chaos_soak_hard_gate.
     """
     print(f"{B}=== chaos SOAK residual-zero (#2755) coverage ==={N}")
     script = COVERAGE_CHECKS.parent / "modules" / "chaos_soak_residual_zero.py"
@@ -827,7 +827,7 @@ def cmd_chaos_soak_residual_zero_2755_coverage():
     return 0
 
 
-def cmd_production_concurrency_ready_gate_4159():
+def cmd_production_concurrency_ready_gate():
     """Issue #4159 (P0): production concurrency Ready deploy residual-zero
     hard gate — the machine-checkable continuous deploy AND over
     #2722/#2755. The RELEASE soak hard gate was env-opt-in per deploy and
@@ -842,7 +842,7 @@ def cmd_production_concurrency_ready_gate_4159():
       1. aura_runtime_require_production_multi_worker — the #3195 Ready
          latch, consulted by the deploy-AND accessor through
          aura_runtime_multi_worker_production_latched().
-      2. cmd_chaos_soak_hard_gate_2722() — the RELEASE SOAK hard gate runs
+      2. cmd_chaos_soak_hard_gate() — the RELEASE SOAK hard gate runs
          here (residual arms hard-zero at end-of-run per #2755).
       3+4. steal_safety_production_residual_zero_v_read() == 1 AND
          sticky-fail == 0 under the latched face + armed soak env —
@@ -875,7 +875,7 @@ def cmd_production_concurrency_ready_gate_4159():
 
     # Term 2: the RELEASE chaos SOAK hard gate itself (full soak; residual
     # arms hard-zero at end-of-run per #2755).
-    rc = cmd_chaos_soak_hard_gate_2722()
+    rc = cmd_chaos_soak_hard_gate()
     if rc != 0:
         return rc
 

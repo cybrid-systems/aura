@@ -195,9 +195,9 @@ def main() -> int:
     if issue_test_a:
         fails.append("AC9: tests/issues/test_issue_3150.cpp exists (must NOT — src/-aligned suite per #81967)")
     # No docs/design/3150-*.
-    docs3150 = ROOT / "docs" / "design"
-    if docs3150.is_dir():
-        for f in sorted(docs3150.glob("3150-*")):
+    doc_path = ROOT / "docs" / "design"
+    if doc_path.is_dir():
+        for f in sorted(doc_path.glob("3150-*")):
             fails.append(f"AC9: docs/design/{f.name} present (forbidden #1655)")
 
     if fails:

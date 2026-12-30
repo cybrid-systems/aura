@@ -99,9 +99,9 @@ def main() -> int:
     # No new TSan surface introduced (SLA surface is additive observability).
     # Verified by source-cite: existing test_incremental_restamp +
     # test_stable_ref_provenance_fiber_cow fixtures preserved.
-    t2061 = _read("tests/core/test_incremental_restamp.cpp")
+    test_src = _read("tests/core/test_incremental_restamp.cpp")
     tcow = _read("tests/serve/test_stable_ref_provenance_fiber_cow.cpp")
-    if not t2061:
+    if not test_src:
         fails.append("AC5: tests/core/test_incremental_restamp.cpp removed (must preserve)")
     if not tcow:
         fails.append("AC5: tests/serve/test_stable_ref_provenance_fiber_cow.cpp removed (must preserve)")

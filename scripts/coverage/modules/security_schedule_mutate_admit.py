@@ -187,13 +187,13 @@ def main() -> int:
         # Don't break early — we want to count all ac2630_* across all files
     if not found_test:
         # AC6 fallback: look for any ac2630_* in any test file.
-        any_ac2630 = False
+        any_ac_hit = False
         for test_path in TEST_DIR.glob("test_*.cpp"):
             test_text = test_path.read_text(encoding="utf-8", errors="replace")
             if "ac2630_" in test_text:
-                any_ac2630 = True
+                any_ac_hit = True
                 break
-        if not any_ac2630:
+        if not any_ac_hit:
             failures.append("AC6: no test file has ac2630_* sections (#2630 call-site wiring test coverage missing)")
 
     # AC7: #2543 AOT throttle / #2587 mailbox-starvation gates unchanged.

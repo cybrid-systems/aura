@@ -74,25 +74,25 @@ def _rows(jit: str, flat: str, test: str, build: str, allow: str) -> list[str]:
     if begin < 0:
         fails.append("AC2: native dispatch entry not located")
         return fails
-    cite3948 = jit.find("Issue #3948: same densify-stale refuse", begin)
-    cite3972 = jit.find("Issue #3972", begin)
-    if cite3948 < 0 or cite3972 < 0:
+    cite_src = jit.find("Issue #3948: same densify-stale refuse", begin)
+    cite_src_b = jit.find("Issue #3972", begin)
+    if cite_src < 0 or cite_src_b < 0:
         fails.append("AC2: refuse cites not located in the prologue")
         return fails
-    if cite3948 >= cite3972:
+    if cite_src >= cite_src_b:
         fails.append("AC2: remap arm must follow the #3948 window/LCP refuse")
-    prod_gate = jit.rfind("production_defaults_active()", begin, cite3948)
+    prod_gate = jit.rfind("production_defaults_active()", begin, cite_src)
     if prod_gate < 0:
         fails.append("AC2: production gate before refuses")
-        prologue = jit[begin:cite3972]
+        prologue = jit[begin:cite_src_b]
     else:
-        prologue = jit[prod_gate:cite3972]
+        prologue = jit[prod_gate:cite_src_b]
     must("production_defaults_active()", "AC2 production gate before refuses", prologue)
-    if "g_closure_table_epochs" in jit[cite3948 : cite3972 + 400]:
+    if "g_closure_table_epochs" in jit[cite_src : cite_src_b + 400]:
         fails.append("AC2: refuse must not be keyed on JIT table epoch")
 
     # AC3 — same leave-native arm; TW helper ABI unchanged.
-    arm = jit[cite3972 : cite3972 + 1400]
+    arm = jit[cite_src_b : cite_src_b + 1400]
     must("closure_env_cells_hit_window_remap_(", "AC3 dispatch consults the arm", arm)
     must("aura_jit_closure_record_stale_deopt", "AC3 stale deopt recorded", arm)
     must("aura_jit_closure_record_safe_fallback", "AC3 safe fallback recorded", arm)

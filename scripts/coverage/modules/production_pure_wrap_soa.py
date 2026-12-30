@@ -47,8 +47,8 @@ def main() -> int:
     pipeline = _read("src/compiler/pass_pipeline_core.ixx")
     pass_impls = _read("src/compiler/pass_impls.ixx")
     soa_view = _read("src/compiler/soa_view.ixx")
-    l3405 = _read("scripts/coverage_pure_wrap_dirty_entry.py")
-    l3403 = _read("scripts/coverage_inline_pass_soa.py")
+    linter_src_b = _read("scripts/coverage_pure_wrap_dirty_entry.py")
+    linter_src = _read("scripts/coverage_inline_pass_soa.py")
     t = _read("tests/core/test_arena_required_cover_no_value_only.cpp")
 
     must("kProductionPureWrapSoaIssue = 3454", "AC1 stamp", concepts)
@@ -107,8 +107,8 @@ def main() -> int:
         fails.append("AC4: BlockDirtyPred is not trivially copyable / uses std::function")
 
     must("ac3454_production_pure_wrap_soa", "AC1 test", t)
-    must("coverage_pure_wrap_dirty_entry", "AC5 extend 3405", l3405)
-    must("AC2/#3454", "AC5 extend 3403", l3403)
+    must("coverage_pure_wrap_dirty_entry", "AC5 extend 3405", linter_src_b)
+    must("AC2/#3454", "AC5 extend 3403", linter_src)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     if "schema-3454" in concepts or "schema-3454" in service or "schema-3454" in pass_impls:
         fails.append("AC4: new schema-3454 query key")

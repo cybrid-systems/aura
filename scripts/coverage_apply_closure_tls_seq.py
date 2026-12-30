@@ -180,8 +180,8 @@ def main() -> int:
     )
     if pos_tls < 0 or pos_mtx < 0 or pos_mtx < pos_tls:
         fails.append("AC5: TLS lookup must precede the closures shard shared_lock on apply path")
-    g3832 = _read("scripts/coverage/modules/apply_closure_tls_cache.py")
-    if g3832 and 'must("g_last_window_seq", "AC1 densify invalidate", flat)' not in g3832:
+    guard_src = _read("scripts/coverage/modules/apply_closure_tls_cache.py")
+    if guard_src and 'must("g_last_window_seq", "AC1 densify invalidate", flat)' not in guard_src:
         fails.append("AC5: 3832 guard g_last_window_seq row drifted unexpectedly")
 
     if fails:

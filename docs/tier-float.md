@@ -30,7 +30,7 @@ mid-function deopt in this route.
 
 Measured with `AURA_TIER_JIT_SYNC=1`, fresh process, min of two/three
 runs on OrbStack Linux aarch64 (same host shape as
-`docs/shape-profile-5491.md`).
+`docs/shape-profile.md`).
 
 | probe | tier off | tier on | speedup |
 |---|---:|---:|---:|

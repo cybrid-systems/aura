@@ -631,7 +631,7 @@ static long run_chaos_pass(const char* label, int workers, int n_fibers, int dur
     // transaction rejected an unsafe steal that production must not ship.
     // Soft / local iteration paths remain non-gating (metric-only print).
     //
-    // Counter list (source-cite; also documented in cmd_chaos_soak_hard_gate_2722):
+    // Counter list (source-cite; also documented in cmd_chaos_soak_hard_gate):
     //   g_steal_safety_residual_boundary_unsafe_total
     //   g_steal_safety_residual_layout_stamp_mismatch_total
     //   g_steal_safety_residual_ticket_mismatch_total
@@ -1392,17 +1392,17 @@ static void ac2748_5_source_and_no_design() {
 static void ac2722_1_release_hard_gate_exists() {
     std::println("\n--- #2722 AC1: RELEASE hard gate exists ---");
     const auto build = read_build_source();
-    CHECK(build.find("def cmd_chaos_soak_hard_gate_2722(") != std::string::npos,
-          "AC1: build.py defines cmd_chaos_soak_hard_gate_2722");
-    CHECK(build.find("def cmd_chaos_soak_hard_gate_2722_coverage(") != std::string::npos,
+    CHECK(build.find("def cmd_chaos_soak_hard_gate(") != std::string::npos,
+          "AC1: build.py defines cmd_chaos_soak_hard_gate");
+    CHECK(build.find("def cmd_chaos_soak_hard_gate_coverage(") != std::string::npos,
           "AC1: build.py defines coverage function");
-    CHECK(build.find("\"chaos-soak-hard-gate-2722\": cmd_chaos_soak_hard_gate_2722,") !=
+    CHECK(build.find("\"chaos-soak-hard-gate-2722\": cmd_chaos_soak_hard_gate,") !=
               std::string::npos,
           "AC1: command-table registration (chaos-soak-hard-gate-2722)");
-    CHECK(build.find(
-              "\"chaos-soak-hard-gate-2722-coverage\": cmd_chaos_soak_hard_gate_2722_coverage,") !=
-              std::string::npos,
-          "AC1: command-table registration (coverage)");
+    CHECK(
+        build.find("\"chaos-soak-hard-gate-2722-coverage\": cmd_chaos_soak_hard_gate_coverage,") !=
+            std::string::npos,
+        "AC1: command-table registration (coverage)");
     // Main pre-push gate chain runs coverage-only (fast); full SOAK is
     // release.yml / command-table (AC4). Match the #2722 linter contract.
     // Issue #5246: the gate now has one shared coverage step; the command
@@ -1497,7 +1497,7 @@ static void ac2722_4_release_wired_required() {
 }
 
 // ── Issue #2722 AC5: Soft mode (AURA_STEAL_SNAPSHOT_SOFT=1) explicitly
-// non-gating under cmd_chaos_soak_hard_gate_2722. Available for local
+// non-gating under cmd_chaos_soak_hard_gate. Available for local
 // iteration via other paths (PR gate, nightly production-concurrency)
 // but NOT under the RELEASE hard gate. No docs/design/2722-* per #1655.
 static void ac2722_5_soft_non_gating_no_docs_design() {
@@ -1550,7 +1550,7 @@ static void ac2755_1_residual_zero_under_hard_gate() {
           "AC1: hard gate still forces production concurrency");
     CHECK(build.find(R"(env["AURA_CHAOS_SOAK_HARD_GATE"] = "1")") != std::string::npos,
           "AC1: hard gate still sets SOAK_HARD_GATE");
-    CHECK(build.find("cmd_chaos_soak_residual_zero_2755_coverage") != std::string::npos,
+    CHECK(build.find("cmd_chaos_soak_residual_zero_coverage") != std::string::npos,
           "AC1: 2755 coverage wired in build.py");
 }
 
@@ -1600,7 +1600,7 @@ static void ac2755_4_preserved() {
     std::println("\n--- #2755 AC4: #2722 ACs preserved ---");
     const auto build = read_build_source();
     const auto release = read_file(".github/workflows/release.yml");
-    CHECK(build.find("def cmd_chaos_soak_hard_gate_2722(") != std::string::npos,
+    CHECK(build.find("def cmd_chaos_soak_hard_gate(") != std::string::npos,
           "AC4: #2722 hard gate function preserved");
     CHECK(build.find("workers  : 8") != std::string::npos, "AC4: workers=8 preserved");
     CHECK(build.find("fibers   : 256") != std::string::npos, "AC4: fibers=256 preserved");
@@ -1630,7 +1630,7 @@ static void ac2755_5_source_and_linter() {
     CHECK(build.find("\"coverage\", lambda: _run_parallel_coverage_checks") != std::string::npos,
           "AC5: main gate runs the shared coverage step");
     CHECK(build.find("\"chaos-soak-residual-zero-2755-coverage\": "
-                     "cmd_chaos_soak_residual_zero_2755_coverage,") != std::string::npos,
+                     "cmd_chaos_soak_residual_zero_coverage,") != std::string::npos,
           "AC5: command-table registration");
     CHECK(chaos.find("ac2755_1_residual_zero_under_hard_gate") != std::string::npos,
           "AC5: AC1 test present");
@@ -1648,7 +1648,7 @@ static void ac2755_5_source_and_linter() {
 // ── Issue #4159 (P0): chaos residual-zero hard gate mandatory on the
 // production concurrency Ready face — machine-checkable continuous deploy
 // AND. The #2722/#2755 soak hard gate was RELEASE-only env-opt-in
-// (AURA_CHAOS_SOAK_HARD_GATE=1 via cmd_chaos_soak_hard_gate_2722) and the
+// (AURA_CHAOS_SOAK_HARD_GATE=1 via cmd_chaos_soak_hard_gate) and the
 // coverage linter proved only command PRESENCE, so a deploy could ship a
 // Soft-green soak while the named residuals (rearm_race /
 // lifetime_proof_reject / envframe_lag) grew between RELEASE runs. The
@@ -1669,15 +1669,15 @@ static void ac4159_1_deploy_and_gate_wired() {
     CHECK(sh.find("kStealSafetyProductionConcurrencyReadyGateIssue = 4159") != std::string::npos,
           "AC1: #4159 issue stamp");
     CHECK(sh.find("AURA_CHAOS_SOAK_HARD_GATE") != std::string::npos,
-          "AC1: soak-arm term (cmd_chaos_soak_hard_gate_2722 env)");
+          "AC1: soak-arm term (cmd_chaos_soak_hard_gate env)");
     CHECK(sh.find("g_4159_") == std::string::npos, "AC1: no new g_4159_* residual bus");
-    CHECK(build.find("def cmd_production_concurrency_ready_gate_4159(") != std::string::npos,
+    CHECK(build.find("def cmd_production_concurrency_ready_gate(") != std::string::npos,
           "AC1: build.py deploy gate command defined");
-    CHECK(build.find("cmd_chaos_soak_hard_gate_2722()") != std::string::npos,
+    CHECK(build.find("cmd_chaos_soak_hard_gate()") != std::string::npos,
           "AC1: deploy gate AND-s the 2722 SOAK hard gate");
     CHECK(
         build.find(
-            R"("production-concurrency-ready-gate-4159": cmd_production_concurrency_ready_gate_4159,)") !=
+            R"("production-concurrency-ready-gate-4159": cmd_production_concurrency_ready_gate,)") !=
             std::string::npos,
         "AC1: deploy gate in the command table");
     CHECK(release.find("production-concurrency-ready-gate-4159") != std::string::npos,
@@ -1995,7 +1995,7 @@ static void ac2902_5_release_blocker_docs_and_linter() {
           "AC5: documents release blocker");
     CHECK(build.find("check_chaos_release_blocker_2902") != std::string::npos,
           "AC5: build.py wires linter");
-    CHECK(build.find("cmd_chaos_release_blocker_2902") != std::string::npos ||
+    CHECK(build.find("cmd_chaos_release_blocker") != std::string::npos ||
               build.find("chaos_release_blocker_2902") != std::string::npos ||
               build.find("AURA_CHAOS_RELEASE_BLOCKER") != std::string::npos,
           "AC5: build.py release blocker command");

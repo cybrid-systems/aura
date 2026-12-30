@@ -69,7 +69,7 @@ def main() -> int:
     ir = _read("src/compiler/ir.ixx")
     jit = _read("src/compiler/aura_jit.cpp")
     test = _read("tests/compiler/test_jit_macro_introduced_preserve.cpp")
-    l3269 = _read("scripts/coverage/modules/arena_compact_toctou.py")
+    linter_src = _read("scripts/coverage/modules/arena_compact_toctou.py")
 
     prims = _parse_primid_enum(ir)
     if len(prims) < 40:
@@ -102,7 +102,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3270", "AC5 extend 3269 linter", l3269)
+    must("3270", "AC5 extend 3269 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3270.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3270.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3270.cpp").is_file():

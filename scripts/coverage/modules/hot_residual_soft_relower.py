@@ -44,7 +44,7 @@ def main() -> int:
 
     pol = _read("src/compiler/castop_density_policy.hh")
     test = _read("tests/compiler/test_castop_density_hard.cpp")
-    lint3084 = _read("scripts/coverage/manifests/compiler.json")
+    linter_check = _read("scripts/coverage/manifests/compiler.json")
 
     # ── AC1: Production path unchanged (density-keep + force-JIT) ────────
     must("kCastOpHotResidualNonidentityIssue = 3046", "AC1 #3046 stamp", pol)
@@ -130,7 +130,7 @@ def main() -> int:
     # Lineage: 3046 + 3084 must still pass (counter names preserved).
     must("kCastOpHotResidualNonidentityIssue = 3046", "AC5 #3046 lineage", pol)
     must("kCastOpHotResidualSoftMustDeoptIssue = 3084", "AC5 #3084 lineage", pol)
-    must("3046", "AC5 3084 linter lineage", lint3084)
+    must("3046", "AC5 3084 linter lineage", linter_check)
 
     if fails:
         for f in fails:

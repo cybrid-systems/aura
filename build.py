@@ -144,16 +144,16 @@ import tools.build.gate as _gate  # noqa: E402
 from tools.build.chaos import (  # noqa: E402
     cmd_chaos_pr_hard_fail_coverage,
     cmd_chaos_pr_hard_fail_gate,
-    cmd_chaos_release_blocker_2902,
-    cmd_chaos_release_blocker_2902_coverage,
-    cmd_chaos_soak_hard_gate_2722,
-    cmd_chaos_soak_hard_gate_2722_coverage,
-    cmd_chaos_soak_residual_zero_2755_coverage,
-    cmd_chaos_steal_gc_nightly_2931,
-    cmd_chaos_steal_gc_nightly_2931_coverage,
+    cmd_chaos_release_blocker,
+    cmd_chaos_release_blocker_coverage,
+    cmd_chaos_soak_hard_gate,
+    cmd_chaos_soak_hard_gate_coverage,
+    cmd_chaos_soak_residual_zero_coverage,
+    cmd_chaos_steal_gc_nightly,
+    cmd_chaos_steal_gc_nightly_coverage,
     cmd_production_concurrency,
     cmd_production_concurrency_coverage,
-    cmd_production_concurrency_ready_gate_4159,
+    cmd_production_concurrency_ready_gate,
 )
 from tools.build.checks import (  # noqa: E402
     cmd_aot_env_linear_stamp,
@@ -2276,7 +2276,7 @@ def cmd_test(suite_names: list[str], *, waves: tuple[str, ...] | None = None):
     return _summarize_test_results(results, heading=heading)
 
 
-def cmd_pcv_span_stale_coverage_3167():
+def cmd_pcv_span_stale_coverage():
     """Issue #3167: SafePCVSpan stale-across-guard fingerprint + force_refresh.
     Wire-up: SafePCVSpan 6-arg ctor captures (node_id, generation,
     wrap_epoch, node_gen) at children_safe_view time. FlatAST::
@@ -2299,19 +2299,19 @@ def cmd_pcv_span_stale_coverage_3167():
         return 1
     ok("pcv span stale (#3167) coverage clean")
     # Issue #3328 residual: production children_stable / query re-use.
-    pcv3328 = COVERAGE_CHECKS.parent / "modules" / "pcv_stale_span_query_refresh.py"
-    if not pcv3328.exists():
-        fail(f"missing {pcv3328}")
+    pcv_stale_span_script = COVERAGE_CHECKS.parent / "modules" / "pcv_stale_span_query_refresh.py"
+    if not pcv_stale_span_script.exists():
+        fail(f"missing {pcv_stale_span_script}")
         return 1
-    r3328 = subprocess.run([sys.executable, str(pcv3328)], cwd=ROOT)
-    if r3328.returncode != 0:
+    pcv_stale_span_res = subprocess.run([sys.executable, str(pcv_stale_span_script)], cwd=ROOT)
+    if pcv_stale_span_res.returncode != 0:
         fail("pcv stale-span query refresh (#3328) coverage contract rows failed")
         return 1
     ok("pcv stale-span query refresh (#3328) coverage clean")
     return 0
 
 
-def cmd_batch_dirty_production_multi_only_2936_coverage():
+def cmd_batch_dirty_production_multi_only_coverage():
     """Issue #2936: production multi-block IR dirty must use batch API only (static)."""
     print(f"{B}=== batch dirty production multi-only coverage (#2936) ==={N}")
     script = COVERAGE_CHECKS.parent / "modules" / "batch_dirty_production_multi_only.py"
@@ -2323,7 +2323,7 @@ def cmd_batch_dirty_production_multi_only_2936_coverage():
     return 0
 
 
-def cmd_batch_dirty_production_multi_only_2936():
+def cmd_batch_dirty_production_multi_only():
     """Issue #2936: production multi-block dirty = batch APIs only.
     Residual multi-via-single (#2774 Soft metric) hard-expects 0 under production
     smoke. Optional AURA_IR_DIRTY_BATCH_ONLY=1 aborts on residual; Soft/unit
@@ -2336,10 +2336,10 @@ def cmd_batch_dirty_production_multi_only_2936():
     # residual override this by unsetting the env var before the test runs.
     os.environ["AURA_IR_DIRTY_BATCH_ONLY"] = "1"
     print(f"{B}=== batch dirty production multi-only (#2936) ==={N}")
-    return cmd_batch_dirty_production_multi_only_2936_coverage()
+    return cmd_batch_dirty_production_multi_only_coverage()
 
 
-def cmd_stable_ref_probe_3400_coverage():
+def cmd_stable_ref_probe_coverage():
     """Issue #3400: mutate:check-stable-ref probes the node_gen_ domain.
     The Agent early-validity probe compared workspace FlatAST::generation()
     to the captured StableNodeRef gen — two different counter domains that
@@ -2381,12 +2381,12 @@ def cmd_hot_pass_hard_dod_coverage():
         return 1
     ok("hot pass hard dod (#2434) coverage clean")
     # Issue #3329 residual: production purity / SoA / DirtyPropagator gate.
-    pp3329 = COVERAGE_CHECKS.parent / "modules" / "production_pipeline_purity.py"
-    if not pp3329.exists():
-        fail(f"missing {pp3329}")
+    prod_pipeline_purity_script = COVERAGE_CHECKS.parent / "modules" / "production_pipeline_purity.py"
+    if not prod_pipeline_purity_script.exists():
+        fail(f"missing {prod_pipeline_purity_script}")
         return 1
-    r3329 = subprocess.run([sys.executable, str(pp3329)], cwd=ROOT)
-    if r3329.returncode != 0:
+    prod_pipeline_purity_res = subprocess.run([sys.executable, str(prod_pipeline_purity_script)], cwd=ROOT)
+    if prod_pipeline_purity_res.returncode != 0:
         fail("production pipeline purity (#3329) coverage contract rows failed")
         return 1
     ok("production pipeline purity (#3329) coverage clean")
@@ -2418,7 +2418,7 @@ def cmd_issue_coverage():
     return 0
 
 
-def cmd_orch_scope_child_2631_coverage():
+def cmd_orch_scope_child_coverage():
     """Issue #2631: Aura surface for hierarchical AgentScope
     (orch:scope-child). Closes the script-side tree supervision
     gap: #2537 C++ hierarchical AgentScope exists but #2588 Aura
@@ -3015,9 +3015,9 @@ def main():
         "aot-env-linear-stamp": cmd_aot_env_linear_stamp,
         "legacy-test-inventory": cmd_legacy_test_inventory,
         "new-test-files": cmd_new_test_files,
-        "orch-scope-child-2631": cmd_orch_scope_child_2631_coverage,
-        "chaos-steal-gc-nightly-2931": cmd_chaos_steal_gc_nightly_2931,
-        "chaos-steal-gc-nightly-2931-coverage": cmd_chaos_steal_gc_nightly_2931_coverage,
+        "orch-scope-child-2631": cmd_orch_scope_child_coverage,
+        "chaos-steal-gc-nightly-2931": cmd_chaos_steal_gc_nightly,
+        "chaos-steal-gc-nightly-2931-coverage": cmd_chaos_steal_gc_nightly_coverage,
         "coverage": cmd_coverage,
         "fuzz": cmd_fuzz,
         "production-concurrency": cmd_production_concurrency,
@@ -3025,18 +3025,18 @@ def main():
         "s0-metrics": test_s0_metrics,
         "chaos-pr-hard-fail": cmd_chaos_pr_hard_fail_gate,
         "chaos-pr-hard-fail-coverage": cmd_chaos_pr_hard_fail_coverage,
-        "chaos-release-blocker-2902": cmd_chaos_release_blocker_2902,
-        "chaos-release-blocker-2902-coverage": cmd_chaos_release_blocker_2902_coverage,
-        "chaos-soak-hard-gate-2722": cmd_chaos_soak_hard_gate_2722,
-        "chaos-soak-hard-gate-2722-coverage": cmd_chaos_soak_hard_gate_2722_coverage,
-        "chaos-soak-residual-zero-2755-coverage": cmd_chaos_soak_residual_zero_2755_coverage,
-        "production-concurrency-ready-gate-4159": cmd_production_concurrency_ready_gate_4159,
+        "chaos-release-blocker-2902": cmd_chaos_release_blocker,
+        "chaos-release-blocker-2902-coverage": cmd_chaos_release_blocker_coverage,
+        "chaos-soak-hard-gate-2722": cmd_chaos_soak_hard_gate,
+        "chaos-soak-hard-gate-2722-coverage": cmd_chaos_soak_hard_gate_coverage,
+        "chaos-soak-residual-zero-2755-coverage": cmd_chaos_soak_residual_zero_coverage,
+        "production-concurrency-ready-gate-4159": cmd_production_concurrency_ready_gate,
         "issue-coverage": cmd_issue_coverage,
-        "batch-dirty-production-multi-only-2936": cmd_batch_dirty_production_multi_only_2936,
-        "batch-dirty-production-multi-only-2936-coverage": cmd_batch_dirty_production_multi_only_2936_coverage,
-        "pcv-span-stale-coverage-3167": cmd_pcv_span_stale_coverage_3167,
-        "pcv-span-stale-3167": cmd_pcv_span_stale_coverage_3167,
-        "stable-ref-probe-3400": cmd_stable_ref_probe_3400_coverage,
+        "batch-dirty-production-multi-only-2936": cmd_batch_dirty_production_multi_only,
+        "batch-dirty-production-multi-only-2936-coverage": cmd_batch_dirty_production_multi_only_coverage,
+        "pcv-span-stale-coverage-3167": cmd_pcv_span_stale_coverage,
+        "pcv-span-stale-3167": cmd_pcv_span_stale_coverage,
+        "stable-ref-probe-3400": cmd_stable_ref_probe_coverage,
         "test": lambda: cmd_test(args or ["ci"]),
         "list": cmd_list,
         "demo": test_demo,

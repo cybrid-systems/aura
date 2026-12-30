@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FLAT = ROOT / "src" / "compiler" / "evaluator_eval_flat.cpp"
 RUNTIME = ROOT / "src" / "compiler" / "aura_jit_runtime.cpp"
 
-H3421 = "production_apply_closure_densify_hard_refuse(arena_, cl_copy,"
+HEADER_PATH = "production_apply_closure_densify_hard_refuse(arena_, cl_copy,"
 PROBE = "typed_audit::production_defaults_active()"
 DIRTY = "is_define_dirty_fn_(cl_copy.name)"
 
@@ -34,10 +34,10 @@ DIRTY = "is_define_dirty_fn_(cl_copy.name)"
 def check_ac1(flat: str) -> tuple[bool, str]:
     if flat.count("Issue #3681") < 2:
         return False, f"both arms must cite #3681, found {flat.count('Issue #3681')}"
-    h3421 = flat.find(H3421)
-    if h3421 < 0:
+    header_src = flat.find(HEADER_PATH)
+    if header_src < 0:
         return False, "#3421 refuse call missing"
-    a1 = flat.find(PROBE, h3421)
+    a1 = flat.find(PROBE, header_src)
     if a1 < 0:
         return False, "Arm 1 production gate missing after the #3421 refuse"
     keep = flat.find("keep must_deopt_before_next_call SET", a1)

@@ -164,7 +164,7 @@ jobs:
       run: python3 build.py configure
 
     # Builds + runs test_chaos_steal_mutation_gc under the env matrix below
-    # (see build.py cmd_chaos_steal_gc_nightly_2931). Soft steal forbidden.
+    # (see build.py cmd_chaos_steal_gc_nightly). Soft steal forbidden.
     - name: chaos steal-gc nightly hard gate (#2931)
       env:
         AURA_CHAOS_STEAL_GC: "1"

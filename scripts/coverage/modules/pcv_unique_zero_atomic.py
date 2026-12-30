@@ -48,7 +48,7 @@ def main() -> int:
     t = _read("tests/core/test_pcv_unique_hotpath.cpp")
     tls = _read("tests/core/test_pcv_tls_scratch.cpp")
     bench = _read("tests/bench/pcv_bench.cpp")
-    lint3429 = _read("scripts/coverage/modules/pcv_shared_cow_tls.py")
+    linter_check = _read("scripts/coverage/modules/pcv_shared_cow_tls.py")
 
     must("kPcvUniqueZeroAtomicIssue = 3491", "AC1 stamp", hh)
     must("#define AURA_PCV_NOTE", "AC1 note macro", hh)
@@ -88,7 +88,7 @@ def main() -> int:
     must("children_[id] = std::move(kids);", "AC5 move back", ast)
     must("3491 AC2", "AC2 test", t)
     must("check_domain_misc", "AC2 3429 linter kept", wired_text)
-    must("3429", "AC2 3429 linter body", lint3429)
+    must("3429", "AC2 3429 linter body", linter_check)
 
     must("cow_set_total", "AC3 cow_set_total", hh)
     must("unique_inplace_total", "AC3 unique_inplace", hh)

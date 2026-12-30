@@ -105,9 +105,9 @@ def main() -> int:
         "check_domain_serve.py" in wired_text,
         "G8: run_checks.py gates linter",
     )
-    i3340 = wired_text.find("check_domain_misc.py")
-    i3341 = wired_text.find("check_domain_serve.py")
-    must(i3340 >= 0 and i3341 > i3340, "G8b: linter wired AFTER #3340")
+    impl_src = wired_text.find("check_domain_misc.py")
+    impl_src_b = wired_text.find("check_domain_serve.py")
+    must(impl_src >= 0 and impl_src_b > impl_src, "G8b: linter wired AFTER #3340")
     must(
         not any(p.name.startswith("3341-") for p in (ROOT / "docs/design").glob("3341-*"))
         if (ROOT / "docs/design").exists()

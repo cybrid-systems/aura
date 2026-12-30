@@ -4,7 +4,7 @@
 (extend #2722).
 
 Contract (one row per AC):
-  AC1 cmd_chaos_soak_hard_gate_2722 under AURA_PRODUCTION_CONCURRENCY_GATE=1
+  AC1 cmd_chaos_soak_hard_gate under AURA_PRODUCTION_CONCURRENCY_GATE=1
      + Hard reads residual counters at end-of-run and fails if any > 0.
      Chaos harness run_chaos_pass asserts residual hard-AND deltas == 0
      when chaos_soak_hard_gate() || production_concurrency_gate().
@@ -96,7 +96,7 @@ def main() -> int:
     must("observe-only", "AC3 layout_resume observe", chaos)
 
     # AC4 — #2722 surfaces preserved (additive).
-    must("def cmd_chaos_soak_hard_gate_2722(", "AC4", build)
+    must("def cmd_chaos_soak_hard_gate(", "AC4", build)
     must("workers  : 8", "AC4", build)
     must("fibers   : 256", "AC4", build)
     must("duration : 300s", "AC4", build)
@@ -118,12 +118,12 @@ def main() -> int:
     must("check_domain_compiler", "AC5", wired_text)
     # Gate wire: serial or-chain (legacy) OR parallel run_checks.py discovery.
     if (
-        "or cmd_chaos_soak_residual_zero_2755_coverage()" not in build
+        "or cmd_chaos_soak_residual_zero_coverage()" not in build
         and "run_checks.py" not in build
         and "_run_parallel_coverage_checks" not in build
     ):
         fails.append("AC5: missing gate wire (or-chain or parallel run_checks.py) for #2755 coverage")
-    must('"chaos-soak-residual-zero-2755-coverage": cmd_chaos_soak_residual_zero_2755_coverage,', "AC5", build)
+    must('"chaos-soak-residual-zero-2755-coverage": cmd_chaos_soak_residual_zero_coverage,', "AC5", build)
     docs_dir = ROOT / "docs" / "design"
     if docs_dir.is_dir():
         for f in sorted(docs_dir.glob("2755-*")):

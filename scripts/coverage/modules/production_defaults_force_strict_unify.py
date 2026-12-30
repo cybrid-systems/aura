@@ -103,7 +103,7 @@ def main() -> int:
     impl = _read("src/compiler/type_checker_impl.cpp")
     ta = _read("tests/compiler/test_bidirectional_annotation.cpp")
     tir = _read("tests/compiler/test_ir.cpp")
-    lint3202 = _read("scripts/coverage/modules/production_strict_ground_unify.py")
+    linter_check = _read("scripts/coverage/modules/production_strict_ground_unify.py")
 
     must("kProductionDefaultsForceStrictUnifyIssue = 3430", "AC1 stamp", tix)
     must("Issue #3430", "AC1 cite ixx", tix)
@@ -192,7 +192,7 @@ def main() -> int:
     if "schema-3592" in qws:
         fails.append("AC3592: schema-3592 present (forbidden new query key)")
     must("ac3430_5_no_docs", "AC5 test", ta)
-    must("3202", "AC5 3202 linter kept", lint3202)
+    must("3202", "AC5 3202 linter kept", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: #3430 linter must run (both gated)", wired_text)

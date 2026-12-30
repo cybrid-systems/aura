@@ -8,7 +8,7 @@ bodies, where the #5518 frame root mirror keeps returned pairs alive.
 (`!makes_ref && !zero_self_unsafe`), because a pair returned to the
 caller's TW frame is not registered there before a GC can run. The
 guarded self `MakeClosure` is rewritten to a private-cell `TopCellLoad`
-and is not a heap allocation. See `docs/tier-ineligible-5988.md` for the
+and is not a heap allocation. See `docs/tier-ineligible.md` for the
 exact reasons and rewrites. A `list-ref` bounds error is a `RefError`
 result, which the runner rejects and re-runs on the interpreter.
 

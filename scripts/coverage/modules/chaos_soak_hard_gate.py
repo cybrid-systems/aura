@@ -11,7 +11,7 @@ and could slip through silent corruption or resume-ticket races.
 under production_defaults_active + Hard fail-closed. This linter
 validates the contract:
 
-  AC1: cmd_chaos_soak_hard_gate_2722 exists in build.py (RELEASE hard
+  AC1: cmd_chaos_soak_hard_gate exists in build.py (RELEASE hard
        gate, distinct from PR smoke + nightly paths).
   AC2: hard-fail env matrix forces production_defaults_active + Hard
        (AURA_PRODUCTION_CONCURRENCY_GATE=1 + AURA_CHAOS_FULL=1 +
@@ -25,7 +25,7 @@ validates the contract:
   AC5: Soft mode (AURA_STEAL_SNAPSHOT_SOFT=1) explicitly non-gating —
        env.pop'd under the hard gate matrix; available for local
        iteration via cmd_chaos_mutate_steal_gc_mailbox_coverage / PR
-       gate paths but NOT under cmd_chaos_soak_hard_gate_2722.
+       gate paths but NOT under cmd_chaos_soak_hard_gate.
 
 Exit 0 = all contract rows satisfied.
 """
@@ -71,17 +71,17 @@ def main() -> int:
     chaos = _read("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp")
 
     # ============================================================
-    # AC1: cmd_chaos_soak_hard_gate_2722 exists in build.py
+    # AC1: cmd_chaos_soak_hard_gate exists in build.py
     # ============================================================
-    must("def cmd_chaos_soak_hard_gate_2722(", "AC1", build)
+    must("def cmd_chaos_soak_hard_gate(", "AC1", build)
     must("check_domain_compiler.py", "AC1", wired_text)
     # Issue stamp + Issue: #2722 attribution in the docstring.
     must("check_domain_compiler", "AC1", wired_text)
     # Command-table registration (so ./build.py chaos-soak-hard-gate-2722
     # + ./build.py chaos-soak-hard-gate-2722-coverage work).
-    must('"chaos-soak-hard-gate-2722": cmd_chaos_soak_hard_gate_2722,', "AC1", build)
+    must('"chaos-soak-hard-gate-2722": cmd_chaos_soak_hard_gate,', "AC1", build)
     must(
-        '"chaos-soak-hard-gate-2722-coverage": cmd_chaos_soak_hard_gate_2722_coverage,',
+        '"chaos-soak-hard-gate-2722-coverage": cmd_chaos_soak_hard_gate_coverage,',
         "AC1",
         build,
     )
@@ -89,13 +89,13 @@ def main() -> int:
     # parallel scripts/coverage/run_checks.py path (check_*.py is discovered
     # by glob; full SOAK still runs in release.yml per AC4).
     if not (
-        re.search(r"or\s+cmd_chaos_soak_hard_gate_2722_coverage\(\)", build)
+        re.search(r"or\s+cmd_chaos_soak_hard_gate_coverage\(\)", build)
         or "run_checks.py" in build
         or "_run_parallel_coverage_checks" in build
     ):
         fails.append("AC1: gate must wire #2722 coverage via or-chain or parallel run_checks.py")
     # Full function registered in command table for release.yml invocation.
-    must('"chaos-soak-hard-gate-2722": cmd_chaos_soak_hard_gate_2722,', "AC1", build)
+    must('"chaos-soak-hard-gate-2722": cmd_chaos_soak_hard_gate,', "AC1", build)
 
     # ============================================================
     # AC2: hard-fail env matrix forces production_defaults_active + Hard
@@ -190,7 +190,7 @@ def main() -> int:
         )
 
     # ============================================================
-    # AC5: Soft mode explicitly non-gating under cmd_chaos_soak_hard_gate_2722
+    # AC5: Soft mode explicitly non-gating under cmd_chaos_soak_hard_gate
     # ============================================================
     must("Soft (metric-only) mode remains available", "AC5", build)
     must("EXPLICITLY non-gating", "AC5", build)

@@ -32,7 +32,7 @@ from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 SEC = "src/compiler/evaluator_security.cpp"
 TEST = "tests/core/test_capability_single_use_consume.cpp"
-L3436 = "scripts/coverage/modules/grant_lifetime_alignment.py"
+LINTER_PATH = "scripts/coverage/modules/grant_lifetime_alignment.py"
 BUILD = "build.py"
 GF = "scripts/coverage/simple_check_grandfather.txt"
 LINTER = "check_domain_core"
@@ -56,7 +56,7 @@ def main() -> int:
 
     sec = _read(SEC)
     test = _read(TEST)
-    l3436 = _read(L3436)
+    linter_src = _read(LINTER_PATH)
     gf = _read(GF)
 
     # Span the single-arg string path only (before the 4-arg mirror).
@@ -90,12 +90,12 @@ def main() -> int:
     )
 
     # AC2 — #3436 linter + fixture.
-    must("session_bound = production_defaults && is_high_risk", "AC2 3436 linter", l3436)
-    must("Issue #3839", "AC2 3436 cites 3839", l3436)
+    must("session_bound = production_defaults && is_high_risk", "AC2 3436 linter", linter_src)
+    must("Issue #3839", "AC2 3436 cites 3839", linter_src)
     must_not(
         "grant_capability(std::move(cap), single_use, /*session_bound=*/false,",
         "AC2 3436 no false delegate",
-        l3436,
+        linter_src,
     )
     must("3839 AC1", "AC2 fixture AC1", test)
     must("3839 AC2", "AC2 fixture AC2", test)

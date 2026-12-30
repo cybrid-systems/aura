@@ -92,14 +92,14 @@ def main() -> int:
     ]:
         if needle not in ev:
             fails.append(f"{label}: missing {needle!r}")
-    gc3867 = _read("src/compiler/evaluator_gc.cpp")
-    env3867 = _read("src/compiler/evaluator_env.cpp")
-    if "cl_sh : closures_shards_)" not in gc3867:
+    gc_src = _read("src/compiler/evaluator_gc.cpp")
+    env_src = _read("src/compiler/evaluator_env.cpp")
+    if "cl_sh : closures_shards_)" not in gc_src:
         fails.append("AC3867: gc walks not sharded")
-    if "cl_sh : closures_shards_)" not in env3867:
+    if "cl_sh : closures_shards_)" not in env_src:
         fails.append("AC3867: env walks not sharded")
-    t3867 = _read("tests/compiler/test_apply_closure_envframe_soa.cpp")
-    if "Issue #3867" not in t3867:
+    test_src = _read("tests/compiler/test_apply_closure_envframe_soa.cpp")
+    if "Issue #3867" not in test_src:
         fails.append("AC3867 test cite: missing Issue #3867")
     if (ROOT / "tests" / "issues" / "test_issue_3867.cpp").is_file():
         fails.append("AC3867: test_issue_3867.cpp present (forbidden #81967)")

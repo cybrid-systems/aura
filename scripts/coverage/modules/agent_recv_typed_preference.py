@@ -85,7 +85,7 @@ def main() -> int:
     spawn = _read("src/orch/agent_spawn.h")
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test = _read("tests/orch/test_orch_obs_facade.cpp")
-    lint3336 = _read("scripts/coverage/modules/agent_send_safe_preference.py")
+    linter_check = _read("scripts/coverage/modules/agent_send_safe_preference.py")
 
     fails.extend(_scan_production_agent_recv())
     must("kRecvTypedStatusIssue = 4001", "AC1 stamp", spawn)
@@ -119,7 +119,7 @@ def main() -> int:
 
     must("check_domain_orch", "AC5 wiring", wired_text)
     must("ac4116_5_source_and_linter", "AC5 test", test)
-    must("Issue #3336", "AC5 #3336 send twin retained", lint3336)
+    must("Issue #3336", "AC5 #3336 send twin retained", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_orch", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

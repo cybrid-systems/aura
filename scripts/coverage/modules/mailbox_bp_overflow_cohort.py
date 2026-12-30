@@ -48,7 +48,7 @@ def main() -> int:
     spawn = _read("src/orch/agent_spawn.h")
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test_bp = _read("tests/orch/test_mailbox_bp_admit.cpp")
-    lint3127 = _read("scripts/coverage/modules/mailbox_bp_overflow.py")
+    linter_check = _read("scripts/coverage/modules/mailbox_bp_overflow.py")
 
     must("kMailboxBpScopeOverflowCohortIssue = 3804", "AC1 stamp", spawn)
     must("named_scope_bp_on_overflow_cohort", "AC1 helper", spawn)
@@ -94,7 +94,7 @@ def main() -> int:
     must("ac3804_2_scope_local_reject_untouched", "AC2 scope reject untouched", test_bp)
 
     must("check_domain_serve", "AC5 wiring", wired_text)
-    must("Issue #3804", "AC5 #3127 linter cites residual", lint3127)
+    must("Issue #3804", "AC5 #3127 linter cites residual", linter_check)
     must("ac3804_5_no_invent", "AC5 no invent", test_bp)
     if (ROOT / "tests" / "orch" / "test_issue_3804.cpp").is_file():
         fails.append("AC5: tests/orch/test_issue_3804.cpp present (forbidden #81967)")

@@ -84,9 +84,9 @@ def main() -> int:
 
     must("check_domain_gc", "AC4 wiring", wired_text)
     must("check_domain_compiler", "AC4 after #3249", wired_text)
-    i3249 = wired_text.find("check_domain_compiler.py")
-    i3350 = wired_text.find("check_domain_gc.py")
-    if i3249 < 0 or i3350 < 0 or i3350 < i3249:
+    impl_src = wired_text.find("check_domain_compiler.py")
+    impl_src_b = wired_text.find("check_domain_gc.py")
+    if impl_src < 0 or impl_src_b < 0 or impl_src_b < impl_src:
         fails.append("AC4: #3350 linter must run after #3249")
     must("ac3350_4_linter_no_invent", "AC4 test", test)
     if (ROOT / "tests" / "issues" / "test_issue_3350.cpp").is_file():

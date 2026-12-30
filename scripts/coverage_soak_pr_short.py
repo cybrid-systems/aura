@@ -58,8 +58,8 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # AC2: build.py carries the path-filter + ctest invocation.
     (
         "build.py",
-        r"def\s+cmd_soak_pr_short_3387_coverage\(\)\s*:\s*\n\s*\"\"\"[\s\S]{0,200}Issue\s+#3387",
-        "3387 AC2: build.py declares cmd_soak_pr_short_3387_coverage + cites #3387",
+        r"def\s+cmd_soak_pr_short_coverage\(\)\s*:\s*\n\s*\"\"\"[\s\S]{0,200}Issue\s+#3387",
+        "3387 AC2: build.py declares cmd_soak_pr_short_coverage + cites #3387",
     ),
     (
         "build.py",
@@ -211,7 +211,7 @@ def _self_test() -> int:
             return [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
         return []
 
-    def cmd_soak_pr_short_3387_coverage():
+    def cmd_soak_pr_short_coverage():
         """Issue #3387: PR-level short soak fail-closed on hold-after-cancel +
         steal residual-zero + torn probe (I1/I3/I6 gate).
         """

@@ -87,8 +87,8 @@ def main() -> int:
     # AC4 propagate after allowed mutate
     must("propagate_macro_introduced_marker", "AC4 move", pwin)
     # replace-subtree body is long; search from the #3061 target gate.
-    rs3061 = mut.find("Issue #3061 / #142 / #3027")
-    rprop = mut[rs3061 : rs3061 + 20000] if rs3061 >= 0 else ""
+    relower_src = mut.find("Issue #3061 / #142 / #3027")
+    rprop = mut[relower_src : relower_src + 20000] if relower_src >= 0 else ""
     must("propagate_macro_introduced_marker", "AC4 replace", rprop)
 
     # AC5

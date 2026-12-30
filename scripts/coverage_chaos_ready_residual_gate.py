@@ -8,7 +8,7 @@ Residual: steal residual-zero + sticky fail-closed exist
 (#3134/#3162/#3195 — steal_safety_production_residual_zero_v_read + the
 sticky bit), but the soak that REQUIRES the residual arms to stay zero
 under the hard gate was RELEASE-only / env-gated via
-AURA_CHAOS_SOAK_HARD_GATE=1 (build.py cmd_chaos_soak_hard_gate_2722,
+AURA_CHAOS_SOAK_HARD_GATE=1 (build.py cmd_chaos_soak_hard_gate,
 #2722/#2755). The coverage linter proved command PRESENCE, not a
 continuous deploy AND — a deploy could ship a Soft-green soak while the
 named residuals (rearm_race / lifetime_proof / envframe_lag) grew
@@ -21,13 +21,13 @@ Fix contract (existing mechanisms only — no new residual bus):
     (1) the #3195 multi-worker Ready latch
     (aura_runtime_require_production_multi_worker success),
     (2) the RELEASE SOAK hard-gate arm (AURA_CHAOS_SOAK_HARD_GATE=1 —
-    the env cmd_chaos_soak_hard_gate_2722 sets),
+    the env cmd_chaos_soak_hard_gate sets),
     (3) steal_safety_production_residual_zero_v_read() == 1,
     (4) sticky-fail == 0 (read after the poll so recovery wipes it).
     Soft (unlatched) returns 0 even with the soak armed — a Soft-green
     soak can never satisfy the deploy AND.
-  - build.py: cmd_production_concurrency_ready_gate_4159 = the deploy
-    gate AND: static rows → cmd_chaos_soak_hard_gate_2722() (the soak
+  - build.py: cmd_production_concurrency_ready_gate = the deploy
+    gate AND: static rows → cmd_chaos_soak_hard_gate() (the soak
     term) → the residual-zero runtime face
     (test_steal_safety_production_residual_zero) under the armed env.
     Registered in the command table.
@@ -44,7 +44,7 @@ ACs:
        included; no new residual counters (g_4159_*) and no new query
        key (schema-4159) on the touched surfaces.
   AC2  build.py deploy gate AND: cmd_production_concurrency_ready_
-       gate_4159 defined, invokes cmd_chaos_soak_hard_gate_2722() (the
+       gate_4159 defined, invokes cmd_chaos_soak_hard_gate() (the
        soak term), arms AURA_CHAOS_SOAK_HARD_GATE=1 +
        AURA_PRODUCTION_CONCURRENCY_GATE=1 and runs the residual-zero
        face binary; registered in the command table.
@@ -81,7 +81,7 @@ CHAOS = ROOT / "tests" / "serve" / "test_chaos_mutate_steal_gc_mailbox.cpp"
 RESIDUAL = ROOT / "tests" / "serve" / "test_steal_safety_production_residual_zero.cpp"
 
 ACCESSOR = "steal_safety_production_concurrency_ready_gate_v_read"
-GATE_CMD = "cmd_production_concurrency_ready_gate_4159"
+GATE_CMD = "cmd_production_concurrency_ready_gate"
 
 
 def run_rows(texts: dict) -> list[str]:
@@ -104,7 +104,7 @@ def run_rows(texts: dict) -> list[str]:
     if pos >= 0:
         win = hdr[max(0, pos - 1500) : pos + 1500]
         must("Issue #4159" in win, "AC1: accessor window cites #4159")
-        must("AURA_CHAOS_SOAK_HARD_GATE" in win, "AC1: soak-arm term (cmd_chaos_soak_hard_gate_2722 env)")
+        must("AURA_CHAOS_SOAK_HARD_GATE" in win, "AC1: soak-arm term (cmd_chaos_soak_hard_gate env)")
         must(
             "aura_runtime_multi_worker_production_latched() != 0" in win,
             "AC1: Ready-latch term (require_production_multi_worker success)",
@@ -141,7 +141,7 @@ def run_rows(texts: dict) -> list[str]:
     if gpos >= 0:
         gwin = build[gpos : gpos + 6000]
         must("Issue #4159" in gwin, "AC2: deploy gate cites #4159")
-        must("cmd_chaos_soak_hard_gate_2722()" in gwin, "AC2: soak term — runs the 2722 hard gate")
+        must("cmd_chaos_soak_hard_gate()" in gwin, "AC2: soak term — runs the 2722 hard gate")
         must("test_steal_safety_production_residual_zero" in gwin, "AC2: residual-zero runtime face run")
         must('env["AURA_CHAOS_SOAK_HARD_GATE"] = "1"' in gwin, "AC2: deploy run arms the soak env")
         must(
@@ -154,12 +154,12 @@ def run_rows(texts: dict) -> list[str]:
     )
 
     # ── AC3: continuous deploy wiring ──
-    r2722 = release.find("chaos-soak-hard-gate-2722-coverage")
-    r4159 = release.find("production-concurrency-ready-gate-4159")
+    gate_result = release.find("chaos-soak-hard-gate-2722-coverage")
+    gate_result_b = release.find("production-concurrency-ready-gate-4159")
     rupload = release.find("softprops/action-gh-release")
-    must(r4159 >= 0, "AC3: release.yml runs the 4159 deploy gate")
-    must(r2722 >= 0 and r4159 > r2722, "AC3: 4159 gate runs after the 2722 coverage row")
-    must(rupload >= 0 and r4159 < rupload, "AC3: 4159 gate runs before release-asset upload")
+    must(gate_result_b >= 0, "AC3: release.yml runs the 4159 deploy gate")
+    must(gate_result >= 0 and gate_result_b > gate_result, "AC3: 4159 gate runs after the 2722 coverage row")
+    must(rupload >= 0 and gate_result_b < rupload, "AC3: 4159 gate runs before release-asset upload")
     must("check_domain_misc" in build, "AC3: build.py wires the linter")
     must("check_domain_misc.py" in allow, "AC3: root_check_allowlist row present")
 

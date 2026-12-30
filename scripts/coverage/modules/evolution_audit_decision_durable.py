@@ -48,7 +48,7 @@ def main() -> int:
     unify = _read("tests/compiler/test_security_audit_unify.cpp")
     forensic = _read("tests/compiler/test_evolution_audit_decision_forensic.cpp")
     facade = _read("tests/compiler/test_engine_metrics_facade.cpp")
-    l3114 = _read("scripts/coverage/modules/evolution_audit_decision.py")
+    linter_src = _read("scripts/coverage/modules/evolution_audit_decision.py")
 
     must("kEvolutionAuditDecisionDurableIssue = 3205", "AC1 stamp", header)
     must("Issue #3205", "AC1 handler cite", sec)
@@ -74,7 +74,7 @@ def main() -> int:
     must("schema-evolution-audit-decision-durable", "AC3 schema-evolution-audit-decision-durable", sec)
     must("signature-evolution-audit-decision-durable", "AC3 signature-evolution-audit-decision-durable", sec)
     must("schema-evolution-audit-decision-durable", "AC3 facade", facade)
-    must("schema-evolution-audit-decision-durable", "AC3 3114 linter", l3114)
+    must("schema-evolution-audit-decision-durable", "AC3 3114 linter", linter_src)
 
     must("join_mid != 0", "AC4 join_mid gate", sec)
     if "process-origin" in block and "synthetic" in block.lower():

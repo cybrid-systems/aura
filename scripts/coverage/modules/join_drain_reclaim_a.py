@@ -55,7 +55,7 @@ def main() -> int:
 
     spawn = _read("src/orch/agent_spawn.h")
     test = _read("tests/orch/test_join_drain_reclaim.cpp")
-    lint3110 = _read("scripts/coverage/modules/join_drain_reclaim.py")
+    linter_check = _read("scripts/coverage/modules/join_drain_reclaim.py")
 
     # ── AC1: production auto-wait Timeout retains must_wait_reclaimed
     # The conditional update must appear in join_agent (single-handle).
@@ -206,18 +206,18 @@ def main() -> int:
     # to accept the conditional update (no longer the strict unconditional
     # clear). Source-cite: the sibling linter references #3146 or has
     # relaxed its AC1 strict text check.
-    if not lint3110:
+    if not linter_check:
         fails.append("AC8: #3110 sibling linter missing")
     else:
         # The #3110 linter should NOT still require the strict old text
         # "h.must_wait_reclaimed = false; // auto-waited, clear flag" —
         # that was the bug we fixed. If it still requires it, the sibling
         # linter has not been updated.
-        if '"h.must_wait_reclaimed = false; // auto-waited, clear flag"' in lint3110:
+        if '"h.must_wait_reclaimed = false; // auto-waited, clear flag"' in linter_check:
             fails.append("AC8: #3110 linter still requires the old unconditional-clear exact text (#3146 refined AC1)")
         # The #3110 linter must cite #3146 in its contract (or otherwise
         # reflect the refinement).
-        if "Issue #3146" not in lint3110:
+        if "Issue #3146" not in linter_check:
             fails.append("AC8: #3110 linter contract docstring does not reference #3146 (refinement lineage)")
     # Sibling (#3146) linter wired into build.py.
     must("check_domain_gc", "AC8 gate wiring for #3146 linter", wired_text)

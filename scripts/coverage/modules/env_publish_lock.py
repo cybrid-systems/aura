@@ -48,7 +48,7 @@ def main() -> int:
     hdr = _read("src/compiler/aura_jit_bridge.h")
     tree = _read("src/compiler/evaluator_workspace_tree.cpp")
     test = _read("tests/compiler/test_envframe_epoch_batch.cpp")
-    l3266 = _read("scripts/coverage/modules/module_realpath_toctou.py")
+    linter_src = _read("scripts/coverage/modules/module_realpath_toctou.py")
 
     pos = env.find("void Evaluator::publish_live_env_linear_to_bridge() const noexcept")
     win = env[pos : pos + 900] if pos >= 0 else ""
@@ -107,7 +107,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3267", "AC5 extend 3266 linter", l3266)
+    must("3267", "AC5 extend 3266 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3267.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3267.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3267.cpp").is_file():

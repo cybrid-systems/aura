@@ -210,9 +210,9 @@ def main() -> int:
     # No test_issue_3152.cpp / docs/design/3152-* per #81967 / #1655.
     if (ROOT / "tests" / "compiler" / "test_issue_3152.cpp").is_file():
         fails.append("AC11: tests/compiler/test_issue_3152.cpp present (forbidden #81967)")
-    docs3152 = ROOT / "docs" / "design"
-    if docs3152.is_dir():
-        for f in sorted(docs3152.glob("3152-*")):
+    doc_path_b = ROOT / "docs" / "design"
+    if doc_path_b.is_dir():
+        for f in sorted(doc_path_b.glob("3152-*")):
             fails.append(f"AC11: docs/design/{f.name} present (forbidden #1655)")
 
     # ── AC10 (#3149): source-cite + no test_issue_3149.cpp /
@@ -222,9 +222,9 @@ def main() -> int:
     must("3149 AC", "AC10 test marker in test_security_audit_unify", unify)
     if (ROOT / "tests" / "compiler" / "test_issue_3149.cpp").is_file():
         fails.append("AC10: tests/compiler/test_issue_3149.cpp present (forbidden #81967)")
-    docs3149 = ROOT / "docs" / "design"
-    if docs3149.is_dir():
-        for f in sorted(docs3149.glob("3149-*")):
+    doc_path = ROOT / "docs" / "design"
+    if doc_path.is_dir():
+        for f in sorted(doc_path.glob("3149-*")):
             fails.append(f"AC10: docs/design/{f.name} present (forbidden #1655)")
 
     # ── AC12 (#3205): optional :durable mid point-query. Default path
@@ -236,9 +236,9 @@ def main() -> int:
     must("3205 AC", "AC12 test marker in unify", unify)
     if (ROOT / "tests" / "compiler" / "test_issue_3205.cpp").is_file():
         fails.append("AC12: tests/compiler/test_issue_3205.cpp present (forbidden #81967)")
-    docs3205 = ROOT / "docs" / "design"
-    if docs3205.is_dir():
-        for f in sorted(docs3205.glob("3205-*")):
+    doc_path_c = ROOT / "docs" / "design"
+    if doc_path_c.is_dir():
+        for f in sorted(doc_path_c.glob("3205-*")):
             fails.append(f"AC12: docs/design/{f.name} present (forbidden #1655)")
 
     must("check_domain_core", "linter gated by run_checks.py", wired_text)

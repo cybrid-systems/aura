@@ -453,7 +453,7 @@
             "tools/build/chaos.py"
           ],
           "contains": [
-            "cmd_chaos_release_blocker_2902",
+            "cmd_chaos_release_blocker",
             "AURA_CHAOS_RELEASE_BLOCKER",
             "chaos-release-blocker-2902"
           ]
@@ -554,11 +554,11 @@
           "ac": "AC2",
           "path": "build.py",
           "contains": [
-            "cmd_chaos_steal_gc_nightly_2931",
+            "cmd_chaos_steal_gc_nightly",
             "chaos-steal-gc-nightly-2931",
-            "cmd_chaos_steal_gc_nightly_2931_coverage",
-            "\"chaos-steal-gc-nightly-2931\": cmd_chaos_steal_gc_nightly_2931,",
-            "\"chaos-steal-gc-nightly-2931-coverage\": cmd_chaos_steal_gc_nightly_2931_coverage,"
+            "cmd_chaos_steal_gc_nightly_coverage",
+            "\"chaos-steal-gc-nightly-2931\": cmd_chaos_steal_gc_nightly,",
+            "\"chaos-steal-gc-nightly-2931-coverage\": cmd_chaos_steal_gc_nightly_coverage,"
           ]
         },
         {

@@ -48,7 +48,7 @@ def main() -> int:
     atest = _read("cmake/AuraTest.cmake")
     t = _read("tests/compiler/test_batch_dirty_discipline.cpp")
     fixture = _read("tests/compiler/compile_fail_mark_block_dirty.cpp")
-    l3355 = _read("scripts/coverage/modules/ir_soa_single_mark_production_ban.py")
+    linter_src = _read("scripts/coverage/modules/ir_soa_single_mark_production_ban.py")
 
     must("kIrSoaSingleMarkDeletedIssue = 3489", "AC1 stamp", soa)
     must("void mark_block_dirty(std::uint32_t block_id) = delete", "AC1 = delete", soa)
@@ -84,7 +84,7 @@ def main() -> int:
 
     must("ac3489_1_production_symbol_deleted", "AC4 AC1 test", t)
     must("ac3489_2_batch_one_ensure", "AC4 AC2 test", t)
-    must("SINGLE_MARK_RE", "AC4 #3355 grep kept", l3355)
+    must("SINGLE_MARK_RE", "AC4 #3355 grep kept", linter_src)
     must("check_domain_gc", "AC4 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

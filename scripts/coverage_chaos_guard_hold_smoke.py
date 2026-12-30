@@ -41,8 +41,8 @@ ALLOW = "scripts/coverage/root_check_allowlist.txt"
 CASE = "ac3620_1_guard_held_mailbox_no_edge_hold_windows"
 CITE = "ac3620_2_windows_source_cite"
 LINTER = "check_domain_misc"
-NOTE3613 = "note_mailbox_deferred_under_boundary"
-PROBE3619 = "aura_mutation_hold_no_edge_still_held"
+NOTE_PATH = "note_mailbox_deferred_under_boundary"
+PROBE_PATH = "aura_mutation_hold_no_edge_still_held"
 
 
 def _read(rel: str) -> str:
@@ -85,7 +85,7 @@ def _rows(chaos: str, fcpp: str, mbh: str, sh: str, soak: str, build: str, allow
     must("query_stable_hard_reject_torn", "AC2 torn export hard-fail", chaos)
     must("aura_evaluator_mutation_boundary_depth() == 0", "AC2 depth clear post-poll", chaos)
     must("aura_hold_budget_poll_busy_path", "AC2 busy-path poll drives #3619", chaos)
-    must(PROBE3619, "AC2 strong probe consulted", chaos)
+    must(PROBE_PATH, "AC2 strong probe consulted", chaos)
 
     # AC3: Soft / sandbox=off remains observe-only for force-unlock.
     must("if (!mutation_hold_budget_reject_enabled())", "AC3 soft split gate", fcpp)
@@ -109,12 +109,12 @@ def _rows(chaos: str, fcpp: str, mbh: str, sh: str, soak: str, build: str, allow
     must("3620", "AC5 soak linter cite", soak)
 
     # AC6: case body + production anchors at file:function.
-    must(NOTE3613, "AC6 #3613 helper cite in case", chaos)
-    must(PROBE3619, "AC6 #3619 probe cite in case", chaos)
+    must(NOTE_PATH, "AC6 #3613 helper cite in case", chaos)
+    must(PROBE_PATH, "AC6 #3619 probe cite in case", chaos)
     must("Issue #3613", "AC6 #3613 production cite", mbh)
-    must(PROBE3619, "AC6 #3619 probe def", fcpp)
+    must(PROBE_PATH, "AC6 #3619 probe def", fcpp)
     must("g_hold_budget_no_edge_force_total", "AC6 #3619 no-edge counter", fcpp)
-    must(PROBE3619, "AC6 #3619 residual-zero reader consult", sh)
+    must(PROBE_PATH, "AC6 #3619 residual-zero reader consult", sh)
 
     # Wiring: build.py + allowlist.
     must(LINTER, "wiring build.py", build)
@@ -140,19 +140,19 @@ def main() -> int:
             "mutation_steal_snapshot_mismatch_total() == mismatch0\n"
             "query_stable_hard_reject_torn\n"
             "aura_evaluator_mutation_boundary_depth() == 0\n"
-            "aura_hold_budget_poll_busy_path\n" + PROBE3619 + "\n" + NOTE3613 + "\n"
+            "aura_hold_budget_poll_busy_path\n" + PROBE_PATH + "\n" + NOTE_PATH + "\n"
             "#3613 #3619\n"
         )
         sample_fcpp = (
             "if (!mutation_hold_budget_reject_enabled())\n"
-            "Soft / sandbox=off: metric-only\n" + PROBE3619 + "\n"
+            "Soft / sandbox=off: metric-only\n" + PROBE_PATH + "\n"
             "g_hold_budget_no_edge_force_total\n"
         )
         ok_fails = _rows(
             sample_chaos,
             sample_fcpp,
-            "Issue #3613 " + NOTE3613,
-            PROBE3619,
+            "Issue #3613 " + NOTE_PATH,
+            PROBE_PATH,
             "3620",
             LINTER,
             LINTER + ".py",

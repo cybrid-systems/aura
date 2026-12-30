@@ -47,7 +47,7 @@ def main() -> int:
     fiber = _read("src/compiler/evaluator_fiber_mutation.cpp")
     ixx = _read("src/compiler/evaluator.ixx")
     test = _read("tests/compiler/test_clone_provenance_per_evaluator.cpp")
-    l3260 = _read("scripts/coverage/modules/macro_provenance_counter_unify.py")
+    linter_src = _read("scripts/coverage/modules/macro_provenance_counter_unify.py")
 
     pos = fiber.find("void Evaluator::flush_mutation_boundary()")
     if pos < 0:
@@ -103,7 +103,7 @@ def main() -> int:
         "AC5: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    must("3261", "AC5 extend 3260 linter", l3260)
+    must("3261", "AC5 extend 3260 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3261.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3261.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3261.cpp").is_file():

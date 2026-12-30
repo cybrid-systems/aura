@@ -49,8 +49,8 @@ def main() -> int:
     emb = _read("src/compiler/evaluator_mutation_boundary.cpp")
     tma = _read("src/compiler/typed_mutation_audit.h")
     t = _read("tests/compiler/test_outermost_persist_fail_closed.cpp")
-    lint3170 = _read("scripts/coverage/modules/occurrence_persist_fingerprint.py")
-    lint3406 = _read("scripts/coverage_recover_fail_clear_persist.py")
+    linter_check = _read("scripts/coverage/modules/occurrence_persist_fingerprint.py")
+    linter_check_b = _read("scripts/coverage_recover_fail_clear_persist.py")
 
     start = emb.find('extern "C" void aura_outermost_success_persist_occurrence(')
     persist = emb.find("maybe_persist_occurrence_snapshot", start) if start >= 0 else -1
@@ -87,13 +87,13 @@ def main() -> int:
 
     must("Issue #3406", "AC4 #3406 kept", emb)
     must("if (!tc->ensure_occurrence_commit_or_recover())", "AC4 recover-fail", emb)
-    must("3406", "AC4 3406 linter kept", lint3406)
+    must("3406", "AC4 3406 linter kept", linter_check_b)
     must("3431 AC4", "AC4 test", t)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("3431 AC5", "AC5 test", t)
     must("check_domain_misc", "AC5 3170 lineage", wired_text)
-    must("3170", "AC5 3170 linter kept", lint3170)
+    must("3170", "AC5 3170 linter kept", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: #3431 linter must run (both gated)", wired_text)

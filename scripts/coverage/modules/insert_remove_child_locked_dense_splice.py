@@ -47,8 +47,8 @@ def main() -> int:
 
     ast = _read("src/core/ast.ixx")
     t = _read("tests/core/test_arena_required_cover_no_value_only.cpp")
-    l3402 = _read("scripts/coverage_dense_children_columns.py")
-    l3453 = _read("scripts/coverage/modules/set_child_locked_dense_inplace.py")
+    linter_src = _read("scripts/coverage_dense_children_columns.py")
+    linter_src_b = _read("scripts/coverage/modules/set_child_locked_dense_inplace.py")
     qh = _read("src/compiler/evaluator_primitives_query.cpp")
     obs = _read("src/compiler/evaluator_primitives_observability.cpp")
 
@@ -115,8 +115,8 @@ def main() -> int:
         "AC5: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    must("AC3665", "AC5 #3402 linter extended", l3402)
-    must("ac3665_insert_remove_dense_splice", "AC5 #3453 linter extended", l3453)
+    must("AC3665", "AC5 #3402 linter extended", linter_src)
+    must("ac3665_insert_remove_dense_splice", "AC5 #3453 linter extended", linter_src_b)
     if _read("tests/core/test_issue_3665.cpp") or _read("tests/compiler/test_issue_3665.cpp"):
         fails.append("AC5: test_issue_3665.cpp present")
     if (ROOT / "docs" / "design").is_dir():

@@ -66,9 +66,9 @@ def main() -> int:
     svc = _read("src/compiler/service.ixx")
     iso = _read("tests/compiler/test_shape_compact_storm_isolation.cpp")
     conc = _read("tests/compiler/test_shape_profiler_concurrency.cpp")
-    l2617 = _read("scripts/coverage/modules/shape_compact_storm_isolation.py")
-    l3199 = _read("scripts/coverage/modules/shape_compact_no_all_shards_lock.py")
-    l2908 = _read("scripts/coverage/modules/shape_compact_no_global_bump.py")
+    linter_src = _read("scripts/coverage/modules/shape_compact_storm_isolation.py")
+    linter_src_c = _read("scripts/coverage/modules/shape_compact_no_all_shards_lock.py")
+    linter_src_b = _read("scripts/coverage/modules/shape_compact_no_global_bump.py")
 
     must("kShapeCompactDirtyFnkeyIssue = 3455", "AC1 stamp", hh)
     must("dirty_or_relocated", "AC1 header span", hh)
@@ -96,9 +96,9 @@ def main() -> int:
 
     must("ac3455_compact_dirty_cone_only", "AC1 test", iso)
     must("deopt_from_arena_compact_total", "AC1 counter", iso)
-    must("shape_compact_storm_isolation", "AC2 lineage", l2617)
-    must("shape_compact_no_all_shards_lock", "AC4 lineage", l3199)
-    must("shape_compact_no_global_bump", "AC3 lineage", l2908)
+    must("shape_compact_storm_isolation", "AC2 lineage", linter_src)
+    must("shape_compact_no_all_shards_lock", "AC4 lineage", linter_src_c)
+    must("shape_compact_no_global_bump", "AC3 lineage", linter_src_b)
     must("ac3199_2_version_advances", "AC4 concurrency suite", conc)
 
     must("check_domain_gc", "AC5 wiring", wired_text)

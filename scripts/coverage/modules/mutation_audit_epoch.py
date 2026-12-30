@@ -50,7 +50,7 @@ def main() -> int:
     prim = _read("src/compiler/evaluator_primitives_security.cpp")
     wal = _read("src/core/mutation_audit_wal.hh")
     test = _read("tests/compiler/test_effect_epoch_mutation_unify.cpp")
-    lint3296 = _read("scripts/coverage/modules/require_effect_mid_ssot.py")
+    linter_check = _read("scripts/coverage/modules/require_effect_mid_ssot.py")
 
     emit_pos = sec.find("bool Evaluator::emit_mutation_audit")
     if emit_pos < 0:
@@ -111,7 +111,7 @@ def main() -> int:
     must("check_domain_compiler", "AC6 wiring", wired_text)
     must("check_domain_misc", "AC6 #3296 linter wired", wired_text)
     must("ac3335_6_source_and_linter", "AC6 test", test)
-    must("Issue #3296", "AC6 3296 linter retained", lint3296)
+    must("Issue #3296", "AC6 3296 linter retained", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC6: linter must be gated by run_checks.py (both gated)", wired_text)

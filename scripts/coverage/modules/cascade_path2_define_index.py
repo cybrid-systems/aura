@@ -42,13 +42,13 @@ def main() -> int:
     cmake = _read("CMakeLists.txt")
 
     cascade = mut.find("push_post_mutate_incremental_cascade")
-    p2816 = mut.find("Issue #2816", cascade if cascade >= 0 else 0)
+    check_path = mut.find("Issue #2816", cascade if cascade >= 0 else 0)
     # Index build lives near #2816; metric fetch_add is later in the same cascade.
     end = mut.find("// 3) Eager partial re-lower", cascade if cascade >= 0 else 0)
     if end < 0:
         end = (cascade if cascade >= 0 else 0) + 9000
     cascade_body = mut[cascade:end] if cascade >= 0 else ""
-    win = mut[p2816 : p2816 + 2200] if p2816 >= 0 else ""
+    win = mut[check_path : check_path + 2200] if check_path >= 0 else ""
 
     # AC1
     must("Issue #2816", "AC1", win)
@@ -59,7 +59,7 @@ def main() -> int:
     # Forbidden: per-name nested flat walk after index build (path2 name loop).
     # The name loop starts after path2_lookups increments.
     soft = mut.find("Soft IR-cache dirty", cascade if cascade >= 0 else 0)
-    path2_block = mut[p2816:soft] if p2816 >= 0 and soft > p2816 else win
+    path2_block = mut[check_path:soft] if check_path >= 0 and soft > check_path else win
     name_loop = path2_block.find("for (const auto& n : defuse_affected_syms_)")
     if name_loop >= 0:
         name_body = path2_block[name_loop:]

@@ -52,7 +52,7 @@ def main() -> int:
     met = _read("src/compiler/observability_metrics.h")
     q = read_query_prims()
     t = _read("tests/compiler/test_query_pattern_default_hygiene.cpp")
-    t2525 = _read("tests/compiler/test_query_hygiene_default.cpp")
+    test_src = _read("tests/compiler/test_query_hygiene_default.cpp")
 
     # AC1 — production query prims default SafePCVSpan.
     must("#2989", "AC1", qws)
@@ -91,7 +91,7 @@ def main() -> int:
     must("ac2989_4_concurrent_query_mutate", "AC5", t)
     must("ac2989_5_observability", "AC5", t)
     must("ac2989_6_source_and_linter", "AC5", t)
-    must("ac2989_concurrent_mutate", "AC5 #2525 suite", t2525)
+    must("ac2989_concurrent_mutate", "AC5 #2525 suite", test_src)
     must("mutate:rebind", "AC5 concurrent mutate", t)
 
     # AC6 — linter wired; no invented tests / design docs.

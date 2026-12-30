@@ -47,7 +47,7 @@ def main() -> int:
     cpp = _read("src/compiler/shape_profiler.cpp")
     svc = service_source()
     test = _read("tests/compiler/test_shape_profiler_concurrency.cpp")
-    l3270 = _read("scripts/coverage/modules/primid_drift.py")
+    linter_src = _read("scripts/coverage/modules/primid_drift.py")
 
     must("kShapeDirtyHookNoStdFunctionIssue = 3271", "AC1 stamp", hh)
     must("using DirtyHookFn = void (*)(FnKey, std::uint32_t) noexcept", "AC1 alias", hh)
@@ -87,7 +87,7 @@ def main() -> int:
         "AC5: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    must("3271", "AC5 extend 3270 linter", l3270)
+    must("3271", "AC5 extend 3270 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3271.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3271.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3271.cpp").is_file():

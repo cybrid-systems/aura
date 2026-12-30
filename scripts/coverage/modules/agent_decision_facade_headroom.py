@@ -179,7 +179,7 @@ def main() -> int:
     agent = _read("src/compiler/evaluator_primitives_agent.cpp")
     obsjit = _read("src/compiler/evaluator_primitives_obs_jit.cpp")
     test = _read("tests/compiler/test_engine_metrics_facade.cpp")
-    lint3020 = _read("scripts/coverage/modules/query_hash_overflow.py")
+    linter_check = _read("scripts/coverage/modules/query_hash_overflow.py")
 
     must("kAgentDecisionFacadeHeadroom = 8", "AC1 headroom constant", ev)
     must("kAgentDecisionFacadeHeadroomIssue = 3339", "AC1 stamp", ev)
@@ -313,7 +313,7 @@ def main() -> int:
     must("ac3339_3_plus20", "AC3 test cite", test)
 
     must("check_domain_observability", "AC4 #3020 linter retained", wired_text)
-    must("Issue #3020", "AC4 #3020 linter body", lint3020)
+    must("Issue #3020", "AC4 #3020 linter body", linter_check)
     must("engine:metrics", "AC4 facade unchanged", test)
     must("ac3339_4_soft", "AC4 Soft test", test)
 

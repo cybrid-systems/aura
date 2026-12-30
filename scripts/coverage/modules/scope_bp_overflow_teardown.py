@@ -46,8 +46,8 @@ def main() -> int:
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test_bp = _read("tests/orch/test_mailbox_bp_admit.cpp")
     test_per = _read("tests/orch/test_per_scope_bp_admit.cpp")
-    lint2778 = _read("scripts/coverage/manifests/orch.json")
-    lint3127 = _read("scripts/coverage/modules/mailbox_bp_overflow.py")
+    linter_check = _read("scripts/coverage/manifests/orch.json")
+    linter_check_b = _read("scripts/coverage/modules/mailbox_bp_overflow.py")
 
     must("kMailboxBpScopeOverflowTeardownIssue = 3337", "AC1 stamp", spawn)
     must("maybe_erase_scope_bp_gauge_on_teardown", "AC1 helper", spawn)
@@ -84,8 +84,8 @@ def main() -> int:
     must("return false;", "AC4 Soft skip return", spawn)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must('"issue": 2778', "AC5 #2778 manifest entry", lint2778)
-    must("Issue #3127", "AC5 #3127 linter retained", lint3127)
+    must('"issue": 2778', "AC5 #2778 manifest entry", linter_check)
+    must("Issue #3127", "AC5 #3127 linter retained", linter_check_b)
     must("ac3337_5_no_invent", "AC5 test", test_bp)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

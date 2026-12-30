@@ -124,17 +124,17 @@ def main() -> int:
     ):
         must(key in obs, f"G4: dashboard key {key}")
     # G5: ACs present and dispatched.
-    ac4168_fns = (
+    amortized_dirty_fns = (
         "ac4168_1_soft_pretends",
         "ac4168_2_residual_zero_not_hp_proof",
         "ac4168_3_production_face_grants",
         "ac4168_4_source_and_linter",
     )
-    for fn in ac4168_fns:
+    for fn in amortized_dirty_fns:
         must(fn in test, f"G5: {fn}")
     runner = test.split("int run_test_batch_dirty_discipline()", 1)[-1]
     must(
-        all(f"{fn}();" in runner for fn in ac4168_fns),
+        all(f"{fn}();" in runner for fn in amortized_dirty_fns),
         "G5: ACs dispatched in run_test_batch_dirty_discipline",
     )
     # G6: no invent.

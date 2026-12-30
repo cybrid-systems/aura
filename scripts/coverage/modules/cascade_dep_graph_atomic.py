@@ -47,7 +47,7 @@ def main() -> int:
     obs = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     skip = _read("tests/compiler/test_cascade_skip_metrics.cpp")
     cascade = _read("tests/compiler/test_dirty_propagation_cascade.cpp")
-    l3263 = _read("scripts/coverage/modules/quote_lambda_marker_once.py")
+    linter_src = _read("scripts/coverage/modules/quote_lambda_marker_once.py")
 
     must("Issue #3264", "AC1 cite", dirty)
     must("std::atomic<const DepGraph*> g_pipeline_dep_graph", "AC1 atomic", dirty)
@@ -86,7 +86,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3264", "AC5 extend 3263 linter", l3263)
+    must("3264", "AC5 extend 3263 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3264.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3264.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3264.cpp").is_file():

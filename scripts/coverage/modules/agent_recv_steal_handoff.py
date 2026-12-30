@@ -94,7 +94,7 @@ def main() -> int:
     mailbox = _read("src/serve/multi_fiber_mailbox.h")
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test = _read("tests/orch/test_orch_obs_facade.cpp")
-    twin4001 = _read("scripts/coverage/modules/agent_recv_typed_preference.py")
+    twin_src = _read("scripts/coverage/modules/agent_recv_typed_preference.py")
 
     # AC1 — steal soak typed + production sites typed or annotated.
     fails.extend(_scan_production_agent_recv())
@@ -122,7 +122,7 @@ def main() -> int:
     # AC4 — wiring + no invent.
     must("ac4137_4_source_and_linter", "AC4 test", test)
     must("check_domain_orch", "AC4 wiring", wired_text)
-    must("Issue #4001", "AC4 #4001 Guard-face twin retained", twin4001)
+    must("Issue #4001", "AC4 #4001 Guard-face twin retained", twin_src)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_orch", "AC4: linter must be gated by run_checks.py (both gated)", wired_text)

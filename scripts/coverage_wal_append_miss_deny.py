@@ -54,8 +54,8 @@ def main() -> int:
     ev = _read("src/compiler/evaluator_security.cpp")
     slo = _read("src/core/wal_append_fail_slo.h")
     test = _read("tests/compiler/test_security_posture_trail.cpp")
-    lint3109 = _read("scripts/coverage/modules/wal_append_fail_closed.py")
-    lint3302 = _read("scripts/coverage/modules/wal_fail_closed_force_wal.py")
+    linter_check = _read("scripts/coverage/modules/wal_append_fail_closed.py")
+    linter_check_b = _read("scripts/coverage/modules/wal_fail_closed_force_wal.py")
 
     # ── AC1: gate consumes the append result + same-mutate deny ─────────
     must("if (!g_mutation_audit_wal().append(rec))", "AC1 gate consumes append", ev)
@@ -83,12 +83,12 @@ def main() -> int:
             fails.append("AC1: overflow record missing #3178 join key (mid)")
 
     # ── AC2: #3493 entry deny unchanged ─────────────────────────────────
-    idx3493 = ev.find("if (req_bits != 0 && ::aura::core::wal_slo::wal_append_fail_closed_active() &&")
-    if idx3493 < 0:
+    index_src = ev.find("if (req_bits != 0 && ::aura::core::wal_slo::wal_append_fail_closed_active() &&")
+    if index_src < 0:
         fails.append("AC2: #3493 entry deny if missing")
-    elif "wal_overflow_ring_full()" not in ev[idx3493 : idx3493 + 400]:
+    elif "wal_overflow_ring_full()" not in ev[index_src : index_src + 400]:
         fails.append("AC2: overflow full missing from entry deny")
-    elif "is_strict()" in ev[idx3493 : idx3493 + 400]:
+    elif "is_strict()" in ev[index_src : index_src + 400]:
         fails.append("AC2: entry deny ANDs is_strict() (#3493 regression)")
     must("#3109: fail-closed deny", "AC2 #3109 comment marker", ev)
 
@@ -112,10 +112,10 @@ def main() -> int:
     # ── AC6: test + linter lineage + no-invent ──────────────────────────
     for marker in ("3639 AC1", "3639 AC2", "3639 AC3", "3639 AC4", "3639 AC5"):
         must(marker, f"AC6 test marker {marker}", test)
-    must("mutation_wal_append_miss", "AC6 3109 linter carries 3639 rows", lint3109)
-    must("mutation_wal_append_miss", "AC6 3302 linter carries 3639 rows", lint3302)
-    must("wal_append_missed", "AC6 3109 linter miss-flag row", lint3109)
-    must("wal_append_missed", "AC6 3302 linter miss-flag row", lint3302)
+    must("mutation_wal_append_miss", "AC6 3109 linter carries 3639 rows", linter_check)
+    must("mutation_wal_append_miss", "AC6 3302 linter carries 3639 rows", linter_check_b)
+    must("wal_append_missed", "AC6 3109 linter miss-flag row", linter_check)
+    must("wal_append_missed", "AC6 3302 linter miss-flag row", linter_check_b)
     must("check_domain_core", "AC6 run_checks.py wiring", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3639.cpp").is_file():
         fails.append("AC6: test_issue_3639.cpp present (forbidden #81967)")

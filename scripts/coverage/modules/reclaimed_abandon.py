@@ -43,7 +43,7 @@ def main() -> int:
     spawn = _read("src/orch/agent_spawn.h")
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test = _read("tests/orch/test_join_drain_reclaim.cpp")
-    lint3297 = _read("scripts/coverage/modules/reclaimed_dtor_under_account.py")
+    linter_check = _read("scripts/coverage/modules/reclaimed_dtor_under_account.py")
 
     must("kReclaimedAbandonIssue = 3334", "AC1 stamp", spawn)
     must("reclaimed_abandon_total{0}", "AC1 counter at struct end", spawn)
@@ -58,7 +58,7 @@ def main() -> int:
     must("host_forget_reclaimed_risk_total", "AC2 forget path", spawn)
     must("reclaimed_dtor_under_account_total", "AC2 dtor path", spawn)
     must("ac3334_2_forget_path_unchanged", "AC2 test", test)
-    must("Issue #3297", "AC2 3297 linter retained", lint3297)
+    must("Issue #3297", "AC2 3297 linter retained", linter_check)
 
     must("if (!h.must_wait_reclaimed)", "AC3 Soft gate", spawn)
     must("ac3334_3_soft_zero_cost", "AC3 test", test)

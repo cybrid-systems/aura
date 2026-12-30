@@ -83,9 +83,9 @@ def main() -> int:
     must("aura_linear_fast_path_depth_or_densify_block()", "AC2 depth", move_win)
     must("escape_blocks_move_elision_for_current", "AC2 blocked-escape", move_win)
     must("ac3663_2_still_emit", "AC2 test", test)
-    p3519 = move_win.find("Issue #3519")
-    p3663 = move_win.find("Issue #3663")
-    if p3519 < 0 or p3663 < 0 or p3519 > p3663:
+    check_path = move_win.find("Issue #3519")
+    check_path_b = move_win.find("Issue #3663")
+    if check_path < 0 or check_path_b < 0 or check_path > check_path_b:
         fails.append("AC2: #3519 depth arm must stay before #3663 conjunct")
 
     must("ac3663_3_soft_still_elides", "AC3 test", test)

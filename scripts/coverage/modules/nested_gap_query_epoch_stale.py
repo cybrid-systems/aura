@@ -52,7 +52,7 @@ def main() -> int:
     we = _read("src/core/workspace_epoch.hh")
     hyg = _read("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
     rest = _read("tests/core/test_incremental_restamp.cpp")
-    l3312 = _read("scripts/coverage/modules/nested_return_not_triad.py")
+    linter_src = _read("scripts/coverage/modules/nested_return_not_triad.py")
 
     nest = mb.find("Issue #3312: production nested success may thin-hot-cone")
     nwin = mb[nest : nest + 2800] if nest >= 0 else ""
@@ -90,7 +90,7 @@ def main() -> int:
     must("ac3451_5_source_and_linter", "AC5 hygiene source", hyg)
     must("3451", "AC5 incremental restamp", rest)
     must("check_domain_observability", "AC5 wiring", wired_text)
-    must("force_query_epoch_stale_from_restamp_budget", "AC5 extend #3312 linter", l3312)
+    must("force_query_epoch_stale_from_restamp_budget", "AC5 extend #3312 linter", linter_src)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

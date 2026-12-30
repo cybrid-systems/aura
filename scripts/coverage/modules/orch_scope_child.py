@@ -171,13 +171,13 @@ def main() -> int:
             if ac_fn in test_text:
                 found_test = True
     if not found_test:
-        any_ac2631 = False
+        any_ac_hit = False
         for test_path in TEST_DIR.glob("test_*.cpp"):
             test_text = test_path.read_text(encoding="utf-8", errors="replace")
             if "ac2631_" in test_text:
-                any_ac2631 = True
+                any_ac_hit = True
                 break
-        if not any_ac2631:
+        if not any_ac_hit:
             failures.append("AC6: no test file has ac2631_* sections (#2631 call-site wiring test coverage missing)")
 
     if failures:

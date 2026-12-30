@@ -47,7 +47,7 @@ def main() -> int:
     gendocs = _read("scripts/tools/gen_docs.py")
     test = _read("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
     batch = _read("tests/compiler/test_mutate_batch.cpp")
-    l3191 = _read("scripts/coverage/manifests/compiler.json")
+    linter_src = _read("scripts/coverage/manifests/compiler.json")
 
     # AC1
     must("Issue #3239", "AC1 mutate cite", mut)
@@ -70,7 +70,7 @@ def main() -> int:
     # AC3
     if (ROOT / "scripts" / "coverage" / "checks" / "check_sv_hygiene_merr_surface_3218.py").is_file():
         fails.append("AC3: check_sv_hygiene_merr_surface_3218.py still present")
-    must_not("sv-add-coverpoint cannot", "AC3 3191 rewritten", l3191)
+    must_not("sv-add-coverpoint cannot", "AC3 3191 rewritten", linter_src)
     must("3239 AC3", "AC3 test", test)
 
     # AC4

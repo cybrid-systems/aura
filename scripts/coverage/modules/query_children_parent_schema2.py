@@ -99,8 +99,8 @@ def main() -> int:
     sr_body = qws[sr_b : sr_e if sr_e != -1 else sr_b + 3000] if sr_b != -1 else ""
     must("Issue #3862", "AC3862 stable-ref cite", sr_body)
     must("end_query_epoch_maybe_result", "AC3862 stable-ref finish", sr_body)
-    t3862 = _read("tests/compiler/test_query_result_full_provenance.cpp")
-    must("#3862", "AC3862 test AC", t3862)
+    test_src = _read("tests/compiler/test_query_result_full_provenance.cpp")
+    must("#3862", "AC3862 test AC", test_src)
 
     if fails:
         print(f"Issue #3827 linter FAILED ({len(fails)} rows):")

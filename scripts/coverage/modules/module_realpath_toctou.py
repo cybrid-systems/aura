@@ -99,7 +99,7 @@ def main() -> int:
     # search header so the runtime and the LSP resolve modules the same way.
     search = _read("src/compiler/module_search.hh")
     test = _read("tests/compiler/test_module_path_refuse.cpp")
-    l3265 = _read("scripts/coverage/modules/jit_fn_marker_atomic.py")
+    linter_src = _read("scripts/coverage/modules/jit_fn_marker_atomic.py")
 
     pos = loader.find("auto try_load = [](const std::string& full)")
     body_src = loader
@@ -140,7 +140,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3266", "AC5 extend 3265 linter", l3265)
+    must("3266", "AC5 extend 3265 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3266.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3266.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3266.cpp").is_file():

@@ -90,7 +90,7 @@ def main() -> int:
     ss = _read("src/serve/steal_safety.cpp")
     fc = _read("src/serve/fiber.cpp")
     test = _read("tests/serve/test_steal_complete_restamp_txn.cpp")
-    lint3072 = _read("scripts/coverage/modules/steal_enqueue_sole_gate.py")
+    linter_check = _read("scripts/coverage/modules/steal_enqueue_sole_gate.py")
 
     # ── G1: resume path enters the invariant check before swapcontext ──
     # Issue #4716: the resume head grew (fiber execution-context
@@ -173,7 +173,7 @@ def main() -> int:
 
     # ── G7: gate wiring + #3072 lineage preserved ──
     must("check_domain_compiler" in wired_text, "G7: run_checks.py gates linter")
-    must("Issue #3072" in lint3072, "G7: #3072 sole-enqueue linter preserved")
+    must("Issue #3072" in linter_check, "G7: #3072 sole-enqueue linter preserved")
 
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

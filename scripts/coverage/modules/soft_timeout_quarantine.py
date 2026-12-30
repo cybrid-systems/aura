@@ -46,7 +46,7 @@ def main() -> int:
     obs = _read("src/compiler/observability_metrics.h")
     aud = _read("src/compiler/typed_mutation_audit.h")
     t = _read("tests/compiler/test_solve_delta_unresolved_export.cpp")
-    lint3169 = _read("scripts/coverage/modules/solve_delta_partial_cleared.py")
+    linter_check = _read("scripts/coverage/modules/solve_delta_partial_cleared.py")
 
     must("kSoftTimeoutQuarantineIssue = 3331", "AC1 stamp", ixx)
     must("soft_quarantine_partial_goals_after_timeout", "AC1 helper decl", ixx)
@@ -94,7 +94,7 @@ def main() -> int:
     must("Issue #3331", "AC5 metrics cite", obs)
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("ac3331_5_source_and_linter", "AC5 test", t)
-    must("Issue #3169", "AC5 3169 linter retained", lint3169)
+    must("Issue #3169", "AC5 3169 linter retained", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

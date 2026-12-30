@@ -48,9 +48,9 @@ def main() -> int:
     flat = _read("src/compiler/evaluator_eval_flat.cpp")
     ev = _read("src/compiler/evaluator.ixx")
     env = _read("src/compiler/evaluator_env.cpp")
-    t3401 = _read("tests/core/test_arena_required_cover_no_value_only.cpp")
+    test_src = _read("tests/core/test_arena_required_cover_no_value_only.cpp")
     tir = _read("tests/compiler/test_ir.cpp")
-    l3401 = _read("scripts/coverage_eval_flat_hot_path.py")
+    linter_src = _read("scripts/coverage_eval_flat_hot_path.py")
     stripped = _strip(flat)
 
     must("kEvalFlatSymInternIssue = 3457", "AC1 stamp", ev)
@@ -90,9 +90,9 @@ def main() -> int:
     if re.search(r"\bclassify_eval_value_tag\s*\(", stripped):
         fails.append("AC4: classify_eval_value_tag reintroduced (#2616)")
 
-    must("string_intern_by_sym_.lookup(v.sym_id, cached)", "AC1 extend 3401 test", t3401)
+    must("string_intern_by_sym_.lookup(v.sym_id, cached)", "AC1 extend 3401 test", test_src)
     must("test_literal_string_sym_intern", "AC1 eval_flat fixture", tir)
-    must("check_domain_misc", "AC1 reuse 3401 linter", l3401)
+    must("check_domain_misc", "AC1 reuse 3401 linter", linter_src)
     must("check_domain_misc", "AC5 wiring", wired_text)
     if "schema-3457" in ev or "schema-3457" in flat:
         fails.append("AC5: new schema-3457 query key")

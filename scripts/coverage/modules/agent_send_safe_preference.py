@@ -76,8 +76,8 @@ def main() -> int:
     spawn = _read("src/orch/agent_spawn.h")
     prim = _read("src/compiler/evaluator_primitives_agent.cpp")
     test = _read("tests/orch/test_orch_obs_facade.cpp")
-    lint3013 = _read("scripts/coverage/modules/agent_send_handoff_required.py")
-    lint3212 = _read("scripts/coverage/modules/mailbox_handoff_dual_track.py")
+    linter_check = _read("scripts/coverage/modules/agent_send_handoff_required.py")
+    linter_check_b = _read("scripts/coverage/modules/mailbox_handoff_dual_track.py")
 
     fails.extend(_scan_production_agent_send())
     must("kAgentSendSafePreferenceIssue = 3336", "AC1 stamp", spawn)
@@ -107,8 +107,8 @@ def main() -> int:
 
     must("HandoffRequired", "AC4", spawn)
     must("ac3336_4_unstamped_still_handoff_required", "AC4 test", test)
-    must("Issue #3013", "AC4 #3013 linter retained", lint3013)
-    must("Issue #3212", "AC4 #3212 linter retained", lint3212)
+    must("Issue #3013", "AC4 #3013 linter retained", linter_check)
+    must("Issue #3212", "AC4 #3212 linter retained", linter_check_b)
 
     must("check_domain_orch", "AC5 wiring", wired_text)
     must("check_domain_orch", "AC5 #3013 wired", wired_text)

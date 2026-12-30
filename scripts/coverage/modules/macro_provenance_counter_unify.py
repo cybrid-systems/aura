@@ -47,7 +47,7 @@ def main() -> int:
     me = _read("src/compiler/macro_expansion.cpp")
     fiber = _read("src/compiler/evaluator_fiber_mutation.cpp")
     test = _read("tests/compiler/test_clone_provenance_per_evaluator.cpp")
-    l2810 = _read("scripts/coverage/modules/clone_provenance_per_evaluator.py")
+    linter_src = _read("scripts/coverage/modules/clone_provenance_per_evaluator.py")
 
     must("was_violation", "AC1 hook param", hdr)
     must("aura_bump_hygiene_violation_prevented_on_boundary_total", "AC1 accessor", hdr)
@@ -96,7 +96,7 @@ def main() -> int:
         "AC5: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    must("3260", "AC5 extend 2810 linter", l2810)
+    must("3260", "AC5 extend 2810 linter", linter_src)
     must("Issue #3260", "AC5 runtime stub", rt)
     if (ROOT / "tests" / "issues" / "test_issue_3260.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3260.cpp per #81967")

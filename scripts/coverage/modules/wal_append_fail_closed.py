@@ -47,7 +47,7 @@ def main() -> int:
     ev = _read("src/compiler/evaluator_security.cpp")
     sec = _read("src/compiler/evaluator_primitives_security.cpp")
     test = _read("tests/compiler/test_security_posture_trail.cpp")
-    lint3056 = _read("scripts/coverage/modules/wal_append_fail_slo.py")
+    linter_check = _read("scripts/coverage/modules/wal_append_fail_slo.py")
 
     # ── AC1: Soft/Off zero cost + helper + ring ──────────────────────────
     must("wal_append_fail_closed_active", "AC1 helper declared", slo)
@@ -164,7 +164,7 @@ def main() -> int:
             fails.append(f"AC5: docs/design/{f.name} present (forbidden #1655)")
     # #3056 lineage preserved in gate wiring context
     must("check_domain_core", "AC5 3056 linter lineage", wired_text)
-    must("3056", "AC5 3056 lineage in 3056 linter", lint3056)
+    must("3056", "AC5 3056 lineage in 3056 linter", linter_check)
     must("3109 AC5", "AC5 test marker", test)
 
     if fails:

@@ -44,7 +44,7 @@ def main() -> int:
     hh = _read("src/core/cpp26_contract_stats.h")
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_hot_contract_placement.cpp")
-    lint3106 = _read("scripts/coverage/modules/hot_contract_harden.py")
+    linter_check = _read("scripts/coverage/modules/hot_contract_harden.py")
 
     start = soa.find("IRInstructionView view_at(")
     nxt = soa.find("add_block", start) if start >= 0 else -1
@@ -68,8 +68,8 @@ def main() -> int:
     must("3043 AC1", "AC3 3043", test)
     must("AURA_HOT_CHECK_CONSTEXPR", "AC3 constexpr kept", soa)
     must("check_domain_misc", "AC3 3106 linter still wired", wired_text)
-    must("3106", "AC3 3106 linter not deleted", lint3106)
-    if "view_at body contains AURA_HOT_CHECK" in lint3106:
+    must("3106", "AC3 3106 linter not deleted", linter_check)
+    if "view_at body contains AURA_HOT_CHECK" in linter_check:
         fails.append("AC3: do not weaken hot_contract_harden.py")
 
     must("check_domain_misc", "AC4 wiring", wired_text)

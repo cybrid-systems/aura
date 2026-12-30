@@ -41,7 +41,7 @@ def main() -> int:
     hh = _read("src/core/cpp26_contract_stats.h")
     q = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_hot_contract_placement.cpp")
-    lint3106 = _read("scripts/coverage/modules/hot_contract_harden.py")
+    linter_check = _read("scripts/coverage/modules/hot_contract_harden.py")
 
     must("Issue #3313", "AC1 header", hh)
     must("kHotContractProductionHardenIssue = 3313", "AC1 stamp", hh)
@@ -64,7 +64,7 @@ def main() -> int:
 
     must("check_domain_misc", "AC4 wiring", wired_text)
     must("3313 AC4", "AC4 test", test)
-    must("3313", "AC4 3106 lineage", lint3106)
+    must("3313", "AC4 3106 lineage", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC4: linter must be gated by run_checks.py (both gated)", wired_text)

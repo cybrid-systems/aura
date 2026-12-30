@@ -51,7 +51,7 @@ def main() -> int:
     cap = _read("tests/core/test_stable_ref_tenant_capture.cpp")
     t = _read("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
     l3000 = _read("scripts/coverage/manifests/compiler.json")
-    l3230 = _read("scripts/coverage/modules/query_stable_restamp_lag_hard_reject.py")
+    linter_src = _read("scripts/coverage/modules/query_stable_restamp_lag_hard_reject.py")
 
     must("kRestampHotConeBudgetIssue = 3259", "AC1 issue", restamp)
     must("restamp_hot_cone_budget", "AC1 cap helper", restamp)
@@ -96,7 +96,7 @@ def main() -> int:
     must("check_domain_core", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_compiler", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("3259", "AC5 extend 3000 linter", l3000)
-    must("3259", "AC5 extend 3230 linter", l3230)
+    must("3259", "AC5 extend 3230 linter", linter_src)
 
     if (ROOT / "tests" / "issues" / "test_issue_3259.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3259.cpp per #81967")

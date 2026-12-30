@@ -50,7 +50,7 @@ def main() -> int:
     obs = _read("src/compiler/evaluator_primitives_obs_jit.cpp")
     batch = _read("tests/compiler/test_linear_batch.cpp")
     steal = _read("tests/compiler/test_linear_provenance_steal_gc_closed_loop.cpp")
-    l3261 = _read("scripts/coverage/modules/flush_mutation_boundary_toctou.py")
+    linter_src = _read("scripts/coverage/modules/flush_mutation_boundary_toctou.py")
 
     pos = gc.find("void Evaluator::probe_linear_ownership_at_gc_safepoint()")
     end = gc.find("void Evaluator::resync_linear_jit_gc_roots_after_invalidate", pos)
@@ -118,7 +118,7 @@ def main() -> int:
         wired_text,
     )
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3262", "AC5 extend 3261 linter", l3261)
+    must("3262", "AC5 extend 3261 linter", linter_src)
     if (ROOT / "tests" / "issues" / "test_issue_3262.cpp").is_file():
         fails.append("AC5: forbidden tests/issues/test_issue_3262.cpp per #81967")
     if (ROOT / "tests" / "compiler" / "test_issue_3262.cpp").is_file():
