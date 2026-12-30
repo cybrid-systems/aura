@@ -58,6 +58,16 @@ using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
 using aura::compiler::types::as_float;
 using aura::compiler::types::as_int;
+
+// Per-thread CPU time in nanoseconds (CLOCK_THREAD_CPUTIME_ID): excludes OS
+// scheduler descheduled time when parallel CI tests saturate the runner,
+// while still counting all real CPU work performed by this thread.
+std::int64_t thread_cpu_ns() noexcept {
+    std::timespec ts{};
+    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<std::int64_t>(ts.tv_sec) * 1'000'000'000LL +
+           static_cast<std::int64_t>(ts.tv_nsec);
+}
 using aura::compiler::types::as_string_idx;
 using aura::compiler::types::EvalValue;
 using aura::compiler::types::is_bool;
@@ -511,7 +521,6 @@ static void ac4474_dynamic_reclaim_trigger() {
 // it, and it only bounds the #4525 burst-doubling escalation.
 static void ac4474r3_large_heap_window() {
     std::println("\n--- #4474 r3: window scales on multi-million live heaps ---");
-    using clock = std::chrono::steady_clock;
 
     // Reopen repro shape: hold N live pairs in a global, force one mark
     // so the window reflects the live set, then time reps calls of a
@@ -543,17 +552,15 @@ static void ac4474r3_large_heap_window() {
               "4474 r3: live list builds (n=" + std::to_string(n) + ")");
         (void)ev.reclaim_tw_unreachable({}, {});
         const auto trigger = ev.file_heap_allocs_trigger_for_test();
-        const auto t0 = clock::now();
+        const auto t0 = thread_cpu_ns();
         auto re = cs.eval("(drive empty " + std::to_string(kReps) + ")");
-        const auto t1 = clock::now();
+        const auto t1 = thread_cpu_ns();
         auto ra = cs.eval("(drive alloc " + std::to_string(kReps) + ")");
-        const auto t2 = clock::now();
+        const auto t2 = thread_cpu_ns();
         CHECK(static_cast<bool>(re) && static_cast<bool>(ra),
               "4474 r3: drive loops eval (n=" + std::to_string(n) + ")");
-        const auto ms = [](clock::duration d) {
-            return std::chrono::duration<double, std::milli>(d).count();
-        };
-        return Sample{trigger, ms(t2 - t1) * 1000.0 / kReps, ms(t1 - t0) * 1000.0 / kReps};
+        return Sample{trigger, static_cast<double>(t2 - t1) / 1000.0 / kReps,
+                      static_cast<double>(t1 - t0) / 1000.0 / kReps};
     };
 
     // Timing on a shared CI runner is one-sided noisy (a descheduled
@@ -1233,12 +1240,12 @@ static void ac4350_top_level_capture() {
                 return -1.0;
             double best = 1e18;
             for (int rep = 0; rep < 3; ++rep) {
-                const auto t0 = std::chrono::steady_clock::now();
+                const auto t0 = thread_cpu_ns();
                 auto r = cs.eval("(run)");
-                const auto t1 = std::chrono::steady_clock::now();
+                const auto t1 = thread_cpu_ns();
                 if (!r)
                     return -1.0;
-                best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count());
+                best = std::min(best, static_cast<double>(t1 - t0) / 1e6);
             }
             return best;
         };
@@ -1289,12 +1296,12 @@ static void ac4350_top_level_capture() {
                 return -1.0;
             double best = 1e18;
             for (int rep = 0; rep < 3; ++rep) {
-                const auto t0 = std::chrono::steady_clock::now();
+                const auto t0 = thread_cpu_ns();
                 auto rr = c2.eval("(run)");
-                const auto t1 = std::chrono::steady_clock::now();
+                const auto t1 = thread_cpu_ns();
                 if (!rr)
                     return -1.0;
-                best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count());
+                best = std::min(best, static_cast<double>(t1 - t0) / 1e6);
             }
             return best;
         };
@@ -1417,10 +1424,9 @@ static void ac4599_call_resolve_cache() {
     }
 
     // AC5: relative budget — a 4000-define (f1 1) loop stays within 1.2x
-    // of the 0-define loop (min of 3 reps each; the per-call work is
-    // define-count independent after the cache). #4343/#4350/#4474.
+    // of the 0-define loop (min of 5 interleaved reps each; the per-call work
+    // is define-count independent after the cache). #4343/#4350/#4474.
     {
-        using clock = std::chrono::steady_clock;
         auto prog = [](int k) {
             std::string s = "(begin (define (f1_4599d x) x)";
             for (int i = 0; i < k; ++i)
@@ -1429,8 +1435,12 @@ static void ac4599_call_resolve_cache() {
                  "   (if (< i 20000) (begin (f1_4599d 1) (loop (+ i 1))) i))) (run4599d))";
             return s;
         };
-        // Interleaved reps: concurrent CI load inflates both sides; the
-        // per-side min tracks the true ratio.
+        // Interleaved reps measured in per-thread CPU time (not wall time):
+        // when a sibling test (e.g. test_mailbox_fiber_batch's 64-fiber soak)
+        // starts saturating the CI runner between rep 0 small and rep 0 big,
+        // wall-clock min captures an uncontended small and only contended bigs.
+        // CLOCK_THREAD_CPUTIME_ID excludes descheduled time while still
+        // counting all real per-define CPU work.
         CompilerService c_small;
         CompilerService c_big;
         auto r0s = c_small.eval(prog(0));
@@ -1438,21 +1448,21 @@ static void ac4599_call_resolve_cache() {
         CHECK(r0s && is_int(*r0s) && r0b && is_int(*r0b), "4599 AC5: define-count loops eval");
         double small = 1e18, big = 1e18;
         for (int rep = 0; rep < 5; ++rep) {
-            auto t0 = clock::now();
+            auto t0 = thread_cpu_ns();
             auto rs = c_small.eval("(run4599d)");
-            auto t1 = clock::now();
+            auto t1 = thread_cpu_ns();
             if (rs && is_int(*rs))
-                small = std::min(small, std::chrono::duration<double, std::milli>(t1 - t0).count());
-            t0 = clock::now();
+                small = std::min(small, static_cast<double>(t1 - t0) / 1e6);
+            t0 = thread_cpu_ns();
             auto rb = c_big.eval("(run4599d)");
-            t1 = clock::now();
+            t1 = thread_cpu_ns();
             if (rb && is_int(*rb))
-                big = std::min(big, std::chrono::duration<double, std::milli>(t1 - t0).count());
+                big = std::min(big, static_cast<double>(t1 - t0) / 1e6);
         }
         CHECK(small > 0 && big > 0, "4599 AC5: both define-count loops eval");
         CHECK(big < 1.2 * small + 2.0, "4599 AC5: 4000-define loop within 1.2x of 0-define (" +
-                                           std::to_string(big) + " ms vs " + std::to_string(small) +
-                                           " ms)");
+                                           std::to_string(big) + " ms CPU vs " +
+                                           std::to_string(small) + " ms CPU)");
     }
 
     // AC6: the same-pool SymId chain read (phase 3) must keep the string
@@ -1718,11 +1728,9 @@ static void ac4714_fiber_string_arena() {
     const auto mint_us = std::chrono::duration_cast<std::chrono::microseconds>(
                              std::chrono::steady_clock::now() - tn0)
                              .count();
-    const auto t0 = std::chrono::steady_clock::now();
+    const auto t0 = thread_cpu_ns();
     const auto remap10k = ev.publish_fiber_string_arena(fid10k);
-    const auto promote_us =
-        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0)
-            .count();
+    const auto promote_us = (thread_cpu_ns() - t0) / 1000LL;
     CHECK(remap10k.size() == 10000, "4714 AC3: 10000 nursery strings promoted");
     const auto key10k_ok =
         remap10k.size() == 10000 && ev.copy_string_heap_at(remap10k.back()) == "key-9999";
@@ -1741,11 +1749,9 @@ static void ac4714_fiber_string_arena() {
         for (int i = 0; i < 10000; ++i)
             (void)fresh.mint("key-" + std::to_string(i));
         ::aura::compiler::LockedStringHeap target(std::pmr::new_delete_resource(), nullptr);
-        const auto tf0 = std::chrono::steady_clock::now();
+        const auto tf0 = thread_cpu_ns();
         const auto r = fresh.publish_into(target);
-        fresh_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                       std::chrono::steady_clock::now() - tf0)
-                       .count();
+        fresh_us = (thread_cpu_ns() - tf0) / 1000LL;
         CHECK(r.remap.size() == 10000 && target.size() == 10000,
               "4714 AC3: the fresh-heap control promotes the same 10k batch");
     }
@@ -1818,11 +1824,9 @@ static void ac4714_fiber_string_arena() {
     for (int i = 0; i < 100000; ++i)
         (void)ev.fiber_arena_mint(fidDrop, "drop-" + std::to_string(i));
     const auto rss1 = rss_kb();
-    const auto td0 = std::chrono::steady_clock::now();
+    const auto td0 = thread_cpu_ns();
     ev.drop_fiber_string_arena(fidDrop);
-    const auto drop_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                             std::chrono::steady_clock::now() - td0)
-                             .count();
+    const auto drop_us = (thread_cpu_ns() - td0) / 1000LL;
     CHECK(ev.fiber_arena_count() == 0, "4714 AC4: drop removes the arena from the table");
     CHECK(drop_us < 5000, "4714 AC4: 100k-slot arena release is wholesale (measured " +
                               std::to_string(drop_us) + " us)");
@@ -2142,15 +2146,10 @@ static void ac4714r2_production_mint_no_lock() {
     // 2018 us for the same work). CPU time does not count descheduled time,
     // so contention cancels; a per-slot payload copy is real work and still
     // shows in every window.
-    std::timespec tp0{};
-    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &tp0);
+    const auto tp0 = thread_cpu_ns();
     const auto published0 = ev.publish_fiber_slab(kBaseFid);
     const auto published1 = ev.publish_fiber_slab(kBaseFid + 1);
-    std::timespec tp1{};
-    ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &tp1);
-    const auto publish_us =
-        (static_cast<long long>(tp1.tv_sec) - static_cast<long long>(tp0.tv_sec)) * 1'000'000LL +
-        (static_cast<long long>(tp1.tv_nsec) - static_cast<long long>(tp0.tv_nsec)) / 1'000LL;
+    const auto publish_us = (thread_cpu_ns() - tp0) / 1000LL;
     const auto free1 = ev.string_heap_free_slots();
     CHECK(!published0.empty() && !published1.empty(),
           "4714R2 AC2: publish returns the slots of the batch it closes");
