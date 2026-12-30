@@ -1992,16 +1992,21 @@ void Scheduler::run() {
                     metrics_.io_events_processed.fetch_add(1, std::memory_order_relaxed);
                 }
 
-                // Issue #3553: eventfd / IO-thread wake bypasses force-safepoint.
-                // If any Fiber holds an outermost Guard (process-wide held count > 0),
-                // the waking Fiber must defer resume by one cooperative edge so it
-                // hits check_gc_safepoint next and consumes force_safepoint_requested_
-                // before the held-boundary Fiber is forced off-CPU by GC compact
-                // (silent corruption: held workspace_mtx_ + active mutate). Reuses
-                // #3133 consume path: Fiber::check_gc_safepoint sees
-                // last_yield_reason_ == MutationBoundary + force_safepoint_requested_=true
-                // and force-fails closed. Single atomic load + branch — zero-cost when
-                // no Fiber holds the boundary (Soft / Off / quiescent path).
+                // Issue #6336 (clarifies #3553): an eventfd / IO wake is NOT a
+                // delayed-resume gate. A Fiber legitimately parked on BlockingIO
+                // cannot hold an outermost Guard: Fiber::yield rejects BlockingIO
+                // (and soft-window non-Explicit parks) while this-fiber boundary
+                // depth/held > 0 (#2200/#4721/#4853), and resume invariants reject
+                // a stolen/held boundary. So resuming the woken Fiber does not let a
+                // boundary holder bypass force-safepoint. When some Fiber still holds
+                // an outermost Guard (process-wide held > 0), conservatively mark the
+                // waking Fiber's force_safepoint_requested_ so its next cooperative
+                // edge consumes it via #3133 (Fiber::check_gc_safepoint / poll), and
+                // count the event; we do not tag YieldReason::MutationBoundary
+                // (#3765) and do not hold the Fiber off the run queue. Safety for the
+                // holder itself comes from workspace_mtx_ / region locks plus park
+                // rejection, not from delaying this Fiber. Single atomic load +
+                // branch — zero-cost when no Fiber holds the boundary.
                 if (aura_process_mutation_boundary_held_count() > 0 &&
                     fiber->last_yield_reason() != YieldReason::MutationBoundary) {
                     // Issue #3765: keep force-safepoint intent; do not tag
