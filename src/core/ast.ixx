@@ -35,6 +35,7 @@ module;
 #include "core/provenance_tracker.hh"   // #2125: maybe_stamp_stable_ref_isolation_tenant
 #include "core/flatast_restamp.hh"      // FlatAST decomp step 1: RestampPolicy SSOT
 #include "core/owned_shared_mutex.hh"   // FlatAST decomp step 1: OwnedSharedMutex
+#include "core/atomic_fence_port.h"     // Issue #6346: seqlock barriers (GCC 16 TSan port)
 #include "core/flatast_domains.hh"      // FlatAST decomp map (agent blast-radius)
 #include "core/flatast_domain_views.hh" // FlatAST decomp step 4: Storage/Index views
 #include "reflect/node_tag_names.hh"    // Wave B1: shared NodeTag names
@@ -1635,9 +1636,18 @@ export class FlatAST {
     public:
         explicit SoaSeqlockWriteSection(std::atomic<std::uint64_t>& epoch) noexcept
             : epoch_(epoch) {
-            epoch_.fetch_add(1, std::memory_order_release);
+            // Issue #6346: writers hold flatast_mutex_ exclusively, so there
+            // is a single writer per section and the epoch is even on entry.
+            // The release RMW publishes odd; the release fence orders every
+            // subsequent column write after the odd marker on weak memory.
+            const auto old = epoch_.fetch_add(1, std::memory_order_release);
+            contract_assert((old & 1u) == 0u);
+            aura::util::thread_fence(std::memory_order_release);
         }
-        ~SoaSeqlockWriteSection() { epoch_.fetch_add(1, std::memory_order_release); }
+        ~SoaSeqlockWriteSection() {
+            const auto old = epoch_.fetch_add(1, std::memory_order_release);
+            contract_assert((old & 1u) == 1u);
+        }
         SoaSeqlockWriteSection(const SoaSeqlockWriteSection&) = delete;
         SoaSeqlockWriteSection& operator=(const SoaSeqlockWriteSection&) = delete;
         SoaSeqlockWriteSection(SoaSeqlockWriteSection&&) = delete;
@@ -5817,9 +5827,14 @@ public:
                 continue;
             }
             NodeView v = assemble_nodeview(id);
-            const auto e1 = soa_write_epoch_.load(std::memory_order_acquire);
-            if (e0 == e1)
+            // Issue #6346: the acquire fence keeps the column reads above
+            // from sinking past the closing epoch sample on arm64.
+            aura::util::thread_fence(std::memory_order_acquire);
+            const auto e1 = soa_write_epoch_.load(std::memory_order_relaxed);
+            if (e0 == e1) {
+                contract_assert((e1 & 1u) == 0u);
                 return v; // stable window: all columns from one generation
+            }
             soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
         }
         // Writers keep winning (pathological contention): take the shared
@@ -5963,9 +5978,12 @@ public:
                 continue;
             }
             NodeView view = assemble_nodeview_core(id);
-            const auto epoch_after = soa_write_epoch_.load(std::memory_order_acquire);
-            if (epoch_before == epoch_after)
+            aura::util::thread_fence(std::memory_order_acquire);
+            const auto epoch_after = soa_write_epoch_.load(std::memory_order_relaxed);
+            if (epoch_before == epoch_after) {
+                contract_assert((epoch_after & 1u) == 0u);
                 return view;
+            }
             soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
         }
         return get_soa_safe(id);
@@ -6077,9 +6095,12 @@ public:
                 continue;
             }
             const auto kind = walk(load_fast);
-            const auto epoch_after = soa_write_epoch_.load(std::memory_order_acquire);
-            if (epoch_before == epoch_after)
+            aura::util::thread_fence(std::memory_order_acquire);
+            const auto epoch_after = soa_write_epoch_.load(std::memory_order_relaxed);
+            if (epoch_before == epoch_after) {
+                contract_assert((epoch_after & 1u) == 0u);
                 return kind;
+            }
             soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
         }
         return walk(load_core);
@@ -6327,7 +6348,8 @@ public:
             for (const auto& pending_let : pending)
                 results.emplace_back(pending_let.node_id, std::uint8_t{2});
         }
-        if (soa_write_epoch_.load(std::memory_order_acquire) != epoch0 ||
+        aura::util::thread_fence(std::memory_order_acquire);
+        if (soa_write_epoch_.load(std::memory_order_relaxed) != epoch0 ||
             let_bind_ticket_.load(std::memory_order_acquire) != ticket0)
             return false;
         for (const auto& [node_id, kind] : results) {
@@ -7136,15 +7158,22 @@ public:
                 lock_ = std::unique_lock<std::shared_mutex>(ast->flatast_mutex_.mutable_get());
             // Issue #3868: open the seqlock section (even→odd) once the
             // exclusive SoA lock is held — external batch writers join
-            // the same epoch model as add_node/clear.
-            if (ast_ && lock_.owns_lock())
-                ast_->soa_write_epoch_.fetch_add(1, std::memory_order_release);
+            // the same epoch model as add_node/clear. Issue #6346: writer
+            // holds flatast_mutex_ exclusively (single writer); fence the
+            // odd publish before payload writes on weak memory.
+            if (ast_ && lock_.owns_lock()) {
+                const auto old = ast_->soa_write_epoch_.fetch_add(1, std::memory_order_release);
+                contract_assert((old & 1u) == 0u);
+                aura::util::thread_fence(std::memory_order_release);
+            }
         }
         ~SoAWriteGuard() {
             // Issue #3868: close the seqlock section (odd→even). The
             // owns_lock() check keeps moved-from guards bump-free.
-            if (ast_ && lock_.owns_lock())
-                ast_->soa_write_epoch_.fetch_add(1, std::memory_order_release);
+            if (ast_ && lock_.owns_lock()) {
+                const auto old = ast_->soa_write_epoch_.fetch_add(1, std::memory_order_release);
+                contract_assert((old & 1u) == 1u);
+            }
         }
         SoAWriteGuard(const SoAWriteGuard&) = delete;
         SoAWriteGuard& operator=(const SoAWriteGuard&) = delete;
@@ -7158,8 +7187,10 @@ public:
                 // Issue #3868: release-bump a section this guard still owns
                 // before adopting o's lock, so every acquisition has exactly
                 // one matching release bump (epoch stays even at rest).
-                if (ast_ && lock_.owns_lock())
-                    ast_->soa_write_epoch_.fetch_add(1, std::memory_order_release);
+                if (ast_ && lock_.owns_lock()) {
+                    const auto old = ast_->soa_write_epoch_.fetch_add(1, std::memory_order_release);
+                    contract_assert((old & 1u) == 1u);
+                }
                 ast_ = o.ast_;
                 lock_ = std::move(o.lock_);
                 o.ast_ = nullptr;
