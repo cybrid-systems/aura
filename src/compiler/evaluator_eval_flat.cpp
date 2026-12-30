@@ -21457,7 +21457,7 @@ void Evaluator::snapshot_shadowed_import_cell(const std::string& name, std::uint
         return;
     if (import_cell_shadows.contains(name))
         return;
-    ImportCellShadow5314 row;
+    ImportCellShadow row;
     row.cell = cell;
     row.original = cells()[static_cast<std::size_t>(cell)];
     // The id alone is not enough. must-deopt / retire drop or poison this

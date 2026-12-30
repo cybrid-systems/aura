@@ -24729,14 +24729,14 @@ private:
     // closure object is kept as well: the child publication retires or
     // must-deopts that generation (#4779), and writing the bare id back
     // is then an invalid closure.
-    struct ImportCellShadow5314 {
+    struct ImportCellShadow {
         std::uint64_t cell = 0;
         types::EvalValue original{};
         bool have_closure = false;
         ClosureId closure_id = 0;
         Closure closure_copy{};
     };
-    std::unordered_map<std::string, ImportCellShadow5314> import_cell_shadows;
+    std::unordered_map<std::string, ImportCellShadow> import_cell_shadows;
     void snapshot_shadowed_import_cell(const std::string& name, std::uint64_t cell);
     void restore_shadowed_import_cells() noexcept;
 };

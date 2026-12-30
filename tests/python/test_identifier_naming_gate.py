@@ -96,6 +96,31 @@ class TestIdentifierScan(unittest.TestCase):
         finally:
             path.unlink(missing_ok=True)
 
+    def test_camelcase_and_letter_attached_issue_numbers_blocked(self) -> None:
+        text = (
+            "struct TwMetaSlot5066 {};\n"
+            "struct FbHotState5838 {};\n"
+            "int c4089 = 0;\n"
+            "int ac4388_sentinel_a_ = 0;\n"
+            "int kUsage5400 = 0;\n"
+        )
+        found = self.m.scan_text("src/compiler/demo.cpp", text)
+        names = {name for _, name in found}
+        for bad in ("TwMetaSlot5066", "FbHotState5838", "c4089", "ac4388_sentinel_a_", "kUsage5400"):
+            self.assertIn(bad, names)
+
+    def test_hex_literals_and_non_issue_numbers_allowed(self) -> None:
+        text = (
+            "constexpr unsigned kMask = 0x5066u;\n"
+            "constexpr unsigned long long kHash = 0x106aa070ULL;\n"
+            "int buf4096 = 0;\n"
+            "int pow2523 = 0;\n"
+            "int register_eval_p104 = 0;\n"
+            "int iso8601_fmt = 0;\n"
+        )
+        found = self.m.scan_text("src/compiler/demo.cpp", text)
+        self.assertEqual(found, [])
+
 
 if __name__ == "__main__":
     unittest.main()

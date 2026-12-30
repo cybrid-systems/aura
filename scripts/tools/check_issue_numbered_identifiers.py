@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Reject newly introduced issue-numbered identifiers on changed lines.
+"""Reject issue-numbered identifiers (snake_case, CamelCase, and letter-attached).
 
-Part of v0.3.14 W0 (#6143). Unlike check_new_test_files.py (path names only),
-this gate inspects added/modified lines and blocks new identifiers carrying a
-standalone 3-4 digit issue token (`foo_6122`, `g_2310_force`, `AURA_CAP`,
-`test_4855_case`). Coverage:
+Part of v0.3.14 W0 (#6143), hardened to close CamelCase/letter-attached gaps
+(e.g. ``TwMetaSlot5066``, ``FbHotState5838``, ``c4089``, ``ac4388_sentinel_a_``)
+and enforce zero backlog across production code and scripts.
 
+Coverage:
   * C/C++ identifiers (functions, variables, members, macros, namespaces) in
-    .c/.cc/.cpp/.cxx/.h/.hh/.hpp/.ipp/.inc/.ixx/.cppm, with comments and string
-    literals ignored;
-  * CTest names in `add_test(NAME ...)` and CMake `function(...)`/`macro(...)`;
-  * Python identifiers (all NAME tokens, including `def test_*`), with
+    .c/.cc/.cpp/.cxx/.h/.hh/.hpp/.ipp/.inc/.ixx/.cppm, with comments, string
+    literals, and 0x hex literals ignored;
+  * CTest names in ``add_test(NAME ...)`` and CMake ``function(...)``/``macro(...)``;
+  * Python identifiers (all NAME tokens, including ``def test_*``), with
     comments and strings ignored;
-  * Aura definition names under lib/ and tests/suite, plus `(test-file "...")`
-    paths; `(hash "issue" N)` metadata is never touched.
+  * Aura definition names under lib/ and tests/suite, plus ``(test-file "...")``
+    paths; ``(hash "issue" N)`` metadata is never touched.
 
-Only lines added/modified versus origin/main (plus staged, unstaged and
-untracked files in gate mode; staged only with --cached) are checked, so the
-historical backlog does not block unrelated edits. Provenance belongs in
-comments, commit messages or `(hash "issue" N)` metadata.
+Enforcement:
+  * ``src/``, ``lib/``, ``scripts/``, ``tools/``, and ``build.py`` are scanned
+    in full (zero-backlog hard gate) in gate mode.
+  * Other scoped trees (``tests/``, ``cmake/``, ``.github/``) check lines
+    added/modified versus origin/main (plus staged, unstaged, and untracked
+    files in gate mode; staged only with --cached).
 
 Whitelist: the only numeric names allowed are genuinely standard / protocol /
 algorithm constants. Each entry needs a written reason below. There is no
@@ -57,16 +59,61 @@ IDENTIFIER_WHITELIST: dict[str, str] = {
     "K-EXC-5118": "Aura exception reason code",
     "B-uuid-2026-07-18-A": "UUID fixture format variant",
     "docs-archive-pre-2026-06": "historical docs archive date label",
+    "pow2523": "Ed25519 field arithmetic exponent (2^252 - 3), not an issue id",
+    "rfc822": "RFC 822 datetime format name",
+    "rfc4180": "RFC 4180 CSV standard name",
 }
+
+# Standard powers of two, round limits, and calendar years that may
+# legitimately appear inside CamelCase/letter-attached names (e.g. buf4096,
+# walk5000, y2026). Standalone delimited tokens like foo_2048 are still
+# checked unless whitelisted.
+NON_ISSUE_EMBEDDED_NUMS: frozenset[str] = frozenset(
+    {
+        "1000",
+        "1024",
+        "1500",
+        "2000",
+        "2020",
+        "2021",
+        "2022",
+        "2023",
+        "2024",
+        "2025",
+        "2026",
+        "2027",
+        "2028",
+        "2029",
+        "2048",
+        "3000",
+        "4000",
+        "4096",
+        "5000",
+        "8000",
+        "8080",
+        "8192",
+    }
+)
+
+NON_ISSUE_STANDARD_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9])(?:iso8601|rfc4180|rfc3339|rfc2822|rfc5322|poly1305|ieee754|utf16|utf32|sha256|sha384|sha512|aes128|aes192|aes256|blake2|ed25519|x25519|curve25519)",
+    re.IGNORECASE,
+)
 
 CPP_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".ipp", ".inc", ".ixx", ".cppm"}
 PY_EXTS = {".py"}
 AURA_EXTS = {".aura"}
 CMAKE_NAMES = {"CMakeLists.txt"}
 SCAN_PREFIXES = ("src/", "lib/", "tests/", "scripts/", "cmake/", "tools/", ".github/")
+SCAN_EXACT_FILES = {"build.py"}
+ZERO_BACKLOG_PREFIXES = ("src/", "lib/", "scripts/", "tools/")
+ZERO_BACKLOG_FILES = {"build.py"}
 
-IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-ISSUE_TOKEN_RE = re.compile(r"(?:^|_)issue_?[0-9]{3,4}(?:_|$)|(?:^|_)[0-9]{3,4}(?:_|$)")
+# Require a non-alphanumeric boundary before C/C++ identifiers so 0x5066 hex
+# literals are never mis-tokenized as ``x5066``.
+IDENT_RE = re.compile(r"(?<![0-9A-Za-z_])[A-Za-z_][A-Za-z0-9_]*")
+EMBEDDED_4DIGIT_RE = re.compile(r"(?<![0-9])[0-9]{4}(?![0-9])")
+PREFIXED_ISSUE_RE = re.compile(r"(?:^|_)(?:issue_?|ac)[0-9]{3,4}(?:_|$|[A-Z])", re.IGNORECASE)
 AURA_WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_:?!*+\-/]*")
 AURA_DEFINE_RE = re.compile(r"\(\s*(?:export\s+)?(?:define|define-syntax)\s+\(?\s*([^\s()\[\]{}]+)")
 AURA_TEST_FILE_RE = re.compile(r"\(\s*test-file\s+\"([^\"]+)\"")
@@ -83,11 +130,26 @@ def norm(path: str) -> str:
 
 
 def has_issue_number(name: str) -> bool:
-    """True when *name* carries an issue-number token (3-4 digits) or issue_ prefix."""
+    """True when *name* carries an issue-number token (delimited or CamelCase/letter-attached)."""
     if name in IDENTIFIER_WHITELIST:
         return False
-    # Aura names may contain ':' / '-' / '?'; inspect alphanumeric segments.
-    return any(re.fullmatch(r"[0-9]{3,4}", seg) for seg in re.split(r"[^A-Za-z0-9]+", name))
+    # 1. Delimited 3-4 digit segment (e.g. foo_6122, g_2310_force, test-4855).
+    if any(re.fullmatch(r"[0-9]{3,4}", seg) for seg in re.split(r"[^A-Za-z0-9]+", name)):
+        return True
+    # 2. Explicit issue/ac prefix with 3-4 digits (e.g. issue5066, ac4388_sentinel_a_).
+    if PREFIXED_ISSUE_RE.search(name):
+        return True
+    # 3. CamelCase or letter-attached 4-digit issue number (e.g. TwMetaSlot5066,
+    #    FbHotState5838, c4089, kUsage5400, schema3137).
+    if not NON_ISSUE_STANDARD_RE.search(name):
+        for m in EMBEDDED_4DIGIT_RE.finditer(name):
+            num = m.group(0)
+            if num in NON_ISSUE_EMBEDDED_NUMS:
+                continue
+            val = int(num)
+            if 1000 <= val <= 9999:
+                return True
+    return False
 
 
 def _strip_cpp(text: str) -> list[str]:
@@ -418,7 +480,20 @@ def collect_changed_lines(mode: str = "gate") -> dict[str, set[int] | None]:
 
 
 def _is_scoped(path: str) -> bool:
-    return path.startswith(SCAN_PREFIXES) or Path(path).name in CMAKE_NAMES or path.endswith(".cmake")
+    return (
+        path.startswith(SCAN_PREFIXES)
+        or path in SCAN_EXACT_FILES
+        or Path(path).name in CMAKE_NAMES
+        or path.endswith(".cmake")
+    )
+
+
+def collect_zero_backlog_paths() -> dict[str, set[int] | None]:
+    """Return every tracked file in zero-backlog trees (src/lib/scripts/tools/build.py)."""
+    out = _git(["ls-files", *ZERO_BACKLOG_PREFIXES, *sorted(ZERO_BACKLOG_FILES)])
+    if out is None:
+        raise RuntimeError("git ls-files failed; refusing to skip zero-backlog identifier check")
+    return {norm(rel): None for rel in out.splitlines() if rel.strip()}
 
 
 def scan_worktree(paths: dict[str, set[int] | None] | None = None) -> list[tuple[str, int, str]]:
@@ -448,17 +523,31 @@ def scan_worktree(paths: dict[str, set[int] | None] | None = None) -> list[tuple
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cached", action="store_true", help="staged changes only (pre-commit)")
+    ap.add_argument(
+        "--all",
+        action="store_true",
+        help="scan every tracked scoped file in full (including tests/)",
+    )
     args = ap.parse_args(argv)
     mode = "cached" if args.cached else "gate"
     try:
-        paths = collect_changed_lines(mode)
+        if args.all:
+            out = _git(["ls-files"])
+            if out is None:
+                raise RuntimeError("git ls-files failed")
+            paths: dict[str, set[int] | None] = {norm(r): None for r in out.splitlines() if r.strip()}
+        else:
+            paths = collect_changed_lines(mode)
+            if mode == "gate":
+                for rel in collect_zero_backlog_paths():
+                    paths[rel] = None
         findings = scan_worktree(paths)
     except RuntimeError as exc:
         print(f"issue-identifier check failed open: {exc}", file=sys.stderr)
         return 1
     if not findings:
         return 0
-    print("new issue-numbered identifier(s) blocked by docs/naming_convention.md:", file=sys.stderr)
+    print("issue-numbered identifier(s) blocked by docs/naming_convention.md:", file=sys.stderr)
     for rel, lineno, name in findings:
         print(f"  {rel}:{lineno}: {name}", file=sys.stderr)
     print(
