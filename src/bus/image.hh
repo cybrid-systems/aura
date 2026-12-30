@@ -11,14 +11,135 @@
 
 #include "bus/image_format.hh"
 
+#include "core/atomic_fence_port.h"
+
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <span>
 #include <string_view>
+#include <thread>
 
 namespace aura::bus {
+
+// Issue #6350: committed_gen is a shared-memory seqlock word. The header is
+// written once at build time except committed_gen; directory entries are
+// updated word-wise with atomic_ref so peers never race or tear. Odd =
+// writer holds the commit section; even = stable.
+inline std::uint64_t* committed_gen_ptr(std::span<const std::byte> image) noexcept {
+    return reinterpret_cast<std::uint64_t*>(const_cast<std::byte*>(image.data()) +
+                                            offsetof(ImageHeader, committed_gen));
+}
+
+inline std::uint64_t load_committed_gen(std::span<const std::byte> image,
+                                        std::memory_order order) noexcept {
+    if (image.size() < offsetof(ImageHeader, committed_gen) + sizeof(std::uint64_t))
+        return 0;
+    return std::atomic_ref<std::uint64_t>(*committed_gen_ptr(image)).load(order);
+}
+
+inline void store_committed_gen(std::span<std::byte> image, std::uint64_t gen,
+                                std::memory_order order) noexcept {
+    if (image.size() < offsetof(ImageHeader, committed_gen) + sizeof(std::uint64_t))
+        return;
+    std::atomic_ref<std::uint64_t>(*committed_gen_ptr(image)).store(gen, order);
+}
+
+static_assert(sizeof(SectionEntry) % sizeof(std::uint64_t) == 0);
+inline constexpr std::size_t kSectionEntryWords = sizeof(SectionEntry) / sizeof(std::uint64_t);
+
+inline SectionEntry load_section_entry_at(const std::byte* p) noexcept {
+    SectionEntry e{};
+    auto* dst = reinterpret_cast<std::byte*>(&e);
+    for (std::size_t i = 0; i < kSectionEntryWords; ++i) {
+        const auto* word = reinterpret_cast<const std::uint64_t*>(p) + i;
+        const std::uint64_t v = std::atomic_ref<std::uint64_t>(*const_cast<std::uint64_t*>(word))
+                                    .load(std::memory_order_relaxed);
+        std::memcpy(dst + i * sizeof(std::uint64_t), &v, sizeof(v));
+    }
+    return e;
+}
+
+inline void store_section_entry_at(std::byte* p, const SectionEntry& e) noexcept {
+    const auto* src = reinterpret_cast<const std::byte*>(&e);
+    for (std::size_t i = 0; i < kSectionEntryWords; ++i) {
+        std::uint64_t v = 0;
+        std::memcpy(&v, src + i * sizeof(std::uint64_t), sizeof(v));
+        auto* word = reinterpret_cast<std::uint64_t*>(p) + i;
+        std::atomic_ref<std::uint64_t>(*word).store(v, std::memory_order_relaxed);
+    }
+}
+
+inline SectionEntry load_entry_at(std::span<const std::byte> image, std::uint64_t at) noexcept {
+    if (at + sizeof(SectionEntry) > image.size())
+        return {};
+    return load_section_entry_at(image.data() + at);
+}
+
+inline void store_entry_at(std::span<std::byte> image, std::uint64_t at,
+                           const SectionEntry& e) noexcept {
+    if (at + sizeof(SectionEntry) > image.size())
+        return;
+    store_section_entry_at(image.data() + at, e);
+}
+
+inline bool verify_stable_gen(std::span<const std::byte> image, std::uint64_t g0) noexcept {
+    aura::util::thread_fence(std::memory_order_acquire);
+    return load_committed_gen(image, std::memory_order_relaxed) == g0;
+}
+
+// Issue #6350: odd-phase claim for multi-writer shared images. CAS even->odd
+// serializes writers across threads/processes; the release fence orders all
+// payload and directory writes after the odd marker; commit/rollback publish
+// the closing even generation with release.
+class ImageWriteGuard {
+public:
+    explicit ImageWriteGuard(std::span<std::byte> image) noexcept
+        : image_(image) {
+        if (image_.size() < sizeof(ImageHeader))
+            return;
+        auto gen = std::atomic_ref<std::uint64_t>(*committed_gen_ptr(image_));
+        std::uint64_t s = gen.load(std::memory_order_relaxed);
+        for (;;) {
+            if ((s & 1u) != 0u) {
+                std::this_thread::yield();
+                s = gen.load(std::memory_order_relaxed);
+                continue;
+            }
+            if (gen.compare_exchange_weak(s, s + 1u, std::memory_order_acq_rel,
+                                          std::memory_order_relaxed))
+                break;
+        }
+        gen_ = s;
+        active_ = true;
+        aura::util::thread_fence(std::memory_order_release);
+    }
+    ~ImageWriteGuard() { rollback(); }
+    ImageWriteGuard(const ImageWriteGuard&) = delete;
+    ImageWriteGuard& operator=(const ImageWriteGuard&) = delete;
+
+    [[nodiscard]] bool active() const noexcept { return active_; }
+    [[nodiscard]] std::uint64_t next_generation() const noexcept { return gen_ + 2u; }
+    void commit() noexcept {
+        if (!active_)
+            return;
+        store_committed_gen(image_, gen_ + 2u, std::memory_order_release);
+        active_ = false;
+    }
+    void rollback() noexcept {
+        if (!active_)
+            return;
+        store_committed_gen(image_, gen_, std::memory_order_release);
+        active_ = false;
+    }
+
+private:
+    std::span<std::byte> image_;
+    std::uint64_t gen_ = 0;
+    bool active_ = false;
+};
 
 enum class ImageStatus {
     Ok = 0,
@@ -101,8 +222,16 @@ inline constexpr std::string_view image_status_name(ImageStatus s) {
 
 inline ImageHeader load_header(std::span<const std::byte> image) {
     ImageHeader h{};
-    if (image.size() >= sizeof(ImageHeader))
-        std::memcpy(&h, image.data(), sizeof(ImageHeader));
+    if (image.size() >= sizeof(ImageHeader)) {
+        constexpr std::size_t kGenOff = offsetof(ImageHeader, committed_gen);
+        // Copy the immutable header fields around the atomically-updated
+        // committed_gen word so concurrent commits cannot tear the header.
+        std::memcpy(&h, image.data(), kGenOff);
+        h.committed_gen = load_committed_gen(image, std::memory_order_acquire);
+        std::memcpy(reinterpret_cast<std::byte*>(&h) + kGenOff + sizeof(std::uint64_t),
+                    image.data() + kGenOff + sizeof(std::uint64_t),
+                    sizeof(ImageHeader) - kGenOff - sizeof(std::uint64_t));
+    }
     return h;
 }
 
@@ -157,7 +286,7 @@ inline SectionEntry load_section_entry(std::span<const std::byte> image, std::ui
         return e;
     const std::uint64_t at = h.section_dir_off + index * sizeof(SectionEntry);
     if (at + sizeof(SectionEntry) <= image.size())
-        std::memcpy(&e, image.data() + at, sizeof(SectionEntry));
+        e = load_section_entry_at(image.data() + at);
     return e;
 }
 

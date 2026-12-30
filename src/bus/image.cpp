@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <vector>
 namespace aura::bus {
 namespace {
     constexpr bool in_bounds(std::uint64_t off, std::uint64_t len, std::uint64_t total) {
@@ -45,6 +46,42 @@ namespace {
         if (in_bounds(off, sizeof(T), image.size()))
             std::memcpy(&v, image.data() + off, sizeof(T));
         return v;
+    }
+    // Issue #6350: in-place constraint rewrites use word-wise relaxed atomics
+    // so concurrent readers copying the object cannot race or tear the bytes;
+    // the surrounding seqlock catches a generation change and retries.
+    void store_bytes_atomic(std::span<std::byte> image, std::uint64_t off, const void* src,
+                            std::size_t n) noexcept {
+        const auto* s = static_cast<const std::byte*>(src);
+        std::size_t i = 0;
+        for (; i + sizeof(std::uint64_t) <= n; i += sizeof(std::uint64_t)) {
+            std::uint64_t w = 0;
+            std::memcpy(&w, s + i, sizeof(w));
+            auto* p = reinterpret_cast<std::uint64_t*>(image.data() + off + i);
+            std::atomic_ref<std::uint64_t>(*p).store(w, std::memory_order_relaxed);
+        }
+        for (; i < n; ++i) {
+            auto* p = reinterpret_cast<std::uint8_t*>(image.data() + off + i);
+            std::atomic_ref<std::uint8_t>(*p).store(static_cast<std::uint8_t>(s[i]),
+                                                    std::memory_order_relaxed);
+        }
+    }
+    void load_bytes_atomic(std::span<const std::byte> image, std::uint64_t off, void* dst,
+                           std::size_t n) noexcept {
+        auto* d = static_cast<std::byte*>(dst);
+        std::size_t i = 0;
+        for (; i + sizeof(std::uint64_t) <= n; i += sizeof(std::uint64_t)) {
+            const auto* p = reinterpret_cast<const std::uint64_t*>(image.data() + off + i);
+            const std::uint64_t w = std::atomic_ref<std::uint64_t>(*const_cast<std::uint64_t*>(p))
+                                        .load(std::memory_order_relaxed);
+            std::memcpy(d + i, &w, sizeof(w));
+        }
+        for (; i < n; ++i) {
+            const auto* p = reinterpret_cast<const std::uint8_t*>(image.data() + off + i);
+            const std::uint8_t b = std::atomic_ref<std::uint8_t>(*const_cast<std::uint8_t*>(p))
+                                       .load(std::memory_order_relaxed);
+            d[i] = static_cast<std::byte>(b);
+        }
     }
     struct SectionView {
         bool present = false;
@@ -436,10 +473,18 @@ std::uint64_t committed_digest(std::span<const std::byte> image) {
     return hash;
 }
 std::uint64_t audit_count(std::span<const std::byte> image) {
-    SectionEntry e{};
-    if (!find_section(image, SectionKind::Audit, &e))
-        return 0;
-    return e.count;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto g0 = load_committed_gen(image, std::memory_order_acquire);
+        if ((g0 & 1u) != 0u)
+            continue;
+        SectionEntry e{};
+        if (!find_section(image, SectionKind::Audit, &e))
+            return 0;
+        if (!verify_stable_gen(image, g0))
+            continue;
+        return e.count;
+    }
+    return 0;
 }
 // #5378: source-carrier string table. Layout: a fixed entry array at the
 // section head (kStringSlots slots reserved by the builder), then inline
@@ -455,6 +500,9 @@ bool string_table_append(std::span<std::byte> image, std::string_view text, std:
             *why = msg;
         return false;
     };
+    ImageWriteGuard guard(image);
+    if (!guard.active())
+        return fail("image header is missing");
     SectionEntry e{};
     if (!find_section(image, SectionKind::StringTable, &e))
         return fail("string table section is missing");
@@ -497,8 +545,8 @@ bool string_table_append(std::span<std::byte> image, std::string_view text, std:
                                         sizeof(StringTableEntry), e.digest);
     if (aligned_len != 0)
         digest = fnv_continue(image, e.offset + byte_off, aligned_len, digest);
-    ImageHeader h = load_header(image);
-    const std::uint64_t next_gen = h.committed_gen + 2;
+    const ImageHeader h = load_header(image);
+    const std::uint64_t next_gen = guard.next_generation();
     e.length = byte_off + aligned_len;
     e.count += 1;
     e.generation = next_gen;
@@ -513,27 +561,33 @@ bool string_table_append(std::span<std::byte> image, std::string_view text, std:
     }
     if (at == 0)
         return fail("string table directory entry vanished");
-    std::memcpy(image.data() + at, &e, sizeof(e));
-    std::atomic_thread_fence(std::memory_order_release);
-    h.committed_gen = next_gen;
-    std::memcpy(image.data(), &h, sizeof(h));
+    store_entry_at(image, at, e);
+    guard.commit();
     *index = e.count - 1;
     return true;
 }
 bool string_table_read(std::span<const std::byte> image, std::uint64_t index,
                        std::string_view* text) {
-    SectionEntry e{};
-    if (!find_section(image, SectionKind::StringTable, &e))
-        return false;
-    if (index >= e.count || e.element_size != sizeof(StringTableEntry))
-        return false;
-    const StringTableEntry ent =
-        load_at<StringTableEntry>(image, e.offset + index * e.element_size);
-    if (!in_bounds(ent.off, ent.len, e.length))
-        return false;
-    *text =
-        std::string_view(reinterpret_cast<const char*>(image.data() + e.offset + ent.off), ent.len);
-    return true;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto g0 = load_committed_gen(image, std::memory_order_acquire);
+        if ((g0 & 1u) != 0u)
+            continue;
+        SectionEntry e{};
+        if (!find_section(image, SectionKind::StringTable, &e))
+            return false;
+        if (index >= e.count || e.element_size != sizeof(StringTableEntry))
+            return false;
+        const StringTableEntry ent =
+            load_at<StringTableEntry>(image, e.offset + index * e.element_size);
+        if (!in_bounds(ent.off, ent.len, e.length))
+            return false;
+        if (!verify_stable_gen(image, g0))
+            continue;
+        *text = std::string_view(reinterpret_cast<const char*>(image.data() + e.offset + ent.off),
+                                 ent.len);
+        return true;
+    }
+    return false;
 }
 bool audit_append(std::span<std::byte> image, AuditRecord* record, std::string* why) {
     const auto fail = [&](const char* text) {
@@ -543,6 +597,9 @@ bool audit_append(std::span<std::byte> image, AuditRecord* record, std::string* 
     };
     if (record == nullptr)
         return fail("null audit record");
+    ImageWriteGuard guard(image);
+    if (!guard.active())
+        return fail("image header is missing");
     SectionEntry e{};
     if (!find_section(image, SectionKind::Audit, &e))
         return fail("audit section is missing");
@@ -556,8 +613,7 @@ bool audit_append(std::span<std::byte> image, AuditRecord* record, std::string* 
         if (record->seq <= last.seq)
             return fail("audit sequence does not increase");
     }
-    ImageHeader h = load_header(image);
-    const std::uint64_t next_gen = h.committed_gen + 2;
+    const std::uint64_t next_gen = guard.next_generation();
     record->generation = next_gen;
     std::memcpy(image.data() + e.offset + e.length, record, sizeof(*record));
     const std::uint64_t old_length = e.length;
@@ -580,10 +636,8 @@ bool audit_append(std::span<std::byte> image, AuditRecord* record, std::string* 
     }
     if (at == 0)
         return fail("audit directory entry vanished");
-    std::memcpy(image.data() + at, &e, sizeof(e));
-    std::atomic_thread_fence(std::memory_order_release);
-    h.committed_gen = next_gen;
-    std::memcpy(image.data(), &h, sizeof(h));
+    store_entry_at(image, at, e);
+    guard.commit();
     return true;
 }
 bool constraint_write(std::span<std::byte> image, std::uint64_t version,
@@ -593,6 +647,9 @@ bool constraint_write(std::span<std::byte> image, std::uint64_t version,
             *why = text;
         return false;
     };
+    ImageWriteGuard guard(image);
+    if (!guard.active())
+        return fail("image header is missing");
     SectionEntry e{};
     if (!find_section(image, SectionKind::Constraints, &e))
         return fail("constraints section is missing");
@@ -614,36 +671,48 @@ bool constraint_write(std::span<std::byte> image, std::uint64_t version,
     ch.object_off = sizeof(ConstraintSetHeader);
     ch.object_len = blob.size();
     ch.schema = 1;
-    std::memcpy(image.data() + e.offset, &ch, sizeof(ch));
+    store_bytes_atomic(image, e.offset, &ch, sizeof(ch));
     if (!blob.empty())
-        std::memcpy(image.data() + e.offset + sizeof(ch), blob.data(), blob.size());
-    ImageHeader h = load_header(image);
-    const std::uint64_t next_gen = h.committed_gen + 2;
+        store_bytes_atomic(image, e.offset + sizeof(ch), blob.data(), blob.size());
+    const std::uint64_t next_gen = guard.next_generation();
     e.length = sizeof(ch) + blob.size();
     e.count = 0;
     e.generation = next_gen;
     e.digest = fnv_section(image, e.offset, e.length);
-    std::memcpy(image.data() + at, &e, sizeof(e));
-    std::atomic_thread_fence(std::memory_order_release);
-    h.committed_gen = next_gen;
-    std::memcpy(image.data(), &h, sizeof(h));
+    store_entry_at(image, at, e);
+    guard.commit();
     return true;
 }
 bool constraint_read(std::span<const std::byte> image, std::uint64_t* version,
                      std::span<const std::byte>* blob) {
-    SectionEntry e{};
-    if (!find_section(image, SectionKind::Constraints, &e) ||
-        e.length < sizeof(ConstraintSetHeader))
-        return false;
-    ConstraintSetHeader ch{};
-    std::memcpy(&ch, image.data() + e.offset, sizeof(ch));
-    if (ch.object_off < sizeof(ConstraintSetHeader) || ch.object_off > e.length ||
-        ch.object_len > e.length - ch.object_off)
-        return false;
-    if (version)
-        *version = ch.version;
-    if (blob)
-        *blob = {image.data() + e.offset + ch.object_off, static_cast<std::size_t>(ch.object_len)};
-    return true;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto g0 = load_committed_gen(image, std::memory_order_acquire);
+        if ((g0 & 1u) != 0u)
+            continue;
+        SectionEntry e{};
+        if (!find_section(image, SectionKind::Constraints, &e) ||
+            e.length < sizeof(ConstraintSetHeader))
+            return false;
+        ConstraintSetHeader ch{};
+        load_bytes_atomic(image, e.offset, &ch, sizeof(ch));
+        if (ch.object_off < sizeof(ConstraintSetHeader) || ch.object_off > e.length ||
+            ch.object_len > e.length - ch.object_off)
+            return false;
+        // Issue #6350: copy the blob into a per-thread snapshot inside the
+        // seqlock window so the returned span cannot race a later in-place
+        // constraint rewrite.
+        thread_local std::vector<std::byte> snapshot;
+        snapshot.resize(static_cast<std::size_t>(ch.object_len));
+        if (!snapshot.empty())
+            load_bytes_atomic(image, e.offset + ch.object_off, snapshot.data(), snapshot.size());
+        if (!verify_stable_gen(image, g0))
+            continue;
+        if (version)
+            *version = ch.version;
+        if (blob)
+            *blob = {snapshot.data(), snapshot.size()};
+        return true;
+    }
+    return false;
 }
 } // namespace aura::bus

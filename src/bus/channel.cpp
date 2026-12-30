@@ -30,8 +30,7 @@ namespace {
                 h.section_dir_off + static_cast<std::uint64_t>(i) * sizeof(SectionEntry);
             if (at + sizeof(SectionEntry) > image.size())
                 return kNoEntry;
-            SectionEntry e{};
-            std::memcpy(&e, image.data() + at, sizeof(e));
+            const SectionEntry e = load_entry_at(image, at);
             if (e.kind <= static_cast<std::uint32_t>(SectionKind::Tasks)) {
                 if (!section_entry_sane_for(image, static_cast<SectionKind>(e.kind), e))
                     return kNoEntry;
@@ -86,7 +85,7 @@ namespace {
         std::uint64_t element = expected_element_size(section_for(channel));
         const std::uint64_t entry_at = find_entry_offset(image, section_for(channel));
         if (entry_at != kNoEntry) {
-            const SectionEntry se = load_at<SectionEntry>(image, entry_at);
+            const SectionEntry se = load_entry_at(image, entry_at);
             if (se.element_size != 0)
                 element = se.element_size;
         }
@@ -122,10 +121,9 @@ namespace {
                     // fail the next peer's validation (#5128 persistent image).
                     if (p.node != kImageNoIndex) {
                         const std::uint64_t nat = find_entry_offset(image, SectionKind::Nodes);
-                        SectionEntry ne{};
                         if (nat == kNoEntry)
                             return fail("patch node outside the node section");
-                        std::memcpy(&ne, image.data() + nat, sizeof(ne));
+                        const SectionEntry ne = load_entry_at(image, nat);
                         if (p.node >= ne.count)
                             return fail("patch node outside the node section");
                     }
@@ -183,62 +181,83 @@ SectionKind section_for(Channel channel) {
 }
 
 bool channel_view(std::span<const std::byte> image, Channel channel, ChannelView* out) {
-    const std::uint64_t at = find_entry_offset(image, section_for(channel));
-    if (at == kNoEntry)
-        return false;
-    SectionEntry e{};
-    std::memcpy(&e, image.data() + at, sizeof(e));
-    // Issue #5503: re-check right before publishing the view - a writable
-    // peer can rewrite the entry between the directory walk and this copy.
-    if (!section_entry_sane_for(image, section_for(channel), e))
-        return false;
-    out->generation = e.generation;
-    out->count = e.count;
-    out->offset = e.offset;
-    out->length = e.length;
-    out->element_size = e.element_size;
-    return true;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto g0 = load_committed_gen(image, std::memory_order_acquire);
+        if ((g0 & 1u) != 0u)
+            continue;
+        const std::uint64_t at = find_entry_offset(image, section_for(channel));
+        if (at == kNoEntry)
+            return false;
+        const SectionEntry e = load_entry_at(image, at);
+        // Issue #5503: re-check right before publishing the view - a writable
+        // peer can rewrite the entry between the directory walk and this copy.
+        if (!section_entry_sane_for(image, section_for(channel), e))
+            return false;
+        if (!verify_stable_gen(image, g0))
+            continue;
+        out->generation = e.generation;
+        out->count = e.count;
+        out->offset = e.offset;
+        out->length = e.length;
+        out->element_size = e.element_size;
+        return true;
+    }
+    return false;
 }
 
 bool channel_reserve(std::span<std::byte> image, Channel channel, std::uint64_t bytes,
                      std::uint64_t* offset, std::string* why) {
-    const std::uint64_t at = find_entry_offset(image, section_for(channel));
-    if (at == kNoEntry) {
-        if (why)
-            *why = "channel section is missing";
-        return false;
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto g0 = load_committed_gen(image, std::memory_order_acquire);
+        if ((g0 & 1u) != 0u)
+            continue;
+        const std::uint64_t at = find_entry_offset(image, section_for(channel));
+        if (at == kNoEntry) {
+            if (why)
+                *why = "channel section is missing";
+            return false;
+        }
+        const SectionEntry e = load_entry_at(image, at);
+        if (!section_entry_sane_for(image, section_for(channel), e)) {
+            if (why)
+                *why = "corrupt channel directory";
+            return false;
+        }
+        if (bytes == 0) {
+            if (why)
+                *why = "empty reservation";
+            return false;
+        }
+        if (e.length > e.capacity || bytes > e.capacity - e.length) {
+            if (why)
+                *why = "channel capacity exhausted";
+            return false;
+        }
+        if (!verify_stable_gen(image, g0))
+            continue;
+        *offset = e.offset + e.length;
+        return true;
     }
-    SectionEntry e{};
-    std::memcpy(&e, image.data() + at, sizeof(e));
-    if (!section_entry_sane_for(image, section_for(channel), e)) {
-        if (why)
-            *why = "corrupt channel directory";
-        return false;
-    }
-    if (bytes == 0) {
-        if (why)
-            *why = "empty reservation";
-        return false;
-    }
-    if (e.length > e.capacity || bytes > e.capacity - e.length) {
-        if (why)
-            *why = "channel capacity exhausted";
-        return false;
-    }
-    *offset = e.offset + e.length;
-    return true;
+    if (why)
+        *why = "generation changed while reserving";
+    return false;
 }
 
 bool channel_commit(std::span<std::byte> image, Channel channel, std::uint64_t offset,
                     std::uint64_t bytes, std::uint64_t* generation, std::string* why) {
+    ImageWriteGuard guard(image);
+    if (!guard.active()) {
+        if (why)
+            *why = "image header is missing";
+        return false;
+    }
     const std::uint64_t at = find_entry_offset(image, section_for(channel));
     if (at == kNoEntry) {
         if (why)
             *why = "channel section is missing";
         return false;
     }
-    SectionEntry e{};
-    std::memcpy(&e, image.data() + at, sizeof(e));
+    SectionEntry e = load_entry_at(image, at);
     if (!section_entry_sane_for(image, section_for(channel), e)) {
         if (why)
             *why = "corrupt channel directory";
@@ -265,8 +284,7 @@ bool channel_commit(std::span<std::byte> image, Channel channel, std::uint64_t o
     if (!validate_records(image, channel, offset, bytes, e.count, why))
         return false;
 
-    ImageHeader h = load_header(image);
-    const std::uint64_t next_gen = h.committed_gen + 2;
+    const std::uint64_t next_gen = guard.next_generation();
     const std::uint64_t old_length = e.length;
     e.length += bytes;
     e.count += static_cast<std::uint32_t>(bytes / element);
@@ -278,34 +296,31 @@ bool channel_commit(std::span<std::byte> image, Channel channel, std::uint64_t o
         (old_length == 0 || e.digest == 0) ? fnv_bytes(image, e.offset, old_length) : e.digest;
     e.digest = fnv_continue(image, offset, bytes, prefix_digest);
     e.generation = next_gen;
-    std::memcpy(image.data() + at, &e, sizeof(e));
-    std::atomic_thread_fence(std::memory_order_release);
-    h.committed_gen = next_gen;
-    std::memcpy(image.data(), &h, sizeof(h));
+    store_entry_at(image, at, e);
+    guard.commit();
     *generation = next_gen;
     return true;
 }
 
 bool channel_read(std::span<const std::byte> image, Channel channel, ChannelCursor* cursor,
                   std::span<const std::byte>* records, bool* snapshot, std::string* why) {
-    const std::uint64_t at = find_entry_offset(image, section_for(channel));
-    if (at == kNoEntry) {
-        if (why)
-            *why = "channel section is missing";
-        return false;
-    }
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        const ImageHeader h = load_header(image);
-        if ((h.committed_gen & 1u) != 0)
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto g0 = load_committed_gen(image, std::memory_order_acquire);
+        if ((g0 & 1u) != 0u)
             continue;
-        SectionEntry e{};
-        std::memcpy(&e, image.data() + at, sizeof(e));
+        const std::uint64_t at = find_entry_offset(image, section_for(channel));
+        if (at == kNoEntry) {
+            if (why)
+                *why = "channel section is missing";
+            return false;
+        }
+        const SectionEntry e = load_entry_at(image, at);
         if (!section_entry_sane_for(image, section_for(channel), e)) {
             if (why)
                 *why = "corrupt channel directory";
             return false;
         }
-        if (e.generation > h.committed_gen)
+        if (e.generation > g0)
             continue;
         // #5385: same rule as the CatchUp control path — generations are
         // image-global, so a cursor at or below the section generation with
@@ -316,7 +331,9 @@ bool channel_read(std::span<const std::byte> image, Channel channel, ChannelCurs
         const std::uint64_t from_count = rebuild ? 0 : cursor->count;
         const std::uint64_t from = e.offset + from_count * e.element_size;
         const std::uint64_t len = (e.count - from_count) * e.element_size;
-        *records = {static_cast<const std::byte*>(image.data()) + from - e.offset + e.offset,
+        if (!verify_stable_gen(image, g0))
+            continue;
+        *records = {static_cast<const std::byte*>(image.data()) + from,
                     static_cast<std::size_t>(len)};
         *snapshot = rebuild;
         cursor->generation = e.generation;
