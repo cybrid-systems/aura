@@ -1903,10 +1903,10 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
                         std::string define_source;
                         {
                             Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+                            auto structural_guard = ws_flat->try_acquire_reader_lock();
                             auto soa_guard = ws_flat->try_acquire_soa_reader_lock();
                             std::shared_lock<std::shared_mutex> publish_guard(
                                 ws_flat->node_slot_publish_mutex());
-                            auto structural_guard = ws_flat->try_acquire_reader_lock();
                             aura::ast::NodeId node = aura::ast::NULL_NODE;
                             const auto source_node =
                                 call_site->target_source_node[slot].load(std::memory_order_acquire);

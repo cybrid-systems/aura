@@ -5697,8 +5697,9 @@ public:
                                               types::is_closure(evaluator_.cells()[ci]);
                         }
                         if (slot_is_closure) {
-                            ir_call_slots[name] = types::as_cell_id(*cell);
                             auto lv = ws_flat->get(v.child(0));
+                            IrCacheGate ir_gate(ir_cache_gate_);
+                            ir_call_slots[name] = types::as_cell_id(*cell);
                             slot_arity[name] = static_cast<int>(lv.params.size());
                         }
                     }
@@ -5715,7 +5716,10 @@ public:
                 auto existing = evaluator_.top_env().lookup(name);
                 if (!existing || !types::is_cell(*existing))
                     continue;
-                ir_value_cell_bindings_[name] = types::as_cell_id(*existing);
+                {
+                    IrCacheGate ir_gate(ir_cache_gate_);
+                    ir_value_cell_bindings_[name] = types::as_cell_id(*existing);
+                }
             }
         }
         // Issue #4228: Soft oneshot std/math (even?/odd?/positive?/zero?/…)
@@ -5753,13 +5757,17 @@ public:
                     // cell whose payload is not a closure. Skipping it made
                     // a workspace lambda lower the name to ConstI64 0.
                     // TopCellLoad reads this cell, including after set!.
+                    IrCacheGate ir_gate(ir_cache_gate_);
                     ir_value_cell_bindings_[name] = ci;
                     return;
                 }
                 const auto cid = types::as_closure_id(actual);
                 if (types::is_ir_closure_id(cid))
                     return;
-                ir_value_cell_bindings_[name] = ci;
+                {
+                    IrCacheGate ir_gate(ir_cache_gate_);
+                    ir_value_cell_bindings_[name] = ci;
+                }
                 return;
             }
             // Soft may inject a bare TW closure (not cell-wrapped). Wrap
@@ -5770,11 +5778,18 @@ public:
             const auto cid = types::as_closure_id(actual);
             if (types::is_ir_closure_id(cid))
                 return;
-            const auto ci = evaluator_.cells().size();
-            evaluator_.cells().push_back(actual);
+            std::size_t ci = 0;
+            {
+                std::scoped_lock<std::recursive_mutex> cell_lk(evaluator_.cells_storage_mutex());
+                ci = evaluator_.cells().size();
+                evaluator_.cells().push_back(actual);
+            }
             // Re-bind as cell so later TW lookups stay consistent with IR.
             evaluator_.top_env().bind(name, types::make_cell(static_cast<std::uint64_t>(ci)));
-            ir_value_cell_bindings_[name] = ci;
+            {
+                IrCacheGate ir_gate(ir_cache_gate_);
+                ir_value_cell_bindings_[name] = ci;
+            }
         };
         // Issue #4632: this walk used to re-scan the WHOLE env on every
         // call. A workspace :switch into a workspace that has had one
@@ -5816,8 +5831,11 @@ public:
             "even?", "odd?", "positive?", "negative?", "zero?",
         };
         for (const char* pred : kSoftMathPreds) {
-            if (ir_value_cell_bindings_.count(pred))
-                continue;
+            {
+                IrCacheGate ir_gate(ir_cache_gate_);
+                if (ir_value_cell_bindings_.count(pred))
+                    continue;
+            }
             // Issue #4632: Env::lookup answers the same question through the
             // env's O(1) binding index; lookup_binding is a linear reverse
             // scan over the whole env (quadratic over a switch loop).
@@ -8403,10 +8421,10 @@ public:
         {
             if (closure_f != nullptr && closure_p != nullptr &&
                 closure_body_id < closure_f->size()) {
+                auto structural_guard = closure_f->try_acquire_reader_lock();
                 auto soa_guard = closure_f->try_acquire_soa_reader_lock();
                 std::shared_lock<std::shared_mutex> publish_guard(
                     closure_f->node_slot_publish_mutex());
-                auto structural_guard = closure_f->try_acquire_reader_lock();
                 auto cur = closure_body_id;
                 for (int hop = 0; hop < ::aura::scale::kBits64 && cur != aura::ast::NULL_NODE;
                      ++hop) {
@@ -8533,9 +8551,9 @@ public:
         if (cf == nullptr || cp == nullptr || body_id >= cf->size())
             return {};
         Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+        auto structural_guard = cf->try_acquire_reader_lock();
         auto soa_guard = cf->try_acquire_soa_reader_lock();
         std::shared_lock<std::shared_mutex> publish_guard(cf->node_slot_publish_mutex());
-        auto structural_guard = cf->try_acquire_reader_lock();
         auto cur = static_cast<aura::ast::NodeId>(body_id);
         for (int hop = 0; hop < ::aura::scale::kOneTwentyEight && cur != aura::ast::NULL_NODE &&
                           cur < cf->size();
@@ -8606,9 +8624,9 @@ public:
         std::string source;
         std::uint32_t loop_body_nparams = 0;
         {
+            auto structural_guard = live_flat.try_acquire_reader_lock();
             auto soa_guard = live_flat.try_acquire_soa_reader_lock();
             std::shared_lock<std::shared_mutex> publish_guard(live_flat.node_slot_publish_mutex());
-            auto structural_guard = live_flat.try_acquire_reader_lock();
             if (live_flat.generation() != expected_generation || loop_body >= live_flat.size() ||
                 define_id >= live_flat.size() ||
                 live_flat.tag(loop_body) != aura::ast::NodeTag::Lambda ||
@@ -8702,9 +8720,9 @@ public:
         std::uint64_t flat_generation = 0;
         {
             Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+            auto structural_guard = cf->try_acquire_reader_lock();
             auto soa_guard = cf->try_acquire_soa_reader_lock();
             std::shared_lock<std::shared_mutex> publish_guard(cf->node_slot_publish_mutex());
-            auto structural_guard = cf->try_acquire_reader_lock();
             if (body_id >= cf->size())
                 return std::nullopt;
             flat_generation = cf->generation();

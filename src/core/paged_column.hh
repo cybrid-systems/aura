@@ -1072,11 +1072,15 @@ public:
             return *this;
         }
         Ref& operator=(const Ref& o) { return *this = static_cast<T>(o); }
-        Ref& operator|=(T v) {
+        Ref& operator|=(T v)
+            requires std::integral<T>
+        {
             (void)col_->fetch_or(i_, v);
             return *this;
         }
-        Ref& operator&=(T v) {
+        Ref& operator&=(T v)
+            requires std::integral<T>
+        {
             const T prev = col_->load(i_, std::memory_order_acquire);
             col_->store(i_, static_cast<T>(prev & v));
             return *this;
@@ -1112,8 +1116,9 @@ public:
         std::atomic_ref<T>(*slot).store(v, order);
         mark_(i);
     }
-    [[nodiscard]] T fetch_or(size_type i, T v,
-                             std::memory_order order = std::memory_order_acq_rel) {
+    [[nodiscard]] T fetch_or(size_type i, T v, std::memory_order order = std::memory_order_acq_rel)
+        requires std::integral<T>
+    {
         materialize_ro_();
         contract_assert(i < size_.load(std::memory_order_acquire));
         T* const slot = ensure_slot_(i);
@@ -2098,6 +2103,16 @@ concept AddressStableColumn = requires {
     { c[i] };
     c.read_page_ptr(page);
 } && C::kAddressStableOnAppend;
+
+// Issue #6332: compile-time gate for scalar SoA columns concurrently read by
+// executing fibers while mutations or rollbacks rewrite slots in place.
+template <class C>
+concept ConcurrentReadableColumn =
+    AddressStableColumn<C> && std::atomic_ref<typename C::value_type>::is_always_lock_free &&
+    requires(C& mc, const C& c, std::size_t i, typename C::value_type v) {
+        { c.load(i, std::memory_order_acquire) } -> std::same_as<typename C::value_type>;
+        { mc.store(i, v, std::memory_order_release) };
+    };
 
 // NOLINTEND(bugprone-branch-clone, bugprone-easily-swappable-parameters,
 // cppcoreguidelines-owning-memory, cppcoreguidelines-pro-bounds-array-to-pointer-decay,

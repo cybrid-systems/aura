@@ -2214,9 +2214,11 @@ public:
     // column access takes flatast_mutex_. Do not assume lock-free
     // concurrent add_node vs tag_[id] (reallocation race).
     cow::AtomicPagedColumn<NodeTag> tag_;
-    cow::PagedTrackedColumn<std::int64_t> int_val_;
-    cow::PagedTrackedColumn<double> float_val_;
-    cow::PagedTrackedColumn<SymId> sym_id_;
+    // Issue #6332: atomic paged scalar columns for lock-free concurrent reads
+    // across executing fibers and in-place rebind/rollback writes.
+    cow::AtomicPagedColumn<std::int64_t> int_val_;
+    cow::AtomicPagedColumn<double> float_val_;
+    cow::AtomicPagedColumn<SymId> sym_id_;
     // Issue #220/#221/#2036: per-node children — fully PCV-backed.
     // Each node has its own PersistentChildVector<NodeId> (COW /
     // immutable; src/core/persistent_child_vector.hh). Accessors
@@ -5900,10 +5902,10 @@ public:
         const auto pcount = param_count_[id];
         return NodeView{
             .id = id,
-            .tag = tag_[id],
-            .int_value = int_val_[id],
-            .float_value = float_val_[id],
-            .sym_id = sym_id_[id],
+            .tag = tag_.load(id, std::memory_order_acquire),
+            .int_value = int_val_.load(id, std::memory_order_acquire),
+            .float_value = float_val_.load(id, std::memory_order_acquire),
+            .sym_id = sym_id_.load(id, std::memory_order_acquire),
             .line = id < line_.size() ? line_[id] : 0,
             .col = id < col_.size() ? col_[id] : 0,
             .name_line = id < name_line_.size() ? name_line_[id] : 0,
@@ -5957,10 +5959,10 @@ public:
         const auto pcount = param_count_[node];
         return NodeView{
             .id = node,
-            .tag = tag_[node],
-            .int_value = int_val_[node],
-            .float_value = float_val_[node],
-            .sym_id = sym_id_[node],
+            .tag = tag_.load(node, std::memory_order_acquire),
+            .int_value = int_val_.load(node, std::memory_order_acquire),
+            .float_value = float_val_.load(node, std::memory_order_acquire),
+            .sym_id = sym_id_.load(node, std::memory_order_acquire),
             .line = 0,
             .col = 0,
             .type_id = 0u,
@@ -6396,8 +6398,10 @@ public:
         else if (!was_linear && now_linear)
             linear_ops_live_.fetch_add(1, std::memory_order_relaxed);
     }
-    std::int64_t& int_val(NodeId id) { return int_val_[id]; }
-    SymId& sym_id(NodeId id) { return sym_id_[id]; }
+    [[nodiscard]] cow::AtomicPagedColumn<std::int64_t>::Ref int_val(NodeId id) {
+        return int_val_[id];
+    }
+    [[nodiscard]] cow::AtomicPagedColumn<SymId>::Ref sym_id(NodeId id) { return sym_id_[id]; }
     // Const overloads so ASTContainer<const FlatAST, Id>
     // is satisfied (concept requires `ast.tag(id)` callable
     // on const ast). Used by find_first_node_with<Id, const
@@ -12810,13 +12814,18 @@ public:
         // silently no-op (the size check below) and the mutation
         // would vanish without a diagnostic.
         pre(id < int_val_.size()) {
-        int_val_[id] = val;
+        contract_assert(id < int_val_.size());
+        int_val_.store(id, val, std::memory_order_release);
     }
-    void set_float(NodeId id, double val) pre(id < float_val_.size()) { float_val_[id] = val; }
+    void set_float(NodeId id, double val) pre(id < float_val_.size()) {
+        contract_assert(id < float_val_.size());
+        float_val_.store(id, val, std::memory_order_release);
+    }
     void set_sym(NodeId id, SymId val) pre(id < sym_id_.size()) {
+        contract_assert(id < sym_id_.size());
         // Issue #5659: a symbol rewrite can change set!/capture resolution.
         bump_let_bind_ticket();
-        sym_id_[id] = val;
+        sym_id_.store(id, val, std::memory_order_release);
     }
     // Capability require count for DefineModule nodes
     std::uint32_t cap_require_count(NodeId id) const {
@@ -13135,6 +13144,15 @@ static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<NodeTag>>);
 static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<std::uint8_t>>);
 static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<std::uint16_t>>);
 static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<std::uint32_t>>);
+// Issue #6332: scalar AST columns must satisfy ConcurrentReadableColumn
+// (address-stable paged storage + lock-free atomic acquire/release access).
+static_assert(std::atomic<double>::is_always_lock_free,
+              "Issue #6332: double atomics must be lock-free on target platform");
+static_assert(cow::ConcurrentReadableColumn<cow::AtomicPagedColumn<NodeTag>>);
+static_assert(cow::ConcurrentReadableColumn<cow::AtomicPagedColumn<std::int64_t>>);
+static_assert(cow::ConcurrentReadableColumn<cow::AtomicPagedColumn<double>>);
+static_assert(cow::ConcurrentReadableColumn<cow::AtomicPagedColumn<SymId>>);
+static_assert(!cow::ConcurrentReadableColumn<cow::PagedTrackedColumn<std::int64_t>>);
 static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<std::int64_t>>);
 static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<double>>);
 static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<SymId>>);

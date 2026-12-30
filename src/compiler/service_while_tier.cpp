@@ -121,9 +121,9 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
             bool shape_bad = false;
             {
                 Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+                auto structural_guard = cf->try_acquire_reader_lock();
                 auto soa_guard = cf->try_acquire_soa_reader_lock();
                 std::shared_lock<std::shared_mutex> publish_guard(cf->node_slot_publish_mutex());
-                auto structural_guard = cf->try_acquire_reader_lock();
                 if (node_id >= cf->size() || cf->is_free_slot(node_id)) {
                     shape_bad = true;
                 } else {
