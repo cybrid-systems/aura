@@ -26,7 +26,7 @@
 # the force-soa IR face runs is located at the top-level call site, not at
 # the failing expression in the body. The rc and stdout still match.
 i4899f_*.aura force-soa/* loc IR call-site location (#4909 follow-up)
-i4904_workflow_in_user_fn_statement.aura force-soa/load loc IR call-site location (#4909 follow-up)
+workflow_in_user_fn_statement.aura force-soa/load loc IR call-site location (#4909 follow-up)
 
 # Three-way gate (#5550). Measured against default/direct on this host.
 # --ir does not report the tree-walker statement-position error, and its
@@ -34,14 +34,14 @@ i4904_workflow_in_user_fn_statement.aura force-soa/load loc IR call-site locatio
 i4899*.aura ir * statement-position error stays on the tree walker (#4899)
 
 # evo's digest differs on --ir. --emit-c refuses evo: at the call (#5551).
-i4939_evo_core.aura ir stdout evo trial digest is host state
+evo_core_parity.aura ir stdout evo trial digest is host state
 
 # The arity error is raised after the module is stored. --emit-c still
 # writes the C, and the C image does not repeat the check (#5555).
-i5437_fixed_arity_closure_arg.aura aot-c rc runtime arity check is not in the C image (#5555)
-i5437_fixed_arity_closure_arg.aura aot-c loc runtime arity check is not in the C image (#5555)
-i5437_variadic_closure_arity.aura aot-c rc runtime arity check is not in the C image (#5555)
-i5437_variadic_closure_arity.aura aot-c loc runtime arity check is not in the C image (#5555)
+fixed_arity_closure_arg.aura aot-c rc runtime arity check is not in the C image (#5555)
+fixed_arity_closure_arg.aura aot-c loc runtime arity check is not in the C image (#5555)
+variadic_closure_arity.aura aot-c rc runtime arity check is not in the C image (#5555)
+variadic_closure_arity.aura aot-c loc runtime arity check is not in the C image (#5555)
 
 # A value the program never displayed is printed by the interpreter and
 # not by the C main. A whole-number float prints without the trailing .0.

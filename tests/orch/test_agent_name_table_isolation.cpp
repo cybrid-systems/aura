@@ -18,7 +18,7 @@
 // reservation stays held. Clean slots still replace (AC2/AC5).
 //
 // Note: AC4 (check_domain_orch.py --strict stays green) and
-// AC5 (existing agent_primitives_2011.aura + fiber_orch tests remain
+// AC5 (existing agent_primitives.aura + fiber_orch tests remain
 // green) are linter/integration checks; not duplicated here.
 
 #include "core/runtime_config.hh"
