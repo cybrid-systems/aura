@@ -6108,3 +6108,8 @@ add_dependencies(all_domain_test_targets test_occurrence_persist_seqlock_concurr
 aura_add_domain_test(test_evaluator_pin_seqlock)
 aura_domain_test_link_light(test_evaluator_pin_seqlock)
 add_dependencies(all_domain_test_targets test_evaluator_pin_seqlock)
+
+# Issue #6344: closure cache seqlock payload atomics, writer CAS, fences.
+aura_add_domain_test(test_jit_closure_cache_race)
+aura_domain_test_link_light(test_jit_closure_cache_race)
+add_dependencies(all_domain_test_targets test_jit_closure_cache_race)

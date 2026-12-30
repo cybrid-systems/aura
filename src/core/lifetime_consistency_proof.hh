@@ -48,6 +48,8 @@
 #ifndef AURA_CORE_LIFETIME_CONSISTENCY_PROOF_HH
 #define AURA_CORE_LIFETIME_CONSISTENCY_PROOF_HH
 
+#include "core/atomic_fence_port.h"
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -254,6 +256,8 @@ inline void lcp_overflow_publish(const void* eval_id, bool would_allow) noexcept
                                                      std::memory_order_acquire))
             break;
     }
+    // Issue #6344: keep payload stores after the odd marker on weak memory.
+    aura::util::thread_fence(std::memory_order_acq_rel);
     g_lcp_overflow_would_allow.store(would_allow ? 1 : 0, std::memory_order_relaxed);
     g_lcp_overflow_id.store(eval_id, std::memory_order_relaxed);
     g_lcp_overflow_seq.store(s + 2, std::memory_order_release);
@@ -268,7 +272,8 @@ inline void lcp_overflow_publish(const void* eval_id, bool would_allow) noexcept
             continue;
         const auto id = g_lcp_overflow_id.load(std::memory_order_relaxed);
         const auto allow = g_lcp_overflow_would_allow.load(std::memory_order_relaxed);
-        const auto s2 = g_lcp_overflow_seq.load(std::memory_order_acquire);
+        aura::util::thread_fence(std::memory_order_acquire);
+        const auto s2 = g_lcp_overflow_seq.load(std::memory_order_relaxed);
         if (s1 == s2)
             return id == eval_id && allow == 0;
     }

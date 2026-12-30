@@ -39,6 +39,19 @@ static int64_t test_fn(int64_t* /*locals*/, uint32_t argc) {
     return static_cast<int64_t>(argc);
 }
 
+// Distinct callees that encode both their identity and observed argument/env
+// values so a torn (closure_id, fn, counts) snapshot is detected immediately.
+static int64_t tagged_fn_a(int64_t* locals, uint32_t argc) {
+    if (argc != 1)
+        return -1;
+    return 0x10000 + locals[0];
+}
+static int64_t tagged_fn_b(int64_t* locals, uint32_t argc) {
+    if (argc != 2)
+        return -2;
+    return 0x20000 + locals[0] * 100 + locals[1];
+}
+
 } // namespace
 
 int main() {
@@ -141,6 +154,73 @@ int main() {
         CHECK(m >= 0 || true, "metric non-negative");
         (void)m;
         CHECK(true, "aura_closure_cache_generation_mismatch_total callable");
+    }
+
+    // ── AC5: concurrent same-slot tuple consistency stress ──
+    {
+        std::println("\n--- AC5: same-slot ClosureCacheEntry tuple consistency ---");
+        constexpr int kSlots = 64;
+        const int64_t func_a = 11;
+        const int64_t func_b = 12;
+        aura_register_fn(func_a, tagged_fn_a, /*local_count=*/6, /*arg_count=*/1, /*env_count=*/0);
+        aura_register_fn(func_b, tagged_fn_b, /*local_count=*/8, /*arg_count=*/2, /*env_count=*/0);
+
+        std::vector<int64_t> hold;
+        hold.reserve(kSlots + 2);
+        const int64_t slot_cid_a = aura_alloc_closure(func_a);
+        hold.push_back(slot_cid_a);
+        int64_t slot_cid_b = -1;
+        for (int i = 0; i < kSlots * 2; ++i) {
+            const int64_t c = aura_alloc_closure(func_b);
+            hold.push_back(c);
+            if ((c % kSlots) == (slot_cid_a % kSlots)) {
+                slot_cid_b = c;
+                break;
+            }
+        }
+        CHECK(slot_cid_b >= 0 && (slot_cid_a % kSlots) == (slot_cid_b % kSlots),
+              "allocated two distinct closures sharing one ClosureCacheEntry slot");
+
+        if (slot_cid_b >= 0) {
+            std::atomic<bool> stop{false};
+            std::atomic<int> bad_results{0};
+            auto reader_a = [&]() {
+                int64_t arg = 7;
+                for (int i = 0; i < 4000; ++i) {
+                    const int64_t r = aura_closure_call(slot_cid_a, &arg, 1);
+                    if (r != (0x10000 + 7))
+                        bad_results.fetch_add(1, std::memory_order_relaxed);
+                }
+            };
+            auto reader_b = [&]() {
+                int64_t args[2] = {3, 9};
+                for (int i = 0; i < 4000; ++i) {
+                    const int64_t r = aura_closure_call(slot_cid_b, args, 2);
+                    if (r != (0x20000 + 309))
+                        bad_results.fetch_add(1, std::memory_order_relaxed);
+                }
+            };
+            auto invalidator = [&]() {
+                while (!stop.load(std::memory_order_relaxed)) {
+                    aura_invalidate_closure_cache_for(slot_cid_a);
+                    aura_invalidate_closure_cache_for(slot_cid_b);
+                }
+            };
+
+            std::thread ta(reader_a);
+            std::thread tb(reader_b);
+            std::thread tw1(invalidator);
+            std::thread tw2(invalidator);
+            ta.join();
+            tb.join();
+            stop.store(true, std::memory_order_relaxed);
+            tw1.join();
+            tw2.join();
+            CHECK(bad_results.load() == 0,
+                  "concurrent same-slot readers/writers never observe a mixed closure tuple");
+        }
+        for (auto cid : hold)
+            aura_free_closure(cid);
     }
 
     std::println("\n=== test_jit_closure_cache_race_1707: {} passed, {} failed ===", g_passed,

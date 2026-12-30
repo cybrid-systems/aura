@@ -3,6 +3,8 @@
 #ifndef AURA_SERVE_FIBER_H
 #define AURA_SERVE_FIBER_H
 
+#include "core/atomic_fence_port.h"
+
 #include <ucontext.h>
 #include <cstddef>
 #include <cstdint>
@@ -490,7 +492,9 @@ public:
                 continue; // writer in progress
             s.held = held_mirror_.load(std::memory_order_relaxed) != 0;
             s.defuse_version = defuse_mirror_.load(std::memory_order_relaxed);
-            const auto seq2 = safety_seq_.load(std::memory_order_acquire);
+            // Issue #6344: keep payload loads before the closing seq sample.
+            aura::util::thread_fence(std::memory_order_acquire);
+            const auto seq2 = safety_seq_.load(std::memory_order_relaxed);
             if (seq1 == seq2) {
                 s.ticket = seq1; // even stable seq at sample time
                 break;
@@ -552,6 +556,8 @@ public:
                                          std::uint64_t defuse_version) noexcept {
         (void)depth; // depth is authoritative from mutation_stack_storage_
         safety_seq_.fetch_add(1, std::memory_order_release); // odd = writing
+        // Issue #6344: keep mirror stores after the odd marker on weak memory.
+        aura::util::thread_fence(std::memory_order_acq_rel);
         held_mirror_.store(held ? 1u : 0u, std::memory_order_relaxed);
         defuse_mirror_.store(defuse_version, std::memory_order_relaxed);
         safety_seq_.fetch_add(1, std::memory_order_release); // even = stable

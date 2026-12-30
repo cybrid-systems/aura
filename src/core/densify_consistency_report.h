@@ -40,6 +40,7 @@
 
 #include "core/runtime_config.hh"
 #include "core/address_bits.hh" // Issue #4936: eval-id hash is address bits, not a slot
+#include "core/atomic_fence_port.h"
 
 #include <array>
 #include <atomic>
@@ -421,6 +422,8 @@ inline void densify_overflow_write_begin(std::uint64_t& s) noexcept {
                                                          std::memory_order_acquire))
             break;
     }
+    // Issue #6344: keep payload stores after the odd marker on weak memory.
+    aura::util::thread_fence(std::memory_order_acq_rel);
 }
 inline void densify_overflow_write_end(std::uint64_t s) noexcept {
     g_densify_overflow_seq.store(s + 2, std::memory_order_release);
@@ -480,7 +483,8 @@ inline void densify_overflow_publish_result(const void* eval_id, bool envframe_o
         if ((s1 & 1ULL) != 0)
             continue;
         const auto depth = g_densify_overflow_depth.load(std::memory_order_relaxed);
-        const auto s2 = g_densify_overflow_seq.load(std::memory_order_acquire);
+        aura::util::thread_fence(std::memory_order_acquire);
+        const auto s2 = g_densify_overflow_seq.load(std::memory_order_relaxed);
         if (s1 == s2)
             return depth != 0;
     }
@@ -500,7 +504,8 @@ inline void densify_overflow_publish_result(const void* eval_id, bool envframe_o
         const auto id = g_densify_overflow_id.load(std::memory_order_relaxed);
         const auto env_ok = g_densify_overflow_envframe_ok.load(std::memory_order_relaxed);
         const auto dual_ok = g_densify_overflow_dual_epoch_ok.load(std::memory_order_relaxed);
-        const auto s2 = g_densify_overflow_seq.load(std::memory_order_acquire);
+        aura::util::thread_fence(std::memory_order_acquire);
+        const auto s2 = g_densify_overflow_seq.load(std::memory_order_relaxed);
         if (s1 == s2)
             return id == eval_id && (env_ok == 0 || dual_ok == 0);
     }
