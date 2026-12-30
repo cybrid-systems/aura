@@ -504,3 +504,18 @@
       ws
       (hash-set ws "subscribers"
                 (hash-remove (hash-ref ws "subscribers" (hash)) id))))
+
+(define (ws:notifications ws)
+  (if (hash? ws) (reverse (hash-ref ws "notifications" '())) '()))
+
+(define (ws:clear-notifications ws)
+  (if (hash? ws) (hash-set ws "notifications" '()) ws))
+
+(define (ws:schema) ws-schema-version)
+
+(define (ws:help)
+  (hash "module" "std/world-state"
+        "schema" ws-schema-version
+        "exports" '(ws:empty ws:make ws:assert! ws:retract! ws:expire!
+                    ws:query ws:neighbors ws:reachable ws:path
+                    ws:snapshot ws:restore! ws:subscribe ws:delta)))
