@@ -888,8 +888,8 @@ Evaluator::enforce_linear_post_failure(std::uint8_t path) noexcept {
     // callers): owner-scoped nullptr only — never process-wide clear
     // (Issue #4031; Soft empty = one lock + empty check). Nested Guard
     // fail does not reach this helper. post-densify verify never unpins.
-    if (auto* f3438 = aura::serve::g_current_fiber)
-        (void)aura::serve::unpin_linear_roots_scoped_for_fiber(f3438);
+    if (auto* cur_fiber = aura::serve::g_current_fiber)
+        (void)aura::serve::unpin_linear_roots_scoped_for_fiber(cur_fiber);
     else
         (void)aura::core::lifetime::unpin_linear_roots_owned_by(nullptr);
     return out;
@@ -2615,7 +2615,7 @@ namespace {
     // Issue #5740: thread-local PairTlab holder supporting up to 4 live
     // Evaluators per thread. Marks nodes as thread_exited on thread exit so
     // Evaluator::drain_all_pair_tlabs_locked can reclaim leftovers without UAF.
-    struct PairTlabTls5740 {
+    struct PairTlabTls {
         struct Entry {
             const Evaluator* eval = nullptr;
             std::shared_ptr<PairTlabNode> node;
@@ -2638,7 +2638,7 @@ namespace {
             fast_node = nullptr;
             fast_ctx = nullptr;
         }
-        ~PairTlabTls5740() {
+        ~PairTlabTls() {
             for (std::size_t idx = 0; idx < count; ++idx) {
                 if (entries[idx].node)
                     entries[idx].node->thread_exited.store(true, std::memory_order_release);
@@ -2692,7 +2692,7 @@ namespace {
             return node;
         }
     };
-    thread_local PairTlabTls5740 tls_pair_tlab{};
+    thread_local PairTlabTls tls_pair_tlab{};
 } // namespace
 void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
     delete state;

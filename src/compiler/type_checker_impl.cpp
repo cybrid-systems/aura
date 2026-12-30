@@ -6214,17 +6214,17 @@ void InferenceEngine::seed_mutation_touched_roots(const FlatAST& flat, const Str
 // after its own seed_workspace_value_defines.
 namespace {
     thread_local const void* seeded_pass_engine = nullptr;
-    struct SeededPassMarker4682 {
+    struct SeededPassMarker {
         const void* prev;
-        explicit SeededPassMarker4682(const void* eng)
+        explicit SeededPassMarker(const void* eng)
             : prev(seeded_pass_engine) {
             seeded_pass_engine = eng;
         }
-        ~SeededPassMarker4682() { seeded_pass_engine = prev; }
-        SeededPassMarker4682(const SeededPassMarker4682&) = delete;
-        SeededPassMarker4682& operator=(const SeededPassMarker4682&) = delete;
-        SeededPassMarker4682(SeededPassMarker4682&&) = delete;
-        SeededPassMarker4682& operator=(SeededPassMarker4682&&) = delete;
+        ~SeededPassMarker() { seeded_pass_engine = prev; }
+        SeededPassMarker(const SeededPassMarker&) = delete;
+        SeededPassMarker& operator=(const SeededPassMarker&) = delete;
+        SeededPassMarker(SeededPassMarker&&) = delete;
+        SeededPassMarker& operator=(SeededPassMarker&&) = delete;
     };
 } // namespace
 TypeId InferenceEngine::infer_flat(FlatAST& flat, const StringPool& pool, NodeId id,
@@ -11996,7 +11996,7 @@ void discover_linear_bindings_in_subtree(
 // affected-cone dedupe sets (was unordered_set<NodeId> rebuilt per block).
 // Same insert(x).second / count / find!=end surface; grows on demand.
 namespace {
-    struct DenseNodeSet4682 {
+    struct DenseNodeSet {
         std::vector<std::uint8_t> bits;
         struct InsertResult {
             bool second;
@@ -12006,10 +12006,10 @@ namespace {
             bool operator!=(const It& o) const { return hit != o.hit; }
             bool operator==(const It& o) const { return hit == o.hit; }
         };
-        explicit DenseNodeSet4682(std::size_t n)
+        explicit DenseNodeSet(std::size_t n)
             : bits(n, 0) {}
         template <class I>
-        DenseNodeSet4682(I b, I e, std::size_t n)
+        DenseNodeSet(I b, I e, std::size_t n)
             : bits(n, 0) {
             for (; b != e; ++b)
                 insert(*b);
@@ -12337,7 +12337,7 @@ namespace {
             // without falling back to a Begin-wide cascade.
             auto local = affected_subtree_from_mutation(st.flat, st.rec);
             if (!local.empty()) {
-                DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
+                DenseNodeSet seen(st.affected.begin(), st.affected.end(), st.flat.size());
                 for (auto id : local) {
                     if (seen.insert(id).second)
                         st.affected.push_back(id);
@@ -12354,7 +12354,7 @@ namespace {
         // Reuse affected_subtree_from_mutation per record; cone cap (#2560)
         // still applies on the unioned set below.
         if (!st.extra_recs.empty()) {
-            DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
+            DenseNodeSet seen(st.affected.begin(), st.affected.end(), st.flat.size());
             for (const auto& extra : st.extra_recs) {
                 if (&extra == &st.rec)
                     continue;
@@ -12420,7 +12420,7 @@ namespace {
                     st.tc.record_type_dependency(v.type_id, id);
                 }
             }
-            DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
+            DenseNodeSet seen(st.affected.begin(), st.affected.end(), st.flat.size());
             std::vector<NodeId> seeds = st.affected;
             if (st.rec.target_node != aura::ast::NULL_NODE && st.rec.target_node < st.flat.size())
                 seeds.push_back(st.rec.target_node);
@@ -12481,7 +12481,7 @@ namespace {
             std::vector<NodeId> cascade_ast;
             dirty::pull_cascade_ast_dirty_into(cascade_ast);
             if (!cascade_ast.empty()) {
-                DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
+                DenseNodeSet seen(st.affected.begin(), st.affected.end(), st.flat.size());
                 for (auto id : cascade_ast) {
                     if (id == NULL_NODE || id >= st.flat.size())
                         continue;
@@ -12501,11 +12501,11 @@ namespace {
         // Begin so caller defines are re-inferred whole: O(callers), not O(W).
         {
             if (!st.affected.empty()) {
-                DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
+                DenseNodeSet seen(st.affected.begin(), st.affected.end(), st.flat.size());
                 const std::size_t n0 = st.affected.size();
                 std::vector<NodeId> lifted;
                 lifted.reserve(n0);
-                DenseNodeSet4682 lifted_seen(st.flat.size());
+                DenseNodeSet lifted_seen(st.flat.size());
                 // Issue #4682: memo of each walked node's top-level form, so
                 // affected nodes sharing a spine walk it once (was
                 // O(|affected| * depth)). kLiftDetached marks a detached subtree.
@@ -12652,37 +12652,40 @@ namespace {
         // Issue #4682 step 4: one visited bitmap per collector so overlapping
         // roots (ancestor + descendants, parent_id) walk each node once.
         std::vector<std::uint8_t> occ_visited(st.flat.size(), 0), deep_visited(st.flat.size(), 0);
-        auto* occ_v4682 = &occ_visited;
-        auto* deep_v4682 = &deep_visited;
+        auto* occ_visited_ptr = &occ_visited;
+        auto* deep_visited_ptr = &deep_visited;
         st.occurrence_targets.reserve(st.affected.size());
         for (auto id : st.affected)
             collect_occurrence_dirty_if_exprs_in_subtree(st.flat, id, st.occurrence_targets,
-                                                         occurrence_seen, occ_v4682);
+                                                         occurrence_seen, occ_visited_ptr);
         if (st.rec.target_node != NULL_NODE && st.rec.target_node < st.flat.size())
-            collect_occurrence_dirty_if_exprs_in_subtree(
-                st.flat, st.rec.target_node, st.occurrence_targets, occurrence_seen, occ_v4682);
+            collect_occurrence_dirty_if_exprs_in_subtree(st.flat, st.rec.target_node,
+                                                         st.occurrence_targets, occurrence_seen,
+                                                         occ_visited_ptr);
         if (st.rec.parent_id != NULL_NODE && st.rec.parent_id < st.flat.size())
             collect_occurrence_dirty_if_exprs_in_subtree(
-                st.flat, st.rec.parent_id, st.occurrence_targets, occurrence_seen, occ_v4682);
+                st.flat, st.rec.parent_id, st.occurrence_targets, occurrence_seen, occ_visited_ptr);
         // Issue #3686: occurrence dirty Ifs under earlier Guard records.
         for (const auto& extra : st.extra_recs) {
             if (&extra == &st.rec)
                 continue;
             if (extra.target_node != NULL_NODE && extra.target_node < st.flat.size())
-                collect_occurrence_dirty_if_exprs_in_subtree(
-                    st.flat, extra.target_node, st.occurrence_targets, occurrence_seen, occ_v4682);
+                collect_occurrence_dirty_if_exprs_in_subtree(st.flat, extra.target_node,
+                                                             st.occurrence_targets, occurrence_seen,
+                                                             occ_visited_ptr);
             if (extra.parent_id != NULL_NODE && extra.parent_id < st.flat.size())
-                collect_occurrence_dirty_if_exprs_in_subtree(
-                    st.flat, extra.parent_id, st.occurrence_targets, occurrence_seen, occ_v4682);
+                collect_occurrence_dirty_if_exprs_in_subtree(st.flat, extra.parent_id,
+                                                             st.occurrence_targets, occurrence_seen,
+                                                             occ_visited_ptr);
         }
         // Issue #689: deep and/or/not predicates in mutation-affected subtrees.
         for (auto id : st.affected)
             collect_deep_predicate_if_exprs_in_subtree(st.flat, st.pool, id, st.occurrence_targets,
-                                                       occurrence_seen, deep_v4682);
+                                                       occurrence_seen, deep_visited_ptr);
         if (st.rec.target_node != NULL_NODE && st.rec.target_node < st.flat.size())
             collect_deep_predicate_if_exprs_in_subtree(st.flat, st.pool, st.rec.target_node,
                                                        st.occurrence_targets, occurrence_seen,
-                                                       deep_v4682);
+                                                       deep_visited_ptr);
         // Issue #2283: systematic merge of affected_nodes_for_type for delta-touched
         // TypeIds. Build touched_type_ids from CS touched_roots + occurrence vars +
         // rebinding type change, then call affected_nodes_for_type(tid) for each to
@@ -12718,7 +12721,7 @@ namespace {
                 add_tid_from_node(extra.target_node);
             }
             if (!touched_type_ids.empty()) {
-                DenseNodeSet4682 seen(st.affected.begin(), st.affected.end(), st.flat.size());
+                DenseNodeSet seen(st.affected.begin(), st.affected.end(), st.flat.size());
                 std::uint64_t nodes_added = 0;
                 const auto fan_cap = type_dep_fanout_cap();
                 for (auto tid : touched_type_ids) {
@@ -13017,7 +13020,7 @@ namespace {
         if (st.tc.last_partial_cone_truncated_) {
             std::vector<NodeId> outside_cone_conds;
             outside_cone_conds.reserve(st.occurrence_targets.size());
-            DenseNodeSet4682 affected_set(st.affected.begin(), st.affected.end(), st.flat.size());
+            DenseNodeSet affected_set(st.affected.begin(), st.affected.end(), st.flat.size());
             for (auto id : st.occurrence_targets) {
                 if (affected_set.find(id) == affected_set.end())
                     outside_cone_conds.push_back(id);
@@ -13181,7 +13184,7 @@ namespace {
         }
         st.adt_reverify = engine.constraint_system().drain_adt_reverify_roots();
         if (!st.adt_reverify.empty()) {
-            DenseNodeSet4682 cone_seen(st.affected.begin(), st.affected.end(), st.flat.size());
+            DenseNodeSet cone_seen(st.affected.begin(), st.affected.end(), st.flat.size());
             auto* m =
                 st.tc.metrics_ ? static_cast<struct CompilerMetrics*>(st.tc.metrics_) : nullptr;
             for (auto raw : st.adt_reverify) {
@@ -13330,7 +13333,7 @@ namespace {
         std::unordered_map<NodeId, std::uint32_t> affected_id_count;
         for (auto a : st.affected)
             ++affected_id_count[a];
-        SeededPassMarker4682 seeded_marker(&engine);
+        SeededPassMarker seeded_marker(&engine);
         std::vector<std::uint8_t> anc_memo(st.flat.size(), 0);
         std::vector<NodeId> anc_path;
         // Issue #4527: roots actually re-inferred by this boundary (after

@@ -175,15 +175,15 @@ namespace {
 // for the read; lock_workspace_shared adopts any hold this thread already
 // has (a Guard, the eval-current pin, a prior shared read).
 namespace {
-    struct WorkspaceRead5473 {
+    struct WorkspaceRead {
         Evaluator& ev;
-        explicit WorkspaceRead5473(Evaluator& e) noexcept
+        explicit WorkspaceRead(Evaluator& e) noexcept
             : ev(e) {
             ev.lock_workspace_shared();
         }
-        ~WorkspaceRead5473() { ev.unlock_workspace_shared(); }
-        WorkspaceRead5473(const WorkspaceRead5473&) = delete;
-        WorkspaceRead5473& operator=(const WorkspaceRead5473&) = delete;
+        ~WorkspaceRead() { ev.unlock_workspace_shared(); }
+        WorkspaceRead(const WorkspaceRead&) = delete;
+        WorkspaceRead& operator=(const WorkspaceRead&) = delete;
     };
 } // namespace
 namespace {
@@ -1199,9 +1199,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_fingerprint_primitiv
             // Variable op (same shape as the add_mutate no-target fallback): the
             // require is NodeId-less metadata — no for_node_id/on_ref branch.
             using aura::compiler::security::kEffectTenantAdmin;
-            const char* op4037 = "mutate:set-agent-fingerprint";
+            const char* op_name = "mutate:set-agent-fingerprint";
             if (fp != 0 && ev.effect_sandbox_mode() != 0 &&
-                !ev.require_effect(kEffectTenantAdmin, op4037))
+                !ev.require_effect(kEffectTenantAdmin, op_name))
                 return mev("capability-effect-deny",
                            "(mutate :set-agent-fingerprint) non-zero store requires TenantAdmin");
             ev.set_current_agent_fingerprint(fp);
@@ -11341,7 +11341,7 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
                                                     : std::string();
             };
             auto define_src = [&ev](std::string_view name) -> std::string {
-                WorkspaceRead5473 workspace_read(ev); // Issue #5473
+                WorkspaceRead workspace_read(ev); // Issue #5473
                 auto* flat = ev.workspace_flat_;
                 auto* pool = ev.workspace_pool_;
                 if (!flat || !pool || name.empty())
@@ -11370,7 +11370,7 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
             // Issue #5251: ids are handed out as next_mutation_id_++, so a
             // single-record call records exactly the id read before it.
             auto mutation_counter = [&ev]() -> std::uint64_t {
-                WorkspaceRead5473 workspace_read(ev); // Issue #5473
+                WorkspaceRead workspace_read(ev); // Issue #5473
                 return ev.workspace_flat_ ? ev.workspace_flat_->next_mutation_id() : 0;
             };
             const std::uint64_t mut_before = mutation_counter();

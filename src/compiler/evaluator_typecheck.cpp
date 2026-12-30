@@ -1469,11 +1469,11 @@ bool Evaluator::composite_commit_required_type_ids(
     aura::compiler::typed_audit::CompositeTxnCommitResult& cr) noexcept {
     using namespace aura::compiler::typed_audit;
     auto& c = g_typed_mutation_audit_counters;
-    const bool hard_req2983 = production_defaults_active() ||
-                              get_strategy() == AuditStrategy::Full ||
-                              aura::core::sandbox::is_strict();
+    const bool hard_req_autofill = production_defaults_active() ||
+                                   get_strategy() == AuditStrategy::Full ||
+                                   aura::core::sandbox::is_strict();
     const auto required0 = typed_audit::composite_required_solved_pending();
-    if (hard_req2983 && expected_partial && required0.empty()) {
+    if (hard_req_autofill && expected_partial && required0.empty()) {
         std::vector<typed_audit::CompositeRequiredTypeId> filled;
         filled.reserve(typed_audit::kCompositeRequiredTypeAutoFillCap);
         bool more = false;
@@ -1490,16 +1490,16 @@ bool Evaluator::composite_commit_required_type_ids(
             }
             filled.push_back({t.index, t.generation});
         };
-        auto* tc2983 = commit_type_checker_opaque_
-                           ? static_cast<TypeChecker*>(
-                                 commit_type_checker_opaque_.load(std::memory_order_acquire))
-                           : nullptr;
-        if (tc2983) {
-            for (const auto& t : tc2983->last_occurrence_vars())
+        auto* commit_tc = commit_type_checker_opaque_
+                              ? static_cast<TypeChecker*>(
+                                    commit_type_checker_opaque_.load(std::memory_order_acquire))
+                              : nullptr;
+        if (commit_tc) {
+            for (const auto& t : commit_tc->last_occurrence_vars())
                 push_tid(t);
-            for (const auto& g : tc2983->constraint_system().occurrence_goals_for_test())
+            for (const auto& g : commit_tc->constraint_system().occurrence_goals_for_test())
                 push_tid(g.var);
-            for (const auto idx : tc2983->constraint_system().touched_roots())
+            for (const auto idx : commit_tc->constraint_system().touched_roots())
                 push_tid(aura::core::TypeId{idx, 0});
         }
         if (commit_occurrence_vars_opaque_) {

@@ -816,7 +816,7 @@ static aura::diag::SourceLocation per_form_error_value_location(std::string_view
 // time. The define must run/register its evaluator value cell before a later
 // form's inline lambda is lowered; a single whole-file eval lowers every form
 // first and the lambda captured a different cell.
-struct TopLevelForm4865 {
+struct TopLevelForm {
     std::string text;
     // Issue #4875: 1-based position of text[0] in the whole source, so a
     // form-relative diagnostic can be mapped back when the splitter skipped
@@ -1262,12 +1262,12 @@ static int aura_test_a(const std::filesystem::path& root, const std::vector<std:
 // libexec path of the bundled binary); `--help` prints a short overview on
 // stdout, `aura help <cmd>` / `aura <cmd> --help` the command's own usage,
 // `aura help --all` the full reference.
-struct SubHelp4935 {
+struct SubHelp {
     std::string_view name;
     std::string_view summary;
     std::string_view usage;
 };
-inline constexpr SubHelp4935 kSubHelp4935[] = {
+inline constexpr SubHelp kSubHelp[] = {
     {"new", "create a project (aura.toml, tests, CI, README)",
      "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>\n"
      "\n"
@@ -1462,8 +1462,8 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --allow CAPS  explicit opt-in; never implied\n"},
     {"help", "show help for a command", "usage: aura help [command|--all]\n"},
 };
-static const SubHelp4935* find_sub(std::string_view n) {
-    for (const auto& h : kSubHelp4935)
+static const SubHelp* find_sub(std::string_view n) {
+    for (const auto& h : kSubHelp)
         if (h.name == n)
             return &h;
     return nullptr;
@@ -1476,7 +1476,7 @@ static void print_top_help() {
     std::println("       aura [options] file.aura   run one file (or stdin, or -e EXPR)");
     std::println("");
     std::println("Commands:");
-    for (const auto& h : kSubHelp4935)
+    for (const auto& h : kSubHelp)
         std::println("  {:<6} {}", h.name, h.summary);
     std::println("");
     std::println("Common options:");
@@ -1656,9 +1656,9 @@ static std::optional<int> front_door(int& argc, char**& argv) {
         std::error_code ec;
         if (!std::filesystem::exists(std::string(sub), ec)) {
             std::println(std::cerr, "error: unknown command '{}'", sub);
-            const SubHelp4935* best = nullptr;
+            const SubHelp* best = nullptr;
             std::size_t bd = 3;
-            for (const auto& h : kSubHelp4935)
+            for (const auto& h : kSubHelp)
                 if (const auto d = edit_distance_a(sub, h.name); d < bd)
                     bd = d, best = &h;
             if (best)
@@ -2243,14 +2243,14 @@ template <class OptLoc> static bool recorded_loc(const OptLoc& el) {
         return false;
     return el->file_id != 0 || el->line != 1 || el->column != 1;
 }
-static std::vector<TopLevelForm4865> split_top_level_forms_a(std::string_view src) {
+static std::vector<TopLevelForm> split_top_level_forms_a(std::string_view src) {
     // Issue #4869: reader-aware top-level form split. The caller has already
     // parsed the whole source successfully, so this only has to find form
     // boundaries under the reader's lexical rules: strings with escapes,
     // #\ character literals (including #\ ( and #\"), |...| symbols,
     // ; comments, quote prefixes, and #( vectors. The old hand counter
     // treated #\ ( as a list open and '()' in a block comment as code.
-    std::vector<TopLevelForm4865> out;
+    std::vector<TopLevelForm> out;
     const std::size_t n = src.size();
     std::size_t form_start = std::string_view::npos;
     std::uint32_t line = 1;
@@ -5337,9 +5337,9 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                                         form[0] == '(' && !form_head_is_definitional(form) &&
                                         !is_toplevel_hof(form) &&
                                         !form_builds_closure_or_task(form);
-                constexpr std::string_view kBeginPrefix4892 = "(begin ";
+                constexpr std::string_view kBeginPrefix = "(begin ";
                 auto fr = cs.eval(positioned_form(
-                    tf.line, tf.column, wrap_begin ? kBeginPrefix4892 : std::string_view{}, form,
+                    tf.line, tf.column, wrap_begin ? kBeginPrefix : std::string_view{}, form,
                     wrap_begin ? std::string_view{")"} : std::string_view{}));
                 bool loc_absolute = true; // Issue #4908: positioned eval
                 // Issue #4896: a Restricted dispatch deny that came back as
@@ -5374,10 +5374,10 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                 if (!fr && wrap_begin) {
                     // Map the location back onto the unwrapped form text.
                     auto& loc = fr.error().location;
-                    const std::uint32_t first_col = tf.column + kBeginPrefix4892.size();
+                    const std::uint32_t first_col = tf.column + kBeginPrefix.size();
                     if (loc_absolute && loc.file_id == 0 && loc.line == tf.line &&
                         loc.column >= first_col)
-                        loc.column -= static_cast<std::uint32_t>(kBeginPrefix4892.size());
+                        loc.column -= static_cast<std::uint32_t>(kBeginPrefix.size());
                 }
                 if (!fr) {
                     // Issue #4460/#4467: a failing top-level form is a located
@@ -6922,7 +6922,7 @@ static int run_cli_serve_async_bench(int argc, char** argv, int num_workers) {
 // --typecheck/--auto-fix/--ir/--query read it as source text. One rule:
 // an existing file is that file; a missing path-shaped token is a read
 // error; anything else is source text. No positional still means stdin.
-struct CliToolProgram5171 {
+struct CliToolProgram {
     bool from_file = false;
     bool missing = false;
     std::string path;
@@ -6939,8 +6939,8 @@ static bool cli_tool_path_shaped(std::string_view a) {
         return true;
     return a.ends_with(".aura") || a.ends_with(".scm") || a.ends_with(".ss");
 }
-static CliToolProgram5171 cli_tool_program(const char* arg) {
-    CliToolProgram5171 out;
+static CliToolProgram cli_tool_program(const char* arg) {
+    CliToolProgram out;
     const std::filesystem::path path(arg);
     std::error_code ec;
     if (std::filesystem::is_regular_file(path, ec) && !ec) {
@@ -6963,7 +6963,7 @@ static CliToolProgram5171 cli_tool_program(const char* arg) {
     out.text = arg;
     return out;
 }
-static int cli_tool_missing(const CliToolProgram5171& prog) {
+static int cli_tool_missing(const CliToolProgram& prog) {
     std::println(std::cerr, "error: cannot read {}", prog.path);
     return 1;
 }
@@ -7055,7 +7055,7 @@ static int run_cli_ir(int argc, char** argv) {
     std::string source = launch.all_input;
     if (source.empty()) {
         if (program) {
-            const CliToolProgram5171 prog = cli_tool_program(program);
+            const CliToolProgram prog = cli_tool_program(program);
             if (prog.missing)
                 return cli_tool_missing(prog);
             source = prog.text;
@@ -7337,7 +7337,7 @@ static int run_cli_query(int argc, char** argv) {
     aura::ast::FlatAST flat(alloc);
     std::string input;
     if (argc > 3) {
-        const CliToolProgram5171 prog = cli_tool_program(argv[3]);
+        const CliToolProgram prog = cli_tool_program(argv[3]);
         if (prog.missing)
             return cli_tool_missing(prog);
         input = prog.text;
@@ -7435,7 +7435,7 @@ static int run_cli_query_and_fix(int argc, char** argv) {
 // the requiring file, then the project root). The (require ...) forms are
 // blanked to spaces so they do not read as calls, and newlines are kept so a
 // diagnostic maps back to its file by line offset.
-struct TypecheckSegment5250 {
+struct TypecheckSegment {
     int first_line = 1; // 1-based line of this segment's first line in the buffer
     std::string path;
     std::size_t offset = 0; // byte where this file starts in the combined text
@@ -7453,7 +7453,7 @@ static void typecheck_collect(const std::string& path, std::vector<std::string>&
 // "" when the entry file has nothing to follow (the caller keeps the old
 // single-file face byte for byte).
 static std::string typecheck_combined(const std::string& entry,
-                                      std::vector<TypecheckSegment5250>& segs) {
+                                      std::vector<TypecheckSegment>& segs) {
     std::vector<std::string> order;
     std::unordered_set<std::string> seen;
     typecheck_collect(entry, order, seen);
@@ -7482,7 +7482,7 @@ static int run_cli_typecheck(int argc, char** argv) {
     std::string input;
     std::string entry;
     if (argc > 2) {
-        const CliToolProgram5171 prog = cli_tool_program(argv[2]);
+        const CliToolProgram prog = cli_tool_program(argv[2]);
         if (prog.missing)
             return cli_tool_missing(prog);
         input = prog.text;
@@ -7495,7 +7495,7 @@ static int run_cli_typecheck(int argc, char** argv) {
     // Issue #5250: follow (require ...) so the static face sees the same
     // program the evaluator runs. A file with nothing to follow keeps the
     // old single-file output byte for byte (cli_tool_file.py pins it).
-    std::vector<TypecheckSegment5250> segs;
+    std::vector<TypecheckSegment> segs;
     if (!entry.empty()) {
         if (auto combined = typecheck_combined(entry, segs); !combined.empty())
             input = std::move(combined);
@@ -7570,7 +7570,7 @@ static int run_cli_typecheck(int argc, char** argv) {
     }
     for (const auto& d : result.diagnostics) {
         const int global_line = static_cast<int>(d.location.line);
-        const TypecheckSegment5250* owner = &segs.front();
+        const TypecheckSegment* owner = &segs.front();
         for (const auto& s : segs)
             if (global_line > 0 && s.first_line <= global_line)
                 owner = &s;
@@ -7596,7 +7596,7 @@ static int run_cli_auto_fix(int argc, char** argv) {
     aura::ast::FlatAST flat(alloc);
     std::string input;
     if (argc > 2) {
-        const CliToolProgram5171 prog = cli_tool_program(argv[2]);
+        const CliToolProgram prog = cli_tool_program(argv[2]);
         if (prog.missing)
             return cli_tool_missing(prog);
         input = prog.text;
@@ -7640,7 +7640,7 @@ static int run_cli_fmt(int argc, char** argv) {
     }
     if (program) {
         // Issue #5171: same file-or-source rule as --typecheck.
-        const CliToolProgram5171 prog = cli_tool_program(program);
+        const CliToolProgram prog = cli_tool_program(program);
         if (prog.missing)
             return cli_tool_missing(prog);
         input = prog.text;
@@ -8168,7 +8168,7 @@ static int run_cli_jit(int argc, char** argv) {
     } else if (program) {
         // Issue #5235: a positional that names a file is read as a file,
         // the same rule --typecheck and --ir already follow.
-        const CliToolProgram5171 prog = cli_tool_program(program);
+        const CliToolProgram prog = cli_tool_program(program);
         if (prog.missing)
             return cli_tool_missing(prog);
         input = prog.text;

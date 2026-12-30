@@ -362,7 +362,7 @@ static void ac12_guard_ctor_authority_flip() {
     CHECK(flip_pos != std::string::npos && capture_pos != std::string::npos &&
               flip_pos < capture_pos,
           "AC12: flip happens before the ctor-captured is_outermost_ (#2120)");
-    CHECK(emb.find("c4089.orch_soft_frame") != std::string::npos,
+    CHECK(emb.find("boundary_ctx.orch_soft_frame") != std::string::npos,
           "AC12: frames classified via orch_soft_frame (real nesting stays nested)");
 }
 
@@ -481,7 +481,7 @@ static void ac18_flip_routes_first_write_outermost() {
     CHECK(flip_pos != std::string::npos && capture_pos != std::string::npos &&
               flip_pos < capture_pos,
           "AC18: flip precedes the ctor capture → first real write is outermost");
-    CHECK(emb.find("c4089.orch_soft_frame") != std::string::npos,
+    CHECK(emb.find("boundary_ctx.orch_soft_frame") != std::string::npos,
           "AC18: real Guard nesting (non-soft frame below) keeps nested");
     CHECK(emb.find("Issue #4089") != std::string::npos,
           "AC18: agent-body outermost flip cites #4089 (root fix)");

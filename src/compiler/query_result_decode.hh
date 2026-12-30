@@ -211,7 +211,7 @@ template <typename StringHeap, typename PairVec>
         return false;
     auto* ht = g_hash_tables[hidx];
     std::int64_t mut = -1, gen = -1, wrap = 0, cow = 0, tenant = 0, fiber = 0, mid = 0, tag = 0,
-                 schema3137 = 0, workspace_id = 0;
+                 schema_version = 0, workspace_id = 0;
     types::EvalValue matches = make_void();
     bool have_matches = false;
     auto meta = ht->metadata();
@@ -244,7 +244,7 @@ template <typename StringHeap, typename PairVec>
         else if (s == "query-result-tag" || s == "schema-query-result-tag-compat")
             tag = n;
         else if (s == "schema-query-result-tag-compat-a")
-            schema3137 = n;
+            schema_version = n;
         else if (s == "wrap-epoch")
             wrap = n;
         else if (s == "cow-epoch-at-capture")
@@ -262,15 +262,15 @@ template <typename StringHeap, typename PairVec>
             // published by production set-code.
             workspace_id = n;
     }
-    if (tag == 0 && schema3137 == 0 && mut < 0)
+    if (tag == 0 && schema_version == 0 && mut < 0)
         return false;
     out = {};
     out.epoch.mutation_epoch = static_cast<std::uint64_t>(mut < 0 ? 0 : mut);
     out.epoch.generation = static_cast<std::uint64_t>(gen < 0 ? 0 : gen);
     out.epoch.workspace_id = static_cast<std::uint32_t>(workspace_id < 0 ? 0 : workspace_id);
-    const auto reserved = schema3137 != 0 ? aura::core::kQueryResultMatchSchema2Prod
-                                          : (tag != 0 ? aura::core::kQueryResultMatchSchema2
-                                                      : static_cast<std::uint8_t>(0));
+    const auto reserved = schema_version != 0 ? aura::core::kQueryResultMatchSchema2Prod
+                                              : (tag != 0 ? aura::core::kQueryResultMatchSchema2
+                                                          : static_cast<std::uint8_t>(0));
     if (have_matches) {
         types::EvalValue cur = matches;
         while (is_pair(cur) && cur.val != make_void().val) {

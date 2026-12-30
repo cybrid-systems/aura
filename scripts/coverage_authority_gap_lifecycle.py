@@ -98,7 +98,7 @@ def main() -> int:
 
     # ── AC3: soft-only-below flip routes the first write outermost ───────
     must("if (soft_only_below)\n            outermost = true;", "AC3 soft-only-below flip", emb)
-    must("c4089.orch_soft_frame", "AC3 non-soft frames keep real nesting", emb)
+    must("boundary_ctx.orch_soft_frame", "AC3 non-soft frames keep real nesting", emb)
     must("Issue #4089", "AC3 root fix cites #4089", emb)
     flip = emb.find("if (soft_only_below)\n            outermost = true;")
     capture2 = emb.find("is_outermost_ = outermost;")

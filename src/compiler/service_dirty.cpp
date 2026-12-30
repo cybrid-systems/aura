@@ -2600,12 +2600,12 @@ void CompilerService::force_ir_cache_dirty_after_abort() {
     if (forced > 0 && (aura::compiler::typed_audit::production_defaults_active() ||
                        aura::compiler::typed_audit::get_strategy() ==
                            aura::compiler::typed_audit::AuditStrategy::Full)) {
-        for (const auto& [name4513, entry4513] : ir_cache_v2_) {
-            (void)entry4513;
-            ir_cache_.erase(name4513);
-            lazy_ir_cache_.erase(name4513);
-            ir_cache_bridge_.erase(name4513);
-            ir_cache_strings_.erase(name4513);
+        for (const auto& [ir_name, ir_entry] : ir_cache_v2_) {
+            (void)ir_entry;
+            ir_cache_.erase(ir_name);
+            lazy_ir_cache_.erase(ir_name);
+            ir_cache_bridge_.erase(ir_name);
+            ir_cache_strings_.erase(ir_name);
         }
     }
     abort_force_in_progress_.store(0, std::memory_order_release);

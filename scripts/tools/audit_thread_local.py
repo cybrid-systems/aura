@@ -27,7 +27,7 @@ KNOWN: list[tuple[str, str, str]] = [
     ),
     ("tls_tw_meter", "owner-keyed meter", "Evaluator* + owner_instance 校验; flush 校验 expected owner"),
     ("tls_fast_i", "owner-keyed cache", "flat pointer + flat_uid + flat_gen 三重校验 (FastISite)"),
-    ("tls_fast_flat", "scoped execution cache", "FastFlatScope5066 RAII 保存/恢复 per-eval flat 指针"),
+    ("tls_fast_flat", "scoped execution cache", "FastFlatScope RAII 保存/恢复 per-eval flat 指针"),
     ("tls_tw_meta", "owner-keyed cache", "instance_id + cid + epoch 校验; 顶层 eval 清空"),
     ("tls_set_cell", "owner-keyed cache", "flat_uid + env + top_gen + cells_n 校验"),
     ("tls_top_cell_var", "owner-keyed cache", "flat_uid + sym 索引 + top_gen/flat_gen 校验"),
@@ -42,7 +42,7 @@ KNOWN: list[tuple[str, str, str]] = [
         "每个 lease 经 reset_for_delegated_call 重设 owner_/pool/arena_frame_id; 释放时 release_call_frame_refs",
     ),
     ("tls_linear_borrows", "scope-keyed state", "记录 flat/generation/cell/env; scope 结束与顶层 eval 清空"),
-    ("t_legacy_macro_frames", "scope-keyed stack", "LegacyMacroFrameGuard4775 RAII push/pop; 仅当前动态作用域"),
+    ("t_legacy_macro_frames", "scope-keyed stack", "LegacyMacroFrameGuard RAII push/pop; 仅当前动态作用域"),
     ("pending_apply_diagnostic", "transient park", "每次原语调用前清空, consume 即 reset; 不跨 eval 持有"),
     (
         "t_tw_cur",

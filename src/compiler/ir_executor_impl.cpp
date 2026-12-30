@@ -4321,18 +4321,18 @@ bool IRInterpreter::reclaim_unreachable_now() {
     // down) or waits in aura_fiber_body_enter until the release is done -
     // never both missed, so nothing is freed under a body that started
     // between the decision and the release.
-    struct SweepGate4768 {
+    struct SweepGate {
         bool held;
-        SweepGate4768()
+        SweepGate()
             : held(aura_gc_sweep_try_begin()) {}
-        ~SweepGate4768() {
+        ~SweepGate() {
             if (held)
                 aura_gc_sweep_end();
         }
-        SweepGate4768(const SweepGate4768&) = delete;
-        SweepGate4768& operator=(const SweepGate4768&) = delete;
-        SweepGate4768(SweepGate4768&&) = delete;
-        SweepGate4768& operator=(SweepGate4768&&) = delete;
+        SweepGate(const SweepGate&) = delete;
+        SweepGate& operator=(const SweepGate&) = delete;
+        SweepGate(SweepGate&&) = delete;
+        SweepGate& operator=(SweepGate&&) = delete;
     } sweep_gate;
     if (!sweep_gate.held)
         return false;

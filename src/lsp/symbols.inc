@@ -297,7 +297,7 @@ struct SymReader {
     // Issue #5516: the LSP reader must not recurse without a bound. The main
     // parser stops at MAX_PARSE_DEPTH = 500; this reader never passes through
     // it, so a deeply nested project file overflowed the server stack.
-    static constexpr int kMaxDepth5516 = 500;
+    static constexpr int kMaxSymbolDepth = 500;
     int depth = 0;
     bool too_deep = false;
 
@@ -368,7 +368,7 @@ struct SymReader {
     }
 
     int read_list(std::size_t open_len) {
-        if (depth >= kMaxDepth5516) {
+        if (depth >= kMaxSymbolDepth) {
             too_deep = true;
             i = s.size(); // stop the tolerant reader; the caller drops the index
             return -1;
@@ -438,7 +438,7 @@ struct SymReader {
     }
 
     int read_prefix(std::size_t b) {
-        if (depth >= kMaxDepth5516) {
+        if (depth >= kMaxSymbolDepth) {
             too_deep = true;
             i = s.size();
             return -1;

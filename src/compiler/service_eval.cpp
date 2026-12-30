@@ -394,24 +394,24 @@ namespace aura::compiler {
     // flat. A procedure it defined, called by a later eval after a
     // macro was redefined, keeps the definition in effect here.
     auto& ev_f = evaluator_;
-    struct MacroViewPin4901 {
-        MacroViewPin4901(aura::ast::FlatAST* flat_ast, decltype(ev_f) evaluator_ref)
+    struct MacroViewPin {
+        MacroViewPin(aura::ast::FlatAST* flat_ast, decltype(ev_f) evaluator_ref)
             : flat_ast_(flat_ast)
             , evaluator_(evaluator_ref) {}
-        ~MacroViewPin4901() {
+        ~MacroViewPin() {
             if (flat_ast_ != nullptr)
                 flat_ast_->macro_view_seq = evaluator_.macro_seq();
         }
-        MacroViewPin4901(const MacroViewPin4901&) = delete;
-        MacroViewPin4901& operator=(const MacroViewPin4901&) = delete;
-        MacroViewPin4901(MacroViewPin4901&&) = delete;
-        MacroViewPin4901& operator=(MacroViewPin4901&&) = delete;
+        MacroViewPin(const MacroViewPin&) = delete;
+        MacroViewPin& operator=(const MacroViewPin&) = delete;
+        MacroViewPin(MacroViewPin&&) = delete;
+        MacroViewPin& operator=(MacroViewPin&&) = delete;
 
     private:
         aura::ast::FlatAST* flat_ast_;
         decltype(ev_f) evaluator_;
     };
-    const MacroViewPin4901 macro_view_pin{flat_ptr, ev_f};
+    const MacroViewPin macro_view_pin{flat_ptr, ev_f};
     auto pr = aura::parser::parse_to_flat(input, *flat_ptr, *pool_ptr);
     if (pr.root == aura::ast::NULL_NODE) {
         return std::unexpected(parse_error_diag(pr));

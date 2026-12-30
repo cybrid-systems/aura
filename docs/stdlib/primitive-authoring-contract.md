@@ -281,7 +281,7 @@ library function. `aot:` is the deliberate remainder in this cycle because
 | Engine-state reads and writes (api-reference, arena-offset, auto-rollback-on-panic, define-strategy, edsl:define-struct) | a query or mutate op; the bare primitive is unbound |
 | The C FFI family (c-load c-func c-alloc c-free c-opaque c-struct-size) | keep: dlopen/dlsym/native memory is a host effect; std/ffi is the library face |
 
-The bare spellings are unbound. `kRetiredBare5006` only flags a
+The bare spellings are unbound. `kRetiredBare` only flags a
 re-registration. `lib/std` calls `(query …)`, `(mutate …)`, `std/diagnose`, or
 `std/test`.
 

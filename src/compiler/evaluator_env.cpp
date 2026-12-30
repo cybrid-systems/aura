@@ -639,9 +639,9 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // by design, bindings_symid_ carries the content) is NOT live-safe-empty
     // and must keep capture-first order, or the live top_ consult answers a
     // real local/parameter with the same-named global.
-    const bool host_empty_capture4595 =
+    const bool host_empty_capture =
         aura::serve::g_current_fiber == nullptr && bindings_.empty() && bindings_symid_.empty();
-    if (owner_ && parent_ == nullptr && host_empty_capture4595 && export_views_.empty() &&
+    if (owner_ && parent_ == nullptr && host_empty_capture && export_views_.empty() &&
         (!cap_snap_ ||
          ((cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) &&
           cap_snap_->export_views_.empty()) ||
@@ -3110,7 +3110,7 @@ void Evaluator::drop_cap_snap_cache(EnvId id) noexcept {
         cap_snap_epoch.fetch_add(1, std::memory_order_release);
 }
 namespace {
-    struct CallEnvMemo5521 {
+    struct CallEnvMemo {
         const Evaluator* owner = nullptr;
         EnvId env_id = NULL_ENV_ID;
         std::uint64_t defuse = ~0ull;
@@ -3119,7 +3119,7 @@ namespace {
         bool len_diverges = false;
         std::shared_ptr<const CapSnapshot> snap;
     };
-    thread_local CallEnvMemo5521 tls_call_env_memo;
+    thread_local CallEnvMemo tls_call_env_memo;
 } // namespace
 void Evaluator::drop_call_env_memo() noexcept {
     if (tls_call_env_memo.owner == this) {
@@ -6387,9 +6387,9 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     // MATERIALIZED capture env (no raw parent_); a stack child env resolves
     // set! lexically through parent_ first.
     // Issue #5059: both arrays empty, not just the legacy string mirror.
-    const bool host_empty_capture4595 =
+    const bool host_empty_capture =
         aura::serve::g_current_fiber == nullptr && bindings_.empty() && bindings_symid_.empty();
-    if (owner_ && parent_ == nullptr && host_empty_capture4595 && export_views_.empty() &&
+    if (owner_ && parent_ == nullptr && host_empty_capture && export_views_.empty() &&
         (!cap_snap_ ||
          ((cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) &&
           cap_snap_->export_views_.empty()) ||
@@ -6609,9 +6609,9 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // MATERIALIZED capture env (no raw parent_); a stack child env resolves
     // its cell lexically through parent_ first.
     // Issue #5059: both arrays empty, not just the legacy string mirror.
-    const bool host_empty_capture4595 =
+    const bool host_empty_capture =
         aura::serve::g_current_fiber == nullptr && bindings_.empty() && bindings_symid_.empty();
-    if (owner_ && parent_ == nullptr && host_empty_capture4595 && export_views_.empty() &&
+    if (owner_ && parent_ == nullptr && host_empty_capture && export_views_.empty() &&
         (!cap_snap_ ||
          ((cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) &&
           cap_snap_->export_views_.empty()) ||

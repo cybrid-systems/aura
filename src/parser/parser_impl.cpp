@@ -308,13 +308,13 @@ FlatParseResult parse(ParserState& s, std::string_view src,
 static NodeId read_quasiquote(ParserState& s);
 static NodeId read_unquote_operand(ParserState& s);
 
-static constexpr std::size_t kMaxParseDepth5496 = 500;
+static constexpr std::size_t kMaxParseDepth = 500;
 
 // Issue #5496: one guard shared by every recursive reader, not only
 // parse_expr. match/case patterns reach parse_val -> parse_list without
 // passing through parse_expr.
 static bool enter_parse_depth(ParserState& s) {
-    if (++s.depth > kMaxParseDepth5496) {
+    if (++s.depth > kMaxParseDepth) {
         --s.depth;
         s.depth_exceeded = true;
         return false;
@@ -322,11 +322,11 @@ static bool enter_parse_depth(ParserState& s) {
     return true;
 }
 
-struct ParseDepthScope5496 : ::aura::core::NoCopy {
+struct ParseDepthScope : ::aura::core::NoCopy {
     std::size_t& d;
-    explicit ParseDepthScope5496(std::size_t& depth)
+    explicit ParseDepthScope(std::size_t& depth)
         : d(depth) {}
-    ~ParseDepthScope5496() { --d; }
+    ~ParseDepthScope() { --d; }
 };
 
 NodeId parse_expr(ParserState& s) {
@@ -566,22 +566,22 @@ NodeId parse_float(ParserState& s, Token tok) {
 // interface is unchanged; every bracket restores it.
 namespace {
     thread_local int t_qq_level = 0;
-    struct QqLevelScope4760 {
+    struct QqLevelScope {
         int saved_level;
         int saved_qdepth;
         int& qdepth;
-        QqLevelScope4760(int& qd, int level, int qdepth_now)
+        QqLevelScope(int& qd, int level, int qdepth_now)
             : saved_level(t_qq_level)
             , saved_qdepth(qd)
             , qdepth(qd) {
             t_qq_level = level;
             qd = qdepth_now;
         }
-        QqLevelScope4760(const QqLevelScope4760&) = delete;
-        QqLevelScope4760& operator=(const QqLevelScope4760&) = delete;
-        QqLevelScope4760(QqLevelScope4760&&) = delete;
-        QqLevelScope4760& operator=(QqLevelScope4760&&) = delete;
-        ~QqLevelScope4760() {
+        QqLevelScope(const QqLevelScope&) = delete;
+        QqLevelScope& operator=(const QqLevelScope&) = delete;
+        QqLevelScope(QqLevelScope&&) = delete;
+        QqLevelScope& operator=(QqLevelScope&&) = delete;
+        ~QqLevelScope() {
             t_qq_level = saved_level;
             qdepth = saved_qdepth;
         }
@@ -594,8 +594,7 @@ static NodeId read_quasiquote(ParserState& s) {
     if (t_qq_level > 0 || s.quote_depth > 0) {
         NodeId inner;
         {
-            QqLevelScope4760 sc(s.quote_depth, t_qq_level > 0 ? t_qq_level + 1 : 0,
-                                s.quote_depth + 1);
+            QqLevelScope sc(s.quote_depth, t_qq_level > 0 ? t_qq_level + 1 : 0, s.quote_depth + 1);
             inner = parse_expr(s);
         }
         if (inner == NULL_NODE)
@@ -605,7 +604,7 @@ static NodeId read_quasiquote(ParserState& s) {
     }
     NodeId quoted;
     {
-        QqLevelScope4760 sc(s.quote_depth, 1, s.quote_depth + 1);
+        QqLevelScope sc(s.quote_depth, 1, s.quote_depth + 1);
         quoted = parse_expr(s);
     }
     if (quoted == NULL_NODE)
@@ -615,11 +614,11 @@ static NodeId read_quasiquote(ParserState& s) {
 // Read the operand after , / ,@ / (unquote / (unquote-splicing.
 static NodeId read_unquote_operand(ParserState& s) {
     if (t_qq_level == 1) {
-        QqLevelScope4760 sc(s.quote_depth, 0, 0);
+        QqLevelScope sc(s.quote_depth, 0, 0);
         return parse_expr(s);
     }
     if (t_qq_level > 1) {
-        QqLevelScope4760 sc(s.quote_depth, t_qq_level - 1, s.quote_depth);
+        QqLevelScope sc(s.quote_depth, t_qq_level - 1, s.quote_depth);
         return parse_expr(s);
     }
     return parse_expr(s);
@@ -633,7 +632,7 @@ NodeId parse_parameterize(ParserState& s); // Issue #5005
 NodeId parse_list(ParserState& s) {
     if (!enter_parse_depth(s))
         return NULL_NODE;
-    ParseDepthScope5496 _depth{s.depth};
+    ParseDepthScope _depth{s.depth};
     auto tok = s.lex.peek(); // '(' or first token
     // () → null sentinel (0), marked so eval/lowering can still tell the
     // empty list from the number 0 (issue #4635 follow-up).
@@ -1589,7 +1588,7 @@ NodeId parse_let_star(ParserState& s) {
 NodeId parse_val(ParserState& s) {
     if (!enter_parse_depth(s))
         return NULL_NODE;
-    ParseDepthScope5496 _depth{s.depth};
+    ParseDepthScope _depth{s.depth};
     auto tok = s.lex.peek();
     switch (tok.kind) {
         case TokenKind::Integer:
@@ -1896,7 +1895,7 @@ NodeId parse_defmacro(ParserState& s, bool hygienic, bool preserve_dotted) {
 NodeId parse_match(ParserState& s) {
     if (!enter_parse_depth(s))
         return NULL_NODE;
-    ParseDepthScope5496 _depth{s.depth};
+    ParseDepthScope _depth{s.depth};
     auto tok = s.lex.consume(); // 'match'
 
     // Parse subject expression
@@ -2984,7 +2983,7 @@ namespace {
 NodeId parse_case(ParserState& s) {
     if (!enter_parse_depth(s))
         return NULL_NODE;
-    ParseDepthScope5496 _depth{s.depth};
+    ParseDepthScope _depth{s.depth};
     s.lex.consume(); // 'case'
     auto key = parse_expr(s);
     if (key == NULL_NODE) {

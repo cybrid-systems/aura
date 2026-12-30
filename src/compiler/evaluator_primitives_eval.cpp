@@ -2316,7 +2316,7 @@ void RegSplitParts::register_offload_primitives(PrimRegistrar add, Evaluator& ev
     // Issue #5513: a shared_ptr keeps one source copy per handle (not one
     // per lookup) and the entry is erased when submit consumes it; the table
     // is capped so a snapshot loop cannot grow without bound.
-    constexpr std::size_t kMaxOffloadSnapshots5513 = 64;
+    constexpr std::size_t kMaxOffloadSnapshots = 64;
     struct OffloadHandles {
         std::mutex mutex;
         std::unordered_map<std::int64_t, std::shared_ptr<const std::string>> snapshots;
@@ -2392,7 +2392,7 @@ void RegSplitParts::register_offload_primitives(PrimRegistrar add, Evaluator& ev
     add("offload:snapshot", [&ev, offload_handles, mev](const auto&) -> EvalValue {
         std::string source = ev.authoritative_workspace_source();
         std::scoped_lock lock(offload_handles->mutex);
-        if (offload_handles->snapshots.size() >= kMaxOffloadSnapshots5513)
+        if (offload_handles->snapshots.size() >= kMaxOffloadSnapshots)
             return mev("snapshot-limit", "offload:snapshot: too many unconsumed snapshots (64)");
         const auto id = offload_handles->next_snapshot++;
         offload_handles->snapshots.emplace(id,

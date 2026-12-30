@@ -16,13 +16,13 @@ namespace {
     // Issue #4709: enables #4709 gate parking in the native drop for this scope.
     // Defined out of line so the #4083 source-cite window (1400 chars from its
     // comment to jit_.partial_recompile) keeps the drop call adjacent to it.
-    struct DropParkScope4709 {
+    struct DropParkScope {
         bool prev;
-        DropParkScope4709()
+        DropParkScope()
             : prev(aura_jit_drop_park_scope(true)) {}
-        ~DropParkScope4709() { aura_jit_drop_park_scope(prev); }
-        DropParkScope4709(const DropParkScope4709&) = delete;
-        DropParkScope4709& operator=(const DropParkScope4709&) = delete;
+        ~DropParkScope() { aura_jit_drop_park_scope(prev); }
+        DropParkScope(const DropParkScope&) = delete;
+        DropParkScope& operator=(const DropParkScope&) = delete;
     };
 } // namespace
 std::size_t CompilerService::relower_dirty_defines_from_workspace() {
@@ -1136,9 +1136,9 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                                 relower_success_define_id(name));
                         }
                         // Issue #4709: park the IR gate for the drop below
-                        // (see DropParkScope4709); the scope sits before the
+                        // (see DropParkScope); the scope sits before the
                         // #4083 cite so that window keeps its 1400-char span.
-                        DropParkScope4709 drop_park_scope;
+                        DropParkScope drop_park_scope;
                         // Issue #1514: sync JIT — evict native code for this
                         // define so next exec recompiles only the dirty fn.
                         // Issue #4083: partial_recompile only removes the ORC
@@ -1302,10 +1302,10 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                 // caller dirty / unstored until a lower that did not
                 // embed the orphan v1. embed_safe keeps its cone
                 // exemption.
-                const bool embed_safe_orphan4528 =
+                const bool embed_safe_orphan =
                     std::find(embed_safe_callees.begin(), embed_safe_callees.end(), hit) !=
                     embed_safe_callees.end();
-                if (!embed_safe_orphan4528) {
+                if (!embed_safe_orphan) {
                     it->second.dirty = true;
                     it->second.content_stored_this_epoch = false;
                     return false;
@@ -1350,7 +1350,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                 std::unordered_set<std::string> scan_params;
                 for (auto pid : scan_lv.params)
                     scan_params.insert(std::string(lower_pool->resolve(pid)));
-                struct UntrustedCalleeScan4513 {
+                struct UntrustedCalleeScan {
                     const aura::ast::FlatAST& f;
                     const aura::ast::StringPool& p;
                     const std::string& self_name;
@@ -1433,13 +1433,14 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                             walk(c);
                     }
                 };
-                UntrustedCalleeScan4513 scan4513{*lower_flat,   *lower_pool,
-                                                 name,          scan_params,
-                                                 evaluator_,    ir_value_cell_bindings_,
-                                                 ir_call_slots, ir_cache_v2_,
-                                                 ir_cache_,     embed_safe_callees};
-                scan4513.walk(scan_lv.children.empty() ? aura::ast::NULL_NODE : scan_lv.child(0));
-                if (scan4513.untrusted) {
+                UntrustedCalleeScan callee_scan{*lower_flat,   *lower_pool,
+                                                name,          scan_params,
+                                                evaluator_,    ir_value_cell_bindings_,
+                                                ir_call_slots, ir_cache_v2_,
+                                                ir_cache_,     embed_safe_callees};
+                callee_scan.walk(scan_lv.children.empty() ? aura::ast::NULL_NODE
+                                                          : scan_lv.child(0));
+                if (callee_scan.untrusted) {
                     it->second.dirty = true;
                     it->second.content_stored_this_epoch = false;
                     return false;

@@ -12613,10 +12613,10 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             insert_kv("incomplete-remap-residual-wired", 1);
             (insert_kv(
                 "schema-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017",
-                aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue));
+                aura::core::densify_consistency::kMovingValueOnlyNotCoverIssue));
             (insert_kv(
                 "signature-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017",
-                aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue));
+                aura::core::densify_consistency::kMovingValueOnlyNotCoverIssue));
             // Issue #3055: post-Moving last_object_remap_ residual.
             // Additive — slot + pin + RootRemapPass stay the remap SSOT.
             insert_kv(

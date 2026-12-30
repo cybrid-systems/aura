@@ -139,15 +139,15 @@ void yield_for_rebind_publish(int spin) {
 // Pairs the #5477 Dekker handshake with the reads that follow. enter happens
 // before the epoch load; the destructor drops the reader on every return,
 // including the mismatch path that falls through to the slow inline.
-struct WorkspaceBodyReader5477 {
+struct WorkspaceBodyReader {
     bool on = false;
-    ~WorkspaceBodyReader5477() {
+    ~WorkspaceBodyReader() {
         if (on)
             aura::ast::FlatAST::exit_body_reader();
     }
-    WorkspaceBodyReader5477() = default;
-    WorkspaceBodyReader5477(const WorkspaceBodyReader5477&) = delete;
-    WorkspaceBodyReader5477& operator=(const WorkspaceBodyReader5477&) = delete;
+    WorkspaceBodyReader() = default;
+    WorkspaceBodyReader(const WorkspaceBodyReader&) = delete;
+    WorkspaceBodyReader& operator=(const WorkspaceBodyReader&) = delete;
 };
 // Non-TW closures (IR closures with bit 48 set, installed by eval-current,
 // and FFI closures with bit 49 set) do not live in closures_shards_ and do
@@ -158,17 +158,17 @@ struct WorkspaceBodyReader5477 {
 }
 } // namespace
 namespace {
-class EvaluatorExtHostScope6010 {
+class EvaluatorExtHostScope {
 public:
-    EvaluatorExtHostScope6010(void* runtime, void* strings, void* opaques) noexcept {
+    EvaluatorExtHostScope(void* runtime, void* strings, void* opaques) noexcept {
         pushed_ = aura_ext_host_push_frame_if_needed(&frame_, runtime, strings, opaques);
     }
-    ~EvaluatorExtHostScope6010() {
+    ~EvaluatorExtHostScope() {
         if (pushed_)
             aura_ext_host_pop_frame(&frame_);
     }
-    EvaluatorExtHostScope6010(const EvaluatorExtHostScope6010&) = delete;
-    EvaluatorExtHostScope6010& operator=(const EvaluatorExtHostScope6010&) = delete;
+    EvaluatorExtHostScope(const EvaluatorExtHostScope&) = delete;
+    EvaluatorExtHostScope& operator=(const EvaluatorExtHostScope&) = delete;
 
 private:
     ::aura::compiler::AuraExtHostFrame frame_{};
@@ -419,8 +419,8 @@ extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
         }                                                                                          \
         if (aura::serve::g_current_fiber != nullptr ||                                             \
             aura::compiler::mutation_hold_cancel_targets_tls()) {                                  \
-            if (auto _hb3693 = eval_flat_hold_budget_safepoint_poll())                             \
-                return std::unexpected(*_hb3693);                                                  \
+            if (auto _hold_budget_err = eval_flat_hold_budget_safepoint_poll())                    \
+                return std::unexpected(*_hold_budget_err);                                         \
         }                                                                                          \
     } while (0)
 // Issue #739: acquire fence before epoch load so invalidate_function's
@@ -1014,19 +1014,19 @@ static std::uint64_t densify_window_seq_relaxed() noexcept {
 // bounced the same cache lines. Batch them on this thread and publish in
 // one shot (threshold below + the #5066 flush at the outermost eval exit).
 namespace {
-    struct ApplyMeter5520 {
+    struct ApplyMeter {
         Evaluator* ev = nullptr;
         std::uint64_t instance_id = 0;
         std::uint32_t soa = 0;
         std::uint32_t hits = 0;
     };
-    thread_local ApplyMeter5520 tls_apply_meter;
+    thread_local ApplyMeter tls_apply_meter;
     void flush_apply_meter(const Evaluator* expected = nullptr) noexcept {
         auto& t = tls_apply_meter;
         // Issue #6137: a thread reused by another Evaluator must never
         // dereference the previous owner's pointer from an interrupted eval.
         if (expected != nullptr && t.ev != nullptr && t.ev != expected) {
-            t = ApplyMeter5520{};
+            t = ApplyMeter{};
             return;
         }
         if (t.hits != 0 && t.ev != nullptr)
@@ -1036,9 +1036,9 @@ namespace {
         t.hits = 0;
         t.soa = 0;
     }
-    void bind_apply_meter(Evaluator& ev, ApplyMeter5520& t) noexcept {
+    void bind_apply_meter(Evaluator& ev, ApplyMeter& t) noexcept {
         if (t.ev != &ev || t.instance_id != ev.instance_id()) {
-            t = ApplyMeter5520{};
+            t = ApplyMeter{};
             t.ev = &ev;
             t.instance_id = ev.instance_id();
         }
@@ -1707,18 +1707,18 @@ struct TwCallMeta {
 // moves (erase / unique-write). The counters accumulate on this thread
 // and publish in batches, and again when the outermost eval returns.
 namespace {
-    struct TwMeter5066 {
+    struct TwMeter {
         CompilerMetrics* m = nullptr;
         const Evaluator* owner = nullptr;
         std::uint64_t owner_instance = 0;
         std::uint32_t calls = 0;
         std::uint32_t tw = 0;
     };
-    thread_local TwMeter5066 tls_tw_meter;
+    thread_local TwMeter tls_tw_meter;
     void flush_tw_meter(const Evaluator* expected = nullptr) noexcept {
         auto& t = tls_tw_meter;
         if (expected != nullptr && t.owner != nullptr && t.owner != expected) {
-            t = TwMeter5066{};
+            t = TwMeter{};
             flush_apply_meter(expected);
             return;
         }
@@ -1735,11 +1735,11 @@ namespace {
     void bind_tw_meter(CompilerMetrics* m, const Evaluator* owner) noexcept {
         auto& t = tls_tw_meter;
         if (owner != nullptr && t.owner != nullptr && t.owner != owner) {
-            t = TwMeter5066{};
+            t = TwMeter{};
         }
         if (t.m != nullptr && t.m != m) {
             flush_tw_meter(owner);
-            t = TwMeter5066{};
+            t = TwMeter{};
         }
         t.m = m;
         if (owner != nullptr) {
@@ -1761,8 +1761,8 @@ namespace {
     // Eight slots, same shape as the #3832 apply cache. A fresh closure
     // insert does not bump closures_apply_epoch_, so these slots stay valid
     // until an erase or a unique write of a cid they hold.
-    inline constexpr std::size_t kTwMetaCacheSlots5066 = 8;
-    struct FbHotState5838 {
+    inline constexpr std::size_t kTwMetaCacheSlots = 8;
+    struct FbHotState {
         std::uint64_t cooled_epoch = 0;
         std::uint64_t mono_epoch = 0;
         std::array<std::uint8_t, feedback::kMaxUserArgs> mono_lats{};
@@ -1774,24 +1774,24 @@ namespace {
             mono_argc = 0;
         }
     };
-    struct TwMetaSlot5066 {
+    struct TwMetaSlot {
         std::uint64_t instance_id = 0;
         std::uint64_t cid = 0;
         std::uint64_t epoch = 0;
-        FbHotState5838 fb_state;
+        FbHotState fb_state;
         bool ok = false;
         bool tier_ineligible = false;
         TwCallMeta cl;
     };
-    struct TwMetaCache5066 {
-        TwMetaSlot5066 slots[kTwMetaCacheSlots5066]{};
+    struct TwMetaCache {
+        TwMetaSlot slots[kTwMetaCacheSlots]{};
         std::uint32_t clock = 0;
         std::uint32_t hits = 0;
         std::uint32_t lookups = 0;
     };
-    thread_local TwMetaCache5066 tls_tw_meta;
-    TwMetaSlot5066* tw_meta_lookup(std::uint64_t instance, std::uint64_t cid,
-                                   std::uint64_t epoch) noexcept {
+    thread_local TwMetaCache tls_tw_meta;
+    TwMetaSlot* tw_meta_lookup(std::uint64_t instance, std::uint64_t cid,
+                               std::uint64_t epoch) noexcept {
         for (auto& s : tls_tw_meta.slots) {
             if (!s.ok || s.instance_id != instance || s.cid != cid)
                 continue;
@@ -1830,7 +1830,7 @@ namespace {
                 return;
             }
         }
-        TwMetaSlot5066* slot = nullptr;
+        TwMetaSlot* slot = nullptr;
         for (auto& s : cache.slots) {
             if (!s.ok) {
                 slot = &s;
@@ -1838,7 +1838,7 @@ namespace {
             }
         }
         if (slot == nullptr) {
-            slot = &cache.slots[cache.clock % kTwMetaCacheSlots5066];
+            slot = &cache.slots[cache.clock % kTwMetaCacheSlots];
             ++cache.clock;
         }
         slot->cl.assign(src);
@@ -2691,7 +2691,7 @@ namespace {
     // cell freelist appends fresh slots for every cell allocated before the
     // sweep stage returns dead cells; under runner load a multi-slice cycle
     // needs a few thousand slots of headroom to keep the pool flat.
-    constexpr std::size_t kCellFreelistReserve6060 = 8192;
+    constexpr std::size_t kCellFreelistReserve = 8192;
     // Under runner contention an incremental mark can advance slowly while
     // the mutator keeps allocating; the free-slot headroom needed to absorb
     // that cycle scales with the pool. Keeping three quarters of the pool
@@ -2699,7 +2699,7 @@ namespace {
     // appending fresh slots (8-way loaded runner grew C by ~2950 cells with
     // half free; three quarters covers >40k allocations of headroom).
     [[nodiscard]] std::size_t cell_freelist_reserve(std::size_t pool_slots) noexcept {
-        return std::max(kCellFreelistReserve6060, pool_slots * 3 / 4);
+        return std::max(kCellFreelistReserve, pool_slots * 3 / 4);
     }
     // Issue #6355: cell_freelist_reserve() returns >= 8192 for any pool_slots,
     // which exceeded cells_.size() on small heaps (< 8192 cells) and exceeded
@@ -2710,7 +2710,7 @@ namespace {
                                                    std::size_t snooze_floor) noexcept {
         if (pool_slots == 0)
             return false;
-        if (pool_slots < kCellFreelistReserve6060)
+        if (pool_slots < kCellFreelistReserve)
             return free_after_sweep >= snooze_floor && free_slots < snooze_floor;
         const std::size_t full_reserve = cell_freelist_reserve(pool_slots);
         if (free_after_sweep == 0 || free_after_sweep >= full_reserve)
@@ -2719,7 +2719,7 @@ namespace {
             return false;
         return free_slots < std::max<std::size_t>(snooze_floor, free_after_sweep / 2);
     }
-    struct GcPaceConfig5739 {
+    struct GcPaceConfig {
         bool enabled = true;
         std::uint32_t target_cpu_pct = 5;     // default <5% GC CPU share (#5739)
         std::uint64_t target_pause_us = 8000; // #5923: finish remark/mark under offload load
@@ -2731,8 +2731,8 @@ namespace {
         const std::string_view v(raw);
         return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
     }
-    [[nodiscard]] GcPaceConfig5739 gc_pace_config() noexcept {
-        GcPaceConfig5739 cfg;
+    [[nodiscard]] GcPaceConfig gc_pace_config() noexcept {
+        GcPaceConfig cfg;
         const char* raw_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
         bool explicit_slice = false;
         if (raw_slice && raw_slice[0] != '\0') {
@@ -3407,12 +3407,12 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                 bool cell_pressure = false;
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
-                    if (cells_.size() >= kCellFreelistReserve6060) {
+                    if (cells_.size() >= kCellFreelistReserve) {
                         const bool grew =
                             cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
                         const std::size_t reserve =
                             inc_cells_swept_this_cycle_.load(std::memory_order_acquire)
-                                ? std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2)
+                                ? std::min<std::size_t>(kCellFreelistReserve, cells_.size() / 2)
                                 : cell_freelist_reserve(cells_.size());
                         cell_pressure = grew || cell_reuse_eval_.size() < reserve;
                     }
@@ -3449,18 +3449,18 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         sample_heap_budget(/*force=*/true);
     if (sched_mode >= 0)
         gc_sched_step_calls_total_.fetch_add(1, std::memory_order_relaxed);
-    struct SweepGate4768 {
+    struct SweepGate {
         bool held;
-        SweepGate4768()
+        SweepGate()
             : held(aura_gc_sweep_try_begin()) {}
-        ~SweepGate4768() {
+        ~SweepGate() {
             if (held)
                 aura_gc_sweep_end();
         }
-        SweepGate4768(const SweepGate4768&) = delete;
-        SweepGate4768& operator=(const SweepGate4768&) = delete;
-        SweepGate4768(SweepGate4768&&) = delete;
-        SweepGate4768& operator=(SweepGate4768&&) = delete;
+        SweepGate(const SweepGate&) = delete;
+        SweepGate& operator=(const SweepGate&) = delete;
+        SweepGate(SweepGate&&) = delete;
+        SweepGate& operator=(SweepGate&&) = delete;
     } sweep_gate;
     if (!sweep_gate.held)
         return false;
@@ -4053,7 +4053,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
                 if (!inc_cells_swept_this_cycle_.load(std::memory_order_acquire)) {
                     cell_headroom_low =
-                        (cells_.size() >= kCellFreelistReserve6060 &&
+                        (cells_.size() >= kCellFreelistReserve &&
                          cell_freelist_needs_reclaim(
                              cells_.size(), cell_reuse_eval_.size(),
                              tw_cell_freelist_at_sweep_.load(std::memory_order_relaxed),
@@ -4066,12 +4066,11 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     // back-to-back so alloc_cell does not append fresh slots.
                     cell_headroom_low =
                         pool_grew_since_mark ||
-                        (cells_.size() >= kCellFreelistReserve6060 &&
+                        (cells_.size() >= kCellFreelistReserve &&
                          cell_reuse_eval_.size() <
-                             std::min<std::size_t>(kCellFreelistReserve6060, cells_.size() / 2));
+                             std::min<std::size_t>(kCellFreelistReserve, cells_.size() / 2));
                 }
-                large_cell_pressure =
-                    cell_headroom_low && cells_.size() >= kCellFreelistReserve6060;
+                large_cell_pressure = cell_headroom_low && cells_.size() >= kCellFreelistReserve;
             }
             // Issue #6355: sweep_deferred yields a modest assist stride rather
             // than 0 so the deferred sweep does not fire back-to-back inside
@@ -4185,18 +4184,18 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // Issue #4768: assert the sweep gate BEFORE the stand-down read (see
     // aura_gc_sweep_try_begin): a body that starts now is either visible to
     // the read below or waits in aura_fiber_body_enter until the sweep ends.
-    struct SweepGate4768 {
+    struct SweepGate {
         bool held;
-        SweepGate4768()
+        SweepGate()
             : held(aura_gc_sweep_try_begin()) {}
-        ~SweepGate4768() {
+        ~SweepGate() {
             if (held)
                 aura_gc_sweep_end();
         }
-        SweepGate4768(const SweepGate4768&) = delete;
-        SweepGate4768& operator=(const SweepGate4768&) = delete;
-        SweepGate4768(SweepGate4768&&) = delete;
-        SweepGate4768& operator=(SweepGate4768&&) = delete;
+        SweepGate(const SweepGate&) = delete;
+        SweepGate& operator=(const SweepGate&) = delete;
+        SweepGate(SweepGate&&) = delete;
+        SweepGate& operator=(SweepGate&&) = delete;
     } sweep_gate;
     if (!sweep_gate.held)
         return false;
@@ -4610,18 +4609,17 @@ static std::string_view feedback_call_name(std::string_view closure_name,
         return closure_name;
     return feedback_call_head_name(flat, pool, call_id);
 }
-struct FbEnterResult5838 {
+struct FbEnterResult {
     bool saturated = false;
     bool mono_ready = false;
     std::uint8_t mono_argc = 0;
     std::array<std::uint8_t, feedback::kMaxUserArgs> mono_lats{};
 };
-static FbEnterResult5838 feedback_enter_call(std::uint64_t cid, std::string_view name,
-                                             const EvalValue* args, std::uint32_t nargs,
-                                             const Evaluator* ev,
-                                             const hotness::UnitKey& callee_unit,
-                                             std::string_view define_name) {
-    FbEnterResult5838 result;
+static FbEnterResult feedback_enter_call(std::uint64_t cid, std::string_view name,
+                                         const EvalValue* args, std::uint32_t nargs,
+                                         const Evaluator* ev, const hotness::UnitKey& callee_unit,
+                                         std::string_view define_name) {
+    FbEnterResult result;
     const auto* key =
         aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
     auto argc = nargs;
@@ -4707,7 +4705,7 @@ static FbEnterResult5838 feedback_enter_call(std::uint64_t cid, std::string_view
 // (kValStateMulti), mono_epoch checks the cached per-arg lattice inline.
 static inline void feedback_enter_call_hot(std::uint64_t cid, std::string_view name,
                                            const EvalValue* args, std::uint32_t nargs,
-                                           FbHotState5838& fb_state, const Evaluator* ev,
+                                           FbHotState& fb_state, const Evaluator* ev,
                                            const hotness::UnitKey& callee_unit,
                                            std::string_view define_name) {
     const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
@@ -4845,7 +4843,7 @@ Evaluator::ext_inline_callee(ClosureId cid) const noexcept {
 }
 // apply_closure — looks up closures_, foreign functions, or IR bridge
 std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const EvalValue> args) {
-    const EvaluatorExtHostScope6010 ext_host_scope(&ffi_runtime_, &string_heap_, &opaque_heap_);
+    const EvaluatorExtHostScope ext_host_scope(&ffi_runtime_, &string_heap_, &opaque_heap_);
     // Issue #4467: drop a message left by a caller that did not take it.
     // Issue #4690: same for a diagnostic the previous apply parked.
     clear_pending_user_arity();
@@ -6614,21 +6612,21 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
 // (closures made by an expansion keep pointing at its flat); past the cap new
 // expansions are retained on the Evaluator instead of cached.
 namespace {
-    struct LegacyMacroSite4759 {
+    struct LegacyMacroSite {
         std::shared_ptr<aura::ast::FlatAST> flat;
         std::shared_ptr<aura::ast::StringPool> pool;
         aura::ast::NodeId root = aura::ast::NULL_NODE;
     };
-    constexpr std::size_t kLegacyMacroSiteCap4759 = 4096;
+    constexpr std::size_t kLegacyMacroSiteCap = 4096;
     std::mutex& legacy_macro_site_mtx() {
         static std::mutex m;
         return m;
     }
-    std::unordered_map<std::string, LegacyMacroSite4759>& legacy_macro_sites() {
-        static ::aura::core::immortal<std::unordered_map<std::string, LegacyMacroSite4759>> m;
+    std::unordered_map<std::string, LegacyMacroSite>& legacy_macro_sites() {
+        static ::aura::core::immortal<std::unordered_map<std::string, LegacyMacroSite>> m;
         return *m;
     }
-    [[maybe_unused]] static std::optional<LegacyMacroSite4759>
+    [[maybe_unused]] static std::optional<LegacyMacroSite>
     legacy_macro_site_lookup(const std::string& key) {
         std::scoped_lock lk(legacy_macro_site_mtx());
         auto& sites = legacy_macro_sites();
@@ -6639,10 +6637,10 @@ namespace {
     }
     // False when the cache is full (caller retains the program itself).
     [[maybe_unused]] static bool legacy_macro_site_store(const std::string& key,
-                                                         const LegacyMacroSite4759& site) {
+                                                         const LegacyMacroSite& site) {
         std::scoped_lock lk(legacy_macro_site_mtx());
         auto& sites = legacy_macro_sites();
-        if (sites.size() >= kLegacyMacroSiteCap4759)
+        if (sites.size() >= kLegacyMacroSiteCap)
             return false;
         sites.emplace(key, site);
         return true;
@@ -6656,23 +6654,23 @@ namespace {
     // Variable naming a parameter of the innermost frame, and that resolves
     // in the caller env to that same binding (not a let shadow), is
     // substituted. Any other argument stays syntax data (#4759).
-    struct LegacyMacroFrame4775 {
+    struct LegacyMacroFrame {
         const Env* env = nullptr;
         const std::vector<std::string>* params = nullptr;
     };
-    thread_local std::vector<LegacyMacroFrame4775> t_legacy_macro_frames;
-    struct LegacyMacroFrameGuard4775 {
-        LegacyMacroFrameGuard4775(const Env* e, const std::vector<std::string>* ps) {
+    thread_local std::vector<LegacyMacroFrame> t_legacy_macro_frames;
+    struct LegacyMacroFrameGuard {
+        LegacyMacroFrameGuard(const Env* e, const std::vector<std::string>* ps) {
             t_legacy_macro_frames.push_back({e, ps});
         }
-        ~LegacyMacroFrameGuard4775() {
+        ~LegacyMacroFrameGuard() {
             if (!t_legacy_macro_frames.empty())
                 t_legacy_macro_frames.pop_back();
         }
-        LegacyMacroFrameGuard4775(const LegacyMacroFrameGuard4775&) = delete;
-        LegacyMacroFrameGuard4775& operator=(const LegacyMacroFrameGuard4775&) = delete;
-        LegacyMacroFrameGuard4775(LegacyMacroFrameGuard4775&&) = delete;
-        LegacyMacroFrameGuard4775& operator=(LegacyMacroFrameGuard4775&&) = delete;
+        LegacyMacroFrameGuard(const LegacyMacroFrameGuard&) = delete;
+        LegacyMacroFrameGuard& operator=(const LegacyMacroFrameGuard&) = delete;
+        LegacyMacroFrameGuard(LegacyMacroFrameGuard&&) = delete;
+        LegacyMacroFrameGuard& operator=(LegacyMacroFrameGuard&&) = delete;
     };
 } // namespace
 // Issue #4390: preserved, legacy defmacro, and eval_data_as_code share
@@ -9278,13 +9276,13 @@ namespace {
     // must not keep it (#5116: the next call's frame is a different value).
     // dgen is the cell-store generation at the snapshot. A later set! makes
     // the load miss so the interpreter re-reads the live binding.
-    struct FreeInt5066 {
+    struct FreeInt {
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         std::int64_t value = 0;
         std::uint64_t dgen = 0;
     };
     enum class FreeReadKind : std::uint8_t { Int, Cell, Other };
-    struct FreeRead5066 {
+    struct FreeRead {
         FreeReadKind kind = FreeReadKind::Other;
         std::int64_t value = 0;
         bool top_cell = false;
@@ -9297,7 +9295,7 @@ namespace {
     // the same Env every iteration; top_bind_gen_, the binding count and
     // the cell heap size invalidate the entry when a define, shadow or
     // heap reset can change the answer.
-    struct SetCellSite5066 {
+    struct SetCellSite {
         const aura::ast::FlatAST* flat = nullptr;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         const Env* env = nullptr;
@@ -9310,7 +9308,7 @@ namespace {
         std::uint64_t flat_uid = 0;
         std::uint64_t cell = 0;
     };
-    thread_local SetCellSite5066 tls_set_cell[16];
+    thread_local SetCellSite tls_set_cell[16];
     thread_local std::uint32_t tls_set_cell_next = 0;
     // Issue #5740: fiber-safe top-cell read cache. The host-only per-node
     // name cache stands down in a fiber body, so a loop bound such as WORK
@@ -9318,7 +9316,7 @@ namespace {
     // shared top-env lock) on every iteration. The cache stores the stable
     // top cell index, not the value; the value is read live. top_gen /
     // binding count / cells size / flat generation invalidate.
-    struct TopCellSite5066 {
+    struct TopCellSite {
         const aura::ast::FlatAST* flat = nullptr;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         std::uint64_t cap = 0;
@@ -9326,7 +9324,7 @@ namespace {
         std::uint64_t bind_n = 0;
         std::uint64_t cells_n = 0;
         std::uint64_t flat_gen = 0;
-        // Same address-reuse guard as SetCellSite5066. A fresh pool reissues
+        // Same address-reuse guard as SetCellSite. A fresh pool reissues
         // SymIds, so a pointer match would read the previous form's cell.
         std::uint64_t flat_uid = 0;
         std::uint64_t cell = 0;
@@ -9335,19 +9333,19 @@ namespace {
         bool is_direct = false;
         types::EvalValue direct_val{};
     };
-    static constexpr std::size_t kTopCellCacheSize6073 = 512;
+    static constexpr std::size_t kTopCellCacheSize = 512;
     [[nodiscard]] inline std::size_t top_cell_cache_idx(std::uint64_t fuid,
                                                         aura::ast::SymId sym) noexcept {
         const std::uint64_t h = (fuid * 0x9E3779B97F4A7C15ULL) ^
                                 (static_cast<std::uint64_t>(sym) * 0x94D049BB133111EBULL);
         return static_cast<std::size_t>((h ^ (h >> ::aura::scale::kBits32)) &
-                                        (kTopCellCacheSize6073 - 1));
+                                        (kTopCellCacheSize - 1));
     }
-    thread_local std::array<TopCellSite5066, kTopCellCacheSize6073> tls_top_cell_var{};
+    thread_local std::array<TopCellSite, kTopCellCacheSize> tls_top_cell_var{};
     // Issue #5838 phase 3/4: direct-mapped 64-entry TLS call-site cache for
     // user closures. Indexed by (NodeId & 63) for O(1) dispatch without
     // scanning tls_top_cell_var, tls_tw_meta, or name_res_by_node().
-    struct CallClosureSite5838 {
+    struct CallClosureSite {
         const aura::ast::FlatAST* flat = nullptr;
         std::uint64_t flat_uid = 0;
         aura::ast::NodeId call_id = aura::ast::NULL_NODE;
@@ -9364,7 +9362,7 @@ namespace {
         std::uint8_t meta_slot = ::aura::scale::kMaskFF;
         std::array<aura::ast::NodeId, 8> child{};
     };
-    thread_local std::array<CallClosureSite5838, ::aura::scale::kBits64> tls_call_closure{};
+    thread_local std::array<CallClosureSite, ::aura::scale::kBits64> tls_call_closure{};
     inline void tls_call_closure_clear() noexcept {
         for (auto& s : tls_call_closure)
             s.flat = nullptr;
@@ -9372,7 +9370,7 @@ namespace {
     // Issue #5838 phase 3: thread-local reusable Env call-frame pool.
     // Retains vector capacities across non-TCO closure calls (zero malloc/free,
     // zero unordered_map ctor/dtor on the call path).
-    struct CallEnvPool5838 {
+    struct CallEnvPool {
         static constexpr std::size_t kCap = 16;
         std::array<Env, kCap> slots{};
         // Per-slot ownership instead of a thread-local LIFO depth: a fiber can
@@ -9383,13 +9381,13 @@ namespace {
         // worker's pool when that lease ends.
         std::array<std::atomic<bool>, kCap> used{};
     };
-    thread_local CallEnvPool5838 tls_call_env_pool;
-    struct CallEnvLease5838 {
+    thread_local CallEnvPool tls_call_env_pool;
+    struct CallEnvLease {
         Env* env = nullptr;
-        CallEnvPool5838* owner = nullptr;
+        CallEnvPool* owner = nullptr;
         std::size_t slot = 0;
-        CallEnvLease5838() noexcept {
-            for (std::size_t i = 0; i < CallEnvPool5838::kCap; ++i) {
+        CallEnvLease() noexcept {
+            for (std::size_t i = 0; i < CallEnvPool::kCap; ++i) {
                 bool expected = false;
                 if (tls_call_env_pool.used[i].compare_exchange_strong(expected, true,
                                                                       std::memory_order_acq_rel)) {
@@ -9400,30 +9398,30 @@ namespace {
                 }
             }
         }
-        ~CallEnvLease5838() noexcept {
+        ~CallEnvLease() noexcept {
             if (env != nullptr) {
                 env->release_call_frame_refs();
                 owner->used[slot].store(false, std::memory_order_release);
             }
         }
-        CallEnvLease5838(const CallEnvLease5838&) = delete;
-        CallEnvLease5838& operator=(const CallEnvLease5838&) = delete;
+        CallEnvLease(const CallEnvLease&) = delete;
+        CallEnvLease& operator=(const CallEnvLease&) = delete;
     };
     thread_local std::uint32_t tls_hot_arg_depth = 0;
-    struct HotArgDepthGuard5838 {
+    struct HotArgDepthGuard {
         bool ok = false;
-        HotArgDepthGuard5838() noexcept {
+        HotArgDepthGuard() noexcept {
             if (tls_hot_arg_depth < ::aura::scale::kBits64) {
                 ++tls_hot_arg_depth;
                 ok = true;
             }
         }
-        ~HotArgDepthGuard5838() noexcept {
+        ~HotArgDepthGuard() noexcept {
             if (ok)
                 --tls_hot_arg_depth;
         }
-        HotArgDepthGuard5838(const HotArgDepthGuard5838&) = delete;
-        HotArgDepthGuard5838& operator=(const HotArgDepthGuard5838&) = delete;
+        HotArgDepthGuard(const HotArgDepthGuard&) = delete;
+        HotArgDepthGuard& operator=(const HotArgDepthGuard&) = delete;
     };
     inline bool eval_val_is_immediate(const types::EvalValue& v) noexcept {
         return types::is_int(v) || types::is_bool(v) || types::is_void(v);
@@ -9449,14 +9447,14 @@ namespace {
     // the callee through Env::lookup + StringPool::intern on every call.
     // The cache stores the primitive slot; top_gen / flat_gen / cap / a
     // local shadow check keep it honest.
-    struct PrimCallSite5066 {
+    struct PrimCallSite {
         const aura::ast::FlatAST* flat = nullptr;
         aura::ast::NodeId node = 0;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         std::uint64_t cap = 0;
         std::uint64_t top_gen = 0;
         std::uint64_t flat_gen = 0;
-        // Same address-reuse guard as SetCellSite5066. A fiber worker keeps
+        // Same address-reuse guard as SetCellSite. A fiber worker keeps
         // this table across bodies, so a recycled flat must not replay a slot.
         std::uint64_t flat_uid = 0;
         std::uint32_t slot = 0;
@@ -9465,15 +9463,15 @@ namespace {
         bool is_call_no_prim = false;
         std::array<aura::ast::NodeId, 8> child{};
     };
-    static constexpr std::size_t kPrimCallCacheSize6073 = 1024;
+    static constexpr std::size_t kPrimCallCacheSize = 1024;
     [[nodiscard]] inline std::size_t prim_call_cache_idx(std::uint64_t fuid,
                                                          aura::ast::NodeId node) noexcept {
         const std::uint64_t h = (fuid * 0x9E3779B97F4A7C15ULL) ^
                                 (static_cast<std::uint64_t>(node) * 0xBF58476D1CE4E5B9ULL);
         return static_cast<std::size_t>((h ^ (h >> ::aura::scale::kBits32)) &
-                                        (kPrimCallCacheSize6073 - 1));
+                                        (kPrimCallCacheSize - 1));
     }
-    thread_local std::array<PrimCallSite5066, kPrimCallCacheSize6073> tls_prim_call{};
+    thread_local std::array<PrimCallSite, kPrimCallCacheSize> tls_prim_call{};
     thread_local FastISite tls_fast_i[16];
     thread_local int tls_fast_i_n = 0;
     thread_local const aura::ast::FlatAST* tls_fast_flat = nullptr;
@@ -9481,22 +9479,22 @@ namespace {
     // g_current_fiber != nullptr). Scheduler fibers can yield and migrate across
     // OS threads mid-eval_flat_body, so never read/write thread_local tls_fast_flat
     // on a scheduler fiber.
-    struct FastFlatScope5066 {
+    struct FastFlatScope {
         const aura::ast::FlatAST* prev = nullptr;
         bool active = false;
-        explicit FastFlatScope5066(const aura::ast::FlatAST* f) noexcept {
+        explicit FastFlatScope(const aura::ast::FlatAST* f) noexcept {
             if (aura::serve::g_current_fiber == nullptr) {
                 prev = tls_fast_flat;
                 tls_fast_flat = f;
                 active = true;
             }
         }
-        ~FastFlatScope5066() noexcept {
+        ~FastFlatScope() noexcept {
             if (active)
                 tls_fast_flat = prev;
         }
-        FastFlatScope5066(const FastFlatScope5066&) = delete;
-        FastFlatScope5066& operator=(const FastFlatScope5066&) = delete;
+        FastFlatScope(const FastFlatScope&) = delete;
+        FastFlatScope& operator=(const FastFlatScope&) = delete;
     };
     // #5304: slots the active named-let still needs. A full table evicts the
     // rest so a later loop can record `modulo` instead of retrying the shape
@@ -9505,7 +9503,7 @@ namespace {
     // A pure call folded to one number for this named-let entry: a literal
     // zero-arg function, a constant vector-ref, list-ref of a literal list,
     // or hash-ref of a literal key (#5307).
-    struct Invar5304 {
+    struct Invar {
         aura::ast::NodeId call = aura::ast::NULL_NODE;
         bool is_float = false;
         std::int64_t i = 0;
@@ -9517,7 +9515,7 @@ namespace {
     // (vector-ref c i) and (vector-ref c (- i 1)) stay on the integer loop.
     // A literal index remains an invariant. elem_float selects the raw
     // numeric loop when the first element is a float.
-    struct VecRef5304 {
+    struct VecRef {
         aura::ast::NodeId call = aura::ast::NULL_NODE;
         aura::ast::NodeId index = aura::ast::NULL_NODE;
         std::uint64_t slot = 0;
@@ -9527,18 +9525,18 @@ namespace {
     // collect_free_int failed on a call that will not become a site. Latch
     // that shape. A free-var miss stays unlatched (#5297).
     thread_local bool tls_structural_miss = false;
-    const Invar5304* find_invar(aura::ast::NodeId node) noexcept {
+    const Invar* find_invar(aura::ast::NodeId node) noexcept {
         const auto& ctx = aura::core::fiber_ctx::active();
-        const auto* invar = static_cast<const Invar5304*>(ctx.tls_invar_p);
+        const auto* invar = static_cast<const Invar*>(ctx.tls_invar_p);
         for (int i = 0; i < ctx.tls_invar_n; ++i) {
             if (invar[i].call == node)
                 return &invar[i];
         }
         return nullptr;
     }
-    const VecRef5304* find_vecref(aura::ast::NodeId node) noexcept {
+    const VecRef* find_vecref(aura::ast::NodeId node) noexcept {
         const auto& ctx = aura::core::fiber_ctx::active();
-        const auto* vecref = static_cast<const VecRef5304*>(ctx.tls_vecref_p);
+        const auto* vecref = static_cast<const VecRef*>(ctx.tls_vecref_p);
         for (int i = 0; i < ctx.tls_vecref_n; ++i) {
             if (vecref[i].call == node)
                 return &vecref[i];
@@ -9552,16 +9550,16 @@ namespace {
     // anything else (an error value, a float, a string) is a miss and the
     // interpreter re-runs that step. PURE makes the repeated call
     // unobservable.
-    struct ExtCall5699 {
+    struct ExtCall {
         aura::ast::NodeId call = aura::ast::NULL_NODE;
         void* fn = nullptr;
         int nargs = 0;
         std::array<aura::ast::NodeId, 4> args{};
     };
     // Issue #6197: accelerator state lives in fiber_ctx::Context.
-    const ExtCall5699* find_extcall(aura::ast::NodeId node) noexcept {
+    const ExtCall* find_extcall(aura::ast::NodeId node) noexcept {
         const auto& ctx = aura::core::fiber_ctx::active();
-        const auto* extcall = static_cast<const ExtCall5699*>(ctx.tls_extcall_p);
+        const auto* extcall = static_cast<const ExtCall*>(ctx.tls_extcall_p);
         for (int i = 0; i < ctx.tls_extcall_n; ++i) {
             if (extcall[i].call == node)
                 return &extcall[i];
@@ -9612,23 +9610,23 @@ namespace {
     bool load_fast_operand(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                            const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                            const Env& env, FastISite& site, int which, std::int64_t& out, int depth,
-                           std::span<const FreeInt5066> frees = {});
+                           std::span<const FreeInt> frees = {});
     std::optional<EvalValue> eval_fast_iop(FastIOp op, std::int64_t x, std::int64_t y);
-    std::optional<FreeRead5066> read_free_int(const aura::ast::StringPool& pool, const Env& env,
-                                              aura::ast::SymId sym);
+    std::optional<FreeRead> read_free_int(const aura::ast::StringPool& pool, const Env& env,
+                                          aura::ast::SymId sym);
     bool eval_vecref_int(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                          const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                          const Env& env, aura::ast::NodeId node, std::int64_t& out, int depth,
-                         std::span<const FreeInt5066> frees);
+                         std::span<const FreeInt> frees);
     bool eval_extcall(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                       const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
-                      const Env& env, const ExtCall5699& call, std::int64_t& out, int depth,
-                      std::span<const FreeInt5066> frees);
+                      const Env& env, const ExtCall& call, std::int64_t& out, int depth,
+                      std::span<const FreeInt> frees);
     std::optional<EvalValue> eval_fast_site(const std::atomic<std::uint64_t>& top_gen,
                                             std::uint64_t defuse, const aura::ast::FlatAST& flat,
                                             const aura::ast::StringPool& pool, const Env& env,
                                             FastISite& site, int depth,
-                                            std::span<const FreeInt5066> frees = {}) {
+                                            std::span<const FreeInt> frees = {}) {
         if (depth > 4)
             return std::nullopt;
         if (site.top_gen != top_gen.load(std::memory_order_acquire))
@@ -9642,8 +9640,8 @@ namespace {
             return std::nullopt;
         return eval_fast_iop(site.op, x, y);
     }
-    std::optional<FreeRead5066> read_free_int(const aura::ast::StringPool& pool, const Env& env,
-                                              aura::ast::SymId sym) {
+    std::optional<FreeRead> read_free_int(const aura::ast::StringPool& pool, const Env& env,
+                                          aura::ast::SymId sym) {
         // Same probe as the slow Variable path. A captured parameter is not
         // a local of the named-let frame, so the SymId miss falls through to
         // the name. Do not cache the integer on the site: the next call has
@@ -9674,15 +9672,15 @@ namespace {
             }
         }
         if (!bound || types::is_cell(*bound))
-            return FreeRead5066{FreeReadKind::Cell, 0, false};
+            return FreeRead{FreeReadKind::Cell, 0, false};
         if (!types::is_int(*bound))
-            return FreeRead5066{FreeReadKind::Other, 0, false};
-        return FreeRead5066{FreeReadKind::Int, types::as_int(*bound), top_cell};
+            return FreeRead{FreeReadKind::Other, 0, false};
+        return FreeRead{FreeReadKind::Int, types::as_int(*bound), top_cell};
     }
     bool load_fast_operand(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                            const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                            const Env& env, FastISite& site, int which, std::int64_t& out, int depth,
-                           std::span<const FreeInt5066> frees) {
+                           std::span<const FreeInt> frees) {
         const auto node = which == 0 ? site.arg0 : site.arg1;
         if (node >= flat.size())
             return false;
@@ -9889,7 +9887,7 @@ namespace {
     bool eval_index_int(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                         const Env& env, aura::ast::NodeId node, std::int64_t& out, int depth,
-                        std::span<const FreeInt5066> frees) {
+                        std::span<const FreeInt> frees) {
         if (depth > 6 || node >= flat.size())
             return false;
         if (const auto* inv = find_invar(node)) {
@@ -9941,7 +9939,7 @@ namespace {
     bool eval_vecref_int(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                          const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                          const Env& env, aura::ast::NodeId node, std::int64_t& out, int depth,
-                         std::span<const FreeInt5066> frees) {
+                         std::span<const FreeInt> frees) {
         const auto* vr = find_vecref(node);
         if (vr == nullptr || depth > 6)
             return false;
@@ -9952,8 +9950,8 @@ namespace {
     }
     bool eval_extcall(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
                       const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
-                      const Env& env, const ExtCall5699& call, std::int64_t& out, int depth,
-                      std::span<const FreeInt5066> frees) {
+                      const Env& env, const ExtCall& call, std::int64_t& out, int depth,
+                      std::span<const FreeInt> frees) {
         if (depth > 6)
             return false;
         std::array<std::int64_t, 4> words{};
@@ -10008,14 +10006,13 @@ namespace {
     // #5302: `(car (list a …))` / `(car (cons a d))` in a numeric named let
     // is the car. The pair does not escape, so the loop must not mint it
     // (that mint takes the process-wide alloc lock and stops fiber scaling).
-    struct CarFold5066 {
+    struct CarFold {
         aura::ast::NodeId call = aura::ast::NULL_NODE;
         aura::ast::NodeId head = aura::ast::NULL_NODE;
         std::array<aura::ast::NodeId, 6> extra{};
         int nextra = 0;
     };
-    const CarFold5066* find_car_fold(std::span<const CarFold5066> folds,
-                                     aura::ast::NodeId node) noexcept {
+    const CarFold* find_car_fold(std::span<const CarFold> folds, aura::ast::NodeId node) noexcept {
         for (const auto& f : folds) {
             if (f.call == node)
                 return &f;
@@ -10041,9 +10038,9 @@ namespace {
         return slot < owner->primitives().slot_count() &&
                owner->primitives().name_for_slot(slot) == name;
     }
-    std::optional<CarFold5066> match_car_fold(const aura::ast::FlatAST& flat,
-                                              const aura::ast::StringPool& pool, const Env& env,
-                                              aura::ast::NodeId node) {
+    std::optional<CarFold> match_car_fold(const aura::ast::FlatAST& flat,
+                                          const aura::ast::StringPool& pool, const Env& env,
+                                          aura::ast::NodeId node) {
         if (node >= flat.size() || flat.tag(node) != aura::ast::NodeTag::Call)
             return std::nullopt;
         const auto outer = flat.children(node);
@@ -10065,7 +10062,7 @@ namespace {
             return std::nullopt;
         if (is_cons && inn.size() != 3)
             return std::nullopt;
-        CarFold5066 fold;
+        CarFold fold;
         fold.call = node;
         fold.head = inn[1];
         for (std::size_t i = 2; i < inn.size(); ++i) {
@@ -10078,34 +10075,34 @@ namespace {
     // #5302: a float named-let accumulator stays a raw double for the whole
     // C++ loop. Boxing it on every step took g_float_pool_mtx and made eight
     // fibers share one lock. The result is boxed once, on the way out.
-    enum class NumKind5302 : std::uint8_t { Int, Float, Box };
-    struct Num5302 {
-        NumKind5302 k = NumKind5302::Int;
+    enum class FlatNumKind : std::uint8_t { Int, Float, Box };
+    struct FlatNum {
+        FlatNumKind k = FlatNumKind::Int;
         std::int64_t i = 0;
         double d = 0.0;
         types::EvalValue box{};
     };
-    struct FreeNum5302 {
+    struct FreeNum {
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
-        Num5302 num{};
+        FlatNum num{};
         std::uint64_t dgen = 0;
     };
-    types::EvalValue box_num(const Num5302& n) {
-        if (n.k == NumKind5302::Float)
+    types::EvalValue box_num(const FlatNum& n) {
+        if (n.k == FlatNumKind::Float)
             return make_float(n.d);
-        if (n.k == NumKind5302::Box)
+        if (n.k == FlatNumKind::Box)
             return n.box;
         return make_int(n.i);
     }
-    std::optional<Num5302> num_from_value(const types::EvalValue& v) {
+    std::optional<FlatNum> num_from_value(const types::EvalValue& v) {
         if (types::is_int(v))
-            return Num5302{NumKind5302::Int, types::as_int(v), 0.0, {}};
+            return FlatNum{FlatNumKind::Int, types::as_int(v), 0.0, {}};
         if (types::is_float(v))
-            return Num5302{NumKind5302::Float, 0, types::as_float(v), {}};
-        return Num5302{NumKind5302::Box, 0, 0.0, v};
+            return FlatNum{FlatNumKind::Float, 0, types::as_float(v), {}};
+        return FlatNum{FlatNumKind::Box, 0, 0.0, v};
     }
     // #5304: live element. A non-number misses so the interpreter runs it.
-    std::optional<Num5302> read_vec_slot_num(const Env& env, std::uint64_t slot, std::int64_t pos) {
+    std::optional<FlatNum> read_vec_slot_num(const Env& env, std::uint64_t slot, std::int64_t pos) {
         if (pos < 0)
             return std::nullopt;
         auto* owner = env.owner();
@@ -10116,12 +10113,12 @@ namespace {
         if (slot >= heap.size() || p >= heap[static_cast<std::size_t>(slot)].size())
             return std::nullopt;
         auto num = num_from_value(heap[static_cast<std::size_t>(slot)][p]);
-        if (!num || num->k == NumKind5302::Box)
+        if (!num || num->k == FlatNumKind::Box)
             return std::nullopt;
         return num;
     }
     // Same probe as read_free_int, keeping a float instead of rejecting it.
-    std::optional<Num5302> read_free_num(const aura::ast::StringPool& pool, const Env& env,
+    std::optional<FlatNum> read_free_num(const aura::ast::StringPool& pool, const Env& env,
                                          aura::ast::SymId sym) {
         std::optional<types::EvalValue> bound = env.lookup_by_symid(sym);
         std::string_view name;
@@ -10144,16 +10141,16 @@ namespace {
             return std::nullopt;
         return num_from_value(*bound);
     }
-    double num_as_double(const Num5302& n) noexcept {
-        return n.k == NumKind5302::Float ? n.d : static_cast<double>(n.i);
+    double num_as_double(const FlatNum& n) noexcept {
+        return n.k == FlatNumKind::Float ? n.d : static_cast<double>(n.i);
     }
-    std::optional<Num5302> apply_num_op(FastIOp op, const Num5302& a, const Num5302& b) {
-        if (a.k == NumKind5302::Box || b.k == NumKind5302::Box)
+    std::optional<FlatNum> apply_num_op(FastIOp op, const FlatNum& a, const FlatNum& b) {
+        if (a.k == FlatNumKind::Box || b.k == FlatNumKind::Box)
             return std::nullopt;
-        const bool fp = a.k == NumKind5302::Float || b.k == NumKind5302::Float;
-        auto cmp = [&](auto fn_i, auto fn_f) -> std::optional<Num5302> {
+        const bool fp = a.k == FlatNumKind::Float || b.k == FlatNumKind::Float;
+        auto cmp = [&](auto fn_i, auto fn_f) -> std::optional<FlatNum> {
             const bool r = fp ? fn_f(num_as_double(a), num_as_double(b)) : fn_i(a.i, b.i);
-            return Num5302{NumKind5302::Box, 0, 0.0, make_bool(r)};
+            return FlatNum{FlatNumKind::Box, 0, 0.0, make_bool(r)};
         };
         switch (op) {
             case FastIOp::Ge:
@@ -10191,21 +10188,21 @@ namespace {
             } else {
                 r = dx - dy;
             }
-            return Num5302{NumKind5302::Float, 0, r, {}};
+            return FlatNum{FlatNumKind::Float, 0, r, {}};
         }
         auto iv = eval_fast_iop(op, a.i, b.i);
         if (!iv || !types::is_int(*iv))
             return std::nullopt;
-        return Num5302{NumKind5302::Int, types::as_int(*iv), 0.0, {}};
+        return FlatNum{FlatNumKind::Int, types::as_int(*iv), 0.0, {}};
     }
     // Walk one recorded integer expression. A variable that is not a named-let
     // parameter is a capture: read it once into `store` (#5297). The site
     // table must not keep that integer (#5116).
     bool collect_free_int(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                           const Env& env, std::span<const aura::ast::SymId> params,
-                          aura::ast::NodeId node, int depth, std::array<FreeInt5066, 8>& store,
+                          aura::ast::NodeId node, int depth, std::array<FreeInt, 8>& store,
                           int& nfree, std::uint64_t store_gen,
-                          std::span<const CarFold5066> folds = {}) {
+                          std::span<const CarFold> folds = {}) {
         if (depth > 4 || node >= flat.size()) {
             tls_structural_miss = true;
             return false;
@@ -10267,7 +10264,7 @@ namespace {
             const auto read = read_free_int(pool, env, sym);
             if (!read || read->kind != FreeReadKind::Int)
                 return false;
-            store[static_cast<std::size_t>(nfree)] = FreeInt5066{sym, read->value, store_gen};
+            store[static_cast<std::size_t>(nfree)] = FreeInt{sym, read->value, store_gen};
             ++nfree;
             return true;
         }
@@ -10295,8 +10292,8 @@ namespace {
                      FastISite* test, bool continue_when_truthy, bool result_lit,
                      bool result_float_lit, int result_param, std::int64_t result_k,
                      double result_d, std::span<const aura::ast::NodeId> arg_nodes,
-                     std::span<const CarFold5066> folds, hotness::UnitKey hot_key) {
-        std::array<Num5302, 8> slots{};
+                     std::span<const CarFold> folds, hotness::UnitKey hot_key) {
+        std::array<FlatNum, 8> slots{};
         for (std::size_t i = 0; i < params.size(); ++i) {
             const auto loc = env.local_symid_last(params[i]);
             if (!loc)
@@ -10306,7 +10303,7 @@ namespace {
                 return std::nullopt;
             slots[i] = std::move(*num);
         }
-        std::array<FreeNum5302, 8> snaps{};
+        std::array<FreeNum, 8> snaps{};
         int nsnap = 0;
         const auto store_gen = g_cell_store_gen.load(std::memory_order_acquire);
         auto note_free = [&](this auto& self, aura::ast::NodeId node, int depth) -> bool {
@@ -10339,10 +10336,9 @@ namespace {
                 if (nsnap >= static_cast<int>(snaps.size()))
                     return false;
                 auto num = read_free_num(pool, env, sym);
-                if (!num || num->k == NumKind5302::Box)
+                if (!num || num->k == FlatNumKind::Box)
                     return false;
-                snaps[static_cast<std::size_t>(nsnap++)] =
-                    FreeNum5302{sym, std::move(*num), store_gen};
+                snaps[static_cast<std::size_t>(nsnap++)] = FreeNum{sym, std::move(*num), store_gen};
                 return true;
             }
             if (tag != aura::ast::NodeTag::Call)
@@ -10371,17 +10367,17 @@ namespace {
             return std::nullopt;
         };
         auto eval_num = [&](this auto& self, aura::ast::NodeId node, std::uint64_t defuse,
-                            int depth) -> std::optional<Num5302> {
+                            int depth) -> std::optional<FlatNum> {
             if (depth > 6 || node >= flat.size())
                 return std::nullopt;
             if (const auto* inv = find_invar(node)) {
                 if (inv->is_float)
-                    return Num5302{NumKind5302::Float, 0, inv->d, {}};
-                return Num5302{NumKind5302::Int, inv->i, 0.0, {}};
+                    return FlatNum{FlatNumKind::Float, 0, inv->d, {}};
+                return FlatNum{FlatNumKind::Int, inv->i, 0.0, {}};
             }
             if (const auto* vr = find_vecref(node)) {
                 auto ix = self(vr->index, defuse, depth + 1);
-                if (!ix || ix->k != NumKind5302::Int)
+                if (!ix || ix->k != FlatNumKind::Int)
                     return std::nullopt;
                 return read_vec_slot_num(env, vr->slot, ix->i);
             }
@@ -10404,10 +10400,10 @@ namespace {
                 const auto k = flat.int_val(node);
                 if (!types::fits_fixnum(k))
                     return std::nullopt;
-                return Num5302{NumKind5302::Int, k, 0.0, {}};
+                return FlatNum{FlatNumKind::Int, k, 0.0, {}};
             }
             if (tag == aura::ast::NodeTag::LiteralFloat)
-                return Num5302{NumKind5302::Float, 0, flat.get_core(node).float_value, {}};
+                return FlatNum{FlatNumKind::Float, 0, flat.get_core(node).float_value, {}};
             if (tag == aura::ast::NodeTag::Variable) {
                 const auto sym = flat.sym_id(node);
                 const int p = param_index_a(params, sym);
@@ -10441,7 +10437,7 @@ namespace {
                 return fail();
             const auto defuse = g_cell_store_gen.load(std::memory_order_acquire);
             auto bit = eval_num(test->node, defuse, 0);
-            if (!bit || bit->k != NumKind5302::Box)
+            if (!bit || bit->k != FlatNumKind::Box)
                 return fail();
             const bool cont = continue_when_truthy ? is_truthy(bit->box) : !is_truthy(bit->box);
             if (!cont) {
@@ -10454,7 +10450,7 @@ namespace {
                     return std::nullopt;
                 return box_num(slots[static_cast<std::size_t>(result_param)]);
             }
-            std::array<Num5302, 8> next{};
+            std::array<FlatNum, 8> next{};
             for (std::size_t i = 0; i < params.size(); ++i) {
                 auto arg = eval_num(arg_nodes[i], defuse, 0);
                 if (!arg)
@@ -10678,8 +10674,8 @@ namespace {
             return std::nullopt;
         return lookup_hash_literal(*owner, *table, {}, /*key_is_int=*/true, lit_i);
     }
-    std::optional<Invar5304> invar_from_num(aura::ast::NodeId call, const EvalValue& v) {
-        Invar5304 inv;
+    std::optional<Invar> invar_from_num(aura::ast::NodeId call, const EvalValue& v) {
+        Invar inv;
         inv.call = call;
         if (is_float(v)) {
             inv.is_float = true;
@@ -10695,10 +10691,10 @@ namespace {
     // (list <number lits>) k), hash-ref of a literal key, vector-ref of that
     // hash value, or a zero-arg closure whose body is a number literal. The
     // copy is this call's (#5116). A side-effecting body is not folded.
-    std::optional<Invar5304> match_invar(const aura::ast::FlatAST& flat,
-                                         const aura::ast::StringPool& pool, const Env& env,
-                                         std::span<const aura::ast::SymId> params,
-                                         aura::ast::NodeId node) {
+    std::optional<Invar> match_invar(const aura::ast::FlatAST& flat,
+                                     const aura::ast::StringPool& pool, const Env& env,
+                                     std::span<const aura::ast::SymId> params,
+                                     aura::ast::NodeId node) {
         if (node >= flat.size() || flat.tag(node) != aura::ast::NodeTag::Call)
             return std::nullopt;
         const auto kids = flat.children(node);
@@ -10714,7 +10710,7 @@ namespace {
             auto lit = owner->literal_nullary_closure_value(as_closure_id(*fn));
             if (!lit)
                 return std::nullopt;
-            Invar5304 inv;
+            Invar inv;
             inv.call = node;
             if (is_float(*lit)) {
                 inv.is_float = true;
@@ -10752,7 +10748,7 @@ namespace {
                 const auto n = static_cast<std::int64_t>(heap[vi].size());
                 if (!types::fits_fixnum(n))
                     return std::nullopt;
-                Invar5304 inv;
+                Invar inv;
                 inv.call = node;
                 inv.i = n;
                 return inv;
@@ -10767,7 +10763,7 @@ namespace {
             if (id >= pairs.size())
                 return std::nullopt;
             const auto& car = pairs.load_car(PairSlotId::from_size(id));
-            Invar5304 inv;
+            Invar inv;
             inv.call = node;
             if (is_float(car)) {
                 inv.is_float = true;
@@ -10838,7 +10834,7 @@ namespace {
             if (!plain_num_lit(flat, inn[i], ef, ei, ed))
                 return std::nullopt;
         }
-        Invar5304 inv;
+        Invar inv;
         inv.call = node;
         inv.is_float = lit_float;
         inv.i = lit_i;
@@ -10848,10 +10844,10 @@ namespace {
     // (vector-ref v <index>) with a non-literal index. v is a variable or a
     // literal-key hash-ref, resolved once. The element is read again each
     // step. A literal index stays in match_invar.
-    std::optional<VecRef5304> match_vecref(const aura::ast::FlatAST& flat,
-                                           const aura::ast::StringPool& pool, const Env& env,
-                                           std::span<const aura::ast::SymId> params,
-                                           aura::ast::NodeId node) {
+    std::optional<VecRef> match_vecref(const aura::ast::FlatAST& flat,
+                                       const aura::ast::StringPool& pool, const Env& env,
+                                       std::span<const aura::ast::SymId> params,
+                                       aura::ast::NodeId node) {
         if (node >= flat.size() || flat.tag(node) != aura::ast::NodeTag::Call)
             return std::nullopt;
         const auto kids = flat.children(node);
@@ -10881,7 +10877,7 @@ namespace {
         const auto heap = owner->vector_heap();
         if (vi >= heap.size())
             return std::nullopt;
-        VecRef5304 vr;
+        VecRef vr;
         vr.call = node;
         vr.index = kids[2];
         vr.slot = vi;
@@ -10892,10 +10888,10 @@ namespace {
     // aura_ext primitive (Evaluator::ext_inline_callee) with the arity it
     // was registered with. A named-let parameter in callee position varies
     // per step and is not matched.
-    std::optional<ExtCall5699> match_extcall(const aura::ast::FlatAST& flat,
-                                             const aura::ast::StringPool& pool, const Env& env,
-                                             std::span<const aura::ast::SymId> params,
-                                             aura::ast::NodeId node) {
+    std::optional<ExtCall> match_extcall(const aura::ast::FlatAST& flat,
+                                         const aura::ast::StringPool& pool, const Env& env,
+                                         std::span<const aura::ast::SymId> params,
+                                         aura::ast::NodeId node) {
         if (node >= flat.size() || flat.tag(node) != aura::ast::NodeTag::Call)
             return std::nullopt;
         const auto kids = flat.children(node);
@@ -10912,7 +10908,7 @@ namespace {
         const auto callee = owner->ext_inline_callee(as_closure_id(*fn));
         if (!callee || callee->nargs != kids.size() - 1)
             return std::nullopt;
-        ExtCall5699 call;
+        ExtCall call;
         call.call = node;
         call.fn = callee->fn;
         call.nargs = static_cast<int>(kids.size() - 1);
@@ -10920,36 +10916,36 @@ namespace {
             call.args[i - 1] = kids[i];
         return call;
     }
-    struct ExtScope5699 {
-        ExtScope5699(const ExtCall5699* p, int n, std::atomic<std::uint64_t>* counter) noexcept
+    struct ExtScope {
+        ExtScope(const ExtCall* p, int n, std::atomic<std::uint64_t>* counter) noexcept
             : p_(aura::core::fiber_ctx::active().tls_extcall_p, p)
             , n_(aura::core::fiber_ctx::active().tls_extcall_n, n)
             , counter_(aura::core::fiber_ctx::active().tls_extcall_counter, counter) {}
-        ExtScope5699(const ExtScope5699&) = delete;
-        ExtScope5699& operator=(const ExtScope5699&) = delete;
+        ExtScope(const ExtScope&) = delete;
+        ExtScope& operator=(const ExtScope&) = delete;
 
     private:
         aura::core::fiber_ctx::ScopedTlsSlot<const void*> p_;
         aura::core::fiber_ctx::ScopedTlsSlot<int> n_;
         aura::core::fiber_ctx::ScopedTlsSlot<void*> counter_;
     };
-    struct InvarScope5304 {
-        InvarScope5304(const Invar5304* p, int n) noexcept
+    struct InvarScope {
+        InvarScope(const Invar* p, int n) noexcept
             : p_(aura::core::fiber_ctx::active().tls_invar_p, p)
             , n_(aura::core::fiber_ctx::active().tls_invar_n, n) {}
-        InvarScope5304(const InvarScope5304&) = delete;
-        InvarScope5304& operator=(const InvarScope5304&) = delete;
+        InvarScope(const InvarScope&) = delete;
+        InvarScope& operator=(const InvarScope&) = delete;
 
     private:
         aura::core::fiber_ctx::ScopedTlsSlot<const void*> p_;
         aura::core::fiber_ctx::ScopedTlsSlot<int> n_;
     };
-    struct VecScope5304 {
-        VecScope5304(const VecRef5304* p, int n) noexcept
+    struct VecScope {
+        VecScope(const VecRef* p, int n) noexcept
             : p_(aura::core::fiber_ctx::active().tls_vecref_p, p)
             , n_(aura::core::fiber_ctx::active().tls_vecref_n, n) {}
-        VecScope5304(const VecScope5304&) = delete;
-        VecScope5304& operator=(const VecScope5304&) = delete;
+        VecScope(const VecScope&) = delete;
+        VecScope& operator=(const VecScope&) = delete;
 
     private:
         aura::core::fiber_ctx::ScopedTlsSlot<const void*> p_;
@@ -10966,14 +10962,14 @@ namespace {
     // A miss returns nullopt and the interpreter re-reads that frame (#5116).
     // The site table
     // is thread-local, so a scheduler fiber runs the same loop.
-    struct AccelLatch5066 {
+    struct AccelLatch {
         const aura::ast::FlatAST* flat = nullptr;
         std::uint64_t flat_uid = 0;
         aura::ast::NodeId body = aura::ast::NULL_NODE;
         std::uint64_t top_gen = 0;
         bool fail = false;
     };
-    thread_local AccelLatch5066 tls_accel_latch;
+    thread_local AccelLatch tls_accel_latch;
     // Issue #5642: a tail call wrapped in a trivial `(begin …)` is the same
     // loop shape. `(if c (begin (loop …)) s)` — and the common macro
     // expansion `(begin <literals> (loop …))` — ran the generic call path
@@ -11112,13 +11108,13 @@ namespace {
         // A dead `(car (list/cons …))` is folded so the pair is never minted
         // (#5302). A pure nested call is copied once (#5304). Capacity
         // overflow is a shape failure and latches.
-        std::array<CarFold5066, 8> fold_store{};
+        std::array<CarFold, 8> fold_store{};
         int nfold = 0;
-        std::array<Invar5304, 8> inv_store{};
+        std::array<Invar, 8> inv_store{};
         int ninv = 0;
-        std::array<VecRef5304, 8> vec_store{};
+        std::array<VecRef, 8> vec_store{};
         int nvec = 0;
-        std::array<ExtCall5699, 4> ext_store{};
+        std::array<ExtCall, 4> ext_store{};
         int next = 0;
         auto record_folds = [&](this auto& self, aura::ast::NodeId node, int depth) -> bool {
             if (depth > 6 || node >= flat.size())
@@ -11173,7 +11169,7 @@ namespace {
             return true;
         };
         auto fold_span = [&]() {
-            return std::span<const CarFold5066>(fold_store.data(), static_cast<std::size_t>(nfold));
+            return std::span<const CarFold>(fold_store.data(), static_cast<std::size_t>(nfold));
         };
         if (!record_folds(test->arg0, 0) || !record_folds(test->arg1, 0))
             return reject();
@@ -11210,10 +11206,10 @@ namespace {
                 !ext_arg)
                 return reject();
         }
-        InvarScope5304 invar_scope(inv_store.data(), ninv);
-        VecScope5304 vec_scope(vec_store.data(), nvec);
-        ExtScope5699 ext_scope(ext_store.data(), next,
-                               metrics != nullptr ? &metrics->closure_ffi_calls : nullptr);
+        InvarScope invar_scope(inv_store.data(), ninv);
+        VecScope vec_scope(vec_store.data(), nvec);
+        ExtScope ext_scope(ext_store.data(), next,
+                           metrics != nullptr ? &metrics->closure_ffi_calls : nullptr);
         const auto folds = fold_span();
         const std::int64_t result_k = result_lit ? flat.int_val(result_node) : 0;
         const double result_d = result_float_lit ? flat.get_core(result_node).float_value : 0.0;
@@ -11268,7 +11264,7 @@ namespace {
                 if (param_index_a(params, sym) >= 0)
                     return;
                 if (const auto num = read_free_num(pool, env, sym);
-                    num && num->k == NumKind5302::Float)
+                    num && num->k == FlatNumKind::Float)
                     seen_float = true;
                 return;
             }
@@ -11298,7 +11294,7 @@ namespace {
         // #5297: one lookup of each captured integer for this call. The
         // per-iteration name walk took every env-frame shard lock, so eight
         // fibers reading an outer parameter stalled near 1.5x.
-        std::array<FreeInt5066, 8> free_store{};
+        std::array<FreeInt, 8> free_store{};
         int nfree = 0;
         const auto store_gen = g_cell_store_gen.load(std::memory_order_acquire);
         // A missed capture is not a shape failure: do not latch, or one
@@ -11319,7 +11315,7 @@ namespace {
             return std::nullopt;
         }
         const auto frees =
-            std::span<const FreeInt5066>(free_store.data(), static_cast<std::size_t>(nfree));
+            std::span<const FreeInt>(free_store.data(), static_cast<std::size_t>(nfree));
         auto finish = [&](std::uint64_t steps) -> std::optional<EvalValue> {
             add_tw_closure_calls(metrics, steps);
             if (result_float_lit)
@@ -11826,7 +11822,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         return std::nullopt;
     // Issue #5838 phase 3/4: O(1) direct-mapped TLS closure call-site probe.
     // Runs before tls_fast_i_n and name_res_by_node() (eval_ctx lookup),
-    // with direct O(1) top_cell read and direct O(1) TwMetaSlot5066 index.
+    // with direct O(1) top_cell read and direct O(1) TwMetaSlot index.
     if (aura::serve::g_current_fiber == nullptr && env.parent() == nullptr &&
         primitives_detail::t_fiber_cow_overlay_depth == 0) {
         const auto& cs = tls_call_closure[id & 63u];
@@ -11868,7 +11864,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                             // loses the Dekker pair — the writer bumps, sees
                             // zero readers, and recycles the slot under this
                             // tag/int read.
-                            WorkspaceBodyReader5477 ws_hold;
+                            WorkspaceBodyReader ws_hold;
                             if (cl_ref.flat == workspace_flat_ && !any_active_mutation_boundary() &&
                                 !eval_current_holds_shared_pin()) {
                                 aura::ast::FlatAST::enter_body_reader();
@@ -11894,7 +11890,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                         std::optional<EvalResult> hot_arg;
                                         if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
                                             flat.node_gen_for(arg_id) == flat.generation()) {
-                                            HotArgDepthGuard5838 dg;
+                                            HotArgDepthGuard dg;
                                             if (dg.ok)
                                                 hot_arg =
                                                     try_eval_flat_hot(flat, pool, arg_id, env);
@@ -11959,7 +11955,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                             std::optional<EvalResult> hot_arg;
                                             if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
                                                 flat.node_gen_for(arg_id) == flat.generation()) {
-                                                HotArgDepthGuard5838 dg;
+                                                HotArgDepthGuard dg;
                                                 if (dg.ok)
                                                     hot_arg =
                                                         try_eval_flat_hot(flat, pool, arg_id, env);
@@ -12033,7 +12029,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                         cl_view.bridge_epoch = cl_bridge_epoch;
                                         cl_view.lifetime_version = cl_lifetime_version;
                                         cl_view.workspace_epoch = cl_workspace_epoch;
-                                        CallEnvLease5838 lease;
+                                        CallEnvLease lease;
                                         if (lease.env != nullptr &&
                                             try_init_delegated_call_env(cl_view, *lease.env)) {
                                             lease.env->bind_params_symid_deferred(
@@ -12205,7 +12201,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                         std::optional<EvalResult> hot_arg;
                         if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
                             flat.node_gen_for(arg_id) == flat.generation()) {
-                            HotArgDepthGuard5838 depth_guard;
+                            HotArgDepthGuard depth_guard;
                             if (depth_guard.ok)
                                 hot_arg = try_eval_flat_hot(flat, pool, arg_id, env);
                         }
@@ -12256,7 +12252,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         // Mismatch returns to the slow inline, which waits for publish
         // instead of interpreting a recycled slot. The tag read used to
         // happen first, so a recycled LiteralInt skipped this check.
-        WorkspaceBodyReader5477 ws_hold;
+        WorkspaceBodyReader ws_hold;
         if (cl_ref.flat == workspace_flat_ && !any_active_mutation_boundary() &&
             !eval_current_holds_shared_pin()) {
             aura::ast::FlatAST::enter_body_reader();
@@ -12270,7 +12266,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             cl_body_tag_check != aura::ast::NodeTag::Variable &&
             cl_body_tag_check != aura::ast::NodeTag::LiteralInt)
             return std::nullopt;
-        // Populate O(1) direct-mapped CallClosureSite5838 slot for future calls.
+        // Populate O(1) direct-mapped CallClosureSite slot for future calls.
         {
             const std::size_t mslot_idx = static_cast<std::size_t>(mslot - &tls_tw_meta.slots[0]);
             if (mslot_idx < std::size(tls_tw_meta.slots)) {
@@ -12389,7 +12385,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             cl_view.bridge_epoch = cl_bridge_epoch;
             cl_view.lifetime_version = cl_lifetime_version;
             cl_view.workspace_epoch = cl_workspace_epoch;
-            CallEnvLease5838 lease;
+            CallEnvLease lease;
             if (lease.env != nullptr && try_init_delegated_call_env(cl_view, *lease.env)) {
                 lease.env->bind_params_symid_deferred(
                     std::span<const aura::ast::SymId>(cl_params.data(), nargs),
@@ -12455,7 +12451,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             std::optional<EvalResult> hot_arg;
             if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
                 flat.node_gen_for(arg_id) == flat.generation()) {
-                HotArgDepthGuard5838 depth_guard;
+                HotArgDepthGuard depth_guard;
                 if (depth_guard.ok)
                     hot_arg = try_eval_flat_hot(flat, pool, arg_id, env);
             }
@@ -12541,11 +12537,11 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
 }
 EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                 aura::ast::NodeId id, const Env& env, bool allow_file_diag_arm) {
-    const EvaluatorExtHostScope6010 ext_host_scope(&ffi_runtime_, &string_heap_, &opaque_heap_);
-    struct LinearBorrowScopeExit6061 {
+    const EvaluatorExtHostScope ext_host_scope(&ffi_runtime_, &string_heap_, &opaque_heap_);
+    struct LinearBorrowScopeExit {
         const aura::ast::FlatAST* flat;
         aura::ast::NodeId root_id;
-        ~LinearBorrowScopeExit6061() {
+        ~LinearBorrowScopeExit() {
             if (!tls_linear_borrows.empty()) [[unlikely]]
                 linear_release_borrows_in_subtree(*flat, root_id);
         }
@@ -12570,7 +12566,7 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
         if (auto hot = try_eval_flat_hot(flat, pool, id, env))
             return std::move(*hot);
     }
-    FastFlatScope5066 fast_flat_scope{&flat};
+    FastFlatScope fast_flat_scope{&flat};
     aura::perf_obs::AllocSiteTrampolineGuard alloc_site_guard;
     if (c_stack_depth == 0) {
         tls_fast_i_clear();
@@ -13114,9 +13110,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     // #5066: integer fast-path copies key off this counter, not
     // defuse_version_. Bumping defuse makes a named-let that set!s drop
     // its loop binding ("unbound variable: loop").
-    struct CellStoreBump5066 {
+    struct CellStoreBump {
         Evaluator* ev;
-        ~CellStoreBump5066() { ev->bump_cell_store_gen(); }
+        ~CellStoreBump() { ev->bump_cell_store_gen(); }
     } cell_store_bump{this};
     // Issue #4350-family: own the name bytes — the value eval
     // interns into the pool (buf_ growth frees the view's
@@ -13140,9 +13136,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     const auto top_bind_n = top_env().bindings_symid_size();
     const auto cells_n = cells_.size();
     const auto flat_gen = f->generation();
-    SetCellSite5066* set_site = nullptr;
+    SetCellSite* set_site = nullptr;
     for (std::size_t i = 0; i < ::aura::scale::kBits16; ++i) {
-        SetCellSite5066& s = tls_set_cell[i];
+        SetCellSite& s = tls_set_cell[i];
         if (s.flat == f && s.flat_uid == f->name_res_uid() && s.sym == v.sym_id &&
             s.top_gen == top_gen && s.bind_n == top_bind_n && s.cells_n == cells_n &&
             s.flat_gen == flat_gen) {
@@ -13158,7 +13154,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         if (cell_idx && *cell_idx < cells_n) {
             const auto top_cell = top_env().lookup_cell_index(name);
             if (top_cell && *top_cell == *cell_idx) {
-                SetCellSite5066& s = tls_set_cell[tls_set_cell_next++ & 15u];
+                SetCellSite& s = tls_set_cell[tls_set_cell_next++ & 15u];
                 s.flat = f;
                 s.flat_uid = f->name_res_uid();
                 s.sym = v.sym_id;
@@ -14551,7 +14547,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     // answer is a top-level closure or primitive. Guarded by top binding /
     // cell generations and the flat generation; lexical shadows are checked
     // first by chain_read_var.
-    struct VarResSite5066 {
+    struct VarResSite {
         const aura::ast::FlatAST* flat = nullptr;
         std::uint64_t flat_uid = 0;
         std::uint64_t flat_gen = 0;
@@ -14564,9 +14560,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         std::uint32_t aux = 0;
         types::EvalValue direct{};
     };
-    static thread_local VarResSite5066 tls_var_res[128];
+    static thread_local VarResSite tls_var_res[128];
     auto var_res_slot = [](const aura::ast::FlatAST* flat, aura::ast::NodeId node,
-                           aura::ast::SymId sym) noexcept -> VarResSite5066& {
+                           aura::ast::SymId sym) noexcept -> VarResSite& {
         const auto uid = flat ? flat->name_res_uid() : 0;
         auto h = (uid * 0x9e3779b97f4a7c15ULL) ^
                  (static_cast<std::uint64_t>(node) * 0x94d049bb133111ebULL) ^
@@ -14885,7 +14881,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     if (val) {
         if (!host_thread && chain_complete && primitives_detail::t_fiber_cow_overlay_depth == 0 &&
             eval_env.pool() == p) {
-            VarResSite5066 entry;
+            VarResSite entry;
             entry.flat = f;
             entry.flat_uid = f->name_res_uid();
             entry.flat_gen = static_cast<std::uint64_t>(f->generation());
@@ -15506,7 +15502,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         const auto tw_instance = instance_id();
         bool tw_cache_hit = false;
         bool tw_tier_ineligible = false;
-        TwMetaSlot5066* fb_meta_slot = nullptr;
+        TwMetaSlot* fb_meta_slot = nullptr;
         if (auto* slot = tw_meta_lookup(tw_instance, cid, closure_epoch)) {
             copy_tw_meta(cl, slot->cl);
             tw_closure = true;
@@ -16804,7 +16800,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
             // off to the native tier once hot. The probe is every 64
             // iterations; a pending compile returns 0 and the interpreted
             // loop keeps its exact state until the worker publishes.
-            constexpr std::uint64_t kWhileTierProbeEvery4682 = 64;
+            constexpr std::uint64_t kWhileTierProbeEvery = 64;
             std::uint64_t while_iters = 0;
             bool while_tier_declined = false;
             while (true) {
@@ -16834,7 +16830,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
                         return FlatStep::ret(body_result);
                 }
                 ++while_iters;
-                if (!while_tier_declined && (while_iters % kWhileTierProbeEvery4682) == 0) {
+                if (!while_tier_declined && (while_iters % kWhileTierProbeEvery) == 0) {
                     void* while_ctx = tw_while_tier_ctx;
                     const auto while_hook = tw_while_tier_hook;
                     if (while_hook != nullptr && while_ctx != nullptr) {
@@ -17355,7 +17351,7 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
         // mutex on every call. One thread-local slot answers the same
         // site, epoch, body and children without the lock. A miss, a
         // stale entry, or a different site still takes the mutex.
-        struct HygMemoTls5532 {
+        struct HygMemoTls {
             const aura::ast::FlatAST* flat = nullptr;
             std::uint64_t flat_uid = 0;
             aura::ast::NodeId site = aura::ast::NULL_NODE;
@@ -17367,7 +17363,7 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
             std::vector<aura::ast::NodeId> children;
             bool ok = false;
         };
-        thread_local HygMemoTls5532 tls_hyg_memo;
+        thread_local HygMemoTls tls_hyg_memo;
         auto remember_hyg_tls = [&](aura::ast::NodeId expanded, std::size_t flat_size) {
             auto& t = tls_hyg_memo;
             t.flat = f;
@@ -17908,7 +17904,7 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     std::optional<Env> macro_env;
     macro_env.emplace(&eval_env);
     macro_env->set_primitives(&primitives_);
-    // Issue #4775: see LegacyMacroFrame4775.
+    // Issue #4775: see LegacyMacroFrame.
     auto legacy_macro_arg = [&](aura::ast::NodeId arg) -> EvalValue {
         if (!t_legacy_macro_frames.empty()) {
             auto an = f->get_core(arg);
@@ -17969,7 +17965,7 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     };
     // A define in the expansion re-keys top_ onto the
     // expansion's pool (#4373); restore the caller's.
-    auto legacy_macro_run = [&](const LegacyMacroSite4759& site) -> EvalResult {
+    auto legacy_macro_run = [&](const LegacyMacroSite& site) -> EvalResult {
         // Issue #4421 / #3688: the expansion is parsed into
         // its own flat and evaluated as real code, so a
         // shorthand `define` in the template arrives as a
@@ -18009,7 +18005,7 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     }
     // Evaluate macro body (quasiquote-expanded template) → produces data
     auto template_result = [&] {
-        LegacyMacroFrameGuard4775 frame_a(&*macro_env, &md.params);
+        LegacyMacroFrameGuard frame_a(&*macro_env, &md.params);
         return eval_flat(*md.flat, md.pool ? *md.pool : *p, md.body_id, *macro_env);
     }();
     if (!template_result)
@@ -18023,7 +18019,7 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
             auto pr = aura::parser::parse_to_flat(text, *fu, *pu);
             if (pr.success && pr.root != aura::ast::NULL_NODE) {
                 fu->root = pr.root;
-                LegacyMacroSite4759 site;
+                LegacyMacroSite site;
                 site.root = pr.root;
                 site.flat = std::shared_ptr<aura::ast::FlatAST>(fu.release());
                 site.pool = std::shared_ptr<aura::ast::StringPool>(pu.release());
@@ -18031,7 +18027,7 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
                 // flat for this call; closures it makes are
                 // kept alive by an intentional leak below.
                 if (!legacy_macro_site_store(site_key_a, site)) {
-                    static ::aura::core::immortal<std::vector<LegacyMacroSite4759>> overflow_a;
+                    static ::aura::core::immortal<std::vector<LegacyMacroSite>> overflow_a;
                     static std::mutex overflow_mtx;
                     std::scoped_lock lk(overflow_mtx);
                     overflow_a->push_back(site);
@@ -18956,10 +18952,10 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // Issue #5342: a nested eval body restores the caller's name-cache
     // bucket when it returns; the callee body's entries stay in their own.
     const auto dbg_prev_nr_uid = name_res_uid();
-    struct NameResScope5342 {
+    struct NameResScope {
         Evaluator* ev;
         std::uint64_t prev;
-        ~NameResScope5342() { ev->name_res_restore_uid(prev); }
+        ~NameResScope() { ev->name_res_restore_uid(prev); }
     } nr_scope{this, dbg_prev_nr_uid};
     // Issue #3457: SymId intern is pool-local. TCO / nested
     // eval / a fresh CompilerService::eval snippet swap `p`.
@@ -20400,7 +20396,7 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
     TcoReuseGuard tco_reuse_guard(this);
     // Bind and restore tls_fast_flat for direct eval_flat_body entries (e.g.
     // try_eval_flat_hot) and after cross-flat TCO swaps inside this frame.
-    FastFlatScope5066 fast_flat_scope{&flat};
+    FastFlatScope fast_flat_scope{&flat};
     // Issue #4717: the self-TCO stamp is per-body state (fiber Context).
     auto& tco = tco_reuse_ctx();
     if (compiler_metrics_ && ++tco.hotpath_calls >= ::aura::scale::kOneK) {

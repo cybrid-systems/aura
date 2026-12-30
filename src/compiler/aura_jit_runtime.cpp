@@ -5711,17 +5711,17 @@ static void drop_jit_fn_native_for_define_locked(std::string_view name) {
 // That nesting (gate -> workspace here vs workspace -> gate in
 // eval-current) is the workspace_mtx_ <-> ir_cache_gate_ ABBA.
 namespace {
-    struct IrGateHold4709 {
+    struct IrGateHold {
         std::recursive_mutex* mutex = nullptr;
         int depth = 0;
         int parked = 0;
     };
-    constexpr int kIrGateSlots4709 = 4;
-    struct IrGateTls4709 {
-        IrGateHold4709 slots[kIrGateSlots4709];
+    constexpr int kIrGateSlots = 4;
+    struct IrGateTls {
+        IrGateHold slots[kIrGateSlots];
     };
-    IrGateTls4709& ir_gate_tls() {
-        thread_local IrGateTls4709 tls;
+    IrGateTls& ir_gate_tls() {
+        thread_local IrGateTls tls;
         return tls;
     }
     // Opt-in per scope: only paths that know they may hold the gate without
@@ -5732,7 +5732,7 @@ namespace {
         thread_local bool allow = false;
         return allow;
     }
-    IrGateHold4709* ir_gate_slot(std::recursive_mutex* mutex) {
+    IrGateHold* ir_gate_slot(std::recursive_mutex* mutex) {
         if (mutex == nullptr)
             return nullptr;
         for (auto& slot : ir_gate_tls().slots) {
@@ -5802,15 +5802,15 @@ namespace {
     // Issue #4709: park the IR gate for the native drop, then unpark it after
     // the table/workspace locks are released (declaration order makes unpark
     // the last destructor to run). Park is opt-in per scope.
-    struct DropParkGuard4709 {
+    struct DropParkGuard {
         int released = 0;
-        DropParkGuard4709()
+        DropParkGuard()
             : released(ir_gate_park_scope() ? aura_ir_gate_park() : 0) {}
-        DropParkGuard4709(const DropParkGuard4709&) = delete;
-        DropParkGuard4709& operator=(const DropParkGuard4709&) = delete;
-        DropParkGuard4709(DropParkGuard4709&&) = delete;
-        DropParkGuard4709& operator=(DropParkGuard4709&&) = delete;
-        ~DropParkGuard4709() {
+        DropParkGuard(const DropParkGuard&) = delete;
+        DropParkGuard& operator=(const DropParkGuard&) = delete;
+        DropParkGuard(DropParkGuard&&) = delete;
+        DropParkGuard& operator=(DropParkGuard&&) = delete;
+        ~DropParkGuard() {
             if (released > 0)
                 aura_ir_gate_unpark();
         }
@@ -5827,16 +5827,16 @@ extern "C" void aura_drop_jit_fn_native_for_define(const char* name) {
     }
     // Issue #4709: never wait for the workspace write lock while owning
     // the IR cache gate.
-    DropParkGuard4709 park_guard;
+    DropParkGuard park_guard;
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     aura_lock_workspace_write();
-    struct WorkspaceUnlock4709 {
-        WorkspaceUnlock4709() = default;
-        WorkspaceUnlock4709(const WorkspaceUnlock4709&) = delete;
-        WorkspaceUnlock4709& operator=(const WorkspaceUnlock4709&) = delete;
-        WorkspaceUnlock4709(WorkspaceUnlock4709&&) = delete;
-        WorkspaceUnlock4709& operator=(WorkspaceUnlock4709&&) = delete;
-        ~WorkspaceUnlock4709() { aura_unlock_workspace_write(); }
+    struct WorkspaceUnlock {
+        WorkspaceUnlock() = default;
+        WorkspaceUnlock(const WorkspaceUnlock&) = delete;
+        WorkspaceUnlock& operator=(const WorkspaceUnlock&) = delete;
+        WorkspaceUnlock(WorkspaceUnlock&&) = delete;
+        WorkspaceUnlock& operator=(WorkspaceUnlock&&) = delete;
+        ~WorkspaceUnlock() { aura_unlock_workspace_write(); }
     } ws_unlock;
     drop_jit_fn_native_for_define_locked(name);
 }

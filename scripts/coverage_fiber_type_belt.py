@@ -79,7 +79,7 @@ def main() -> int:
     capture_pos = emb.find("is_outermost_ = outermost;")
     if flip_pos == -1 or capture_pos == -1 or flip_pos > capture_pos:
         fails.append("AC3: flip must precede the ctor-captured is_outermost_ (#2120)")
-    must("c4089.orch_soft_frame", "AC3 classifies frames via orch_soft_frame", emb)
+    must("boundary_ctx.orch_soft_frame", "AC3 classifies frames via orch_soft_frame", emb)
 
     # ── AC4: exit restore on failed authority audit ──────────────────────
     must(

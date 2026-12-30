@@ -5410,10 +5410,13 @@ inline std::uint64_t promote_sampled_force_join_mid(std::uint64_t deny_mid = 0) 
         // 0; Soft invent intentionally NOT kept (#3367, #3066 AC3). Hard
         // face falls through to the #2836 refuse; pinned TLS / epoch!=0
         // observe stamps fall through too.
-        const bool pin3845 = g_tls_composite_batch_join_mid != 0 ||
-                             (g_tls_boundary_audit_noted && g_tls_boundary_audit_mid != 0);
-        const bool hard3845 = production_defaults_active() || get_strategy() == AuditStrategy::Full;
-        if (!pin3845 && !hard3845 && ::aura::core::current_mutation_epoch() == 0)
+        const bool has_pinned_audit_mid =
+            g_tls_composite_batch_join_mid != 0 ||
+            (g_tls_boundary_audit_noted && g_tls_boundary_audit_mid != 0);
+        const bool hard_audit_face =
+            production_defaults_active() || get_strategy() == AuditStrategy::Full;
+        if (!has_pinned_audit_mid && !hard_audit_face &&
+            ::aura::core::current_mutation_epoch() == 0)
             return 0;
     }
     auto mid = deny_mid != 0 ? deny_mid : join_audit_and_se_mid(0);

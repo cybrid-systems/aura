@@ -1363,14 +1363,14 @@ namespace {
     // Issue #4438: prefs apply_production_security_defaults does not unwind
     // on the AURA_SANDBOX=off path. Snapshotted in this TU (the copy the
     // production gates read) and restored after the dev-off re-apply.
-    struct SecurityPrefSnap4438 {
+    struct SecurityPrefSnap {
         bool valid = false;
         int moving = -1;
         int pin = -1;
         int epoch = 0;
     };
-    SecurityPrefSnap4438& security_pref_snap() noexcept {
-        static SecurityPrefSnap4438 snap;
+    SecurityPrefSnap& security_pref_snap() noexcept {
+        static SecurityPrefSnap snap;
         return snap;
     }
 } // namespace

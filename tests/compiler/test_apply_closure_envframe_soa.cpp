@@ -565,7 +565,7 @@ static void ac5532_alternating_tw_meta() {
         }
         return std::string{};
     }();
-    CHECK(flat.find("kTwMetaCacheSlots5066 = 8") != std::string::npos,
+    CHECK(flat.find("kTwMetaCacheSlots = 8") != std::string::npos,
           "5532: eight-slot TW meta cache");
     CHECK(flat.find("publish_closure_locked") != std::string::npos,
           "5532: fresh insert does not bump unconditionally");

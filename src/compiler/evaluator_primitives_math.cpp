@@ -169,7 +169,7 @@ namespace {
     // of parking another worker next to it. The cap is one by default (main
     // + the orphaned worker is the acceptance shape); AURA_REGEX_MAX_ORPHANS
     // raises it for hosts that can spare the cores.
-    constexpr int kRegexOrphanCap5500 = 1;
+    constexpr int kRegexOrphanCap = 1;
     std::atomic<int>& regex_orphans() {
         static std::atomic<int> count{0};
         return count;
@@ -181,7 +181,7 @@ namespace {
                 if (n > 0)
                     return n;
             }
-            return kRegexOrphanCap5500;
+            return kRegexOrphanCap;
         }();
         return v;
     }

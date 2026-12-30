@@ -1313,7 +1313,7 @@ namespace {
 // Issue #5033: inter-agent messaging registration parts. The
 // registration is peeled by responsibility; the channel payload codec
 // keeps its #4763 shape and is built once by messaging_channel_codec.
-constexpr auto kChannelDatumKind4763 = static_cast<ChannelMessage::Kind>(2);
+constexpr auto kChannelDatumKind = static_cast<ChannelMessage::Kind>(2);
 // Issue #4763: the structured-payload codec shared by the channel:send /
 // channel:recv parts. The lambdas only name the evaluator, so the codec is
 // rebuilt per registration and never outlives it.
@@ -1335,8 +1335,8 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     //   'V' u64 n elems... | 'H' u64 n (key value)... | 'B' u64 n bytes (#5711)
     // A boxed float is a pool index, not an immediate double: copy its value
     // bits ('F'), never the sender's slot index (#5993).
-    constexpr int kChannelDatumMaxDepth4763 = 256;
-    constexpr std::size_t kChannelDatumMaxNodes4763 = 4'000'000;
+    constexpr int kChannelDatumMaxDepth = 256;
+    constexpr std::size_t kChannelDatumMaxNodes = 4'000'000;
     MessagingChannelCodec codec;
     codec.channel_encode = [&ev](const EvalValue& root, std::string& out,
                                  std::string& why) -> bool {
@@ -1357,7 +1357,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
             return true;
         };
         auto enc = [&](auto& self, const EvalValue& v, int depth) -> bool {
-            if (++nodes > kChannelDatumMaxNodes4763 || depth > kChannelDatumMaxDepth4763) {
+            if (++nodes > kChannelDatumMaxNodes || depth > kChannelDatumMaxDepth) {
                 why = "payload too large, too deep, or cyclic";
                 return false;
             }
@@ -1390,7 +1390,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                 EvalValue cur = v;
                 while (is_pair(cur)) {
                     Pair p;
-                    if (!pair_at(cur, p) || ++nodes > kChannelDatumMaxNodes4763) {
+                    if (!pair_at(cur, p) || ++nodes > kChannelDatumMaxNodes) {
                         why = "payload too large, stale, or cyclic";
                         return false;
                     }
@@ -1617,7 +1617,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     };
     const auto channel_decode = codec.channel_decode;
     codec.channel_recv_value = [&ev, channel_decode](ChannelMessage&& msg) -> EvalValue {
-        if (msg.kind == kChannelDatumKind4763) {
+        if (msg.kind == kChannelDatumKind) {
             // Issue #5294: publish_frame already rooted every cons, string and
             // hash this payload names. publish_result would replace that set
             // with the outer value alone, and a sweep that sampled the heap
@@ -3722,7 +3722,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                         "); send a string, an immediate value (number, boolean, void), or a "
                         "list/vector/hash of those",
                     ev.primitive_error_counter_ptr());
-            msg.kind = kChannelDatumKind4763;
+            msg.kind = kChannelDatumKind;
             msg.text = std::move(bytes);
         }
         std::size_t ch_id = 0;

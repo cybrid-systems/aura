@@ -47,7 +47,7 @@ REQUIRED: tuple[tuple[str, str, str], ...] = (
     (MB, r"macro_expansion_dirty_total\(\)", "3637 AC1: cumulative FlatAST counter read"),
     (
         MB,
-        r"validate_mutation_reflect_health\(h3637, &backstop_err\)",
+        r"validate_mutation_reflect_health\(reflect_health, &backstop_err\)",
         "3637 AC3: hoisted #1611 validator (existing error string)",
     ),
     (MB, r"get_allow_macro_mutate\(\)", "3637 AC4: allow consults the #3542 recorded flag"),

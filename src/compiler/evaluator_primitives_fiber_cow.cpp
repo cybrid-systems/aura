@@ -360,19 +360,18 @@ namespace {
         return m;
     }
 
-    struct AtomicCounters4761 {
+    struct AtomicCounters {
         std::shared_mutex mu;
         std::vector<std::unique_ptr<std::atomic<std::int64_t>>> cells;
     };
 
-    AtomicCounters4761& atomic_counters() {
-        static ::aura::core::immortal<AtomicCounters4761>
-            c; // never destroyed: outlives fiber threads
+    AtomicCounters& atomic_counters() {
+        static ::aura::core::immortal<AtomicCounters> c; // never destroyed: outlives fiber threads
         return *c;
     }
 
-    constexpr std::string_view kAtomicCounterTag4761 = "%atomic-counter";
-    constexpr int kAtomicMaxRetries4761 = 1'000'000;
+    constexpr std::string_view kAtomicCounterTag = "%atomic-counter";
+    constexpr int kAtomicMaxRetries = 1'000'000;
 
 } // namespace
 
@@ -721,7 +720,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
             return std::nullopt;
         const auto sidx = as_string_idx(pr.car);
         if (sidx >= ev.string_heap_.size() ||
-            std::string_view(ev.string_heap_.string_ref_at(sidx)) != kAtomicCounterTag4761)
+            std::string_view(ev.string_heap_.string_ref_at(sidx)) != kAtomicCounterTag)
             return std::nullopt;
         const auto idx = as_int(pr.cdr);
         if (idx < 0)
@@ -741,7 +740,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
                 return atomic_err(ev, "atomic:update!: " + name +
                                           " is not a top-level define (define it first)");
             const auto ci = as_cell_id(*bound);
-            for (int attempt = 0; attempt < kAtomicMaxRetries4761; ++attempt) {
+            for (int attempt = 0; attempt < kAtomicMaxRetries; ++attempt) {
                 EvalValue old;
                 {
                     std::scoped_lock lk(atomic_rmw_mutex());
@@ -792,7 +791,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
                 present = is_bool((*has)({a[0], a[1]})) && as_bool((*has)({a[0], a[1]}));
                 return present ? (*ref)({a[0], a[1]}) : (has_default ? a[3] : make_void());
             };
-            for (int attempt = 0; attempt < kAtomicMaxRetries4761; ++attempt) {
+            for (int attempt = 0; attempt < kAtomicMaxRetries; ++attempt) {
                 EvalValue old;
                 bool present = false;
                 {
@@ -837,7 +836,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
             c.cells.push_back(std::make_unique<std::atomic<std::int64_t>>(init));
         }
         std::scoped_lock slock(ev.alloc_storage_lock_);
-        const auto tag = ev.string_heap_.mint(std::string(kAtomicCounterTag4761));
+        const auto tag = ev.string_heap_.mint(std::string(kAtomicCounterTag));
         const auto pid = ev.pairs_.size();
         ev.pairs_.push_back({make_string(tag), make_int(static_cast<std::int64_t>(idx))});
         return types::make_pair(pid);

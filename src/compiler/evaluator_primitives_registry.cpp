@@ -92,12 +92,12 @@ namespace {
     // Issue #5097: v0.2.1 unregistered these prefixes. The sweep is a backstop:
     // a reintroduced ast:/workspace:/… name is flagged instead of becoming a
     // silent second entry point for (query …) / (mutate …).
-    struct RetiredPrefix5009 {
+    struct RetiredPrefix {
         std::string_view prefix;
         std::string_view verb; // the verb whose op now names this primitive
     };
 
-    constexpr RetiredPrefix5009 kRetiredPrefixes5009[] = {
+    constexpr RetiredPrefix kRetiredPrefixes[] = {
         {"ast:", "query"},
         {"workspace:", "query"},
         {"dirty:", "query"},
@@ -111,7 +111,7 @@ namespace {
     // Issue #5006: single-use prefixes are not kernel. They stay registered for
     // one release cycle; the operation is an engine:metrics / mutate / query op or
     // a std library function.
-    constexpr std::string_view kRetiredSingles5006[] = {
+    constexpr std::string_view kRetiredSingles[] = {
         "session:", "closure:",     "hot-swap:", "string-pool:", "scheduler:", "evaluator:",
         "runtime:", "ir-cache-v2:", "jit:",      "hygiene:",     "arena:",     "orchestration:",
     };
@@ -125,14 +125,14 @@ namespace {
     // docs/stdlib/primitive-authoring-contract.md carries the keep/leave table
     // and docs/stdlib/primitive-tiers.json the same flag, so docs, runtime and
     // the tier gate agree.
-    struct RetiredBare5006 {
+    struct RetiredBare {
         std::string_view name;
         std::string_view replaces;
     };
 
     // The bare spellings are unregistered in v0.2.1. Listing them here only
     // flags a re-registration; it must not match the query:/mutate: bodies.
-    constexpr RetiredBare5006 kRetiredBare5006[] = {
+    constexpr RetiredBare kRetiredBare[] = {
         {"diagnose", "(require \"std/diagnose\" all:) then (diagnose error-string)"},
         {"check-success", "(require \"std/test\" all:) then (check-success output expected)"},
         {"api-reference", "(query :api-reference)"},
@@ -166,7 +166,7 @@ namespace {
             const std::string& name = prims.name_for_slot(slot);
             const std::string_view view(name);
             bool retired = false;
-            for (const auto& entry : kRetiredPrefixes5009) {
+            for (const auto& entry : kRetiredPrefixes) {
                 if (!view.starts_with(entry.prefix))
                     continue;
                 retire_name(prims, slot,
@@ -195,7 +195,7 @@ namespace {
                 }
                 continue;
             }
-            for (const auto& bare : kRetiredBare5006) {
+            for (const auto& bare : kRetiredBare) {
                 if (view != bare.name)
                     continue;
                 retire_name(prims, slot,
@@ -206,7 +206,7 @@ namespace {
             }
             if (retired)
                 continue;
-            for (const auto single : kRetiredSingles5006) {
+            for (const auto single : kRetiredSingles) {
                 if (!view.starts_with(single))
                     continue;
                 retire_name(

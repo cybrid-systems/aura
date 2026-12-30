@@ -75,7 +75,7 @@ using types::make_void;
 // id 0) is not a parallel body: it may always switch and its switch clears
 // the claim.
 std::int64_t fiber_body_id() noexcept; // evaluator_primitives_messaging.cpp
-struct WorldlineDriver4778 {
+struct WorldlineDriver {
     const void* tree = nullptr;
     std::uint64_t fiber = 0; // 0 = no fiber body holds the worldline
 };
@@ -83,8 +83,8 @@ std::mutex& worldline_driver_mtx() {
     static std::mutex m;
     return m;
 }
-std::unordered_map<const void*, WorldlineDriver4778>& worldline_drivers() {
-    static ::aura::core::immortal<std::unordered_map<const void*, WorldlineDriver4778>> m;
+std::unordered_map<const void*, WorldlineDriver>& worldline_drivers() {
+    static ::aura::core::immortal<std::unordered_map<const void*, WorldlineDriver>> m;
     return *m;
 }
 // Fiber id holding the worldline of evaluator `key` (tree `tree`) other than
@@ -193,7 +193,7 @@ std::unordered_map<std::string, std::string> top_define_texts(const std::string&
     return true;
 }
 
-// Issue #4778: see WorldlineDriver4778.
+// Issue #4778: see WorldlineDriver.
 EvalValue RegSplitParts::workspace_worldline_driver_error(Evaluator& ev, std::string_view op,
                                                           std::uint64_t holder) {
     return make_primitive_error(
@@ -824,12 +824,12 @@ void RegSplitParts::register_workspace_lifecycle_primitives(
         // Issue #4778: claim the worldline before switching (check + claim
         // under one lock so two bodies cannot both pass); undo on failure.
         const auto caller_a = static_cast<std::uint64_t>(fiber_body_id());
-        WorldlineDriver4778 prev_claim{};
+        WorldlineDriver prev_claim{};
         {
             std::scoped_lock lk(worldline_driver_mtx());
             auto& d = worldline_drivers()[&ev];
             if (d.tree != ev.workspace_tree_)
-                d = WorldlineDriver4778{ev.workspace_tree_, 0};
+                d = WorldlineDriver{ev.workspace_tree_, 0};
             if (caller_a != 0 && d.fiber != 0 && d.fiber != caller_a)
                 return RegSplitParts::workspace_worldline_driver_error(ev, "workspace :switch",
                                                                        d.fiber);
@@ -1060,11 +1060,11 @@ void RegSplitParts::register_workspace_delete_primitives(
         "mw:workspace-delete",
         [&ev, destroy_defuse_index](std::span<const EvalValue> a) -> EvalValue {
             // Issue #4778: another fiber body drives the worldline.
-            if (const auto h4778 = worldline_foreign_driver(
+            if (const auto foreign_driver = worldline_foreign_driver(
                     &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id()));
-                h4778 != 0)
+                foreign_driver != 0)
                 return RegSplitParts::workspace_worldline_driver_error(ev, "mw:workspace-delete",
-                                                                       h4778);
+                                                                       foreign_driver);
             if (a.empty() || !is_int(a[0]) || !ev.workspace_tree_)
                 return make_bool(false);
             // Issue #1294 Phase 1: capability gate for workspace control.
@@ -1295,10 +1295,11 @@ void RegSplitParts::register_workspace_discard_primitives(
     ev.primitives().add_hidden(
         "mw:discard", [&ev, destroy_defuse_index](std::span<const EvalValue> a) -> EvalValue {
             // Issue #4778: another fiber body drives the worldline.
-            if (const auto h4778 = worldline_foreign_driver(
+            if (const auto foreign_driver = worldline_foreign_driver(
                     &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id()));
-                h4778 != 0)
-                return RegSplitParts::workspace_worldline_driver_error(ev, "mw:discard", h4778);
+                foreign_driver != 0)
+                return RegSplitParts::workspace_worldline_driver_error(ev, "mw:discard",
+                                                                       foreign_driver);
             if (a.empty() || !is_int(a[0]) || !ev.workspace_tree_)
                 return make_bool(false);
             auto* tree = static_cast<WorkspaceTree*>(ev.workspace_tree_);
@@ -1372,10 +1373,11 @@ void RegSplitParts::register_workspace_merge_primitives(
     std::function<void()> destroy_defuse_index) {
     (*w_impls)["workspace:merge"] = PrimFn{[&ev, destroy_defuse_index](const auto& a) -> EvalValue {
         // Issue #4778: another fiber body drives the worldline.
-        if (const auto h4778 = worldline_foreign_driver(
+        if (const auto foreign_driver = worldline_foreign_driver(
                 &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id()));
-            h4778 != 0)
-            return RegSplitParts::workspace_worldline_driver_error(ev, "workspace :merge", h4778);
+            foreign_driver != 0)
+            return RegSplitParts::workspace_worldline_driver_error(ev, "workspace :merge",
+                                                                   foreign_driver);
         if (a.empty() || !is_int(a[0]) || !ev.workspace_tree_)
             return make_bool(false);
         auto* tree = static_cast<WorkspaceTree*>(ev.workspace_tree_);

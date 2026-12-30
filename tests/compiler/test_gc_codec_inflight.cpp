@@ -386,7 +386,7 @@ void ac6009_to_contracts() {
               ffi.find("AuraExtHostFrame") != std::string::npos &&
               ffi.find("aura_ext_current_host_slot") != std::string::npos &&
               ffi.find("ext_host_resolve_binding()") != std::string::npos &&
-              eval_flat.find("EvaluatorExtHostScope6010") != std::string::npos &&
+              eval_flat.find("EvaluatorExtHostScope") != std::string::npos &&
               ctor.find("aura_ext_unregister_host(&string_heap_)") != std::string::npos &&
               jit_rt.find("aura_jit_get_ffi_fast_owner") != std::string::npos,
           "6010: ext host binding is per-fiber/per-Evaluator and unregistered on teardown");

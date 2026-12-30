@@ -251,7 +251,7 @@ inline void reset_moving_pre_densify_completeness_for_test() noexcept {
 // Agents can distinguish "declared but not slotted/pinned" from other
 // untracked axes without a second pin registry.
 inline std::atomic<std::uint64_t> g_moving_value_only_not_cover_total{0};
-inline constexpr int kMovingIncompleteRemapResidual3017Issue = 3017;
+inline constexpr int kMovingValueOnlyNotCoverIssue = 3017;
 [[nodiscard]] inline std::uint64_t moving_value_only_not_cover_total_v_read() noexcept {
     return g_moving_value_only_not_cover_total.load(std::memory_order_relaxed);
 }

@@ -130,11 +130,11 @@ bool GCCollector::collect() {
     // failed and every serve-mode collect returned #f after ~100 ms. Record
     // the caller as arrived for the duration of the collect.
     const int caller_wid = scheduler_->caller_worker_index();
-    struct CallerArrival5510 {
+    struct CallerArrival {
         Scheduler* sched = nullptr;
         int wid = -1;
         bool on = false;
-        ~CallerArrival5510() {
+        ~CallerArrival() {
             if (!on || sched == nullptr)
                 return;
             if (auto* w = sched->worker(wid))

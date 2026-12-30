@@ -2768,8 +2768,8 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     // empty reads true but nested_boundary is already false there; any
     // non-soft frame below reads false and keeps the skip.
     bool soft_only_below = true;
-    for (const auto& c4089 : stack) {
-        if (!c4089.orch_soft_frame) {
+    for (const auto& boundary_ctx : stack) {
+        if (!boundary_ctx.orch_soft_frame) {
             soft_only_below = false;
             break;
         }
@@ -3316,7 +3316,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
                 // Issue #3481 / #3445: last_reemit_success_region_mask is
                 // coverage-only — not content promotion. IR cache restamp
                 // stays on store_define_v2 / true per-fn, not this drain.
-                typed_audit::ReemitCapturedSessionMidGuard cap4432(session_audit_mid);
+                typed_audit::ReemitCapturedSessionMidGuard captured_mid_guard(session_audit_mid);
                 const auto n =
                     reg.decide_and_reemit(v, HotUpdateRegistry::ReemitReason::BoundaryExit);
                 if (n > 0)
@@ -4368,8 +4368,8 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     // non-soft frame below) keeps the nested determination.
     if (!outermost && on_fiber) {
         bool soft_only_below = true;
-        for (const auto& c4089 : Evaluator::active_mutation_stack_static()) {
-            if (!c4089.orch_soft_frame) {
+        for (const auto& boundary_ctx : Evaluator::active_mutation_stack_static()) {
+            if (!boundary_ctx.orch_soft_frame) {
                 soft_only_below = false;
                 break;
             }
@@ -4440,10 +4440,10 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     // may already have lazy-armed the keep (#4031); enter overwrites
     // with the authoritative enter-time sibling snapshot.
     if (outermost && typed_audit::production_defaults_active()) {
-        if (auto* f3438 = aura::serve::g_current_fiber) {
-            std::unordered_set<void*> keep3438;
-            aura::core::lifetime::snapshot_linear_roots(keep3438);
-            f3438->set_outermost_linear_keep(std::move(keep3438));
+        if (auto* cur_fiber = aura::serve::g_current_fiber) {
+            std::unordered_set<void*> outermost_linear_keep;
+            aura::core::lifetime::snapshot_linear_roots(outermost_linear_keep);
+            cur_fiber->set_outermost_linear_keep(std::move(outermost_linear_keep));
         }
     }
     // Issue #2686 / #3723: shared-pin inert BEFORE session-mid publish.
@@ -5490,16 +5490,16 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         const auto macro_exit = ev_->workspace_flat_->macro_expansion_dirty_total();
         const auto macro_delta = macro_exit - macro_expansion_dirty_at_enter_;
         if (macro_delta != 0) {
-            aura::reflect::MutationReflectHealth h3637;
-            h3637.enforce_macro_hygiene_reject = true;
+            aura::reflect::MutationReflectHealth reflect_health;
+            reflect_health.enforce_macro_hygiene_reject = true;
             // Issue #4035: OR per-call MSE-validated allow latch so production
             // :allow-macro? #t is not force-rolled by a global-flag-only net.
-            h3637.allow_macro_evolution =
+            reflect_health.allow_macro_evolution =
                 ev_->get_allow_macro_mutate() || ev_->boundary_macro_allow_latched();
-            h3637.dirty_macro_nodes = macro_delta;
+            reflect_health.dirty_macro_nodes = macro_delta;
             std::string backstop_err;
             const bool net_reject =
-                !aura::reflect::validate_mutation_reflect_health(h3637, &backstop_err);
+                !aura::reflect::validate_mutation_reflect_health(reflect_health, &backstop_err);
             if (net_reject) {
                 // Counter = "net fired" (violation observed), not merely
                 // delta>0 — a recorded allow keeps the net quiet (AC4).
@@ -6420,8 +6420,8 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
     // a stale keep. Abandoned mid-Guard (steal): dtor never runs — the
     // keep stays armed for the steal hard-fail scoped drain.
     if (outermost) {
-        if (auto* f3438 = aura::serve::g_current_fiber)
-            f3438->clear_outermost_linear_keep();
+        if (auto* cur_fiber = aura::serve::g_current_fiber)
+            cur_fiber->clear_outermost_linear_keep();
     }
     // ── Phase 2–3: panic checkpoint + GC defer (before reemit) ──
     // Issue #241 / #2120: commit/restore under lock so dual-epoch observers
@@ -8482,7 +8482,7 @@ void Evaluator::run_hot_update_recovery_if_needed(bool success,
     // Issue #4432: pass the session mid captured before the note clear.
     std::size_t n_reemit = 0;
     {
-        typed_audit::ReemitCapturedSessionMidGuard cap4432(session_audit_mid);
+        typed_audit::ReemitCapturedSessionMidGuard captured_mid_guard(session_audit_mid);
         n_reemit = hot_update_registry().decide_and_reemit(
             cur_defuse, HotUpdateRegistry::ReemitReason::ResidualPipeline);
     }

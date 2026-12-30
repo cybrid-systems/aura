@@ -1157,7 +1157,7 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(c3 != std::string::npos, "4513 AC7: relower scan cite present");
         if (c3 != std::string::npos) {
             const auto win = svc4513.substr(c3, 3600);
-            CHECK(win.find("UntrustedCalleeScan4513") != std::string::npos,
+            CHECK(win.find("UntrustedCalleeScan") != std::string::npos,
                   "4513 AC7: body scan present");
             CHECK(win.find("embed_safe") != std::string::npos, "4513 AC7: cone exemption kept");
         }

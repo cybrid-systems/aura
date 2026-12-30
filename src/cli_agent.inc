@@ -46,7 +46,7 @@ struct Options {
     std::uint64_t drain_ms = 10000;
 };
 
-inline constexpr std::string_view kUsage5400 =
+inline constexpr std::string_view kAgentUsage =
     "usage: aura agent --role planner|worker|supervisor [options]\n"
     "\n"
     "Attach a bus peer and run its role loop. The runner is\n"
@@ -94,8 +94,7 @@ inline std::optional<std::filesystem::path> runner_c() {
         roots.emplace_back(explicit_path);
     // The dev build sits in build/ next to lib/; the installed layout
     // puts the runner in <prefix>/lib/std next to <prefix>/bin/aura.
-    if (const char* self = ::aura::config::raw(::aura::config::Key::AURA_SELF);
-        self && *self) {
+    if (const char* self = ::aura::config::raw(::aura::config::Key::AURA_SELF); self && *self) {
         const fs::path bin(self);
         roots.push_back(bin.parent_path() / "lib" / "std" / "bus_agent_cli.aura");
         roots.push_back(bin.parent_path() / ".." / "lib" / "std" / "bus_agent_cli.aura");
@@ -248,237 +247,259 @@ inline bool parse_a(int argc, char** argv, Options* out, bool* help, std::string
 // (--spawn) and defaults to one-shot only in tests (--spawn-once).
 namespace spawn_d {
 
-inline volatile std::sig_atomic_t g_stop = 0;
+    inline volatile std::sig_atomic_t g_stop = 0;
 
-inline void on_signal(int) {
-    g_stop = 1;
-}
-
-inline bool query_plan(aura::bus::Attach& att, aura::bus::SupervisorReplyBody* out,
-                       std::string* why) {
-    aura::bus::SupervisorQueryBody req{};
-    if (!aura::bus::send_frame(
-            att.sock, aura::bus::FrameType::SupervisorQuery, att.session,
-            {reinterpret_cast<const std::byte*>(&req), sizeof(req)})) {
-        *why = "supervise query send failed";
-        return false;
+    inline void on_signal(int) {
+        g_stop = 1;
     }
-    // Issue #5458: a supervisor must stay interruptible even when the host
-    // is stopped (SIGSTOP) and will never answer. Poll in short slices and
-    // give the whole query a finite deadline instead of blocking in
-    // recv_frame; a signal sets g_stop and the loop leaves immediately.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (!g_stop) {
-        struct pollfd pfd = {att.sock, POLLIN, 0};
-        const int pr = ::poll(&pfd, 1, 100);
-        if (pr < 0) {
-            if (errno == EINTR)
-                continue;
-            *why = "supervise query poll failed";
+
+    inline bool query_plan(aura::bus::Attach& att, aura::bus::SupervisorReplyBody* out,
+                           std::string* why) {
+        aura::bus::SupervisorQueryBody req{};
+        if (!aura::bus::send_frame(att.sock, aura::bus::FrameType::SupervisorQuery, att.session,
+                                   {reinterpret_cast<const std::byte*>(&req), sizeof(req)})) {
+            *why = "supervise query send failed";
             return false;
         }
-        if (pr == 0) {
-            if (std::chrono::steady_clock::now() >= deadline) {
-                *why = "supervise query timeout";
+        // Issue #5458: a supervisor must stay interruptible even when the host
+        // is stopped (SIGSTOP) and will never answer. Poll in short slices and
+        // give the whole query a finite deadline instead of blocking in
+        // recv_frame; a signal sets g_stop and the loop leaves immediately.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!g_stop) {
+            struct pollfd pfd = {att.sock, POLLIN, 0};
+            const int pr = ::poll(&pfd, 1, 100);
+            if (pr < 0) {
+                if (errno == EINTR)
+                    continue;
+                *why = "supervise query poll failed";
                 return false;
             }
-            continue;
+            if (pr == 0) {
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    *why = "supervise query timeout";
+                    return false;
+                }
+                continue;
+            }
+            if ((pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 &&
+                (pfd.revents & POLLIN) == 0) {
+                *why = "host closed the bus";
+                return false;
+            }
+            break;
         }
-        if ((pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 &&
-            (pfd.revents & POLLIN) == 0) {
-            *why = "host closed the bus";
+        if (g_stop) {
+            *why = "stopped";
             return false;
         }
-        break;
+        aura::bus::FrameHeader hdr{};
+        std::vector<std::byte> body(aura::bus::kBusMaxControlFrame);
+        aura::bus::TransportError err;
+        if (!aura::bus::recv_frame(att.sock, &hdr, std::span<std::byte>(body), &err)) {
+            *why = err.message.empty() ? "supervise query reply lost" : err.message;
+            return false;
+        }
+        if (hdr.type == static_cast<std::uint16_t>(aura::bus::FrameType::Error)) {
+            aura::bus::ErrorBody eb{};
+            std::memcpy(&eb, body.data(), std::min(sizeof(eb), body.size()));
+            *why = eb.message;
+            return false;
+        }
+        if (hdr.len < sizeof(aura::bus::SupervisorReplyBody)) {
+            *why = "malformed supervise reply";
+            return false;
+        }
+        std::memcpy(out, body.data(), sizeof(*out));
+        return true;
     }
-    if (g_stop) {
-        *why = "stopped";
-        return false;
-    }
-    aura::bus::FrameHeader hdr{};
-    std::vector<std::byte> body(aura::bus::kBusMaxControlFrame);
-    aura::bus::TransportError err;
-    if (!aura::bus::recv_frame(att.sock, &hdr, std::span<std::byte>(body), &err)) {
-        *why = err.message.empty() ? "supervise query reply lost" : err.message;
-        return false;
-    }
-    if (hdr.type == static_cast<std::uint16_t>(aura::bus::FrameType::Error)) {
-        aura::bus::ErrorBody eb{};
-        std::memcpy(&eb, body.data(), std::min(sizeof(eb), body.size()));
-        *why = eb.message;
-        return false;
-    }
-    if (hdr.len < sizeof(aura::bus::SupervisorReplyBody)) {
-        *why = "malformed supervise reply";
-        return false;
-    }
-    std::memcpy(out, body.data(), sizeof(*out));
-    return true;
-}
 
-inline bool send_note(aura::bus::Attach& att, std::uint64_t spawned, std::uint64_t stopped,
-                      std::uint64_t alive) {
-    aura::bus::SupervisorNoteBody note{};
-    note.spawned = spawned;
-    note.stopped = stopped;
-    note.alive = alive;
-    return aura::bus::send_frame(
-        att.sock, aura::bus::FrameType::SupervisorNote, att.session,
-        {reinterpret_cast<const std::byte*>(&note), sizeof(note)});
-}
-
-inline void reap(std::vector<pid_t>* children) {
-    for (auto it = children->begin(); it != children->end();) {
-        int status = 0;
-        const pid_t r = ::waitpid(*it, &status, WNOHANG);
-        if (r == *it || (r == -1 && errno == ECHILD))
-            it = children->erase(it);
-        else
-            ++it;
+    inline bool send_note(aura::bus::Attach& att, std::uint64_t spawned, std::uint64_t stopped,
+                          std::uint64_t alive) {
+        aura::bus::SupervisorNoteBody note{};
+        note.spawned = spawned;
+        note.stopped = stopped;
+        note.alive = alive;
+        return aura::bus::send_frame(att.sock, aura::bus::FrameType::SupervisorNote, att.session,
+                                     {reinterpret_cast<const std::byte*>(&note), sizeof(note)});
     }
-}
 
-inline pid_t spawn_worker(const Options& opts, const std::string& self, std::string* why) {
-    const pid_t pid = ::fork();
-    if (pid < 0) {
-        *why = std::string("fork: ") + std::strerror(errno);
-        return -1;
+    inline void reap(std::vector<pid_t>* children) {
+        for (auto it = children->begin(); it != children->end();) {
+            int status = 0;
+            const pid_t r = ::waitpid(*it, &status, WNOHANG);
+            if (r == *it || (r == -1 && errno == ECHILD))
+                it = children->erase(it);
+            else
+                ++it;
+        }
     }
-    if (pid == 0) {
-        // Issue #5458: a terminal Ctrl-C goes to the foreground process
-        // group. Put each worker in its own group so SIGINT reaches only
-        // the supervisor, which then drains and forwards SIGTERM.
-        (void)::setpgid(0, 0);
+
+    inline pid_t spawn_worker(const Options& opts, const std::string& self, std::string* why) {
+        const pid_t pid = ::fork();
+        if (pid < 0) {
+            *why = std::string("fork: ") + std::strerror(errno);
+            return -1;
+        }
+        if (pid == 0) {
+            // Issue #5458: a terminal Ctrl-C goes to the foreground process
+            // group. Put each worker in its own group so SIGINT reaches only
+            // the supervisor, which then drains and forwards SIGTERM.
+            (void)::setpgid(0, 0);
 #ifdef __linux__
-        // The worker must not outlive a killed supervisor.
-        (void)::prctl(PR_SET_PDEATHSIG, SIGTERM);
+            // The worker must not outlive a killed supervisor.
+            (void)::prctl(PR_SET_PDEATHSIG, SIGTERM);
 #endif
-        std::vector<std::string> args;
-        args.push_back(self);
-        args.push_back("agent");
-        args.push_back("--role");
-        args.push_back("worker");
-        args.push_back("--workspace");
-        args.push_back(std::to_string(opts.workspace));
-        if (!opts.path.empty()) {
-            args.push_back("--path");
-            args.push_back(opts.path);
+            std::vector<std::string> args;
+            args.push_back(self);
+            args.push_back("agent");
+            args.push_back("--role");
+            args.push_back("worker");
+            args.push_back("--workspace");
+            args.push_back(std::to_string(opts.workspace));
+            if (!opts.path.empty()) {
+                args.push_back("--path");
+                args.push_back(opts.path);
+            }
+            args.push_back("--lease-ms");
+            args.push_back(std::to_string(opts.lease_ms));
+            args.push_back("--preset");
+            args.push_back(opts.preset);
+            if (!opts.requirement.empty()) {
+                args.push_back("--requirement");
+                args.push_back(opts.requirement);
+            }
+            if (opts.mock) {
+                args.push_back("--mock");
+            } else {
+                args.push_back("--prompt");
+                args.push_back(opts.prompt);
+            }
+            std::vector<char*> argv;
+            argv.reserve(args.size() + 1);
+            for (auto& a : args)
+                argv.push_back(a.data());
+            argv.push_back(nullptr);
+            ::execv(self.c_str(), argv.data());
+            _exit(127);
         }
-        args.push_back("--lease-ms");
-        args.push_back(std::to_string(opts.lease_ms));
-        args.push_back("--preset");
-        args.push_back(opts.preset);
-        if (!opts.requirement.empty()) {
-            args.push_back("--requirement");
-            args.push_back(opts.requirement);
-        }
-        if (opts.mock) {
-            args.push_back("--mock");
-        } else {
-            args.push_back("--prompt");
-            args.push_back(opts.prompt);
-        }
-        std::vector<char*> argv;
-        argv.reserve(args.size() + 1);
-        for (auto& a : args)
-            argv.push_back(a.data());
-        argv.push_back(nullptr);
-        ::execv(self.c_str(), argv.data());
-        _exit(127);
+        if (pid > 0)
+            (void)::setpgid(pid, pid); // close the child/parent race
+        return pid;
     }
-    if (pid > 0)
-        (void)::setpgid(pid, pid); // close the child/parent race
-    return pid;
-}
 
-inline void terminate_children(std::vector<pid_t>* children) {
-    for (const pid_t pid : *children)
-        ::kill(pid, SIGTERM);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (!children->empty() && std::chrono::steady_clock::now() < deadline) {
-        reap(children);
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    for (const pid_t pid : *children)
-        ::kill(pid, SIGKILL);
-    for (const pid_t pid : *children) {
-        int status = 0;
-        ::waitpid(pid, &status, 0);
-    }
-    children->clear();
-}
-
-inline void wait_children(std::vector<pid_t>* children) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    while (!children->empty() && std::chrono::steady_clock::now() < deadline) {
-        reap(children);
-        if (!children->empty())
+    inline void terminate_children(std::vector<pid_t>* children) {
+        for (const pid_t pid : *children)
+            ::kill(pid, SIGTERM);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!children->empty() && std::chrono::steady_clock::now() < deadline) {
+            reap(children);
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        for (const pid_t pid : *children)
+            ::kill(pid, SIGKILL);
+        for (const pid_t pid : *children) {
+            int status = 0;
+            ::waitpid(pid, &status, 0);
+        }
+        children->clear();
     }
-    if (!children->empty())
-        terminate_children(children);
-}
 
-inline bool fatal_attach(const std::string& why) {
-    return why.starts_with("attach rejected");
-}
-
-inline void sleep_reaping(std::uint64_t ms, std::vector<pid_t>* children) {
-    for (std::uint64_t waited = 0; waited < ms && !g_stop; waited += 100) {
-        const auto slice = std::min<std::uint64_t>(100, ms - waited);
-        std::this_thread::sleep_for(std::chrono::milliseconds(slice));
-        reap(children);
-    }
-}
-
-// Graceful drain: let active workers finish, then terminate the rest.
-inline void drain_children(std::vector<pid_t>* children, std::uint64_t ms) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!children->empty() && std::chrono::steady_clock::now() < deadline) {
-        reap(children);
+    inline void wait_children(std::vector<pid_t>* children) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (!children->empty() && std::chrono::steady_clock::now() < deadline) {
+            reap(children);
+            if (!children->empty())
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
         if (!children->empty())
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    if (!children->empty())
-        terminate_children(children);
-}
-
-inline int run(const Options& opts, int* exit_code) {
-    *exit_code = 1;
-    std::signal(SIGINT, on_signal);
-    std::signal(SIGTERM, on_signal);
-
-    const std::string path =
-        opts.path.empty() ? aura::bus::default_socket_path(opts.workspace) : opts.path;
-    const std::string self = ::aura::compiler::paths::resolve_self_executable(nullptr);
-    if (self.empty()) {
-        std::println(std::cerr, "error: cannot resolve the aura executable for workers");
-        return 1;
+            terminate_children(children);
     }
 
-    std::vector<pid_t> children;
-    std::uint64_t total_spawned = 0;
-    std::uint64_t last_target = ~std::uint64_t{0};
-    bool query_ok = true;
-    bool connected = false;
-    std::uint64_t reconnect_ms = 1000;
-    aura::bus::Attach att;
+    inline bool fatal_attach(const std::string& why) {
+        return why.starts_with("attach rejected");
+    }
 
-    while (!g_stop) {
-        if (!connected) {
-            aura::bus::Attach fresh;
-            aura::bus::TransportError err;
-            aura::bus::Client client;
-            if (!client.connect_to(path, opts.workspace, 6, 255, &fresh, &err)) {
-                if (fatal_attach(err.message)) {
-                    std::println(std::cerr, "error: supervisor attach rejected: {}", err.message);
-                    query_ok = false;
-                    break;
+    inline void sleep_reaping(std::uint64_t ms, std::vector<pid_t>* children) {
+        for (std::uint64_t waited = 0; waited < ms && !g_stop; waited += 100) {
+            const auto slice = std::min<std::uint64_t>(100, ms - waited);
+            std::this_thread::sleep_for(std::chrono::milliseconds(slice));
+            reap(children);
+        }
+    }
+
+    // Graceful drain: let active workers finish, then terminate the rest.
+    inline void drain_children(std::vector<pid_t>* children, std::uint64_t ms) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        while (!children->empty() && std::chrono::steady_clock::now() < deadline) {
+            reap(children);
+            if (!children->empty())
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        if (!children->empty())
+            terminate_children(children);
+    }
+
+    inline int run(const Options& opts, int* exit_code) {
+        *exit_code = 1;
+        std::signal(SIGINT, on_signal);
+        std::signal(SIGTERM, on_signal);
+
+        const std::string path =
+            opts.path.empty() ? aura::bus::default_socket_path(opts.workspace) : opts.path;
+        const std::string self = ::aura::compiler::paths::resolve_self_executable(nullptr);
+        if (self.empty()) {
+            std::println(std::cerr, "error: cannot resolve the aura executable for workers");
+            return 1;
+        }
+
+        std::vector<pid_t> children;
+        std::uint64_t total_spawned = 0;
+        std::uint64_t last_target = ~std::uint64_t{0};
+        bool query_ok = true;
+        bool connected = false;
+        std::uint64_t reconnect_ms = 1000;
+        aura::bus::Attach att;
+
+        while (!g_stop) {
+            if (!connected) {
+                aura::bus::Attach fresh;
+                aura::bus::TransportError err;
+                aura::bus::Client client;
+                if (!client.connect_to(path, opts.workspace, 6, 255, &fresh, &err)) {
+                    if (fatal_attach(err.message)) {
+                        std::println(std::cerr, "error: supervisor attach rejected: {}",
+                                     err.message);
+                        query_ok = false;
+                        break;
+                    }
+                    std::println("supervisor-reconnect-wait={} reason={}", reconnect_ms,
+                                 err.message);
+                    std::fflush(stdout);
+                    // #5458: --spawn-once is a CI one-shot; no host is a failed
+                    // cycle, not an infinite reconnect loop.
+                    if (opts.spawn_once) {
+                        query_ok = false;
+                        break;
+                    }
+                    sleep_reaping(reconnect_ms, &children);
+                    reconnect_ms = std::min<std::uint64_t>(reconnect_ms * 2, 30000);
+                    continue;
                 }
-                std::println("supervisor-reconnect-wait={} reason={}", reconnect_ms, err.message);
+                att = std::move(fresh);
+                connected = true;
+                reconnect_ms = 1000;
+                std::println("supervisor-attached=1");
                 std::fflush(stdout);
-                // #5458: --spawn-once is a CI one-shot; no host is a failed
-                // cycle, not an infinite reconnect loop.
+            }
+
+            reap(&children);
+            aura::bus::SupervisorReplyBody plan{};
+            std::string why;
+            if (!query_plan(att, &plan, &why)) {
+                std::println(std::cerr, "warning: host query failed: {}", why);
+                connected = false;
+                att = aura::bus::Attach{};
                 if (opts.spawn_once) {
                     query_ok = false;
                     break;
@@ -487,87 +508,65 @@ inline int run(const Options& opts, int* exit_code) {
                 reconnect_ms = std::min<std::uint64_t>(reconnect_ms * 2, 30000);
                 continue;
             }
-            att = std::move(fresh);
-            connected = true;
-            reconnect_ms = 1000;
-            std::println("supervisor-attached=1");
-            std::fflush(stdout);
-        }
 
-        reap(&children);
-        aura::bus::SupervisorReplyBody plan{};
-        std::string why;
-        if (!query_plan(att, &plan, &why)) {
-            std::println(std::cerr, "warning: host query failed: {}", why);
-            connected = false;
-            att = aura::bus::Attach{};
-            if (opts.spawn_once) {
-                query_ok = false;
-                break;
-            }
-            sleep_reaping(reconnect_ms, &children);
-            reconnect_ms = std::min<std::uint64_t>(reconnect_ms * 2, 30000);
-            continue;
-        }
-
-        const std::uint64_t alive = children.size();
-        // Capacity alone must not spawn an idle loop: start workers only
-        // for open work. A live worker may already hold a claim, so the
-        // target is bounded by alive + open tasks.
-        const std::uint64_t target =
-            std::min<std::uint64_t>(plan.workers, alive + plan.open_tasks);
-        std::uint64_t spawned = 0;
-        std::uint64_t stopped = 0;
-        if (target > alive) {
-            const std::uint64_t want =
-                std::min<std::uint64_t>(target - alive, opts.spawn_batch);
-            for (std::uint64_t i = 0; i < want; ++i) {
-                std::string spawn_why;
-                const pid_t pid = spawn_worker(opts, self, &spawn_why);
-                if (pid < 0) {
-                    std::println(std::cerr, "error: cannot spawn worker: {}", spawn_why);
-                    break;
+            const std::uint64_t alive = children.size();
+            // Capacity alone must not spawn an idle loop: start workers only
+            // for open work. A live worker may already hold a claim, so the
+            // target is bounded by alive + open tasks.
+            const std::uint64_t target =
+                std::min<std::uint64_t>(plan.workers, alive + plan.open_tasks);
+            std::uint64_t spawned = 0;
+            std::uint64_t stopped = 0;
+            if (target > alive) {
+                const std::uint64_t want =
+                    std::min<std::uint64_t>(target - alive, opts.spawn_batch);
+                for (std::uint64_t i = 0; i < want; ++i) {
+                    std::string spawn_why;
+                    const pid_t pid = spawn_worker(opts, self, &spawn_why);
+                    if (pid < 0) {
+                        std::println(std::cerr, "error: cannot spawn worker: {}", spawn_why);
+                        break;
+                    }
+                    children.push_back(pid);
+                    ++spawned;
+                    ++total_spawned;
                 }
-                children.push_back(pid);
-                ++spawned;
-                ++total_spawned;
+            } else if (target < alive && target < last_target) {
+                // A shrink is a decision, not a kill: active workers finish
+                // their task and exit; the supervisor stops replacing them.
+                stopped = alive - target;
             }
-        } else if (target < alive && target < last_target) {
-            // A shrink is a decision, not a kill: active workers finish
-            // their task and exit; the supervisor stops replacing them.
-            stopped = alive - target;
-        }
-        if (spawned > 0 || stopped > 0) {
-            if (!send_note(att, spawned, stopped, children.size())) {
-                std::println(std::cerr, "warning: supervisor note was not delivered");
-                connected = false;
-                att = aura::bus::Attach{};
+            if (spawned > 0 || stopped > 0) {
+                if (!send_note(att, spawned, stopped, children.size())) {
+                    std::println(std::cerr, "warning: supervisor note was not delivered");
+                    connected = false;
+                    att = aura::bus::Attach{};
+                }
             }
+            std::println(
+                "supervisor-desired={} open-tasks={} target={} alive={} spawned={} stopped={} "
+                "cpu-free-pct={} mem-free-mb={} reason={}",
+                plan.workers, plan.open_tasks, target, children.size(), spawned, stopped,
+                plan.cpu_free_pct, plan.mem_free_mb, plan.reason);
+            std::fflush(stdout);
+            last_target = target;
+            if (opts.spawn_once)
+                break;
+            sleep_reaping(opts.interval_ms, &children);
         }
-        std::println(
-            "supervisor-desired={} open-tasks={} target={} alive={} spawned={} stopped={} "
-            "cpu-free-pct={} mem-free-mb={} reason={}",
-            plan.workers, plan.open_tasks, target, children.size(), spawned, stopped,
-            plan.cpu_free_pct, plan.mem_free_mb, plan.reason);
+
+        if (!opts.spawn_once)
+            drain_children(&children, opts.drain_ms);
+        else
+            wait_children(&children);
+
+        std::println("supervisor-done spawned={} alive={}", total_spawned, children.size());
         std::fflush(stdout);
-        last_target = target;
-        if (opts.spawn_once)
-            break;
-        sleep_reaping(opts.interval_ms, &children);
+        if (g_stop)
+            std::println("supervisor-stopped=1");
+        *exit_code = query_ok ? 0 : 1;
+        return *exit_code;
     }
-
-    if (!opts.spawn_once)
-        drain_children(&children, opts.drain_ms);
-    else
-        wait_children(&children);
-
-    std::println("supervisor-done spawned={} alive={}", total_spawned, children.size());
-    std::fflush(stdout);
-    if (g_stop)
-        std::println("supervisor-stopped=1");
-    *exit_code = query_ok ? 0 : 1;
-    return *exit_code;
-}
 
 } // namespace spawn_d
 
@@ -575,20 +574,19 @@ inline int run(const Options& opts, int* exit_code) {
 
 // Prepare the runner invocation. Returns the argv for rewrite(); the
 // caller exits with *exit_code when it is non-zero.
-inline std::optional<std::vector<std::string>>
-agent_argv(int argc, char** argv, int* exit_code) {
+inline std::optional<std::vector<std::string>> agent_argv(int argc, char** argv, int* exit_code) {
     using namespace cli::agent;
     Options opts;
     bool help = false;
     std::string error;
     if (!parse_a(argc, argv, &opts, &help, &error)) {
         std::println(std::cerr, "error: {}", error);
-        std::print(std::cerr, "{}", kUsage5400);
+        std::print(std::cerr, "{}", kAgentUsage);
         *exit_code = 1;
         return std::nullopt;
     }
     if (help) {
-        std::print("{}", kUsage5400);
+        std::print("{}", kAgentUsage);
         *exit_code = 0;
         return std::nullopt;
     }
