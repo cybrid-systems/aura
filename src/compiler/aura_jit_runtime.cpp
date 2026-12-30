@@ -1618,8 +1618,11 @@ extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v) {
 // (that would mark every closure whose sid is not the newest assigned
 // id). One extra sid load + one compare. Returns newly-marked count.
 // C ABI aura_epoch_invariant_must_deopt_stale_live_closures lives in
-// runtime_ssot.cpp and forwards here (same walk body).
-static std::size_t epoch_invariant_must_deopt_stale_live_closures_impl(void) {
+// runtime_ssot.cpp and forwards here (same walk body). External C linkage
+// ensures ELF dynamic interposition resolves the registered callback to the
+// same DSO that provides aura_alloc_closure and owns its static closure tables
+// even when inline g_epoch_must_deopt_reg runs once from a sibling DSO.
+extern "C" std::size_t aura_epoch_invariant_must_deopt_stale_live_closures_impl(void) {
     const auto cur = aura_aot_func_table_epoch();
     std::unique_lock<std::shared_mutex> lock(g_closure_table_mtx);
     const auto n = g_closure_func_ids.size();
@@ -1666,7 +1669,8 @@ static std::size_t epoch_invariant_must_deopt_stale_live_closures_impl(void) {
 extern "C" void aura_register_epoch_must_deopt_fn(std::size_t (*fn)(void));
 struct JitEpochMustDeoptReg {
     JitEpochMustDeoptReg() noexcept { // #4936
-        aura_register_epoch_must_deopt_fn(&epoch_invariant_must_deopt_stale_live_closures_impl);
+        aura_register_epoch_must_deopt_fn(
+            &aura_epoch_invariant_must_deopt_stale_live_closures_impl);
     }
 };
 [[maybe_unused]] inline JitEpochMustDeoptReg g_epoch_must_deopt_reg;
