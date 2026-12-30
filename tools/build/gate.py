@@ -32,6 +32,7 @@ from tools.build.checks import (
     cmd_primitive_surface,
     cmd_test_binding,
     cmd_test_registry,
+    cmd_workflow_outputs,
 )
 from tools.build.core import (
     BUILD,
@@ -323,6 +324,7 @@ def _gate_steps(*, fix: bool, changed: bool, scripts_only: bool) -> list[tuple[s
             ("clean-code-metrics", cmd_clean_code_metrics),
             ("dead-heap-push", cmd_dead_heap_push),
             ("catch-silent-swallow", cmd_catch_silent_swallow),
+            ("workflow-outputs", cmd_workflow_outputs),
             ("aot-env-linear-stamp", cmd_aot_env_linear_stamp),
             ("legacy-test-inventory", cmd_legacy_test_inventory),
             ("cmake-no-llvm", _cmd_cmake_no_llvm_configure),

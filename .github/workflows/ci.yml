@@ -291,6 +291,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      cpp: ${{ steps.filter.outputs.cpp }}
       issue_matrix: ${{ steps.filter.outputs.issue_matrix }}
       editors: ${{ steps.filter.outputs.editors }}
     steps:
@@ -314,6 +315,16 @@ jobs:
             - 'contracts'
             - '.clang-format'
             - '.clang-tidy'
+          cpp:
+            - 'src/**'
+            - 'tests/**'
+            - 'cmake/**'
+            - 'CMakeLists.txt'
+            - 'build.py'
+            - 'tools/build/**'
+            - 'contracts'
+            - '.github/workflows/ci.yml'
+            - 'scripts/ci/ubsan_build_cache.py'
           issue_matrix:
             - 'src/**'
             - 'cmake/**'
@@ -1655,12 +1666,13 @@ jobs:
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    needs: [gate, build-test, issue-farm, clang-module-arm64, emacs-ert, cross-mode, aura-bin, perf-gate, tsan-concurrency]
+    needs: [changes, gate, build-test, issue-farm, clang-module-arm64, emacs-ert, cross-mode, aura-bin, perf-gate, tsan-concurrency]
     if: always()
     steps:
     - name: Aggregate gate + build-test + issue-farm + arm64 + emacs + cross-mode
       run: |
         set -e
+        cpp="${{ needs.changes.outputs.cpp }}"
         gate="${{ needs.gate.result }}"
         bt="${{ needs.build-test.result }}"
         farm="${{ needs.issue-farm.result }}"
@@ -1668,7 +1680,7 @@ jobs:
         emacs="${{ needs.emacs-ert.result }}"
         xm="${{ needs.cross-mode.result }}"
         tsan="${{ needs.tsan-concurrency.result }}"
-        echo "gate=$gate build-test=$bt issue-farm=$farm clang-module-arm64=$arm emacs-ert=$emacs cross-mode=$xm tsan-concurrency=$tsan"
+        echo "cpp=$cpp gate=$gate build-test=$bt issue-farm=$farm clang-module-arm64=$arm emacs-ert=$emacs cross-mode=$xm tsan-concurrency=$tsan"
         # #5721: fast perf gate covers PR and main push (both reuse aura-bin).
         if [ "${{ needs.aura-bin.result }}" != skipped ]; then
           test "${{ needs.perf-gate.result }}" = success || { echo "Performance gate failed or incomplete"; exit 1; }
@@ -1697,7 +1709,12 @@ jobs:
           echo "❌ cross-mode did not succeed ($xm)"
           exit 1
         fi
-        if [ "$tsan" != "success" ] && [ "$tsan" != "skipped" ]; then
+        if [ "$cpp" = "true" ]; then
+          if [ "$tsan" != "success" ]; then
+            echo "❌ tsan-concurrency did not succeed when cpp=true ($tsan)"
+            exit 1
+          fi
+        elif [ "$tsan" != "success" ] && [ "$tsan" != "skipped" ]; then
           echo "❌ tsan-concurrency did not succeed ($tsan)"
           exit 1
         fi

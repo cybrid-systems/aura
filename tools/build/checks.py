@@ -377,3 +377,24 @@ def cmd_legacy_test_inventory():
         return 1
     ok("legacy test inventory up to date" if not fix else "legacy test inventory regenerated")
     return 0
+
+
+def cmd_workflow_outputs():
+    """Audit GitHub Actions workflows for undeclared needs.*.outputs.* references."""
+    print(f"{B}═══ Workflow outputs audit ═══{N}")
+    script = AUDIT / "audit_workflow_outputs.py"
+    if not script.exists():
+        fail(f"missing {script}")
+        return 1
+    ut = ROOT / "tests" / "python" / "test_audit_workflow_outputs.py"
+    if ut.exists():
+        r0 = subprocess.run([sys.executable, str(ut)], cwd=ROOT)
+        if r0.returncode != 0:
+            fail("test_audit_workflow_outputs unit tests failed")
+            return 1
+    r = subprocess.run([sys.executable, str(script), "--strict"], cwd=ROOT)
+    if r.returncode != 0:
+        fail("workflow output reference audit failed — fix undeclared needs.*.outputs.* or ci-ok guard")
+        return 1
+    ok("workflow outputs audit clean")
+    return 0
