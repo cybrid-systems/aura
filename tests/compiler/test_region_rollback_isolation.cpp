@@ -36,7 +36,7 @@ using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
 using aura::compiler::MutationConcurrencyHealthSnapshot;
 
-static void ac6335_dual_region_rollback_isolation() {
+static void region_rollback_isolation_test() {
     std::println("\n--- #6335: region-key filtered mutation-log rollback ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     aura_test_reset_region_admit_state();
@@ -182,7 +182,7 @@ static void ac6335_dual_region_rollback_isolation() {
 } // namespace
 
 int main() {
-    ac6335_dual_region_rollback_isolation();
+    region_rollback_isolation_test();
     std::println("\n=== test_region_rollback_isolation: {} passed, {} failed ===",
                  aura::test::g_passed, aura::test::g_failed);
     return aura::test::g_failed ? 1 : 0;
