@@ -107,7 +107,16 @@ def main() -> int:
     must("kNodeOccupancyRingSlots = 256", "AC1(#3629) ring size", prov)
     must("kNodeOccupancyRingIssue = 3629", "AC1(#3629) stamp", prov)
     must("kNodeOccupancyRingIssue", "AC1(#3629) ixx re-export", ixx)
-    must("slot.seq.store(s + 1, std::memory_order_release)", "AC1(#3629) seqlock write fence", prov)
+    must(
+        "slot.seq.compare_exchange_weak(s, s + 1u, std::memory_order_acq_rel",
+        "AC1(#3629/#6349) seqlock multi-writer odd claim",
+        prov,
+    )
+    must(
+        "aura::util::thread_fence(std::memory_order_release)",
+        "AC1(#6349) seqlock write fence",
+        prov,
+    )
     must("slot.seq.load(std::memory_order_acquire)", "AC1(#3629) seqlock read fence", prov)
     must("ac3629", "AC1(#3629) auto-isolation suite", test_req)
     sec.find("bool Evaluator::require_effect_for_node_id")

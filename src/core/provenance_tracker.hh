@@ -30,7 +30,11 @@
 #if !defined(AURA_HAVE_STD_MODULE)
 #include <string_view> // Issue #2705 AURA_HARD_CAPTURE_TENANT env parse
 #endif
-#include "compiler/basis_points.h" // Issue #905: basis-point rate helpers
+#include "compiler/basis_points.h"  // Issue #905: basis-point rate helpers
+#include "core/atomic_fence_port.h" // Issue #6349: seqlock fences (TSan port)
+#if !defined(AURA_HAVE_STD_MODULE)
+#include <contracts>
+#endif
 
 namespace aura::core::provenance {
 
@@ -989,44 +993,80 @@ inline void note_stamped_node(std::uint32_t node_id, std::uint64_t tenant_id,
         return;
     auto& t = g_provenance_tracker();
     auto& slot = t.node_occupancy_ring[node_id & (kNodeOccupancyRingSlots - 1)];
+    // Issue #6349: multi-writer CAS claim even→odd (acq_rel) serializes
+    // stampers on a shared slot; the release fence orders payload stores
+    // after the odd marker on weak memory.
+    std::uint32_t s = slot.seq.load(std::memory_order_relaxed);
+    for (;;) {
+        if ((s & 1u) != 0u) {
+            s = slot.seq.load(std::memory_order_relaxed);
+            continue;
+        }
+        if (slot.seq.compare_exchange_weak(s, s + 1u, std::memory_order_acq_rel,
+                                           std::memory_order_relaxed))
+            break;
+    }
+#if !defined(__clang__)
+    contract_assert((s & 1u) == 0u);
+#endif
+    aura::util::thread_fence(std::memory_order_release);
     // Issue #3641: under the consult regime (Strict, or Restricted+MT) a
     // stamp must not evict a foreign node's occupancy nor flip a foreign
     // owner's tenant to the caller — same-slot collision is fail-closed,
-    // not evict. Any seqlock instability while refusing keeps the existing
-    // occupant (skip the note; the query-side collision borrow in
-    // require_effect_for_node_id still fail-closes cross-tenant).
+    // not evict. The occupied payload is stable while we own the odd claim.
     if (refuse_foreign_owner) {
-        const auto s1 = slot.seq.load(std::memory_order_acquire);
-        if ((s1 & 1u) != 0)
-            return; // writer in flight — keep occupant
         const auto n = slot.node_id.load(std::memory_order_relaxed);
         const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
-        if (slot.seq.load(std::memory_order_acquire) != s1)
-            return; // torn read — keep occupant
-        if (n != 0 && n != node_id)
-            return; // foreign node owns this slot — do not evict
-        if (n == node_id && tn != 0 && tn != tenant_id)
-            return; // same node, foreign owner — do not flip owner
+        if (n != 0 && n != node_id) {
+            // foreign node owns this slot — do not evict
+            slot.seq.store(s, std::memory_order_release); // rollback: keep occupant
+            return;
+        }
+        if (n == node_id && tn != 0 && tn != tenant_id) {
+            // same node, foreign owner — do not flip owner
+            slot.seq.store(s, std::memory_order_release); // rollback: keep occupant
+            return;
+        }
     }
-    const auto s = slot.seq.load(std::memory_order_relaxed);
-    slot.seq.store(s + 1, std::memory_order_release); // odd: writing
     slot.node_id.store(node_id, std::memory_order_relaxed);
     slot.tenant_id.store(tenant_id, std::memory_order_relaxed);
-    slot.seq.store(s + 2, std::memory_order_release); // even: stable
+    slot.seq.store(s + 2u, std::memory_order_release); // even: stable
 }
+
+struct NodeOccupancySnapshot {
+    std::uint32_t node_id = 0;
+    std::uint64_t tenant_id = 0;
+    bool stable = false;
+};
+
+// Issue #6349: seqlock read — payload loads stay before the acquire fence
+// and the closing sequence load; an odd or changed sequence is fail-closed.
+[[nodiscard]] inline NodeOccupancySnapshot
+read_node_occupancy_slot(const NodeOccupancySlot& slot) noexcept {
+    const auto s1 = slot.seq.load(std::memory_order_acquire);
+    if ((s1 & 1u) != 0u)
+        return {};
+    const auto n = slot.node_id.load(std::memory_order_relaxed);
+    const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
+    aura::util::thread_fence(std::memory_order_acquire);
+    const auto s2 = slot.seq.load(std::memory_order_relaxed);
+    if (s2 != s1)
+        return {};
+#if !defined(__clang__)
+    contract_assert((s1 & 1u) == 0u);
+#endif
+    return NodeOccupancySnapshot{n, tn, true};
+}
+
 [[nodiscard]] inline std::uint64_t existing_stamp_for_node(std::uint32_t node_id) noexcept {
     if (node_id == 0)
         return 0;
     const auto& t = g_provenance_tracker();
     const auto& slot = t.node_occupancy_ring[node_id & (kNodeOccupancyRingSlots - 1)];
-    const auto s1 = slot.seq.load(std::memory_order_acquire);
-    if ((s1 & 1u) != 0)
-        return 0; // writer in flight
-    const auto n = slot.node_id.load(std::memory_order_relaxed);
-    const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
-    if (slot.seq.load(std::memory_order_acquire) != s1)
+    const auto snap = read_node_occupancy_slot(slot);
+    if (!snap.stable)
         return 0; // torn read — treat as miss (caller-stamp fallback)
-    return n == node_id ? tn : 0;
+    return snap.node_id == node_id ? snap.tenant_id : 0;
 }
 struct NodeOccupancyView {
     std::uint32_t node_id;
@@ -1043,14 +1083,10 @@ struct NodeOccupancyView {
         return {};
     const auto& t = g_provenance_tracker();
     const auto& slot = t.node_occupancy_ring[node_id & (kNodeOccupancyRingSlots - 1)];
-    const auto s1 = slot.seq.load(std::memory_order_acquire);
-    if ((s1 & 1u) != 0)
+    const auto snap = read_node_occupancy_slot(slot);
+    if (!snap.stable)
         return {};
-    const auto n = slot.node_id.load(std::memory_order_relaxed);
-    const auto tn = slot.tenant_id.load(std::memory_order_relaxed);
-    if (slot.seq.load(std::memory_order_acquire) != s1)
-        return {};
-    return {n, tn};
+    return {snap.node_id, snap.tenant_id};
 }
 
 // Issue #4051: third read state for the occupancy ring. The seqlock window
@@ -1074,12 +1110,8 @@ occupancy_read_state_for_node(std::uint32_t node_id) noexcept {
         return NodeOccupancyRead::Stable;
     const auto& t = g_provenance_tracker();
     const auto& slot = t.node_occupancy_ring[node_id & (kNodeOccupancyRingSlots - 1)];
-    const auto s1 = slot.seq.load(std::memory_order_acquire);
-    if ((s1 & 1u) != 0)
-        return NodeOccupancyRead::Uncertain; // writer in flight
-    (void)slot.node_id.load(std::memory_order_relaxed);
-    (void)slot.tenant_id.load(std::memory_order_relaxed);
-    if (slot.seq.load(std::memory_order_acquire) != s1)
+    const auto snap = read_node_occupancy_slot(slot);
+    if (!snap.stable)
         return NodeOccupancyRead::Uncertain; // torn read — not an empty slot
     return NodeOccupancyRead::Stable;
 }
