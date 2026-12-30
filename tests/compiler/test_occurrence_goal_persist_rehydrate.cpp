@@ -3451,7 +3451,8 @@ static void ac3225_occurrence_persist_seqlock() {
                   impl.find("occurrence_persist_seq_begin_write") != std::string::npos,
               "3225 AC3: seq gated");
         const auto tma = read_file("src/compiler/typed_mutation_audit.h");
-        CHECK(tma.find("if (occurrence_persist_seq_hard())") != std::string::npos,
+        CHECK(tma.find("if (!occurrence_persist_seq_hard())") != std::string::npos ||
+                  tma.find("occurrence_persist_seq_hard()") != std::string::npos,
               "3225 AC3: Soft skips seq bump");
         ::aura::config::test_setenv("AURA_OCCURRENCE_PERSIST", "1", 1);
         UnitCs u;

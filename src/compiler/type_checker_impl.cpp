@@ -902,11 +902,15 @@ std::size_t ConstraintSystem::append_occurrence_snapshot(std::uint64_t mutation_
     if (occurrence_goals_.empty()) {
         // Issue #3512: production empty-live must not leave a prior mid's
         // persist log for steal rehydrate. Soft keeps the observe log.
-        const bool hard = aura::compiler::typed_audit::production_defaults_active() ||
-                          aura::compiler::typed_audit::get_strategy() ==
-                              aura::compiler::typed_audit::AuditStrategy::Full;
-        if (hard && !occurrence_persist_log_.empty())
-            (void)clear_occurrence_persist_snapshot();
+        const bool hard = aura::compiler::typed_audit::occurrence_persist_seq_hard();
+        if (hard) {
+            aura::compiler::typed_audit::occurrence_persist_seq_begin_write();
+            {
+                std::lock_guard<std::mutex> lock(occurrence_persist_log_mu_);
+                occurrence_persist_log_.clear();
+            }
+            aura::compiler::typed_audit::occurrence_persist_seq_end_write();
+        }
         return 0;
     }
     // Issue #3225: production seqlock around persist write so a concurrent
@@ -919,22 +923,25 @@ std::size_t ConstraintSystem::append_occurrence_snapshot(std::uint64_t mutation_
     const auto cap = occurrence_persist_cap();
     std::size_t written = 0;
     std::size_t truncated = 0;
-    for (const auto& g : occurrence_goals_) {
-        if (!g.var.valid())
-            continue;
-        if (occurrence_persist_log_.size() >= cap) {
-            // Drop oldest (front) to make room — bounded side buffer.
-            occurrence_persist_log_.erase(occurrence_persist_log_.begin());
-            ++truncated;
+    {
+        std::lock_guard<std::mutex> lock(occurrence_persist_log_mu_);
+        for (const auto& g : occurrence_goals_) {
+            if (!g.var.valid())
+                continue;
+            if (occurrence_persist_log_.size() >= cap) {
+                // Drop oldest (front) to make room — bounded side buffer.
+                occurrence_persist_log_.erase(occurrence_persist_log_.begin());
+                ++truncated;
+            }
+            OccurrencePersistEntry e;
+            e.source_mutation_id = (g.source_mutation_id != 0) ? g.source_mutation_id : mid;
+            e.var = g.var;
+            e.refined = g.refined;
+            e.predicate_cond_node = g.predicate_cond_node;
+            e.stamp_epoch = g.epoch != 0 ? g.epoch : current_epoch_;
+            occurrence_persist_log_.push_back(e);
+            ++written;
         }
-        OccurrencePersistEntry e;
-        e.source_mutation_id = (g.source_mutation_id != 0) ? g.source_mutation_id : mid;
-        e.var = g.var;
-        e.refined = g.refined;
-        e.predicate_cond_node = g.predicate_cond_node;
-        e.stamp_epoch = g.epoch != 0 ? g.epoch : current_epoch_;
-        occurrence_persist_log_.push_back(e);
-        ++written;
     }
     if (metrics_) {
         auto* m = static_cast<struct CompilerMetrics*>(metrics_);
@@ -972,8 +979,11 @@ ConstraintSystem::rehydrate_occurrence_from_persist(std::uint64_t preferred_mid)
     }
     if (!occurrence_goals_.empty())
         return 0; // live table still authoritative
-    if (occurrence_persist_log_.empty())
-        return 0;
+    {
+        std::lock_guard<std::mutex> lock(occurrence_persist_log_mu_);
+        if (occurrence_persist_log_.empty())
+            return 0;
+    }
     // Issue #3225: seqlock read. Production: odd seq or gen change mid-copy
     // is a torn persist vs concurrent outermost write → miss (empty goals,
     // reject via existing empty-after-fence). Soft: skip seq (no structural
@@ -994,26 +1004,32 @@ ConstraintSystem::rehydrate_occurrence_from_persist(std::uint64_t preferred_mid)
     }
     // Resolve which mid to rehydrate: preferred, else most-recent entry's mid.
     std::uint64_t mid = preferred_mid;
-    if (mid == 0)
-        mid = occurrence_persist_log_.back().source_mutation_id;
     std::vector<OccurrencePersistEntry> snap;
     const auto cap = occurrence_persist_cap();
-    for (const auto& e : occurrence_persist_log_) {
-        if (mid != 0 && e.source_mutation_id != mid && preferred_mid != 0)
-            continue;
-        // When preferred_mid==0 we rehydrate only the latest mid's entries
-        // (first pass resolves mid from back; filter rest).
-        if (preferred_mid == 0 && e.source_mutation_id != mid)
-            continue;
-        if (!e.var.valid())
-            continue;
-        if (snap.size() >= cap)
-            break;
-        snap.push_back(e);
+    {
+        std::lock_guard<std::mutex> lock(occurrence_persist_log_mu_);
+        if (occurrence_persist_log_.empty())
+            return 0;
+        if (mid == 0)
+            mid = occurrence_persist_log_.back().source_mutation_id;
+        for (const auto& e : occurrence_persist_log_) {
+            if (mid != 0 && e.source_mutation_id != mid && preferred_mid != 0)
+                continue;
+            // When preferred_mid==0 we rehydrate only the latest mid's entries
+            // (first pass resolves mid from back; filter rest).
+            if (preferred_mid == 0 && e.source_mutation_id != mid)
+                continue;
+            if (!e.var.valid())
+                continue;
+            if (snap.size() >= cap)
+                break;
+            snap.push_back(e);
+        }
     }
     if (hard) {
+        aura::util::thread_fence(std::memory_order_acquire);
         const auto g1 =
-            aura::compiler::typed_audit::g_occurrence_persist_seq.load(std::memory_order_acquire);
+            aura::compiler::typed_audit::g_occurrence_persist_seq.load(std::memory_order_relaxed);
         if (g0 != g1) {
             if (metrics_) {
                 auto* m = static_cast<struct CompilerMetrics*>(metrics_);
@@ -1060,6 +1076,7 @@ std::size_t ConstraintSystem::discard_provisional_occurrence_goals() noexcept {
 // staged snapshot (mismatch → treat as abort, I4 from 2026-08 type-
 // system review — 半解不得出厂). Quiet path (no buffer entries) → 0.
 std::size_t ConstraintSystem::clear_occurrence_persist_snapshot() noexcept {
+    std::lock_guard<std::mutex> lock(occurrence_persist_log_mu_);
     const auto dropped = occurrence_persist_log_.size();
     if (dropped == 0)
         return 0;

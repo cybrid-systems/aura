@@ -2211,12 +2211,35 @@ inline void bump_occurrence_persist_reject_expected_fp_zero_total() noexcept {
     return production_defaults_active() || get_strategy() == AuditStrategy::Full;
 }
 inline void occurrence_persist_seq_begin_write() noexcept {
-    if (occurrence_persist_seq_hard())
-        g_occurrence_persist_seq.fetch_add(1, std::memory_order_release);
+    if (occurrence_persist_seq_hard()) {
+        // Issue #6351: CAS even→odd serializes concurrent persist writers;
+        // the release fence orders subsequent payload stores after the odd
+        // marker.
+        std::uint64_t s = g_occurrence_persist_seq.load(std::memory_order_relaxed);
+        for (;;) {
+            if ((s & 1ull) != 0ull) {
+                s = g_occurrence_persist_seq.load(std::memory_order_relaxed);
+                continue;
+            }
+            if (g_occurrence_persist_seq.compare_exchange_weak(
+                    s, s + 1ull, std::memory_order_acq_rel, std::memory_order_relaxed))
+                break;
+        }
+#if !defined(__clang__)
+        contract_assert((s & 1ull) == 0ull);
+#endif
+        aura::util::thread_fence(std::memory_order_release);
+    }
 }
 inline void occurrence_persist_seq_end_write() noexcept {
-    if (occurrence_persist_seq_hard())
-        g_occurrence_persist_seq.fetch_add(1, std::memory_order_release);
+    if (occurrence_persist_seq_hard()) {
+#if defined(__clang__)
+        (void)g_occurrence_persist_seq.fetch_add(1ull, std::memory_order_release);
+#else
+        const auto old = g_occurrence_persist_seq.fetch_add(1ull, std::memory_order_release);
+        contract_assert((old & 1ull) == 1ull);
+#endif
+    }
 }
 inline void bump_occurrence_persist_seq_for_test() noexcept {
     g_occurrence_persist_seq.fetch_add(1, std::memory_order_release);
@@ -4496,10 +4519,12 @@ inline constexpr int kTypeExportAuthorityRaceIssue = 3316;
         return false;
     const auto f0 = g_pending_full_solve_residual_face.load(std::memory_order_acquire);
     const auto d0 = g_occurrence_partial_drift_grant_refuse_face.load(std::memory_order_acquire);
-    aura::util::thread_fence(std::memory_order_acquire);
     const auto f1 = g_pending_full_solve_residual_face.load(std::memory_order_acquire);
     const auto d1 = g_occurrence_partial_drift_grant_refuse_face.load(std::memory_order_acquire);
-    const auto s1 = g_occurrence_persist_seq.load(std::memory_order_acquire);
+    // Issue #6351: acquire fence immediately before the closing sequence
+    // load so the face samples above cannot sink past it on weak memory.
+    aura::util::thread_fence(std::memory_order_acquire);
+    const auto s1 = g_occurrence_persist_seq.load(std::memory_order_relaxed);
     if (s0 != s1 || (s1 & 1ull) != 0)
         return false;
     // Issue #3794: partial-drift grant-refuse must stay clear across sample.

@@ -832,7 +832,10 @@ private:
     std::vector<OccurrenceGoal> occurrence_goals_;
     // Issue #2608: optional persist side buffer (production / env opt-in).
     // Survives prune_occurrence_goals so steal/densify can rehydrate.
+    // Issue #6351: the vector itself is also guarded by a small mutex so a
+    // concurrent rehydrate copy cannot race clear/append reallocation.
     std::vector<OccurrencePersistEntry> occurrence_persist_log_;
+    mutable std::mutex occurrence_persist_log_mu_;
     // Issue #2564 / #3005: ADT match exhaustiveness goals + pending
     // reverify roots (match NodeIds). Survives clear_blame_context;
     // variant / pattern mutate pushes match sites into adt_reverify_roots_
@@ -1605,6 +1608,7 @@ public:
     // Returns number of live goals dropped. Soft empty → 0.
     std::size_t discard_provisional_occurrence_goals() noexcept;
     [[nodiscard]] std::size_t occurrence_persist_log_size() const noexcept {
+        std::lock_guard<std::mutex> lock(occurrence_persist_log_mu_);
         return occurrence_persist_log_.size();
     }
     [[nodiscard]] const std::vector<OccurrencePersistEntry>&
