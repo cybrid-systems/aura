@@ -12,6 +12,10 @@
 #include "core/provenance_tracker.hh"
 
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <latch>
+#include <mutex>
 #include <cstdint>
 #include <print>
 #include <thread>
@@ -66,13 +70,66 @@ int main() {
         std::atomic<std::uint64_t> bad_existing{0};
         std::atomic<std::uint64_t> observed{0};
         std::atomic<std::uint64_t> stable_reads{0};
-        std::atomic<bool> done{false};
         std::vector<std::thread> threads;
         threads.reserve(static_cast<std::size_t>(kWriterThreads + kReaderThreads));
 
+        auto read_once = [&](int i, int t) {
+            const int v = (i + t) % kVariants;
+            const auto node = node_for_variant(v);
+            const auto occ = occupying_stamp_for_node(node);
+            if (occ.node_id == 0) {
+                if (occ.tenant_id != 0)
+                    bad_pairs.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                observed.fetch_add(1, std::memory_order_relaxed);
+                if (occ.tenant_id != tenant_for_node(occ.node_id))
+                    bad_pairs.fetch_add(1, std::memory_order_relaxed);
+            }
+            const auto existing = existing_stamp_for_node(node);
+            if (existing != 0) {
+                const auto served = occupancy_read_state_for_node(node);
+                if (served == NodeOccupancyRead::Stable)
+                    stable_reads.fetch_add(1, std::memory_order_relaxed);
+                if (existing != tenant_for_node(node))
+                    bad_existing.fetch_add(1, std::memory_order_relaxed);
+            }
+            return occ.node_id != 0;
+        };
+
+        // Continuous writers can briefly leave the slot odd on almost every
+        // read, and readers may start before or finish after the writers.
+        // Start everyone together, and halfway through the writes give every
+        // reader one read while all writers are paused between stamps.
+        std::latch start{1};
+        std::mutex mu;
+        std::condition_variable cv;
+        std::atomic<bool> midpoint{false};
+        int paused_writers = 0;
+        int acknowledged_readers = 0;
+        bool aborted = false;
+        std::atomic<int> midpoint_reads{0};
+
+        auto wait_for = [&](std::unique_lock<std::mutex>& lock, auto pred) {
+            if (!cv.wait_for(lock, std::chrono::seconds(10), [&] { return aborted || pred(); })) {
+                aborted = true;
+                midpoint.store(true, std::memory_order_release);
+                cv.notify_all();
+            }
+            return !aborted;
+        };
+
         for (int t = 0; t < kWriterThreads; ++t) {
-            threads.emplace_back([t, &bad_pairs]() {
+            threads.emplace_back([&, t]() {
+                start.wait();
                 for (int i = 0; i < kWriterIters; ++i) {
+                    if (i == kWriterIters / 2) {
+                        std::unique_lock lock(mu);
+                        if (++paused_writers == kWriterThreads) {
+                            midpoint.store(true, std::memory_order_release);
+                            cv.notify_all();
+                        }
+                        wait_for(lock, [&] { return acknowledged_readers == kReaderThreads; });
+                    }
                     const int v = (i + t * 3) % kVariants;
                     const auto node = node_for_variant(v);
                     const auto tenant = tenant_for_node(node);
@@ -82,37 +139,43 @@ int main() {
             });
         }
         for (int t = 0; t < kReaderThreads; ++t) {
-            threads.emplace_back([t, &bad_pairs, &bad_existing, &observed, &stable_reads, &done]() {
+            threads.emplace_back([&, t]() {
+                start.wait();
+                bool handled = false;
+                auto acknowledge = [&]() {
+                    handled = true;
+                    {
+                        std::unique_lock lock(mu);
+                        if (wait_for(lock,
+                                     [&] { return midpoint.load(std::memory_order_acquire); })) {
+                            // Writers cannot resume until this reader acknowledges.
+                            if (read_once(0, t))
+                                midpoint_reads.fetch_add(1, std::memory_order_relaxed);
+                        }
+                        ++acknowledged_readers;
+                    }
+                    cv.notify_all();
+                };
                 for (int i = 0; i < kReaderIters; ++i) {
-                    const int v = (i + t) % kVariants;
-                    const auto node = node_for_variant(v);
-                    const auto occ = occupying_stamp_for_node(node);
-                    if (occ.node_id == 0) {
-                        if (occ.tenant_id != 0)
-                            bad_pairs.fetch_add(1, std::memory_order_relaxed);
-                    } else {
-                        observed.fetch_add(1, std::memory_order_relaxed);
-                        if (occ.tenant_id != tenant_for_node(occ.node_id))
-                            bad_pairs.fetch_add(1, std::memory_order_relaxed);
-                    }
-                    const auto existing = existing_stamp_for_node(node);
-                    if (existing != 0) {
-                        const auto served = occupancy_read_state_for_node(node);
-                        if (served == NodeOccupancyRead::Stable)
-                            stable_reads.fetch_add(1, std::memory_order_relaxed);
-                        if (existing != tenant_for_node(node))
-                            bad_existing.fetch_add(1, std::memory_order_relaxed);
-                    }
+                    if (!handled && (i & 1023) == 0 && midpoint.load(std::memory_order_acquire))
+                        acknowledge();
+                    (void)read_once(i, t);
                 }
-                (void)done;
+                if (!handled)
+                    acknowledge();
             });
         }
+        start.count_down();
         for (auto& th : threads)
             th.join();
 
-        std::println("  observed={} stable_reads={} bad_pairs={} bad_existing={}", observed.load(),
-                     stable_reads.load(), bad_pairs.load(), bad_existing.load());
+        std::println("  observed={} stable_reads={} midpoint_reads={} bad_pairs={} bad_existing={}",
+                     observed.load(), stable_reads.load(), midpoint_reads.load(), bad_pairs.load(),
+                     bad_existing.load());
+        CHECK(!aborted, "AC2: writers and readers completed the midpoint handshake");
         CHECK(observed.load() > 0, "AC2: readers observed stamped slots");
+        CHECK(midpoint_reads.load() == kReaderThreads,
+              "AC2: every reader observed a stamp between writer phases");
         CHECK(bad_pairs.load() == 0, "AC2: no mixed (node_id, tenant_id) pair observed");
         CHECK(bad_existing.load() == 0, "AC2: existing_stamp always matches node tenant");
     }
