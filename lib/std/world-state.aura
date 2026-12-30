@@ -320,19 +320,26 @@
   (if (not (hash? ws))
       #f
       (let* ((by-e (hash-ref ws "by-entity" #f))
-             (keys (if (hash? by-e) (hash-ref by-e entity '()) '()))
-             (facts (hash-ref ws "facts" #f))
-             (best (let loop ((ks keys) (best #f))
-                     (if (null? ks)
-                         best
-                         (let ((f (hash-ref facts (car ks) #f)))
-                           (loop (cdr ks)
-                                 (if (and (hash? f)
-                                          (equal? (hash-ref f "predicate" #f) predicate)
-                                          (or (not best) (ws:fact-better? f best)))
-                                     f
-                                     best)))))))
-        (if (hash? best) (hash-ref best "value" #f) #f))))
+             (keys (if (hash? by-e) (hash-ref by-e entity '()) '())))
+        (if (null? keys)
+            #f
+            (let ((facts (hash-ref ws "facts" #f)))
+              (if (null? (cdr keys))
+                  (let ((f (hash-ref facts (car keys) #f)))
+                    (if (and (hash? f) (equal? (hash-ref f "predicate" #f) predicate))
+                        (hash-ref f "value" #f)
+                        #f))
+                  (let ((best (let loop ((ks keys) (best #f))
+                                (if (null? ks)
+                                    best
+                                    (let ((f (hash-ref facts (car ks) #f)))
+                                      (loop (cdr ks)
+                                            (if (and (hash? f)
+                                                     (equal? (hash-ref f "predicate" #f) predicate)
+                                                     (or (not best) (ws:fact-better? f best)))
+                                                f
+                                                best)))))))
+                    (if (hash? best) (hash-ref best "value" #f) #f))))))))
 
 (define (ws:values ws entity predicate)
   (map (lambda (f) (hash-ref f "value")) 
@@ -497,18 +504,3 @@
       ws
       (hash-set ws "subscribers"
                 (hash-remove (hash-ref ws "subscribers" (hash)) id))))
-
-(define (ws:notifications ws)
-  (if (hash? ws) (reverse (hash-ref ws "notifications" '())) '()))
-
-(define (ws:clear-notifications ws)
-  (if (hash? ws) (hash-set ws "notifications" '()) ws))
-
-(define (ws:schema) ws-schema-version)
-
-(define (ws:help)
-  (hash "module" "std/world-state"
-        "schema" ws-schema-version
-        "exports" '(ws:empty ws:make ws:assert! ws:retract! ws:expire!
-                    ws:query ws:neighbors ws:reachable ws:path
-                    ws:snapshot ws:restore! ws:subscribe ws:delta)))

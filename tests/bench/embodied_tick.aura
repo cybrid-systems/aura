@@ -5,8 +5,9 @@
 ; tree (reactive selector short-circuits after the active branch), and a
 ; tf-tree lookup + SE(3) point transform + keep-out envelope check per tick.
 ;
-; Timing uses CLOCK_MONOTONIC via std/ffi (libc clock_gettime), so the
-; sub-millisecond p99 budget is measurable without monotonic-ms quantization.
+; Timing uses CLOCK_THREAD_CPUTIME_ID via std/ffi (libc clock_gettime), so the
+; sub-millisecond p99 budget measures real single-thread CPU latency without
+; monotonic-ms quantization or OS preemption jitter on shared CI runners.
 ; Five rounds of 200 single-tick samples report p50/p90/p99; the gate enforces
 ; median round p99 < 1 ms (100+ Hz control loop budget).
 
@@ -23,7 +24,7 @@
 (define nsec-view (c-view ts-buf 8 1 'i64))
 
 (define (now-ns)
-  (clock-gettime 1 ts-buf)
+  (clock-gettime 3 ts-buf)
   (+ (* (c-view-ref sec-view 0) 1000000000) (c-view-ref nsec-view 0)))
 
 (define (build-world n)

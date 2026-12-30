@@ -405,25 +405,27 @@
           "consumed" consumed)))
 
 (define (reasoner:incremental! rs ws opts)
-  (let* ((r (if (hash? rs) rs (reasoner:make)))
-         (w (if (hash? ws) ws (ws:empty))))
-    (if (and (null? (ws:delta w))
+  (let ((r (if (hash? rs) rs (reasoner:make)))
+        (w (if (hash? ws) ws (ws:empty))))
+    (if (and (null? (hash-ref w "delta" '()))
              (hash-ref r "derived-done" #f)
-             (= (rs-opt r "derived-epoch" -1) (rs-opt r "rules-epoch" 0)))
-        (let* ((invs (hash-ref r "invariants" #f))
-               (conflicts (if (and (hash? invs) (> (hash-length invs) 0))
-                              (rs-eval-invariants r w)
-                              '()))
-               (derived (rs-opt r "derived-facts" '()))
-               (r2 (hash-set r "last-conflicts" conflicts)))
+             (= (hash-ref r "derived-epoch" -1) (hash-ref r "rules-epoch" 0)))
+        (let ((invs (hash-ref r "invariants" #f))
+              (derived (hash-ref r "derived-facts" '())))
+          (let ((conflicts (if (and (hash? invs) (> (hash-length invs) 0))
+                               (rs-eval-invariants r w)
+                               '())))
+            (let ((r2 (if (and (null? conflicts) (null? (hash-ref r "last-conflicts" '())))
+                          r
+                          (hash-set r "last-conflicts" conflicts))))
           (hash "reasoner" r2
                 "world" w
                 "conflicts" conflicts
                 "derived" derived
-                "derived-count" (length derived)
+                "derived-count" (hash-ref r "last-derived-count" 0)
                 "steps" 0
                 "truncated" #f
-                "consumed" '()))
+                "consumed" '()))))
         (reasoner:derive r w opts))))
 
 (define (reasoner:conflicts rs ws)

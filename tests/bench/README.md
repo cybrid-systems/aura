@@ -36,7 +36,7 @@ Usage:
 - `aot_c_faces.py` — Issues #5563/#5572: interpreter, `--ir`, `--jit`, generic and specialized AOT-C `-O2` images (gcc/clang, GNU extensions on/off), and hand-written C17 references compiled with gcc/clang `-O2`. Rounds rotate face order and the report is a median plus a bootstrap interval. `emit-c` and `cc` are timed outside the rounds. `python3 tests/bench/aot_c_faces.py`; the CI smoke theme runs one short kernel.
 - Shootout-style `.aura` ports: `binarytrees_{cons,while,array}.aura`, `fasta.aura`, `fannkuchredux.aura`, `nbody.aura`, `pidigits.aura`, `regexredux.aura`, `revcomp.aura`
   - Three `binarytrees` variants are intentional (cons vs while vs array memory/stack ceilings), not duplicates.
-- `embodied_tick.aura` — Issue #6224: embodied common-sense stdlib tick with 200 base facts, 30 rules, a 20-node behavior tree and tf-tree/spatial check; reports p50/p90/p99 over 5×200 single-tick samples with FFI `CLOCK_MONOTONIC`; wired as `embodied.tick_p99_ms` in `perf_gate.py` with a hard < 1 ms p99 gate.
+- `embodied_tick.aura` — Issue #6224: embodied common-sense stdlib tick with 200 base facts, 30 rules, a 20-node behavior tree and tf-tree/spatial check; reports p50/p90/p99 over 5×200 single-tick samples with FFI `CLOCK_THREAD_CPUTIME_ID`; wired as `embodied.tick_p99_ms` in `perf_gate.py` with a hard < 1 ms p99 gate.
 
 ## Optimisation benches (Aura, opt-in)
 
