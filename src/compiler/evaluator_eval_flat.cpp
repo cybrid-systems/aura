@@ -2865,14 +2865,54 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
         constexpr std::uint64_t kBlockedWaitTotalCapUs = 2500;
         const bool apply_total_cap = !has_explicit_slice && !pending;
         const std::uint64_t wait_t0 = aura::gc_trace::now_steady_us();
+        // On an oversubscribed runner, waiting for peers consumes the 2.5 ms
+        // wall budget in the first slice, and the idle waiter waits for its
+        // next poll before continuing. If the cycle is behind, keep draining
+        // it with separate slices of the same size (mutators run between
+        // them). Bound this catch-up so the waiter returns to its channel.
+        auto cpu_now = []() noexcept -> std::uint64_t {
+            timespec ts{};
+            (void)::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+            return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
+                   static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
+        };
+        const std::uint64_t cpu_t0 = cpu_now();
+        constexpr std::uint64_t kCatchupCpuUs = 12000;
+        constexpr std::uint64_t kCatchupWallUs = 40000;
+        constexpr std::uint32_t kMaxRetries = 2;
+        std::uint32_t retries = 0;
         for (int i = 0; i < kBlockedWaitSliceCap; ++i) {
-            if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+            const auto timeouts_before =
+                gc_safepoint_timeouts_total_.load(std::memory_order_relaxed);
+            if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0)) {
+                const bool timed_out =
+                    gc_safepoint_timeouts_total_.load(std::memory_order_relaxed) != timeouts_before;
+                if (timed_out && apply_total_cap && retries < kMaxRetries &&
+                    aura::gc_trace::now_steady_us() - wait_t0 < kCatchupWallUs) {
+                    // No STW is held now: let released peers run past the
+                    // point at which they missed the previous safepoint.
+                    ++retries;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    continue;
+                }
                 break;
+            }
             if (!inc_gc_active_.load(std::memory_order_relaxed))
                 break;
-            if (apply_total_cap &&
-                aura::gc_trace::now_steady_us() - wait_t0 >= kBlockedWaitTotalCapUs)
-                break;
+            if (apply_total_cap) {
+                const auto wall_us = aura::gc_trace::now_steady_us() - wait_t0;
+                if (wall_us >= kBlockedWaitTotalCapUs) {
+                    const bool behind =
+                        retries != 0 || wall_us >= kBlockedWaitTotalCapUs * 2 ||
+                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
+                            file_heap_allocs_trigger_.load(std::memory_order_relaxed) ||
+                        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+                            file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+                    if (!behind || cpu_now() - cpu_t0 >= kCatchupCpuUs || wall_us >= kCatchupWallUs)
+                        break;
+                    std::this_thread::yield();
+                }
+            }
         }
         return;
     }
