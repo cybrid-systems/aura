@@ -1323,8 +1323,7 @@ aura_hash_get_flat_table_checked(int64_t hash_val, std::uint64_t caller_tenant, 
     const FlatHashTable* ht = nullptr;
     {
         const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
-        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-        const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+        const std::scoped_lock lock(aura_hash_registry_mutex(), aura_hash_shard_mutex(hidx));
         if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
             if (!aura_hash_gate_checked(hidx, caller_tenant, sandbox_mode, "hash-ref"))
                 ht = g_hash_tables[hidx];
@@ -7743,8 +7742,7 @@ extern "C" int64_t aura_hash_ref_checked(int64_t hash_val, int64_t key_val,
     aura_lock_workspace_read();
     int64_t result = 11; // void sentinel (not found)
     const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+    const std::scoped_lock lock(aura_hash_registry_mutex(), aura_hash_shard_mutex(hidx));
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
         // Issue #4093: production-face tenant gate on the read — a foreign
         // (or Strict/MT-unstamped) table reads as the not-found sentinel
@@ -7816,8 +7814,7 @@ extern "C" int aura_hash_lookup_jit_layout(int64_t hash_val, int64_t key_val, co
     aura_lock_workspace_read();
     int found = 0;
     const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+    const std::scoped_lock lock(aura_hash_registry_mutex(), aura_hash_shard_mutex(hidx));
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
         if (jit_tenant_gate_armed(sandbox_mode)) {
             const std::uint64_t slot_tenant =
@@ -8012,8 +8009,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
     // concurrent aura_hash_ref / aura_hash_remove.
     aura_lock_workspace_write();
     const auto hidx_shard = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx_shard));
+    const std::scoped_lock lock(aura_hash_registry_mutex(), aura_hash_shard_mutex(hidx_shard));
     // Issue #4093: Mutate stays the write choke (#3720) in the production
     // wrapper; it does not replace the owner compare — the production-face
     // tenant gate on the hash id runs after the grant passes and skips the
@@ -8147,8 +8143,7 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
     aura_lock_workspace_write();
     int64_t result = 0; // not found
     const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6u);
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    const std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+    const std::scoped_lock lock(aura_hash_registry_mutex(), aura_hash_shard_mutex(hidx));
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
         // Issue #4093: same production-face tenant gate as aura_hash_set —
         // Mutate stays the choke; the owner compare skips the tombstone
@@ -8706,8 +8701,7 @@ void aura_display_value(int64_t val, int64_t write_mode) {
     // one entry). The slot index is a different printer.
     if (is_ref(val) && ref_type(val) == static_cast<std::uint64_t>(RefHash)) {
         const auto id = ref_index(val);
-        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-        const std::scoped_lock shard_lock(aura_hash_shard_mutex(id));
+        const std::scoped_lock lock(aura_hash_registry_mutex(), aura_hash_shard_mutex(id));
         std::size_t n = 0;
         if (id < g_hash_tables.size() && g_hash_tables[id])
             n = static_cast<std::size_t>(g_hash_tables[id]->size);
