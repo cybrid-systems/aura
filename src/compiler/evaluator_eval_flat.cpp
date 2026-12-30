@@ -431,8 +431,8 @@ std::uint64_t Evaluator::current_bridge_epoch() const noexcept {
         auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
         m->closure_epoch_fence_enforced_total.fetch_add(1, std::memory_order_relaxed);
     }
-    if (bridge_epoch_fn_ && compiler_service_) {
-        return bridge_epoch_fn_(compiler_service_);
+    if (auto* svc = compiler_service_.load(std::memory_order_relaxed); bridge_epoch_fn_ && svc) {
+        return bridge_epoch_fn_(svc);
     }
     return 0;
 }
@@ -12718,10 +12718,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
             auto type_name = p->resolve(static_cast<aura::ast::SymId>(v.sym_id));
             expected_code = annotation_tag_from_name(type_name);
         }
-        if (expected_code == kNoAnnotationTag && type_registry_ && annot_id < f->size()) {
+        void* reg_raw = type_registry_.load(std::memory_order_relaxed);
+        if (expected_code == kNoAnnotationTag && reg_raw && annot_id < f->size()) {
             auto expected_type_id = f->type_id(annot_id);
             if (expected_type_id != 0) {
-                auto& treg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
+                auto& treg = *static_cast<aura::core::TypeRegistry*>(reg_raw);
                 const auto resolved_tid = treg.resolve_runtime_type_id(expected_type_id);
                 if (resolved_tid.valid()) {
                     auto named_tag = treg.tag_of(resolved_tid);
@@ -13946,11 +13947,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
         // first used constructor (e.g. `Cons` -> `List`). Bare-identifier
         // candidates are only counted as used if they are real ctors of
         // that ADT (so a variable binding doesn't false-positive).
-        if (!rec && type_registry_ && f->has_match_info(current_id)) {
+        void* reg_raw = type_registry_.load(std::memory_order_relaxed);
+        if (!rec && reg_raw && f->has_match_info(current_id)) {
             auto* minfo = f->get_match_info(current_id);
             if (minfo && !minfo->has_wildcard &&
                 (!minfo->used_constructors.empty() || !minfo->candidate_constructors.empty())) {
-                auto& treg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
+                auto& treg = *static_cast<aura::core::TypeRegistry*>(reg_raw);
                 // Find the target ADT by scanning for the first used_ctor
                 // or candidate_ctor (bare-id patterns).
                 const std::vector<std::string>* target_ctors = nullptr;

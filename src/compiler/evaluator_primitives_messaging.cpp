@@ -1711,7 +1711,7 @@ void RegSplitParts::register_messaging_core_primitives(PrimRegistrar add, Evalua
     //   Uses evaluator's stored ev.compiler_service_ (not global) for safety.
     //   Global g_current_compiler_service may dangle after service destruction.
     add("recv", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        auto svc = ev.compiler_service_;
+        auto svc = ev.compiler_service();
         if (!svc || !aura::messaging::g_mailbox_read)
             return make_bool(false);
         int timeout_ms = -1;

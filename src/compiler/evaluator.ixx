@@ -4353,8 +4353,12 @@ public:
     // use sites in TUs that import aura.core.type — TypeRegistry is incomplete
     // in this module interface by design to avoid cross-module BMI cycles).
     void* ensure_type_registry();
-    [[nodiscard]] void* type_registry_ptr() noexcept { return type_registry_; }
-    [[nodiscard]] const void* type_registry_ptr() const noexcept { return type_registry_; }
+    [[nodiscard]] void* type_registry_ptr() noexcept {
+        return type_registry_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] const void* type_registry_ptr() const noexcept {
+        return type_registry_.load(std::memory_order_relaxed);
+    }
     // Issue #912: opaque handle remains void*; typed cast at call sites with core import.
     // Issue #252: closure dual-path observability. Pass a
     // CompilerMetrics* (or nullptr to disable). The Evaluator's
@@ -4392,8 +4396,11 @@ public:
     // Issue #1898: prefer pin_compiler_service() + pin_valid() for
     // multi-step readers; WorkspaceFlatPin for workspace_flat_ reads
     // that must not race set_workspace_flat (#1729).
+    // Issue #6352: rebind is wired once / under eval quiescence (production
+    // ownership contract below); the pointer is atomic relaxed so formals
+    // races disappear without adding shared_ptr tax to hot readers.
     void set_compiler_service(void* svc) noexcept {
-        compiler_service_ = svc;
+        compiler_service_.store(svc, std::memory_order_relaxed);
         compiler_service_gen_.fetch_add(1, std::memory_order_release);
     }
     // Issue #612: optional post-mutate ADT registry sync (wired by CompilerService).
@@ -4405,7 +4412,9 @@ public:
     // Issue #426: public getter for compiler_service_ (as
     // void*). The (query:compiler-cache-stats) primitive
     // uses it to call CompilerService::dirty_block_count().
-    [[nodiscard]] void* compiler_service() const noexcept { return compiler_service_; }
+    [[nodiscard]] void* compiler_service() const noexcept {
+        return compiler_service_.load(std::memory_order_relaxed);
+    }
     // Issue #5636: print engine:alloc-stats when AURA_ALLOC_TRACE=1.
     // Called from ~CompilerService while arenas are still alive.
     void alloc_trace_dump() noexcept;
@@ -4420,34 +4429,44 @@ public:
     [[nodiscard]] RawPointerPin pin_compiler_service() const noexcept {
         for (int i = 0; i < 4; ++i) {
             const auto g1 = compiler_service_gen_.load(std::memory_order_acquire);
-            void* p = compiler_service_;
-            const auto g2 = compiler_service_gen_.load(std::memory_order_acquire);
-            if (g1 == g2)
+            void* p = compiler_service_.load(std::memory_order_relaxed);
+            // Issue #6352: fence the pointer read before the closing
+            // generation load so the snapshot cannot tear on weak memory.
+            aura::util::thread_fence(std::memory_order_acquire);
+            const auto g2 = compiler_service_gen_.load(std::memory_order_relaxed);
+            if (g1 == g2) {
+                contract_assert(g1 == g2);
                 return RawPointerPin{p, g1};
+            }
         }
         return RawPointerPin{};
     }
     [[nodiscard]] bool compiler_service_pin_valid(const RawPointerPin& pin) const noexcept {
         if (!pin.ptr)
             return false;
-        return pin.ptr == compiler_service_ &&
-               pin.gen == compiler_service_gen_.load(std::memory_order_acquire);
+        const void* p = compiler_service_.load(std::memory_order_relaxed);
+        aura::util::thread_fence(std::memory_order_acquire);
+        return pin.ptr == p && pin.gen == compiler_service_gen_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] RawPointerPin pin_type_registry() const noexcept {
         for (int i = 0; i < 4; ++i) {
             const auto g1 = type_registry_gen_.load(std::memory_order_acquire);
-            void* p = type_registry_;
-            const auto g2 = type_registry_gen_.load(std::memory_order_acquire);
-            if (g1 == g2)
+            void* p = type_registry_.load(std::memory_order_relaxed);
+            aura::util::thread_fence(std::memory_order_acquire);
+            const auto g2 = type_registry_gen_.load(std::memory_order_relaxed);
+            if (g1 == g2) {
+                contract_assert(g1 == g2);
                 return RawPointerPin{p, g1};
+            }
         }
         return RawPointerPin{};
     }
     [[nodiscard]] bool type_registry_pin_valid(const RawPointerPin& pin) const noexcept {
         if (!pin.ptr)
             return false;
-        return pin.ptr == type_registry_ &&
-               pin.gen == type_registry_gen_.load(std::memory_order_acquire);
+        const void* p = type_registry_.load(std::memory_order_relaxed);
+        aura::util::thread_fence(std::memory_order_acquire);
+        return pin.ptr == p && pin.gen == type_registry_gen_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] std::uint64_t compiler_service_generation() const noexcept {
         return compiler_service_gen_.load(std::memory_order_acquire);
@@ -6213,8 +6232,9 @@ public:
         // epoch, or every other JIT closure leaves native.
         if (rebind_skip_bridge_bump()) {
             clear_rebind_skip_bridge_bump();
-        } else if (bridge_epoch_bump_fn_ && compiler_service_) {
-            bridge_epoch_bump_fn_(compiler_service_);
+        } else if (auto* svc = compiler_service_.load(std::memory_order_relaxed);
+                   bridge_epoch_bump_fn_ && svc) {
+            bridge_epoch_bump_fn_(svc);
         }
         // Issue #548: bump panic_checkpoint_commit_count_
         // so (query:panic-checkpoint-lifecycle-stats) can
@@ -10107,7 +10127,9 @@ private:
     }
     // Issue #912: typed pointer preferred; void* kept for set_type_registry
     // ABI with CompilerService (core::TypeRegistry lives in another module).
-    void* type_registry_ = nullptr; // points to aura::core::TypeRegistry
+    // Issue #6352: raw back-pointers are atomic relaxed; rebind remains a
+    // quiescent/setup-time operation (see set_type_registry/set_compiler_service).
+    std::atomic<void*> type_registry_{nullptr}; // points to aura::core::TypeRegistry
     // Issue #911: owns type_registry_ when this Evaluator allocated it; empty
     // when the registry is wired from outside (set_type_registry).
     aura::core::opaque_ptr type_registry_owned_;
@@ -10907,7 +10929,7 @@ private:
     // Agents / pure-perf paths may set false for zero validate cost.
     std::atomic<bool> guard_reflect_validate_enabled_{true};
     // ── CompilerService pointer (for messaging) ─────────────────
-    void* compiler_service_ = nullptr; // CompilerService*
+    std::atomic<void*> compiler_service_{nullptr}; // CompilerService*
     // Issue #1898: generation stamps for raw non-owning back-pointers.
     // Bumped on set_* rebind; pin/revalidate soft-fails TOCTOU without
     // shared_ptr on every hot load.

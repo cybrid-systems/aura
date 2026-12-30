@@ -100,8 +100,8 @@ def check_ac4(svc: str, env: str, ev: str) -> tuple[bool, str]:
         return False, "hook body unbounded"
     if "fetch_add" in svc[hook:hook_end]:
         return False, "hook owns a fetch_add — second epoch domain risk"
-    callers = env.count("bridge_epoch_bump_fn_(compiler_service_)")
-    callers += ev.count("bridge_epoch_bump_fn_(compiler_service_)")
+    callers = env.count("bridge_epoch_bump_fn_(compiler_service_)") + env.count("bridge_epoch_bump_fn_(svc)")
+    callers += ev.count("bridge_epoch_bump_fn_(compiler_service_)") + ev.count("bridge_epoch_bump_fn_(svc)")
     if callers < 4:
         return False, f"expected >=4 shared hook call sites, found {callers}"
     return True, "hook owns no fetch_add; 4 shared call sites preserved"

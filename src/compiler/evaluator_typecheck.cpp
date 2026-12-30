@@ -1817,9 +1817,10 @@ void Evaluator::composite_commit_solve_delta(
                 if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                     m->partial_cs_hard_empty_miss_total.fetch_add(1, std::memory_order_relaxed);
             }
-        } else if (type_registry_) {
+        } else if (type_registry_.load(std::memory_order_relaxed)) {
             // Greenfield only when no partial was stashed (tests / no typecheck).
-            auto& reg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
+            auto& reg = *static_cast<aura::core::TypeRegistry*>(
+                type_registry_.load(std::memory_order_relaxed));
             scratch_tc = std::make_unique<TypeChecker>(reg);
             if (compiler_metrics_)
                 scratch_tc->set_metrics(compiler_metrics_);
@@ -2131,7 +2132,8 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
     bool sdo_entered = false;
     composite_commit_prepare_sdo(expected_partial, has_work, auto_partial_from_cone, cone_dirty,
                                  require_sdo, cr);
-    if (type_registry_ || commit_type_checker_opaque_ || require_sdo)
+    if (type_registry_.load(std::memory_order_relaxed) || commit_type_checker_opaque_ ||
+        require_sdo)
         composite_commit_solve_delta(mutation_id, after_epoch, expected_partial, has_work,
                                      sdo_entered, cr);
     // Issue #2509 AC2/AC4: has_work (or expected+has_work) must enter SDO.
@@ -2176,8 +2178,9 @@ bool Evaluator::composite_txn_commit(std::uint64_t mutation_id, std::string_view
                 static_cast<std::uint64_t>(required.size()), std::memory_order_relaxed);
             std::uint32_t fail_n = 0;
             ConstraintSystem* cs_req = nullptr;
+            void* reg_raw = type_registry_.load(std::memory_order_relaxed);
             aura::core::TypeRegistry* reg_req =
-                type_registry_ ? static_cast<aura::core::TypeRegistry*>(type_registry_) : nullptr;
+                reg_raw ? static_cast<aura::core::TypeRegistry*>(reg_raw) : nullptr;
             if (commit_type_checker_opaque_) {
                 auto* ctc = static_cast<TypeChecker*>(
                     commit_type_checker_opaque_.load(std::memory_order_acquire));
@@ -2348,7 +2351,8 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
     r.composite_mode = composite_mode;
     auto* flat = workspace_flat_;
     auto* pool = workspace_pool_;
-    auto* reg = type_registry_ ? static_cast<aura::core::TypeRegistry*>(type_registry_) : nullptr;
+    void* reg_raw = type_registry_.load(std::memory_order_relaxed);
+    auto* reg = reg_raw ? static_cast<aura::core::TypeRegistry*>(reg_raw) : nullptr;
     // ── Type revalidation (post_mutation_invariant_check) ──
     if (flat && pool && reg) {
         try {
@@ -2572,7 +2576,7 @@ bool Evaluator::boundary_solve_proof_gate(bool hard_gate, bool linear_ops_presen
     // No type system / no workspace → proof N/A (treat as ok),
     // except an inject truncated face under hard-gate must still
     // force-fail (never silent continue).
-    if (!workspace_flat_ || !type_registry_) {
+    if (!workspace_flat_ || !type_registry_.load(std::memory_order_relaxed)) {
         if (inject_trunc && hard_gate) {
             ac.boundary_solve_force_rollback_total.fetch_add(1, std::memory_order_relaxed);
             if (out_force_fail)
@@ -3491,11 +3495,12 @@ void Evaluator::stash_partial_constraint_state(void* type_checker_opaque) noexce
 // must still see adt_ok for commit to continue.
 void Evaluator::partial_recover_adt_exhaustiveness(std::uint64_t mutation_id) noexcept {
     try {
-        if (!workspace_flat_ || !workspace_pool_ || !type_registry_)
+        void* reg_raw = type_registry_.load(std::memory_order_relaxed);
+        if (!workspace_flat_ || !workspace_pool_ || !reg_raw)
             return;
         auto& flat = *workspace_flat_;
         auto& pool = *workspace_pool_;
-        auto& reg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
+        auto& reg = *static_cast<aura::core::TypeRegistry*>(reg_raw);
         std::vector<aura::ast::NodeId> roots;
         for (const auto& rec : flat.all_mutations()) {
             if (rec.target_node != 0)

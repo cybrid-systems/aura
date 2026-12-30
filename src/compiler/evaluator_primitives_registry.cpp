@@ -243,11 +243,12 @@ void Evaluator::register_all_primitives() {
     primitives_detail::register_math_regex_and_arithmetic_primitives(
         prim_registrar(), pairs_, string_heap_, error_values_, primitive_error_counter, *this);
 
+    void* type_reg = type_registry_.load(std::memory_order_relaxed);
     primitives_detail::register_reflect_and_type_primitives(prim_registrar(), pairs_, string_heap_,
-                                                            keyword_table_, type_registry_);
+                                                            keyword_table_, type_reg);
 
     primitives_detail::register_query_primitives(
-        prim_registrar(), pairs_, string_heap_, type_registry_,
+        prim_registrar(), pairs_, string_heap_, type_reg,
         [this](const std::string& path) { return resolve_module_path(path); }, *this);
 
     primitives_detail::register_runtime_primitives(prim_registrar(), *this);
@@ -286,7 +287,7 @@ void Evaluator::register_all_primitives() {
         [this](const std::string& kind, const std::string& msg) { return make_merr(kind, msg); };
 
     primitives_detail::register_workspace_query_primitives(
-        prim_registrar(), workspace_mtx_, workspace_flat_, workspace_pool_, type_registry_,
+        prim_registrar(), workspace_mtx_, workspace_flat_, workspace_pool_, type_reg,
         keyword_table_, pairs_, string_heap_, temp_arena_, tag_arity_index_,
         // Issue #371: pass the (tag, arity) index mutex
         // so query:pattern's fast path read can take a

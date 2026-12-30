@@ -291,7 +291,7 @@ RegSplitParts::run_workspace_typecheck(Evaluator& ev) {
 
     // Lazily create persistent type registry (stable TypeIds across calls)
     (void)ev.ensure_type_registry();
-    auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+    auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
     aura::compiler::TypeChecker tc(treg);
     if (ev.compiler_metrics())
         tc.set_metrics(ev.compiler_metrics());
@@ -2826,7 +2826,7 @@ void RegSplitParts::register_typecheck_incremental_primitive(PrimRegistrar add, 
         // Lazily create persistent type registry (stable TypeIds
         // across calls) — same pattern as typecheck-current.
         (void)ev.ensure_type_registry();
-        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
         aura::compiler::TypeChecker tc(treg);
         aura::diag::DiagnosticCollector diag;
         // Run the partial re-inference. The per-node path uses
@@ -2872,7 +2872,7 @@ void RegSplitParts::register_type_introspection_primitives(PrimRegistrar add, Ev
     add("get-inferred-type", [&ev, mev](const auto& a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
             return mev("bad-arg", "usage: (get-inferred-type node-id)");
-        if (!ev.workspace_flat_ || !ev.type_registry_) {
+        if (!ev.workspace_flat_ || !ev.type_registry_ptr()) {
             const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap("no-typecheck-yet"));
             return make_string(sidx);
         }
@@ -2895,7 +2895,7 @@ void RegSplitParts::register_type_introspection_primitives(PrimRegistrar add, Ev
             const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap("unknown"));
             return make_string(sidx);
         }
-        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
         std::string formatted = treg.format_type(aura::core::TypeId{type_idx, 1});
         const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap(formatted));
         return make_string(sidx);
@@ -2908,7 +2908,7 @@ void RegSplitParts::register_type_introspection_primitives(PrimRegistrar add, Ev
     add("query-type-of", [&ev, mev](const auto& a) -> EvalValue {
         if (a.empty() || !is_string(a[0]))
             return mev("bad-arg", "usage: (query-type-of name)");
-        if (!ev.workspace_flat_ || !ev.workspace_pool_ || !ev.type_registry_) {
+        if (!ev.workspace_flat_ || !ev.workspace_pool_ || !ev.type_registry_ptr()) {
             const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap("no-typecheck-yet"));
             return make_string(sidx);
         }
@@ -2951,7 +2951,7 @@ void RegSplitParts::register_type_introspection_primitives(PrimRegistrar add, Ev
                     const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap("unknown"));
                     return make_string(sidx);
                 }
-                auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+                auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
                 std::string formatted = treg.format_type(aura::core::TypeId{type_idx, 1});
                 const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap(formatted));
                 return make_string(sidx);
@@ -2989,7 +2989,7 @@ void RegSplitParts::register_type_introspection_primitives(PrimRegistrar add, Ev
     add("suggest-annotation-at", [&ev, mev](const auto& a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
             return mev("bad-arg", "usage: (suggest-annotation-at node-id)");
-        if (!ev.workspace_flat_ || !ev.type_registry_) {
+        if (!ev.workspace_flat_ || !ev.type_registry_ptr()) {
             const auto sidx = static_cast<std::uint64_t>(ev.push_string_heap("no-typecheck-yet"));
             return make_string(sidx);
         }
@@ -3006,7 +3006,7 @@ void RegSplitParts::register_type_introspection_primitives(PrimRegistrar add, Ev
             return make_string(sidx);
         }
         auto v = flat.get(node);
-        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
         std::string suggestion;
         if (v.tag == aura::ast::NodeTag::Lambda) {
             suggestion = "(: <params> :<inferred-fn-type> body)";
@@ -3059,7 +3059,7 @@ void RegSplitParts::register_annotate_functions_primitive(PrimRegistrar add, Eva
     // underscore, matching the existing private-underscore
     // convention). The filter is LLM-facing; we keep it simple.
     add("query-annotate-functions", [&ev, mev](const auto& a) -> EvalValue {
-        if (!ev.workspace_flat_ || !ev.workspace_pool_ || !ev.type_registry_) {
+        if (!ev.workspace_flat_ || !ev.workspace_pool_ || !ev.type_registry_ptr()) {
             return mev("no-typecheck-yet",
                        "call (typecheck-current) before query-annotate-functions");
         }
@@ -3079,7 +3079,7 @@ void RegSplitParts::register_annotate_functions_primitive(PrimRegistrar add, Eva
         }
 
         auto& flat = *ev.workspace_flat_;
-        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
 
         // High-confidence gate: walk the function type's args and
         // return and reject any that is a TYPE_VAR (fresh or named)

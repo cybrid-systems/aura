@@ -4936,8 +4936,9 @@ std::size_t Evaluator::truncate_env_frames_to_checkpoint() {
     // aura_closure_call) observe that post-checkpoint EnvIds are no
     // longer valid. Same hook used by compact_env_frames (#1510) and
     // commit_panic_checkpoint (#1728). No-op when service not bound.
-    if (bridge_epoch_bump_fn_ && compiler_service_) {
-        bridge_epoch_bump_fn_(compiler_service_);
+    if (auto* svc = compiler_service_.load(std::memory_order_relaxed);
+        bridge_epoch_bump_fn_ && svc) {
+        bridge_epoch_bump_fn_(svc);
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
             m->bridge_epoch_bump_on_truncate_total.fetch_add(1, std::memory_order_relaxed);
     }
@@ -5213,9 +5214,10 @@ std::size_t Evaluator::compact_env_frames() {
         // (+ AOT table via service hook) for dual-domain lockstep.
         const auto empty_compact_ver = defuse_version_.fetch_add(1, std::memory_order_release) + 1;
         advance_defuse_stale_floor(empty_compact_ver);
-        const bool bumped_via_hook = bridge_epoch_bump_fn_ && compiler_service_;
+        auto* svc = compiler_service_.load(std::memory_order_relaxed);
+        const bool bumped_via_hook = bridge_epoch_bump_fn_ && svc;
         if (bumped_via_hook)
-            bridge_epoch_bump_fn_(compiler_service_);
+            bridge_epoch_bump_fn_(svc);
         // Issue #2017: empty compact still advances epochs — notify once.
         // When the service bump hook is bound it already fans out via
         // aura_aot_bump_func_table_epoch → notify_epoch_bump; a second
@@ -5457,9 +5459,10 @@ std::size_t Evaluator::compact_env_frames() {
     // held here. env_frames_mtx_ is non-recursive — do not call
     // publish_live_env_linear_to_bridge() (takes shared_lock).
     publish_live_env_linear_to_bridge_holding_env_lock();
-    const bool bumped_via_hook = bridge_epoch_bump_fn_ && compiler_service_;
+    auto* svc = compiler_service_.load(std::memory_order_relaxed);
+    const bool bumped_via_hook = bridge_epoch_bump_fn_ && svc;
     if (bumped_via_hook)
-        bridge_epoch_bump_fn_(compiler_service_);
+        bridge_epoch_bump_fn_(svc);
     // Issue #4542: env_frames_ is fully rewritten, restamped and published.
     // Drop the structure mutex BEFORE re-taking the closures shards for the
     // bridge restamp — closures under env_frames_mtx_ is the env→closures

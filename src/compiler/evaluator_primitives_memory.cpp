@@ -320,8 +320,8 @@ void RegSplitParts::register_memory_coverage_gc_primitives(
             ev.workspace_flat_ = nullptr;
             ev.workspace_pool_ = nullptr;
         }
-        if (aura::messaging::g_reset_arena && ev.compiler_service_) {
-            aura::messaging::g_reset_arena(ev.compiler_service_);
+        if (auto* svc = ev.compiler_service(); aura::messaging::g_reset_arena && svc) {
+            aura::messaging::g_reset_arena(svc);
         }
 
         // Re-parse saved source into fresh arena
@@ -754,10 +754,10 @@ void RegSplitParts::register_memory_type_registry_primitives(
     // Use this to monitor TypeRegistry growth in long-running sessions.
     ObservabilityPrims::register_stats_impl(
         "type-registry-stats", [&ev, destroy_defuse_index](const auto&) -> EvalValue {
-            if (!ev.type_registry_) {
+            if (!ev.type_registry_ptr()) {
                 return make_void();
             }
-            auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+            auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
             std::vector<std::pair<std::string, EvalValue>> kv;
             kv.push_back({"size", make_int(static_cast<std::int64_t>(treg.size()))});
             kv.push_back({"generation", make_int(static_cast<std::int64_t>(treg.generation()))});
@@ -835,10 +835,10 @@ void RegSplitParts::register_memory_type_registry_primitives(
     // it reclaims 0) publishes a new pin generation.
     add("type-registry-compact",
         [&ev, destroy_defuse_index, with_arena_compact_idle](const auto&) -> EvalValue {
-            if (!ev.type_registry_)
+            if (!ev.type_registry_ptr())
                 return make_int(0);
             return with_arena_compact_idle([&] {
-                auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+                auto& treg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
                 auto reclaimed = treg.compact();
                 ev.note_type_registry_content_compacted();
                 return make_int(static_cast<std::int64_t>(reclaimed));

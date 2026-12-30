@@ -102,7 +102,7 @@ static void ac4404_type_registry_compact_fence() {
     if (add == std::string::npos)
         return;
     const auto win = mem.substr(add, 700);
-    const auto null_at = win.find("if (!ev.type_registry_)");
+    const auto null_at = win.find("if (!ev.type_registry_ptr())");
     const auto gate_at = null_at == std::string::npos
                              ? std::string::npos
                              : win.find("with_arena_compact_idle", null_at);

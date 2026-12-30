@@ -155,8 +155,9 @@ void Evaluator::flush_gc_roots(void* root_set_out) {
 
     // 5. Issue #682: compiler-managed IRClosure / EnvId roots
     //    from bridge cache + persistent IR interpreters.
-    if (compiler_gc_roots_fn_ && compiler_service_) {
-        compiler_gc_roots_fn_(compiler_service_, root_set_out);
+    if (auto* svc = compiler_service_.load(std::memory_order_relaxed);
+        compiler_gc_roots_fn_ && svc) {
+        compiler_gc_roots_fn_(svc, root_set_out);
     }
 }
 

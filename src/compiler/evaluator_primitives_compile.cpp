@@ -1087,9 +1087,9 @@ void CompilePrims::register_compile_p9(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1171,9 +1171,9 @@ void CompilePrims::register_compile_p10(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1258,9 +1258,9 @@ void CompilePrims::register_compile_p11(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1346,9 +1346,9 @@ void CompilePrims::register_compile_p12(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1438,9 +1438,9 @@ void CompilePrims::register_compile_p13(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1467,9 +1467,9 @@ void CompilePrims::register_compile_p14(PrimRegistrar add, Evaluator& ev) {
     // solve_delta conflict re-verify observability.
     ObservabilityPrims::register_stats_impl(
         "query:constraint-stats", [&ev](const auto&) -> EvalValue {
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1549,9 +1549,9 @@ void CompilePrims::register_compile_p14(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1641,9 +1641,9 @@ void CompilePrims::register_compile_p15(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1687,9 +1687,9 @@ void CompilePrims::register_compile_p16(PrimRegistrar add, Evaluator& ev) {
     //   it via affected_nodes_for_type.
     ObservabilityPrims::register_stats_impl(
         "compile:type-dep-graph-stats", [&ev](const auto&) -> EvalValue {
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1824,9 +1824,9 @@ void CompilePrims::register_compile_p17(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1906,9 +1906,9 @@ void CompilePrims::register_compile_p18(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -1996,9 +1996,9 @@ void CompilePrims::register_compile_p19(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -2133,9 +2133,9 @@ void CompilePrims::register_compile_p20(PrimRegistrar add, Evaluator& ev) {
             }
             return make_hash(hidx);
         };
-        if (!ev.compiler_service_)
+        if (!ev.compiler_service())
             return make_void();
-        auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+        auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
         // Issue #1856: try_snapshot — no throw; void on fail (not false-clean zeros).
         auto snap_opt = svc->try_snapshot();
         if (!snap_opt)
@@ -4820,13 +4820,13 @@ void CompilePrims::register_compile_p49(PrimRegistrar add, Evaluator& ev) {
         const auto narg = parse_compile_node_arg(ev, a[1]);
         if (!narg.valid)
             return make_void();
-        if (!ev.compiler_service_)
+        if (!ev.compiler_service())
             return make_int(0);
         // Issue #1040: bounds-check string heap before index.
         const auto name_idx = as_string_idx(a[0]);
         if (name_idx >= ev.string_heap_.size())
             return make_void();
-        auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+        auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
         const std::string idx_name = ev.string_at(name_idx);
         const auto caller_node_id = narg.id;
         // Issue #3040: stamp + require_effect_on_ref / for_node_id before Guard.
@@ -4908,13 +4908,13 @@ void CompilePrims::register_compile_p49(PrimRegistrar add, Evaluator& ev) {
         };
         if (a.empty() || !is_string(a[0]))
             return make_void();
-        if (!ev.compiler_service_)
+        if (!ev.compiler_service())
             return make_int(0);
         // Issue #1040: bounds-check string heap before index.
         const auto name_idx = as_string_idx(a[0]);
         if (name_idx >= ev.string_heap_.size())
             return make_void();
-        auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+        auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
         const std::string idx_name = ev.string_at(name_idx);
         using aura::compiler::per_defuse_index::DefUseIndex;
         auto callers = svc->per_defuse_index_tracker().get_callers(DefUseIndex{idx_name});
@@ -4992,9 +4992,9 @@ void CompilePrims::register_compile_p50(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             const auto& tracker = svc->per_defuse_index_tracker();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"total-size", make_int(static_cast<std::int64_t>(tracker.total_size()))},
@@ -5070,9 +5070,9 @@ void CompilePrims::register_compile_p51(PrimRegistrar add, Evaluator& ev) {
                 }
                 return make_hash(hidx);
             };
-            if (!ev.compiler_service_)
+            if (!ev.compiler_service())
                 return make_int(0);
-            auto* svc = static_cast<class CompilerService*>(ev.compiler_service_);
+            auto* svc = static_cast<class CompilerService*>(ev.compiler_service());
             // Issue #1856: try_snapshot for records-total.
             auto snap_opt = svc->try_snapshot();
             if (!snap_opt)
@@ -5399,9 +5399,9 @@ void CompilePrims::register_compile_p55(PrimRegistrar add, Evaluator& ev) {
             name = ev.string_at(sidx);
         else
             return make_int(0);
-        if (!ev.type_registry_)
+        if (!ev.type_registry_ptr())
             return make_int(0);
-        auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
         auto tid = reg.lookup_type(name);
         if (!tid.valid())
             return make_int(0);
@@ -5420,9 +5420,9 @@ void CompilePrims::register_compile_p55(PrimRegistrar add, Evaluator& ev) {
             name = ev.string_at(sidx);
         else
             return make_int(0);
-        if (!ev.type_registry_)
+        if (!ev.type_registry_ptr())
             return make_int(0);
-        auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
         auto tid = reg.lookup_type(name);
         if (!tid.valid())
             return make_int(0);
@@ -5443,9 +5443,9 @@ void CompilePrims::register_compile_p55(PrimRegistrar add, Evaluator& ev) {
             an = ev.string_at(asx);
         if (bsx < ev.string_heap_.size())
             bn = ev.string_at(bsx);
-        if (!ev.type_registry_)
+        if (!ev.type_registry_ptr())
             return make_int(0);
-        auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+        auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
         auto ta = reg.lookup_type(an);
         auto tb = reg.lookup_type(bn);
         if (!ta.valid() || !tb.valid())
@@ -5522,9 +5522,9 @@ void CompilePrims::register_compile_p56(PrimRegistrar add, Evaluator& ev) {
                 from_name = ev.string_at(from_sx);
             if (to_sx < ev.string_heap_.size())
                 to_name = ev.string_at(to_sx);
-            if (!ev.type_registry_)
+            if (!ev.type_registry_ptr())
                 return make_int(0);
-            auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+            auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
             auto from_tid = reg.lookup_type(from_name);
             auto to_tid = reg.lookup_type(to_name);
             if (!from_tid.valid() || !to_tid.valid())
@@ -5562,9 +5562,9 @@ void CompilePrims::register_compile_p57(PrimRegistrar add, Evaluator& ev) {
                 from_name = ev.string_at(from_sx);
             if (to_sx < ev.string_heap_.size())
                 to_name = ev.string_at(to_sx);
-            if (!ev.type_registry_)
+            if (!ev.type_registry_ptr())
                 return empty_str();
-            auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_);
+            auto& reg = *static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr());
             auto from_tid = reg.lookup_type(from_name);
             auto to_tid = reg.lookup_type(to_name);
             if (!from_tid.valid() || !to_tid.valid())

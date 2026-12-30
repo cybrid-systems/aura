@@ -66,8 +66,9 @@ EvalValue Evaluator::make_merr(const std::string& k, const std::string& m) {
 }
 
 void Evaluator::sync_workspace_adt_registry() {
-    if (workspace_adt_sync_fn_ && compiler_service_)
-        workspace_adt_sync_fn_(compiler_service_);
+    if (auto* svc = compiler_service_.load(std::memory_order_relaxed);
+        workspace_adt_sync_fn_ && svc)
+        workspace_adt_sync_fn_(svc);
 }
 
 void Evaluator::register_adt_ctor(const std::string& ctor_name, types::EvalValue tag_str,

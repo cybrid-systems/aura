@@ -501,27 +501,30 @@ void Evaluator::backfill_capability_tiers() {
 }
 void Evaluator::set_type_registry(void* reg) {
     // Issue #911: drop owned registry before adopting external.
-    // Issue #1837: not concurrent-safe vs readers of type_registry_
-    // (compile:hw-coercion-lossy? / hw-coercion-warning / typecheck).
-    // Call only under eval quiescence (see evaluator.ixx contract).
+    // Issue #1837 / Issue #6352: rebind is only supported under eval
+    // quiescence (see evaluator.ixx contract). The pointer is atomic relaxed
+    // so the formal data race with pin/snapshot readers is gone.
     // Issue #1898: bump type_registry_gen_ so pin revalidation detects rebind.
     // Re-wiring our own registry keeps ownership (it used to be dropped and
     // leaked).
-    if (type_registry_ != reg)
+    if (type_registry_.load(std::memory_order_relaxed) != reg)
         type_registry_owned_.reset();
-    type_registry_ = reg;
+    type_registry_.store(reg, std::memory_order_relaxed);
     type_registry_gen_.fetch_add(1, std::memory_order_release);
 }
 void* Evaluator::ensure_type_registry() {
     // Issue #911/#912: single ownership path for TypeRegistry.
-    // Issue #1898: bump gen when first allocating owned registry.
-    if (!type_registry_) {
+    // Issue #1898 / Issue #6352: bump gen when first allocating owned registry;
+    // pointer store is relaxed with the generation release publish.
+    void* cur = type_registry_.load(std::memory_order_relaxed);
+    if (cur == nullptr) {
         auto owned = std::make_unique<aura::core::TypeRegistry>();
-        type_registry_ = owned.get();
+        cur = owned.get();
         type_registry_owned_ = aura::core::adopt_opaque(std::move(owned));
+        type_registry_.store(cur, std::memory_order_relaxed);
         type_registry_gen_.fetch_add(1, std::memory_order_release);
     }
-    return type_registry_;
+    return cur;
 }
 // Issue #5518 phase 2: clear the JIT allocation-time collection hook when it
 // points at this evaluator (no collection may run on a destroyed one).
@@ -713,7 +716,7 @@ Evaluator::~Evaluator() {
     // Issue #911: free Evaluator-owned TypeRegistry
     if (type_registry_owned_) {
         type_registry_owned_.reset();
-        type_registry_ = nullptr;
+        type_registry_.store(nullptr, std::memory_order_relaxed);
     }
 }
 // Issue #5633: between offload jobs on a reused CompilerService. The
