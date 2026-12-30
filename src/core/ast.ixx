@@ -12377,6 +12377,8 @@ public:
     // future (after wrap-around at uint64_t max), but the
     // log size is monotonically non-decreasing within a
     // session.
+    // checkpoint size first, then region key — the pair is the call contract.
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     [[nodiscard]] bool any_committed_in_suffix_(std::size_t checkpoint_size,
                                                 std::uint64_t region_key) const noexcept {
         const auto& log = mutation_log_.view();
