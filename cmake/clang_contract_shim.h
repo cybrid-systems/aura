@@ -8,7 +8,7 @@
 #pragma once
 
 #ifndef contract_assert
-#define contract_assert(expr) ((void)0)
+#define contract_assert(expr) do { if (!(expr)) __builtin_trap(); } while (0)
 #endif
 
 // Trailing contract specifiers: void f() pre(x > 0) post(r != nullptr) { ... }

@@ -1060,6 +1060,12 @@ namespace {
                 sl = take_session_line(stdin_lines, nsid);
                 if (sl.empty()) {
                     aura::serve::Fiber::yield();
+                    // Issue #6348 follow-up: a wake that does not go through
+                    // note_park_handoff_ready (eventfd / deadline / watchdog)
+                    // leaves the cell Parked (2). Close the hand-off on resume,
+                    // as the wait_fd and offload park loops already do, so the
+                    // next begin_park_handoff starts from Idle.
+                    aura::serve::g_current_fiber->cancel_park_handoff();
                     aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Running);
                     continue;
                 }
@@ -1216,6 +1222,9 @@ namespace {
                     // line landed while this fiber was still queued. No
                     // 100 ms poll.
                     Fiber::yield();
+                    // Issue #6348 follow-up: close the hand-off on resume (see
+                    // the named-session loop above).
+                    g_current_fiber->cancel_park_handoff();
                     g_current_fiber->set_state(FiberState::Running);
                     continue;
                 }
