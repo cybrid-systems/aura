@@ -67,12 +67,16 @@ constexpr int kJitFfiMaxSse = 8;
 constexpr int kJitFfiMaxArgs = kJitFfiMaxInt + kJitFfiMaxSse;
 struct JitFfiFastDesc {
     std::atomic<std::uint32_t> seq{0}; // even = stable, odd = writer active
-    const void* owner_sh = nullptr;
-    void* fn_ptr = nullptr;
-    int ret_type = 0;
-    int nargs = 0;
-    std::array<int, kJitFfiMaxArgs> arg_types{};
-    bool fast_ok = false;
+    // Issue #6347: payload fields are relaxed atomics so the lock-free reader
+    // and the registering thread never form a C++ data race; the seqlock
+    // fences provide the generation snapshot. Aligned scalars are zero-cost
+    // on arm64/x86-64.
+    std::atomic<const void*> owner_sh{nullptr};
+    std::atomic<void*> fn_ptr{nullptr};
+    std::atomic<int> ret_type{0};
+    std::atomic<int> nargs{0};
+    std::array<std::atomic<int>, kJitFfiMaxArgs> arg_types{};
+    std::atomic<bool> fast_ok{false};
 };
 std::atomic<const void*> g_jit_ffi_fast_owner{nullptr};
 std::array<JitFfiFastDesc, kJitFfiFastCap> g_jit_ffi_fast_slots{};
@@ -189,21 +193,37 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
                                 std::int64_t* out) {
     if (fidx >= kJitFfiFastCap || out == nullptr)
         return false;
+    contract_assert(fidx < kJitFfiFastCap);
     const void* cur_owner = g_jit_ffi_fast_owner.load(std::memory_order_acquire);
     if (cur_owner == nullptr)
         return false;
-    const auto& slot = g_jit_ffi_fast_slots[static_cast<std::size_t>(fidx)];
+    const auto& slot = g_jit_ffi_fast_slots.at(static_cast<std::size_t>(fidx));
     const std::uint32_t s1 = slot.seq.load(std::memory_order_acquire);
-    if ((s1 & 1u) != 0u || !slot.fast_ok || slot.owner_sh != cur_owner || slot.fn_ptr == nullptr ||
-        slot.nargs != argc)
+    if ((s1 & 1u) != 0u)
         return false;
-    void* fn_ptr = slot.fn_ptr;
-    const int ret_type = slot.ret_type;
-    const int nargs = slot.nargs;
-    std::array<int, kJitFfiMaxArgs> arg_types = slot.arg_types;
-    std::atomic_thread_fence(std::memory_order_acquire);
+    // Issue #6347: snapshot every payload field before the acquire fence;
+    // nothing reads the payload after the fence.
+    const bool fast_ok = slot.fast_ok.load(std::memory_order_relaxed);
+    const void* owner_sh = slot.owner_sh.load(std::memory_order_relaxed);
+    void* fn_ptr = slot.fn_ptr.load(std::memory_order_relaxed);
+    const int ret_type = slot.ret_type.load(std::memory_order_relaxed);
+    const int nargs = slot.nargs.load(std::memory_order_relaxed);
+    std::array<int, kJitFfiMaxArgs> arg_types;
+    if (nargs >= 0 && nargs <= kJitFfiMaxArgs) {
+        auto dst = arg_types.begin();
+        auto src = slot.arg_types.begin();
+        for (int i = 0; i < nargs; ++i, ++dst, ++src)
+            *dst = src->load(std::memory_order_relaxed);
+    }
+    aura::util::thread_fence(std::memory_order_acquire);
     if (slot.seq.load(std::memory_order_relaxed) != s1)
         return false;
+    contract_assert((s1 & 1u) == 0u);
+    if (nargs < 0 || nargs > kJitFfiMaxArgs)
+        return false;
+    if (!fast_ok || owner_sh != cur_owner || fn_ptr == nullptr || nargs != argc)
+        return false;
+    contract_assert(nargs <= kJitFfiMaxArgs);
     // Issue #5699: pass aura_v words through. No unbox, no second table.
     if (ret_type == 8) {
         if (aura_ext_invoke == nullptr)
@@ -302,6 +322,12 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
     }
 }
 } // namespace
+
+// Issue #6347: test seam for the seqlock snapshot contract above.
+extern "C" int aura_jit_ffi_fast_invoke_test(std::uint64_t fidx, const std::int64_t* args,
+                                             std::int32_t argc, std::int64_t* out) {
+    return jit_ffi_fast_invoke(fidx, args, argc, out) ? 1 : 0;
+}
 namespace {
 // Issue #6013 / #6064: JIT string-pool paged storage + per-worker TLAB +
 // 64-sharded intern table (zero shared_mutex, lock-free reads).
@@ -384,19 +410,24 @@ extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint6
     }
     if (ni > kJitFfiMaxInt || nd > kJitFfiMaxSse)
         fast_ok = false;
+    // Issue #6347: g_jit_ffi_fast_write_mu is the single-writer lock; the
+    // release fence after the odd publish orders the subsequent relaxed
+    // payload stores on weak memory.
     std::scoped_lock lock(g_jit_ffi_fast_write_mu);
     auto& slot = g_jit_ffi_fast_slots[static_cast<std::size_t>(fidx)];
     const std::uint32_t s = slot.seq.load(std::memory_order_relaxed);
+    contract_assert((s & 1u) == 0u);
     slot.seq.store(s + 1u, std::memory_order_release);
-    slot.owner_sh = owner_sh;
-    slot.fn_ptr = fn_ptr;
-    slot.ret_type = ret_type;
-    slot.nargs = static_cast<int>(nargs);
+    aura::util::thread_fence(std::memory_order_release);
+    slot.owner_sh.store(owner_sh, std::memory_order_relaxed);
+    slot.fn_ptr.store(fn_ptr, std::memory_order_relaxed);
+    slot.ret_type.store(ret_type, std::memory_order_relaxed);
+    slot.nargs.store(static_cast<int>(nargs), std::memory_order_relaxed);
     for (std::size_t i = 0; i < nargs; ++i) {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-        slot.arg_types[i] = arg_types != nullptr ? arg_types[i] : 0;
+        slot.arg_types[i].store(arg_types != nullptr ? arg_types[i] : 0, std::memory_order_relaxed);
     }
-    slot.fast_ok = fast_ok;
+    slot.fast_ok.store(fast_ok, std::memory_order_relaxed);
     slot.seq.store(s + 2u, std::memory_order_release);
 }
 namespace {
