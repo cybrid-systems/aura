@@ -30,4 +30,4 @@
 
 (if ok
     (begin (display "OK-2922 ast-unparse-pretty") (newline))
-    (begin (display "FAIL-2922") (newline) (unbound-2922-force-fail)))
+    (begin (display "FAIL-2922") (newline) (unbound-force-fail)))

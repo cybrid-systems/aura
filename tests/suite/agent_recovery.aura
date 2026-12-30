@@ -71,4 +71,4 @@
 
 (if ok
     (begin (display "OK-2917 agent-recovery") (newline))
-    (begin (display "FAIL-2917") (newline) (unbound-2917-force-fail)))
+    (begin (display "FAIL-2917") (newline) (unbound-force-fail)))

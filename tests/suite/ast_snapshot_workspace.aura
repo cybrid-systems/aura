@@ -16,7 +16,7 @@
     (begin (display "FAIL-2966 expected :no-workspace fail-reason\n") (set! ok #f)))
 
 ; Install a distinctive workspace (must differ from suite/eval current-source)
-(set-code "(define unique-ws-2918-marker 42)")
+(set-code "(define unique-ws-marker 42)")
 (define ws (current-source :workspace))
 (define cur (current-source))
 ; Suite/eval frame should not equal workspace unparse
@@ -41,7 +41,7 @@
     (begin (display "FAIL-2918 unexpected diff shape\n") (set! ok #f)))
 
 ; Mutate workspace content, then restore via snapshot (flat path + source backup)
-(set-code "(define unique-ws-2918-marker 99)")
+(set-code "(define unique-ws-marker 99)")
 (define mid (current-source :workspace))
 (if (not (equal? mid ws))
     #t
@@ -59,7 +59,7 @@
            (set! ok #f)))
 
 ; Diff against post-mutate alternative: change workspace then expect a real diff
-(set-code "(define unique-ws-2918-marker 7)")
+(set-code "(define unique-ws-marker 7)")
 (define d1 (query :diff sid))
 (if (pair? d1)
     #t
@@ -67,4 +67,4 @@
 
 (if ok
     (begin (display "OK-2918 ast-snapshot-workspace") (newline))
-    (begin (display "FAIL-2918") (newline) (unbound-2918-force-fail)))
+    (begin (display "FAIL-2918") (newline) (unbound-force-fail)))

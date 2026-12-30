@@ -721,11 +721,10 @@ void test_over_budget_restamp_cycle_no_data_loss() {
     apply_dev_audit_defaults();
     clear_restamp_hot_cone_held_for_test();
     CompilerService cs;
-    expect_true(
-        "4633 AC3: set-code",
-        cs.eval("(set-code \"(define (f4633 x) (+ x 1)) (define g4633 (lambda (y) (* y 2))) "
-                "(define h4633 (f4633 3))\")")
-            .has_value());
+    expect_true("4633 AC3: set-code", cs.eval("(set-code \"(define (cycle-one-fn x) (+ x 1)) "
+                                              "(define cycle-two-fn (lambda (y) (* y 2))) "
+                                              "(define cycle-two-value (cycle-one-fn 3))\")")
+                                          .has_value());
     expect_true("4633 AC3: eval", cs.eval("(eval-current)").has_value());
     auto* ws = cs.evaluator().workspace_flat();
     expect_true("4633 AC3: workspace", ws != nullptr);

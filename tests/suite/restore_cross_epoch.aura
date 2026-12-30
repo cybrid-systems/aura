@@ -12,7 +12,7 @@
       (begin (display "  pass: ") (display msg) (newline))
       (begin (set! *fails* (+ *fails* 1)) (display "  FAIL: ") (display msg) (newline))))
 
-(set-code "(define q (lambda (x) (+ x 1)))\n(define c4792 (lambda (x) (* 10 (q x))))\n(define k4792 (lambda (x) (- x 1)))") (eval-current)
+(set-code "(define q (lambda (x) (+ x 1)))\n(define scaled-caller (lambda (x) (* 10 (q x))))\n(define untouched-define (lambda (x) (- x 1)))") (eval-current)
 (define S0 (mutate :snapshot "s0"))
 (mutate :rebind "q" "(lambda (x) (+ x 2))" "v2") (eval-current)
 (define S1 (mutate :snapshot "s1"))
@@ -21,8 +21,8 @@
 
 (define (hop id expect label)
   (mutate :restore id) (eval-current)
-  (assert! (= (c4792 0) expect) label)
-  (assert! (= (k4792 5) 4) (string-append label " (untouched define)")))
+  (assert! (= (scaled-caller 0) expect) label)
+  (assert! (= (untouched-define 5) 4) (string-append label " (untouched define)")))
 
 (hop S0 10 "restore S0")
 (hop S2 30 "S0 -> S2")

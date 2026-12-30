@@ -15,16 +15,16 @@
 (require "std/lazy" all:)
 (require "std/record" all:)
 
-(define-record-type point5195 (make-point5195 x y) point5195?
-  (x point5195-x) (y point5195-y))
+(define-record-type point (make-point x y) point?
+  (x point-x) (y point-y))
 
 ; A vector bound into the workspace root: writes to it stay Mutate-gated.
-(define published5195 (vector 1 2))
+(define published (vector 1 2))
 
 ; Issue #5305: a top-level let must not publish its fresh table onto the
 ; workspace root. trie-insert's hash-set! has to store the key. A define
-; of the same table still requires Mutate (published5195 is the vector face).
-(define toplevel-trie-5305
+; of the same table still requires Mutate (published is the vector face).
+(define toplevel-trie
   (let ((t (make-trie)))
     (trie-insert t "a")
     (trie-search t "a")))
@@ -47,7 +47,7 @@
    (let ((t (make-trie)))
      (trie-insert t "a")
      (trie-search t "a"))
-   toplevel-trie-5305
+   toplevel-trie
    ; std/bytevector + std/io build a local vector with vector-set!.
    ; bytevector? reads the tag slot: a denied tag write leaves an
    ; untagged vector whose length still looks right.
@@ -75,15 +75,15 @@
    ; write must simply land. (Forcing the refusal under sandbox off made
    ; this file fail every CI build-test run.)
    (if (engine:metrics "security:sandbox-mode?")
-       (and (try (vector-set! published5195 0 9) (catch e #t))
-            (= 1 (vector-ref published5195 0)))
-       (begin (vector-set! published5195 0 9)
-              (= 9 (vector-ref published5195 0))))
+       (and (try (vector-set! published 0 9) (catch e #t))
+            (= 1 (vector-ref published 0)))
+       (begin (vector-set! published 0 9)
+              (= 9 (vector-ref published 0))))
    ; stdlib macros expand under Restricted
    (equal? (quote caught) (guard (e (#t (quote caught))) (raise "boom")))
    (= 3 (force (delay (+ 1 2))))
-   (let ((p (make-point5195 1 2)))
-     (and (point5195? p) (= 1 (point5195-x p)) (= 2 (point5195-y p))))))
+   (let ((p (make-point 1 2)))
+     (and (point? p) (= 1 (point-x p)) (= 2 (point-y p))))))
 
 (define host (if (check) 1 0))
 (define guest (fiber:join (fiber:spawn (lambda () (if (check) 1 0)))))

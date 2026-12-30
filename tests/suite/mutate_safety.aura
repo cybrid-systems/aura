@@ -73,181 +73,181 @@
   (check (null? (orch:parallel-with-yield (list) 1))))
 
 (test-suite "orch:conduct-yields"
-  (orch:define-role "inc1553" (cons (lambda (x) (+ x 1)) "direct"))
-  (check (= (orch:conduct (list "inc1553" "inc1553") 0) 2)))
+  (orch:define-role "inc-role" (cons (lambda (x) (+ x 1)) "direct"))
+  (check (= (orch:conduct (list "inc-role" "inc-role") 0) 2)))
 
 ; Issue #4324 — load-time oracle. test-suite bodies are quoted data, and
 ; data_to_flat does not rebuild keyword literals, so the keyword checks
 ; live here. A dropped keyword after the summary fails this load (exit).
-(define ok4324 #t)
+(define safety-ok #t)
 
-(define (fail4324 msg)
+(define (safety-fail msg)
   (display "FAIL-4324 ")
   (display msg)
   (newline)
-  (set! ok4324 #f))
+  (set! safety-ok #f))
 
-(define (metric4324 qname key)
+(define (safety-metric qname key)
   (let ((h (engine:metrics qname)))
     (if (hash? h) (hash-ref h key -1) -1)))
 
 ; try/catch: primitive arg eval propagates error values, so error?
 ; never observes them. A caught string means the keyword was rejected.
-(define unk4324 (try
+(define unknown-result (try
                   (mutate:atomic-batch-safe (list) "4324" :not-a-real-option #t)
                   (catch (e) e)))
-(if (and (string? unk4324)
-         (not (= (string-index unk4324 "unknown mutate:atomic-batch keyword" 0) -1)))
+(if (and (string? unknown-result)
+         (not (= (string-index unknown-result "unknown mutate:atomic-batch keyword" 0) -1)))
   #t
-  (fail4324 "unknown keyword dropped"))
+  (safety-fail "unknown keyword dropped"))
 
-(define stray4324 (try
+(define stray-result (try
                     (mutate:atomic-batch-safe (list) "4324" "stray")
                     (catch (e) e)))
-(if (and (string? stray4324)
-         (not (= (string-index stray4324 "non-keyword after summary" 0) -1)))
+(if (and (string? stray-result)
+         (not (= (string-index stray-result "non-keyword after summary" 0) -1)))
   #t
-  (fail4324 "stray non-keyword dropped"))
+  (safety-fail "stray non-keyword dropped"))
 
-(define ten4324 (try
+(define ten-result (try
                   (mutate:atomic-batch-safe (list) "4324" :tenant-target)
                   (catch (e) e)))
-(if (string? ten4324)
+(if (string? ten-result)
   #t
-  (fail4324 "tenant-target missing value"))
+  (safety-fail "tenant-target missing value"))
 
 ; Known keywords are accepted. Empty ops still returns #f, not an error.
 (if (eq? (try (mutate:atomic-batch-safe (list) "4324" :allow-macro? #f)
               (catch (e) e))
         #f)
   #t
-  (fail4324 "allow-macro #f rejected"))
+  (safety-fail "allow-macro #f rejected"))
 (if (eq? (try (mutate:atomic-batch-safe (list) "4324" :allow-macro? #t)
               (catch (e) e))
         #f)
   #t
-  (fail4324 "allow-macro #t rejected"))
+  (safety-fail "allow-macro #t rejected"))
 (if (eq? (try (mutate:atomic-batch-safe (list) "4324" :snapshot? #f)
               (catch (e) e))
         #f)
   #t
-  (fail4324 "snapshot #f rejected"))
+  (safety-fail "snapshot #f rejected"))
 (if (eq? (try (mutate:atomic-batch-safe (list) "4324" :tenant-target 0)
               (catch (e) e))
         #f)
   #t
-  (fail4324 "tenant-target rejected"))
+  (safety-fail "tenant-target rejected"))
 
-(set-code "(define (ms4324 x) x)")
+(set-code "(define (rebound-sample x) x)")
 (eval-current)
-(define c0 (metric4324 "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
-(define s0 (metric4324 "query:atomic-batch-snapshot-stats-hash" "snapshot-captures"))
-(if (< c0 0) (fail4324 "sync counter missing") #t)
-(if (< s0 0) (fail4324 "snapshot counter missing") #t)
+(define c0 (safety-metric "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
+(define s0 (safety-metric "query:atomic-batch-snapshot-stats-hash" "snapshot-captures"))
+(if (< c0 0) (safety-fail "sync counter missing") #t)
+(if (< s0 0) (safety-fail "snapshot counter missing") #t)
 
-(define ops-off (list (list "mutate:rebind" "ms4324" "(lambda (x) (+ x 1))" "4324")))
+(define ops-off (list (list "mutate:rebind" "rebound-sample" "(lambda (x) (+ x 1))" "4324")))
 (if (eq? (try (mutate :atomic-batch ops-off "4324-raw" :sync-query-index? #f)
               (catch (e) e))
         #t)
   #t
-  (fail4324 "raw sync-off"))
-(define c-raw (metric4324 "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
-(if (= c-raw c0) #t (fail4324 "raw sync-off bumped"))
+  (safety-fail "raw sync-off"))
+(define c-raw (safety-metric "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
+(if (= c-raw c0) #t (safety-fail "raw sync-off bumped"))
 
 (if (eq? (try (mutate:atomic-batch-safe ops-off "4324-safe" :sync-query-index? #f)
               (catch (e) e))
         #t)
   #t
-  (fail4324 "safe sync-off"))
-(define c-safe (metric4324 "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
+  (safety-fail "safe sync-off"))
+(define c-safe (safety-metric "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
 ; :sync-query-index? #f on the safe wrapper matches the raw primitive.
-(if (= c-safe c-raw) #t (fail4324 "safe sync-off != raw"))
-(if (= (metric4324 "query:atomic-batch-snapshot-stats-hash" "snapshot-captures") s0)
+(if (= c-safe c-raw) #t (safety-fail "safe sync-off != raw"))
+(if (= (safety-metric "query:atomic-batch-snapshot-stats-hash" "snapshot-captures") s0)
   #t
-  (fail4324 "snapshot bumped without :snapshot?"))
+  (safety-fail "snapshot bumped without :snapshot?"))
 
 (if (eq? (try (mutate:atomic-batch-safe
-                (list (list "mutate:rebind" "ms4324" "(lambda (x) (+ x 2))" "4324"))
+                (list (list "mutate:rebind" "rebound-sample" "(lambda (x) (+ x 2))" "4324"))
                 "4324-on")
               (catch (e) e))
         #t)
   #t
-  (fail4324 "safe default"))
-(define c-on (metric4324 "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
-(if (> c-on c-safe) #t (fail4324 "default sync did not bump"))
+  (safety-fail "safe default"))
+(define c-on (safety-metric "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
+(if (> c-on c-safe) #t (safety-fail "default sync did not bump"))
 
-(define s1 (metric4324 "query:atomic-batch-snapshot-stats-hash" "snapshot-captures"))
+(define s1 (safety-metric "query:atomic-batch-snapshot-stats-hash" "snapshot-captures"))
 (if (eq? (try (mutate:atomic-batch-safe
-                (list (list "mutate:rebind" "ms4324" "(lambda (x) (+ x 3))" "4324"))
+                (list (list "mutate:rebind" "rebound-sample" "(lambda (x) (+ x 3))" "4324"))
                 "4324-snap" :snapshot? #t :sync-query-index? #f :allow-macro? #f)
               (catch (e) e))
         #t)
   #t
-  (fail4324 "snapshot batch"))
-(define s2 (metric4324 "query:atomic-batch-snapshot-stats-hash" "snapshot-captures"))
-(define c-snap (metric4324 "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
-(if (> s2 s1) #t (fail4324 "snapshot? #t did not capture"))
-(if (= c-snap c-on) #t (fail4324 "snapshot batch synced index"))
+  (safety-fail "snapshot batch"))
+(define s2 (safety-metric "query:atomic-batch-snapshot-stats-hash" "snapshot-captures"))
+(define c-snap (safety-metric "query:atomic-batch-stats-hash" "atomic_batch_index_sync_calls"))
+(if (> s2 s1) #t (safety-fail "snapshot? #t did not capture"))
+(if (= c-snap c-on) #t (safety-fail "snapshot batch synced index"))
 (eval-current)
-(if (= (ms4324 4) 7) #t (fail4324 "rebind did not apply"))
+(if (= (rebound-sample 4) 7) #t (safety-fail "rebind did not apply"))
 
-(if ok4324
+(if safety-ok
   (begin (display "OK-4324 atomic-batch-safe-keywords") (newline))
-  (begin (display "FAIL-4324") (newline) (unbound-4324-force-fail)))
+  (begin (display "FAIL-4324") (newline) (unbound-force-fail)))
 
 ; ── Issue #4742: (mutate :check name define-source) dry-run gate ──
 ; Strict parse + typecheck against the current workspace without installing
 ; anything: no workspace mutation, no mutation-log row, no epoch bump.
-(define ok4742 #t)
-(define (fail4742 what)
-  (set! ok4742 #f)
+(define rollback-ok #t)
+(define (rollback-fail what)
+  (set! rollback-ok #f)
   (display "  FAIL-4742: ") (display what) (newline))
-(define (tag4742 v)
+(define (rollback-tag v)
   (if (pair? v) (car v) v))
 
 (set-code "(define (f x) (+ x 1))")
-(define src4742 (current-source :workspace))
-(define gen4742 (query :generation))
-(define mut4742 (length (query :mutations-since 0)))
+(define workspace-src (current-source :workspace))
+(define generation-now (query :generation))
+(define mutation-count (length (query :mutations-since 0)))
 
 (if (equal? (mutate :check "f" "(define (f x) (+ x 2))") #t)
-    (display "  pass: clean candidate returns #t") (fail4742 "clean candidate"))
+    (display "  pass: clean candidate returns #t") (rollback-fail "clean candidate"))
 (newline)
 
-(if (equal? (tag4742 (mutate :check "f" "(define (f x) (+ x 2)")) "parse-error")
-    (display "  pass: missing paren is a parse-error") (fail4742 "missing paren"))
+(if (equal? (rollback-tag (mutate :check "f" "(define (f x) (+ x 2)")) "parse-error")
+    (display "  pass: missing paren is a parse-error") (rollback-fail "missing paren"))
 (newline)
 
-(if (equal? (tag4742 (mutate :check "f" "(define (f x) \"abc)")) "parse-error")
-    (display "  pass: unterminated string is a parse-error") (fail4742 "unterminated string"))
+(if (equal? (rollback-tag (mutate :check "f" "(define (f x) \"abc)")) "parse-error")
+    (display "  pass: unterminated string is a parse-error") (rollback-fail "unterminated string"))
 (newline)
 
-(if (equal? (tag4742 (mutate :check "f" "(define (f x) (if x")) "parse-error")
-    (display "  pass: special-form truncation is a parse-error") (fail4742 "if truncation"))
+(if (equal? (rollback-tag (mutate :check "f" "(define (f x) (if x")) "parse-error")
+    (display "  pass: special-form truncation is a parse-error") (rollback-fail "if truncation"))
 (newline)
 
-(if (equal? (tag4742 (mutate :check "g" "(define (f x) 1)")) "parse-error")
-    (display "  pass: define-name mismatch is a parse-error") (fail4742 "name mismatch"))
+(if (equal? (rollback-tag (mutate :check "g" "(define (f x) 1)")) "parse-error")
+    (display "  pass: define-name mismatch is a parse-error") (rollback-fail "name mismatch"))
 (newline)
 
-(if (equal? (tag4742 (mutate :check "f" "(define (f x) (car 1 2 3))")) "type-error")
-    (display "  pass: ill-typed candidate is a type-error") (fail4742 "type error"))
+(if (equal? (rollback-tag (mutate :check "f" "(define (f x) (car 1 2 3))")) "type-error")
+    (display "  pass: ill-typed candidate is a type-error") (rollback-fail "type error"))
 (newline)
 
-(if (equal? (tag4742 (mutate :check "f" "(define (f x) (nope x))")) "type-error")
-    (display "  pass: unbound variable is a type-error") (fail4742 "unbound"))
+(if (equal? (rollback-tag (mutate :check "f" "(define (f x) (nope x))")) "type-error")
+    (display "  pass: unbound variable is a type-error") (rollback-fail "unbound"))
 (newline)
 
-(if (string=? (current-source :workspace) src4742)
-    (display "  pass: workspace unchanged") (fail4742 "workspace changed"))
+(if (string=? (current-source :workspace) workspace-src)
+    (display "  pass: workspace unchanged") (rollback-fail "workspace changed"))
 (newline)
-(if (= (query :generation) gen4742)
-    (display "  pass: generation unchanged") (fail4742 "generation changed"))
+(if (= (query :generation) generation-now)
+    (display "  pass: generation unchanged") (rollback-fail "generation changed"))
 (newline)
-(if (= (length (query :mutations-since 0)) mut4742)
-    (display "  pass: mutation log unchanged") (fail4742 "mutation log changed"))
+(if (= (length (query :mutations-since 0)) mutation-count)
+    (display "  pass: mutation log unchanged") (rollback-fail "mutation log changed"))
 (newline)
 
-(if ok4742
+(if rollback-ok
   (begin (display "OK-4742 mutate-check-dry-run") (newline))
   (begin (display "FAIL-4742") (newline) (error "4742 mutate:check suite failed")))

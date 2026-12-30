@@ -21,12 +21,12 @@
 (assert! (= (f0 1) 1) "sibling untouched")
 
 (display "multi-define rebind second then top sample\n")
-(set-code "(define sc2736 (lambda (x) (* x 2))) (define su2736 (lambda (x) (* x 2)))")
+(set-code "(define sibling-scaled (lambda (x) (* x 2))) (define sibling-sum (lambda (x) (* x 2)))")
 (eval-current)
-(mutate :rebind "su2736" "(lambda (x) (* x 5))" "r2")
+(mutate :rebind "sibling-sum" "(lambda (x) (* x 5))" "r2")
 (eval-current)
-(assert! (= (su2736 3) 15) "second name top sample")
-(assert! (= (sc2736 3) 6) "sibling still *2")
+(assert! (= (sibling-sum 3) 15) "second name top sample")
+(assert! (= (sibling-scaled 3) 6) "sibling still *2")
 
 (if (= *fails* 0)
     (begin (display "OK-2736 post-rebind top-level sample\n"))

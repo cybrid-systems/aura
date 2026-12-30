@@ -162,7 +162,7 @@
 ; SHAPE of the work: N misses may cost at most ~10x the same N native
 ; scans plus slack. Best-of-two keeps load noise out of the ratio, and the
 ; slack absorbs a loaded box: the pre-fix per-position copy sat at ~300x.
-(define (string-5320-hay)
+(define (string-hay)
   (let ((i 0)
         (s ""))
     (while (lambda () (< i 213))
@@ -171,14 +171,14 @@
         (set! i (+ i 1))))
     s))
 
-(define (string-5320-ms th)
+(define (string-ms th)
   (let ((t0 (current-time-ms)))
     (th)
     (- (current-time-ms) t0)))
 
-(define (string-5320-best th)
-  (let ((a (string-5320-ms th)))
-    (let ((b (string-5320-ms th)))
+(define (string-best th)
+  (let ((a (string-ms th)))
+    (let ((b (string-ms th)))
       (if (< a b) a b))))
 
 (test-case "contains edge shapes match string-index" (hash "issue" 5320)
@@ -192,14 +192,14 @@
   (check (string-contains? "aé中😀b" "é中")))
 
 (test-case "contains rides the native scan" (hash "issue" 5320)
-  (let ((hay (string-5320-hay))
+  (let ((hay (string-hay))
         (n 1000))
     (check= 213 (string-length hay))
-    (let ((tc (string-5320-best
+    (let ((tc (string-best
                 (lambda ()
                   (let loop ((i 0))
                     (if (< i n) (begin (string-contains? hay "zz") (loop (+ i 1))) #f)))))
-          (tn (string-5320-best
+          (tn (string-best
                 (lambda ()
                   (let loop ((i 0))
                     (if (< i n) (begin (string-index hay "zz" 0) (loop (+ i 1))) #f))))))
@@ -234,9 +234,9 @@
   (check= "abcd" (string-pad-left "abcd" 2)))
 
 (test-case "repeat and pad scale linearly" (hash "issue" 5323)
-  (let ((t4 (string-5320-best (lambda () (string-repeat "ab" 4000))))
-        (t16 (string-5320-best (lambda () (string-repeat "ab" 16000))))
-        (p16 (string-5320-best (lambda () (string-pad-left "x" 16000)))))
+  (let ((t4 (string-best (lambda () (string-repeat "ab" 4000))))
+        (t16 (string-best (lambda () (string-repeat "ab" 16000))))
+        (p16 (string-best (lambda () (string-pad-left "x" 16000)))))
     ; 16000 copies must stay far under the pre-fix shape (~1.4 s here,
     ; ~660 ms in the report) and grow no faster than ~5x from 4000.
     (check (< t16 150))

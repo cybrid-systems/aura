@@ -103,4 +103,4 @@
 
 (if ok
     (begin (display "OK-2916 prim-heap-quota") (newline))
-    (begin (display "FAIL-2916") (newline) (unbound-2916-force-fail)))
+    (begin (display "FAIL-2916") (newline) (unbound-force-fail)))

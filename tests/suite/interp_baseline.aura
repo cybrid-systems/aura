@@ -64,8 +64,8 @@
       (begin (bump) r))))
 (check "set! through closure" (gcell 1) 2)
 
-(define (fresh-name-user) zz-defined-late-4599)
-(define zz-defined-late-4599 42)
+(define (fresh-name-user) zz-defined-late)
+(define zz-defined-late 42)
 (check "late define" (fresh-name-user) 42)
 
 (if (> *fails* 0)

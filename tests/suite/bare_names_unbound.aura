@@ -2,27 +2,27 @@
 ; File mode runs every load form before the body, so this check lives in a
 ; file that does not load std/diagnose or std/test.
 
-(define (raised5006u thunk)
-  (eq? (try (thunk) (catch (caught) 'raised-5006u)) 'raised-5006u))
+(define (raised? thunk)
+  (eq? (try (thunk) (catch (caught) 'raised)) 'raised))
 
-(define fails5006u 0)
-(define (ok5006u cond name)
+(define unbound-fails 0)
+(define (unbound-ok cond name)
   (if cond
       #t
-      (begin (set! fails5006u (+ fails5006u 1))
+      (begin (set! unbound-fails (+ unbound-fails 1))
              (display "FAIL-5006-unbound ") (display name) (newline))))
 
-(ok5006u (raised5006u (lambda () (diagnose "unbound variable: map")))
+(unbound-ok (raised? (lambda () (diagnose "unbound variable: map")))
          "bare diagnose is unbound")
-(ok5006u (raised5006u (lambda () (arena-offset)))
+(unbound-ok (raised? (lambda () (arena-offset)))
          "bare arena-offset is unbound")
-(ok5006u (raised5006u (lambda () (define-strategy "n" "(phase check 1)")))
+(unbound-ok (raised? (lambda () (define-strategy "n" "(phase check 1)")))
          "bare define-strategy is unbound")
-(ok5006u (raised5006u (lambda () (edsl:define-struct "AliasStruct" "doc" "f:int")))
+(unbound-ok (raised? (lambda () (edsl:define-struct "AliasStruct" "doc" "f:int")))
          "bare edsl:define-struct is unbound")
-(ok5006u (raised5006u (lambda () (check-success "a" (list "a"))))
+(unbound-ok (raised? (lambda () (check-success "a" (list "a"))))
          "bare check-success is unbound")
 
-(if (= fails5006u 0)
+(if (= unbound-fails 0)
     (display "OK-5006-unbound\n")
     (exit 1))

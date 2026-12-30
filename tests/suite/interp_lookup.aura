@@ -66,8 +66,8 @@
     (ev? n)))
 (check "letrec mutual recursion" (list (evens 10) (evens 7)) (list #t #f))
 
-(define (fresh-name-user) zz-defined-late-4558)
-(define zz-defined-late-4558 42)
+(define (fresh-name-user) zz-defined-late)
+(define zz-defined-late 42)
 (check "name first interned at lookup" (fresh-name-user) 42)
 
 (define (outer-loop)

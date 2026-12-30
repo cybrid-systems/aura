@@ -168,15 +168,15 @@
 ;; signal (not "not a pair" → stop). Repro: 3 attempts then 70.
 (test-suite "orch:retry-falsy-then-success"
   (define n 0)
-  (orch:define-role "flaky-3935" (cons
+  (orch:define-role "flaky-role" (cons
     (lambda (x)
       (set! n (+ n 1))
       (if (< n 3) #f (* x 10)))
     "direct"))
-  (check (= (orch:step "flaky-3935" 7) #f)
+  (check (= (orch:step "flaky-role" 7) #f)
     "orch:step still runs the role")
   (set! n 0)
-  (check (= (orch:conduct (list (orch:retry "flaky-3935" 5)) 7) 70)
+  (check (= (orch:conduct (list (orch:retry "flaky-role" 5)) 7) 70)
     "orch:conduct retry returns success after two #f attempts")
   (check (= n 3)
     "flaky role ran three times"))
@@ -245,18 +245,18 @@
 (test-file "orchestrator.aura")
 
 (test-case "load-time retry oracle" (hash "issue" 3935)
-  (define *n-3935* 0)
-  (orch:define-role "flaky-3935-load" (cons
+  (define *orch-count* 0)
+  (orch:define-role "flaky-role-load" (cons
     (lambda (x)
-      (set! *n-3935* (+ *n-3935* 1))
-      (if (< *n-3935* 3) #f (* x 10)))
+      (set! *orch-count* (+ *orch-count* 1))
+      (if (< *orch-count* 3) #f (* x 10)))
     "direct"))
-  (check= #f (orch:step "flaky-3935-load" 7))
-  (set! *n-3935* 0)
-  (check= 70 (orch:conduct (list (orch:retry "flaky-3935-load" 5)) 7))
-  (check= 3 *n-3935*)
-  (orch:define-role "upper-3935" (cons (lambda (x) (+ x 100)) "direct"))
-  (orch:define-role "lower-3935" (cons (lambda (x) (+ x 1)) "direct"))
-  (check= 105 (orch:conduct (list (orch:if (lambda (x) (> x 0)) "upper-3935" "lower-3935")) 5)))
+  (check= #f (orch:step "flaky-role-load" 7))
+  (set! *orch-count* 0)
+  (check= 70 (orch:conduct (list (orch:retry "flaky-role-load" 5)) 7))
+  (check= 3 *orch-count*)
+  (orch:define-role "upper-role" (cons (lambda (x) (+ x 100)) "direct"))
+  (orch:define-role "lower-role" (cons (lambda (x) (+ x 1)) "direct"))
+  (check= 105 (orch:conduct (list (orch:if (lambda (x) (> x 0)) "upper-role" "lower-role")) 5)))
 
 (test-finish)

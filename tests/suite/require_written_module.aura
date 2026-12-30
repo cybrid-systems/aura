@@ -11,12 +11,12 @@
 ; path again (a leftover file makes pre_exec_requires load it up front).
 ;; expect: OK-4817
 
-(define first4817 0)
+(define written-first 0)
 (require "std/io" all:)
 ; Write the module before the other defines: a define after a body
 ; expression keeps this begin sequential. (The head-group-of-defines
 ; case, where #2766 hoists the require, is covered by #4818's test.)
-(write-file "/tmp/aura4817_mod.aura" "(export foo4817)\n(define (foo4817 a b) (+ a b 40))\n")
+(write-file "/tmp/aura4817_mod.aura" "(export written-export)\n(define (written-export a b) (+ a b 40))\n")
 (define *fails* 0)
 (define (check! ok msg)
   (if ok
@@ -24,8 +24,8 @@
       (begin (set! *fails* (+ *fails* 1)) (display "  FAIL: ") (display msg) (newline))))
 
 (require "/tmp/aura4817_mod.aura" all:)
-(check! (= (foo4817 1 2) 43) "export of a module written by this file is bound")
-(check! (equal? first4817 0) "main file's first define keeps its value")
+(check! (= (written-export 1 2) 43) "export of a module written by this file is bound")
+(check! (equal? written-first 0) "main file's first define keeps its value")
 
 (file-delete "/tmp/aura4817_mod.aura")
 (if (= *fails* 0)

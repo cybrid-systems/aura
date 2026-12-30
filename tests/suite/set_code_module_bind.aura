@@ -64,8 +64,8 @@
 (display "AC4 required-module dual-leaf after prior install\n")
 (write-file "/tmp/aura2868_mod.aura"
   (string-append
-    "(export run-2868!)\n"
-    "(define (run-2868!)\n"
+    "(export run-module!)\n"
+    "(define (run-module!)\n"
     "  (set-code \"(define unify_score (lambda (x) (* x 2)))\")\n"
     "  (eval-current)\n"
     "  (set-code \"(define prom_leaf_a (lambda (x) (+ x 1)))(define prom_leaf_b (lambda (x) (* x 2)))\")\n"
@@ -74,7 +74,7 @@
     "        (try (prom_leaf_a 3) (catch (e) -1))\n"
     "        (try (prom_leaf_b 3) (catch (e) -1))))\n"))
 (require "/tmp/aura2868_mod.aura" all:)
-(define mr (run-2868!))
+(define mr (run-module!))
 (assert! (= (car mr) 14) "module score=14 (not stolen by leaf_a)")
 (assert! (= (car (cdr mr)) 4) "module leaf_a=4 (was unbound residual)")
 (assert! (= (car (cdr (cdr mr))) 6) "module leaf_b=6")

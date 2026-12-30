@@ -5,7 +5,7 @@
 (test-file "export_set_after_require.aura")
 
 (define (value thunk)
-  (try (thunk) (catch (e) 'unbound-5197)))
+  (try (thunk) (catch (e) 'unbound-marker)))
 
 (test-case "export after require stays bound" (hash "issue" 5197)
   (check= 1 (value (lambda () m1)))

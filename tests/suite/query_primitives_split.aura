@@ -84,4 +84,4 @@
 
 (if ok
     (begin (display "OK-2914 query-primitives-split") (newline))
-    (begin (display "FAIL-2914") (newline) (unbound-2914-force-fail)))
+    (begin (display "FAIL-2914") (newline) (unbound-force-fail)))

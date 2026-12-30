@@ -22,10 +22,10 @@
         (display msg)
         (newline))))
 
-(set-code "(define (f4540 x) (+ x 1)) (define (g4540 y) (* (f4540 y) 2))")
+(set-code "(define (abort-face-f x) (+ x 1)) (define (abort-face-g y) (* (abort-face-f y) 2))")
 (eval-current)
 (define tc-before (typecheck-current))
-(assert! (= (g4540 3) 8) "baseline g")
+(assert! (= (abort-face-g 3) 8) "baseline g")
 
 ; "accepted" = mutate:rebind returned #t; rejections come back as a
 ; ("mutation-failed" msg . pos) triple (or raise).
@@ -36,18 +36,18 @@
   (and (pair? r) (equal? (car r) "mutation-failed")))
 
 (define (check-rejected label body)
-  (define r (rebind "f4540" body label))
+  (define r (rebind "abort-face-f" body label))
   (assert! (rejected? r) (string-append label ": rebind rejected"))
   (assert! (typecheck-reject? r)
            (string-append label ": rejected by post-mutate typecheck"))
-  (assert! (= (try (f4540 3) (catch (e) -1)) 4)
+  (assert! (= (try (abort-face-f 3) (catch (e) -1)) 4)
            (string-append label ": old f body survives"))
-  (assert! (= (try (g4540 3) (catch (e) -1)) 8)
+  (assert! (= (try (abort-face-g 3) (catch (e) -1)) 8)
            (string-append label ": caller unchanged"))
   (assert! (equal? (typecheck-current) tc-before)
            (string-append label ": typecheck face identical to pre-rebind")))
 
-; Arity change breaks the caller's (f4540 y) call.
+; Arity change breaks the caller's (abort-face-f y) call.
 (check-rejected "arity" "(lambda (x z) (+ x z))")
 ; Unbound free variable in the new body.
 (check-rejected "unbound" "(lambda (x) (+ x nope-4540))")
@@ -56,9 +56,9 @@
 (check-rejected "unbound-again" "(lambda (x) (* x also-nope-4540))")
 
 ; A well-typed rebind still lands and typechecks against the restored face.
-(assert! (eq? (rebind "f4540" "(lambda (x) (+ x 10))" "good-4540") #t)
+(assert! (eq? (rebind "abort-face-f" "(lambda (x) (+ x 10))" "good-4540") #t)
          "good rebind accepted")
-(assert! (= (g4540 3) 26) "caller sees good rebind")
+(assert! (= (abort-face-g 3) 26) "caller sees good rebind")
 (assert! (equal? (typecheck-current) tc-before)
          "typecheck face after good rebind matches clean program")
 

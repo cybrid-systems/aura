@@ -33,4 +33,4 @@
 
 (if ok
     (begin (display "OK-2915 prim-registrar-scaffold") (newline))
-    (begin (display "FAIL-2915") (newline) (unbound-2915-force-fail)))
+    (begin (display "FAIL-2915") (newline) (unbound-force-fail)))

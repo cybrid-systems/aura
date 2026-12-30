@@ -4,7 +4,7 @@
 (require "std/test" all:)
 (test-file "fiber_cancel_text.aura")
 
-(define (string-contains-5064 s sub)
+(define (string-contains s sub)
   (let ((n (string-length s)) (m (string-length sub)))
     (let loop ((i 0))
       (cond
@@ -23,7 +23,7 @@
   (check= #t (fiber:cancel cf))
   (define joined (fiber:join cf))
   (check= payload joined)
-  (check (not (string-contains-5064 joined "type error"))))
+  (check (not (string-contains joined "type error"))))
 
 (test-case "user error joined from outside" (hash "issue" 5064)
   (define bf (fiber:spawn (lambda () (error "boom"))))

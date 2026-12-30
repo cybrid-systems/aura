@@ -6,7 +6,7 @@
 (test-file "bench_exports.aura")
 
 (define (bound thunk)
-  (try (thunk) (catch (e) 'unbound-5193)))
+  (try (thunk) (catch (e) 'unbound-marker)))
 
 (test-case "task count matches the task list" (hash "issue" 5193)
   (define tc (bound (lambda () (task-count))))

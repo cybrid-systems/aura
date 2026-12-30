@@ -191,7 +191,7 @@
 (check "opaque sig accepts a raw opaque" (strlen-o hi-raw) 2)
 
 ; ── file-mode reclaim finalizes an unreachable handle, once ──
-(define (reclaim-4597)
+(define (reclaim-views)
   (setenv "AURA_4597_K" "1" 1)
   (setenv "AURA_4597_R" "1" 1)
   (define keep (c-handle (strdup "AURA_4597_K") unsetenv))
@@ -203,7 +203,7 @@
   (define drop-dead (= (getenv-p "AURA_4597_R") 0))
   (c-close! keep)
   (cons keep-dead drop-dead))
-(define rr (reclaim-4597))
+(define rr (reclaim-views))
 (check "reclaim keeps a live handle" (car rr) #f)
 (check "reclaim finalizes an unreachable handle" (cdr rr) #t)
 

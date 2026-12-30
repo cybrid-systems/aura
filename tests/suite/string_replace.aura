@@ -184,14 +184,14 @@
 ; are built ONCE outside the timed window so construction cost is not charged
 ; to the replace. A genuinely quadratic replace still fails the ratio checks
 ; (verified: quadratic acc-append gives ~20/190/2570ms, ratios ~9.5x/13.5x).
-(define (cpu-ticks-5324)
+(define (cpu-ticks)
   (let ((f (string-split (read-file "/proc/self/stat") " ")))
     (+ (string->number (list-ref f 13)) (string->number (list-ref f 14)))))
-(define (cpu-ms-5324 th reps)
+(define (cpu-ms th reps)
   (th)
-  (let ((t0 (cpu-ticks-5324)))
+  (let ((t0 (cpu-ticks)))
     (let loop ((k 0)) (if (< k reps) (begin (th) (loop (+ k 1)))))
-    (/ (* 10.0 (- (cpu-ticks-5324) t0)) reps)))
+    (/ (* 10.0 (- (cpu-ticks) t0)) reps)))
 
 (test-case "replace rides the native scan" (hash "issue" 5324)
   (define sparse (string-append (repeat "a" 16000) "XYZ"))
@@ -201,8 +201,8 @@
   (check= sparse (string-replace sparse "ZZ" "Q"))
   ; One native scan over 16k chars is well under 150ms of CPU even on a slow
   ; box; batch a few reps so the tick window is not a single 10ms quantum.
-  (check (< (cpu-ms-5324 (lambda () (string-replace sparse "XYZ" "Q")) 5) 150))
-  (check (< (cpu-ms-5324 (lambda () (string-replace sparse "ZZ" "Q")) 5) 150)))
+  (check (< (cpu-ms (lambda () (string-replace sparse "XYZ" "Q")) 5) 150))
+  (check (< (cpu-ms (lambda () (string-replace sparse "ZZ" "Q")) 5) 150)))
 
 ; #5324: dense hits grow with the hit count, not quadratically, and the
 ; per-hit confirmation is skipped for a well-formed needle.
@@ -210,9 +210,9 @@
   (define s1 (string-join (make-list 1000 "ab") " "))
   (define s4 (string-join (make-list 4000 "ab") " "))
   (define s16 (string-join (make-list 16000 "ab") " "))
-  (define a (cpu-ms-5324 (lambda () (string-replace s1 " " "_")) 60))
-  (define b (cpu-ms-5324 (lambda () (string-replace s4 " " "_")) 20))
-  (define c (cpu-ms-5324 (lambda () (string-replace s16 " " "_")) 8))
+  (define a (cpu-ms (lambda () (string-replace s1 " " "_")) 60))
+  (define b (cpu-ms (lambda () (string-replace s4 " " "_")) 20))
+  (define c (cpu-ms (lambda () (string-replace s16 " " "_")) 8))
   (check= (string-join (make-list 16000 "ab") "_")
           (string-replace s16 " " "_"))
   ; Linear is ~4x per 4x size; 6x absorbs constant-factor noise. The 1ms

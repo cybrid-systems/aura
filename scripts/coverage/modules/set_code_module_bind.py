@@ -80,7 +80,7 @@ def main() -> int:
     # AC4 — suite regression.
     must("2868", "AC4", suite)
     must("prom_leaf_a", "AC4", suite)
-    must("run-2868!", "AC4", suite)
+    must("run-module!", "AC4", suite)
     must("OK-2868", "AC4", suite)
 
     # AC5 — linter wire + no docs.

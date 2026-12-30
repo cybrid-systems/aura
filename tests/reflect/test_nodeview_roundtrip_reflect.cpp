@@ -99,16 +99,16 @@ struct IRInstructionLike {
 
 } // namespace
 
-void issue178_reset_counters() {
+void nodeview_reset_counters() {
     g_passed = 0;
     g_failed = 0;
 }
 
-int issue178_failed_count() {
+int nodeview_failed_count() {
     return g_failed;
 }
 
-void issue178_run_reflect_member_tests() {
+void nodeview_run_reflect_member_tests() {
     constexpr auto members = aura::reflect::reflect_members<NodeViewWire>();
     check(members.size() == 12);
     for (std::size_t i = 0; i < members.size(); ++i) {
@@ -120,7 +120,7 @@ void issue178_run_reflect_member_tests() {
     }
 }
 
-void issue178_run_ir_roundtrip_tests() {
+void nodeview_run_ir_roundtrip_tests() {
     constexpr auto members = aura::reflect::reflect_members<IRInstructionLike>();
     check(members.size() == 12);
 
@@ -146,7 +146,7 @@ void issue178_run_ir_roundtrip_tests() {
     check(pos == buf.size());
 }
 
-int issue178_roundtrip_populated(std::uint32_t id, std::uint32_t tag, std::int64_t int_value,
+int nodeview_roundtrip_populated(std::uint32_t id, std::uint32_t tag, std::int64_t int_value,
                                  double float_value, std::uint32_t sym_id, std::uint32_t line,
                                  std::uint32_t col, std::uint32_t type_id,
                                  const std::uint32_t* children, std::size_t children_count,
@@ -164,7 +164,7 @@ int issue178_roundtrip_populated(std::uint32_t id, std::uint32_t tag, std::int64
     return ok ? 1 : 0;
 }
 
-int issue178_roundtrip_empty(std::size_t* out_bytes) {
+int nodeview_roundtrip_empty(std::size_t* out_bytes) {
     NodeViewWire wire;
     const bool ok = roundtrip_wire(wire, *out_bytes);
     check(ok);
@@ -172,7 +172,7 @@ int issue178_roundtrip_empty(std::size_t* out_bytes) {
     return ok ? 1 : 0;
 }
 
-int issue178_run_stress_iterations(int iterations) {
+int nodeview_run_stress_iterations(int iterations) {
     std::array<std::uint32_t, 3> children = {10, 20, 30};
     std::array<std::uint32_t, 2> params = {100, 200};
     std::array<std::uint32_t, 1> annot = {5};
@@ -193,7 +193,7 @@ int issue178_run_stress_iterations(int iterations) {
     return g_failed > 0 ? 1 : 0;
 }
 
-int issue178_roundtrip_verify_marker(std::uint8_t marker_out) {
+int nodeview_roundtrip_verify_marker(std::uint8_t marker_out) {
     std::array<std::uint32_t, 2> children = {99, 100};
     std::array<std::uint32_t, 3> params = {0xAA, 0xBB, 0xCC};
     std::array<std::uint32_t, 1> annot = {200};

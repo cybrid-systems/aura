@@ -41,4 +41,4 @@
 
 (if (= *fails* 0)
     (begin (display "OK-4797 load defs no-workspace") (newline))
-    (begin (display "FAIL-4797") (newline) (unbound-4797-force-fail)))
+    (begin (display "FAIL-4797") (newline) (unbound-force-fail)))

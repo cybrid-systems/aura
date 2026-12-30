@@ -18,7 +18,7 @@
 ; when the require below runs lazily, the module's first define lands in the
 ; main file's first top-level slot. Keep a throwaway define there; drop it once
 ; #4546 is fixed.
-(define *pad4547* 0)
+(define *caller-pad* 0)
 (define *fails* 0)
 (define (assert! pred msg)
   (if pred
@@ -38,55 +38,55 @@
 ; ── #4547: module loads the workspace, a later module calls into it ──
 (write-file "/tmp/aura4547_wsload.aura"
   (string-append
-    "(export wsload4547:ok)\n"
-    "(define wsload4547:ok #t)\n"
-    "(set-code \"(define wa4547 (lambda (x) (+ x 1000)))\\n(define wb4547 (lambda (x) (+ x 2000)))\\n\")\n"
+    "(export wsload:ok)\n"
+    "(define wsload:ok #t)\n"
+    "(set-code \"(define workspace-loaded (lambda (x) (+ x 1000)))\\n(define top-rebound (lambda (x) (+ x 2000)))\\n\")\n"
     "(eval-current)\n"))
 ; references wb before wa (the issue's trigger order) plus a 2-arg sibling
 (write-file "/tmp/aura4547_caller.aura"
   (string-append
-    "(export c4547:b c4547:a c4547:two)\n"
-    "(define (c4547:b) (wb4547 1))\n"
-    "(define (c4547:a) (wa4547 1))\n"
-    "(define (c4547:two p q) (+ (wa4547 p) q))\n"))
+    "(export caller:b caller:a caller:two)\n"
+    "(define (caller:b) (top-rebound 1))\n"
+    "(define (caller:a) (workspace-loaded 1))\n"
+    "(define (caller:two p q) (+ (workspace-loaded p) q))\n"))
 (require "/tmp/aura4547_wsload.aura" all:)
 (require "/tmp/aura4547_caller.aura" all:)
 
-(check "before: c4547:b" (safe (lambda () (c4547:b))) 2001)
-(check "before: c4547:a" (safe (lambda () (c4547:a))) 1001)
+(check "before: caller:b" (safe (lambda () (caller:b))) 2001)
+(check "before: caller:a" (safe (lambda () (caller:a))) 1001)
 
-(check "rebind wb4547 accepted" (mutate :rebind "wb4547" "(lambda (x) (+ x 3000))" "t4547") #t)
-(check "after rebind: top-level wb4547" (safe (lambda () (wb4547 1))) 3001)
-(check "after rebind: c4547:b sees new wb4547" (safe (lambda () (c4547:b))) 3001)
-(check "after rebind: c4547:a unchanged" (safe (lambda () (c4547:a))) 1001)
-(check "after rebind: c4547:two arity kept" (safe (lambda () (c4547:two 1 5))) 1006)
+(check "rebind top-rebound accepted" (mutate :rebind "top-rebound" "(lambda (x) (+ x 3000))" "t4547") #t)
+(check "after rebind: top-level top-rebound" (safe (lambda () (top-rebound 1))) 3001)
+(check "after rebind: caller:b sees new top-rebound" (safe (lambda () (caller:b))) 3001)
+(check "after rebind: caller:a unchanged" (safe (lambda () (caller:a))) 1001)
+(check "after rebind: caller:two arity kept" (safe (lambda () (caller:two 1 5))) 1006)
 
 (eval-current)
-(check "after eval-current: c4547:b" (safe (lambda () (c4547:b))) 3001)
-(check "after eval-current: c4547:a" (safe (lambda () (c4547:a))) 1001)
+(check "after eval-current: caller:b" (safe (lambda () (caller:b))) 3001)
+(check "after eval-current: caller:a" (safe (lambda () (caller:a))) 1001)
 
 ; atomic-batch path (aura-kernel-sink swap) on the other define
-(mutate :atomic-batch (list (list "mutate:rebind" "wa4547" "(lambda (x) (+ x 5000))" "t4547")))
+(mutate :atomic-batch (list (list "mutate:rebind" "workspace-loaded" "(lambda (x) (+ x 5000))" "t4547")))
 (eval-current)
-(check "batch rebind wa4547: c4547:a" (safe (lambda () (c4547:a))) 5001)
-(check "batch rebind wa4547: c4547:b" (safe (lambda () (c4547:b))) 3001)
-(check "batch rebind wa4547: c4547:two" (safe (lambda () (c4547:two 1 5))) 5006)
+(check "batch rebind workspace-loaded: caller:a" (safe (lambda () (caller:a))) 5001)
+(check "batch rebind workspace-loaded: caller:b" (safe (lambda () (caller:b))) 3001)
+(check "batch rebind workspace-loaded: caller:two" (safe (lambda () (caller:two 1 5))) 5006)
 
 ; different arity rebind must not surface as invalid closure in the module
-(mutate :rebind "wb4547" "(lambda (x) (* x 7))" "t4547")
-(check "rebind wb4547 again: c4547:b" (safe (lambda () (c4547:b))) 7)
+(mutate :rebind "top-rebound" "(lambda (x) (* x 7))" "t4547")
+(check "rebind top-rebound again: caller:b" (safe (lambda () (caller:b))) 7)
 
 ;; snapshot / restore (hot-strategy:heal! rolls a sunk kernel back this way)
-(define sid4547 (mutate :snapshot))
-(mutate :atomic-batch (list (list "mutate:rebind" "wb4547" "(lambda (x) (+ x 9000))" "t4547")))
+(define snapshot-id (mutate :snapshot))
+(mutate :atomic-batch (list (list "mutate:rebind" "top-rebound" "(lambda (x) (+ x 9000))" "t4547")))
 (eval-current)
-(check "batch rebind wb4547: c4547:b" (safe (lambda () (c4547:b))) 9001)
-(check "batch rebind wb4547: c4547:a" (safe (lambda () (c4547:a))) 5001)
-(mutate :restore sid4547)
+(check "batch rebind top-rebound: caller:b" (safe (lambda () (caller:b))) 9001)
+(check "batch rebind top-rebound: caller:a" (safe (lambda () (caller:a))) 5001)
+(mutate :restore snapshot-id)
 (eval-current)
-(check "restore: c4547:b back to old body" (safe (lambda () (c4547:b))) 7)
-(check "restore: c4547:a" (safe (lambda () (c4547:a))) 5001)
-(check "restore: c4547:two" (safe (lambda () (c4547:two 1 5))) 5006)
+(check "restore: caller:b back to old body" (safe (lambda () (caller:b))) 7)
+(check "restore: caller:a" (safe (lambda () (caller:a))) 5001)
+(check "restore: caller:two" (safe (lambda () (caller:two 1 5))) 5006)
 
 (if (= *fails* 0)
     (display "OK-4547 module callers survive rebind\n")

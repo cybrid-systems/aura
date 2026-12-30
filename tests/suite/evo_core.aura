@@ -221,7 +221,7 @@
 (display "AC4b infeasible trial tell/commit\n")
 ; The search's own apply rebinds the live define, so a commit that got past
 ; the feasibility gate would change (score 1) and the last assert says so.
-(define s5319
+(define measured-source
   (evo:search (hash "algo" "mock" "seed" 5319 "budget" 4 "pop" 1
                     "apply" (lambda (st c)
                               (let ((body (string-append "(lambda (x) (* x "
@@ -230,27 +230,27 @@
                                 (if (equal? (mutate:rebind "score" body "t5319") #t)
                                     (begin (eval-current) #t)
                                     #f))))))
-(define bad5319 (evo:candidate "11" (hash "id" "u5319" "target" "score")))
-(define tr5319
-  (evo:trial bad5319
+(define bad-candidate (evo:candidate "11" (hash "id" "measured-unit" "target" "score")))
+(define measured-trial
+  (evo:trial bad-candidate
              (hash "timeout-ms" 40000
                    "apply" (lambda (c) #t)
                    "evaluate" (lambda (c)
                                 (hash "objectives" (hash "fair" 0.0)
                                       "constraints" (hash "reachable" 1.0 "safe" 0.0)
                                       "behavior" (hash "band" 0.0))))))
-(assert! (string=? "infeasible" (hash-ref tr5319 "status" "?"))
+(assert! (string=? "infeasible" (hash-ref measured-trial "status" "?"))
          "violating trial reports infeasible")
-(evo:tell! s5319 (list bad5319) (list tr5319))
-(define m5319 (evo:measured s5319 "u5319"))
-(assert! (hash? m5319) "infeasible trial is still measured")
-(assert! (not (hash-ref m5319 "constraints-unknown" #f))
+(evo:tell! measured-source (list bad-candidate) (list measured-trial))
+(define measured (evo:measured measured-source "measured-unit"))
+(assert! (hash? measured) "infeasible trial is still measured")
+(assert! (not (hash-ref measured "constraints-unknown" #f))
          "no constraints-unknown placeholder")
-(assert! (equal? 1.0 (evo:constraint m5319 "reachable")) "constraints kept")
-(assert! (not (evo:feasible? m5319)) "measured record stays infeasible")
-(define score-5319 (score 1))
-(assert! (not (evo:commit! s5319 bad5319)) "infeasible commit refused")
-(assert! (= score-5319 (score 1)) "live define unchanged by the refusal")
+(assert! (equal? 1.0 (evo:constraint measured "reachable")) "constraints kept")
+(assert! (not (evo:feasible? measured)) "measured record stays infeasible")
+(define measured-score (score 1))
+(assert! (not (evo:commit! measured-source bad-candidate)) "infeasible commit refused")
+(assert! (= measured-score (score 1)) "live define unchanged by the refusal")
 
 ; ═══════════════════════════════════════════════════════════════════
 ; AC5 — reproducible multi-objective run (in-process "3 reruns")
@@ -422,27 +422,27 @@
 ; replaces the live workspace the cases above already checked.
 ; ═══════════════════════════════════════════════════════════════════
 (display "AC8 variadic define survives a trial\n")
-(set-code "(define (f5296 a . rest) (list a rest)) (define (g5296 x) (+ x 1))")
+(set-code "(define (arity-fn a . rest) (list a rest)) (define (objective-fn x) (+ x 1))")
 (eval-current)
-(define before5296 (try (f5296 1 2 3) (catch (e) e)))
-(assert! (equal? before5296 (list 1 (list 2 3))) "variadic before trial")
-(define body5296 "(lambda (x) (+ x 2))")
-(define cand5296 (evo:candidate body5296 (hash "target" "g5296" "thought" "x")))
-(define tr5296
-  (evo:trial cand5296
+(define arity-before (try (arity-fn 1 2 3) (catch (e) e)))
+(assert! (equal? arity-before (list 1 (list 2 3))) "variadic before trial")
+(define candidate-body "(lambda (x) (+ x 2))")
+(define arity-candidate (evo:candidate candidate-body (hash "target" "objective-fn" "thought" "x")))
+(define arity-trial
+  (evo:trial arity-candidate
              (hash "apply" (lambda (c)
-                             (if (eq? (mutate :rebind "g5296" body5296 "t5296") #t)
+                             (if (eq? (mutate :rebind "objective-fn" candidate-body "t5296") #t)
                                  (begin (eval-current) #t)
                                  #f))
                    "evaluate" (lambda (c)
-                                (hash "objectives" (hash "y" (g5296 1))
+                                (hash "objectives" (hash "y" (objective-fn 1))
                                       "constraints" (hash "ok" 0.0)
                                       "behavior" (hash)))
                    "timeout-ms" 60000)))
-(assert! (string=? "ok" (hash-ref tr5296 "status" "?")) "variadic trial status ok")
-(define after5296 (try (f5296 1 2 3) (catch (e) e)))
-(assert! (equal? after5296 (list 1 (list 2 3))) "variadic after trial")
-(assert! (= 2 (g5296 1)) "trial rebind did not leak into the parent")
+(assert! (string=? "ok" (hash-ref arity-trial "status" "?")) "variadic trial status ok")
+(define arity-after (try (arity-fn 1 2 3) (catch (e) e)))
+(assert! (equal? arity-after (list 1 (list 2 3))) "variadic after trial")
+(assert! (= 2 (objective-fn 1)) "trial rebind did not leak into the parent")
 
 ; ═══════════════════════════════════════════════════════════════════
 ; Issue #5314 — a trial that rebinds a define from a module the seed
@@ -455,125 +455,125 @@
 ; Literal paths: require resolves the argument as a module name, not a
 ; variable. file-write runs first; a pre-exec miss is replayed in order.
 (file-write "/tmp/aura5314_suite_leakmod.aura"
-            "(export leak:probe5314 store:push5314 store:get5314)\n(define (leak:probe5314) 100)\n(define box5314 (list))\n(define (store:push5314 x) (set! box5314 (cons x box5314)) x)\n(define (store:get5314) box5314)\n")
+            "(export leak:probe store:push store:get)\n(define (leak:probe) 100)\n(define store-box (list))\n(define (store:push x) (set! store-box (cons x store-box)) x)\n(define (store:get) store-box)\n")
 (file-write "/tmp/aura5314_suite_only.aura"
-            "(export only:probe5314)\n(define (only:probe5314) 50)\n")
-(set-code "(require \"/tmp/aura5314_suite_leakmod.aura\" all:)\n(define (seed-probe5314) (leak:probe5314))\n(define (seed-own5314) 40)\n")
+            "(export only:probe)\n(define (only:probe) 50)\n")
+(set-code "(require \"/tmp/aura5314_suite_leakmod.aura\" all:)\n(define (seed-probe) (leak:probe))\n(define (seed-own) 40)\n")
 (eval-current)
 (require "/tmp/aura5314_suite_leakmod.aura" all:)
-(assert! (= 100 (leak:probe5314)) "module probe before trial")
-(assert! (= 100 (seed-probe5314)) "seed probe before trial")
-(define fp5314 (evo:source-fingerprint))
-(define tr5314
-  (evo:trial (evo:candidate "(define (leak:probe5314) 999)"
-                            (hash "target" "leak:probe5314" "thought" "leak"))
+(assert! (= 100 (leak:probe)) "module probe before trial")
+(assert! (= 100 (seed-probe)) "seed probe before trial")
+(define source-fp (evo:source-fingerprint))
+(define leak-trial
+  (evo:trial (evo:candidate "(define (leak:probe) 999)"
+                            (hash "target" "leak:probe" "thought" "leak"))
              (hash "apply" (lambda (c)
-                             (if (eq? (mutate:rebind "leak:probe5314"
+                             (if (eq? (mutate:rebind "leak:probe"
                                                      (hash-ref c "genome" "")
                                                      "t5314")
                                       #t)
                                  (begin (eval-current) #t)
                                  #f))
                    "evaluate" (lambda (c)
-                                (hash "objectives" (hash "v" (leak:probe5314))
+                                (hash "objectives" (hash "v" (leak:probe))
                                       "constraints" (hash "ok" 0.0)
-                                      "behavior" (hash "seen" (leak:probe5314))))
+                                      "behavior" (hash "seen" (leak:probe))))
                    "timeout-ms" 60000)))
-(assert! (string=? "ok" (hash-ref tr5314 "status" "?")) "module trial status ok")
-(assert! (eq? (hash-ref tr5314 "live-unchanged" #f) #t) "module trial live-unchanged")
-(assert! (= (hash-ref tr5314 "live-before" 0) (hash-ref tr5314 "live-after" 1))
+(assert! (string=? "ok" (hash-ref leak-trial "status" "?")) "module trial status ok")
+(assert! (eq? (hash-ref leak-trial "live-unchanged" #f) #t) "module trial live-unchanged")
+(assert! (= (hash-ref leak-trial "live-before" 0) (hash-ref leak-trial "live-after" 1))
          "module trial fingerprint unchanged")
-(assert! (= fp5314 (evo:source-fingerprint)) "live fingerprint still the pre-trial value")
-(assert! (= 999 (hash-ref (hash-ref tr5314 "behavior" (hash)) "seen" 0))
+(assert! (= source-fp (evo:source-fingerprint)) "live fingerprint still the pre-trial value")
+(assert! (= 999 (hash-ref (hash-ref leak-trial "behavior" (hash)) "seen" 0))
          "candidate body ran inside the trial")
-(define after5314 (try (leak:probe5314) (catch (e) e)))
-(assert! (equal? after5314 100) "module probe restored after trial")
-(define seed-after5314 (try (seed-probe5314) (catch (e) e)))
-(assert! (equal? seed-after5314 100) "seed probe still calls the restored module")
+(define leak-after (try (leak:probe) (catch (e) e)))
+(assert! (equal? leak-after 100) "module probe restored after trial")
+(define seed-after (try (seed-probe) (catch (e) e)))
+(assert! (equal? seed-after 100) "seed probe still calls the restored module")
 
 ; Rebind the closure that closes over the module box. The candidate
 ; body is a constant so it can be eval'd from the workspace (the box
 ; is not exported). After discard the live binding is the original
 ; closure: it is still callable and still updates the box.
 (display "AC9b module closure stays callable\n")
-(define tr5314s
-  (evo:trial (evo:candidate "(define (store:push5314 x) 999)"
-                            (hash "target" "store:push5314" "thought" "box"))
+(define leak-trial-seed
+  (evo:trial (evo:candidate "(define (store:push x) 999)"
+                            (hash "target" "store:push" "thought" "box"))
              (hash "apply" (lambda (c)
-                             (if (eq? (mutate:rebind "store:push5314"
+                             (if (eq? (mutate:rebind "store:push"
                                                      (hash-ref c "genome" "")
                                                      "t5314s")
                                       #t)
                                  (begin (eval-current) #t)
                                  #f))
                    "evaluate" (lambda (c)
-                                (hash "objectives" (hash "v" (store:push5314 1))
+                                (hash "objectives" (hash "v" (store:push 1))
                                       "constraints" (hash "ok" 0.0)
-                                      "behavior" (hash "seen" (store:push5314 1))))
+                                      "behavior" (hash "seen" (store:push 1))))
                    "timeout-ms" 60000)))
-(assert! (string=? "ok" (hash-ref tr5314s "status" "?")) "closure trial status ok")
-(assert! (= 999 (hash-ref (hash-ref tr5314s "behavior" (hash)) "seen" 0))
+(assert! (string=? "ok" (hash-ref leak-trial-seed "status" "?")) "closure trial status ok")
+(assert! (= 999 (hash-ref (hash-ref leak-trial-seed "behavior" (hash)) "seen" 0))
          "candidate closure ran inside the trial")
-(define push5314 (try (store:push5314 7) (catch (e) e)))
-(assert! (equal? push5314 7) "original store:push still callable")
-(define got5314 (try (store:get5314) (catch (e) e)))
-(assert! (and (pair? got5314) (equal? (car got5314) 7)) "original store:push still updates the box")
+(define store-push-result (try (store:push 7) (catch (e) e)))
+(assert! (equal? store-push-result 7) "original store:push still callable")
+(define store-got (try (store:get) (catch (e) e)))
+(assert! (and (pair? store-got) (equal? (car store-got) 7)) "original store:push still updates the box")
 
 ; A define that lives in the seed itself still rolls back.
-(define tr5314o
-  (evo:trial (evo:candidate "(define (seed-own5314) 999)"
-                            (hash "target" "seed-own5314" "thought" "own"))
+(define leak-trial-store
+  (evo:trial (evo:candidate "(define (seed-own) 999)"
+                            (hash "target" "seed-own" "thought" "own"))
              (hash "apply" (lambda (c)
-                             (if (eq? (mutate:rebind "seed-own5314"
+                             (if (eq? (mutate:rebind "seed-own"
                                                      (hash-ref c "genome" "")
                                                      "t5314o")
                                       #t)
                                  (begin (eval-current) #t)
                                  #f))
                    "evaluate" (lambda (c)
-                                (hash "objectives" (hash "v" (seed-own5314))
+                                (hash "objectives" (hash "v" (seed-own))
                                       "constraints" (hash "ok" 0.0)
-                                      "behavior" (hash "seen" (seed-own5314))))
+                                      "behavior" (hash "seen" (seed-own))))
                    "timeout-ms" 60000)))
-(assert! (string=? "ok" (hash-ref tr5314o "status" "?")) "seed define trial status ok")
-(assert! (= 999 (hash-ref (hash-ref tr5314o "behavior" (hash)) "seen" 0))
+(assert! (string=? "ok" (hash-ref leak-trial-store "status" "?")) "seed define trial status ok")
+(assert! (= 999 (hash-ref (hash-ref leak-trial-store "behavior" (hash)) "seen" 0))
          "seed define candidate ran inside the trial")
-(assert! (= 40 (seed-own5314)) "seed define restored after trial")
+(assert! (= 40 (seed-own)) "seed define restored after trial")
 
 ; A module the script requires and the seed does not. The child may
 ; rebind it; the live binding is still the original after the trial.
 (require "/tmp/aura5314_suite_only.aura" all:)
-(assert! (= 50 (only:probe5314)) "script-only module before trial")
-(define tr5314b
-  (evo:trial (evo:candidate "(define (only:probe5314) 999)"
-                            (hash "target" "only:probe5314" "thought" "only"))
+(assert! (= 50 (only:probe)) "script-only module before trial")
+(define leak-trial-live
+  (evo:trial (evo:candidate "(define (only:probe) 999)"
+                            (hash "target" "only:probe" "thought" "only"))
              (hash "apply" (lambda (c)
-                             (if (eq? (mutate:rebind "only:probe5314"
+                             (if (eq? (mutate:rebind "only:probe"
                                                      (hash-ref c "genome" "")
                                                      "t5314b")
                                       #t)
                                  (begin (eval-current) #t)
                                  #f))
                    "evaluate" (lambda (c)
-                                (hash "objectives" (hash "v" (only:probe5314))
+                                (hash "objectives" (hash "v" (only:probe))
                                       "constraints" (hash "ok" 0.0)
-                                      "behavior" (hash "seen" (only:probe5314))))
+                                      "behavior" (hash "seen" (only:probe))))
                    "timeout-ms" 60000)))
-(assert! (string=? "ok" (hash-ref tr5314b "status" "?")) "script-only trial status ok")
-(assert! (= 999 (hash-ref (hash-ref tr5314b "behavior" (hash)) "seen" 0))
+(assert! (string=? "ok" (hash-ref leak-trial-live "status" "?")) "script-only trial status ok")
+(assert! (= 999 (hash-ref (hash-ref leak-trial-live "behavior" (hash)) "seen" 0))
          "script-only candidate ran inside the trial")
-(define only-after5314 (try (only:probe5314) (catch (e) e)))
-(assert! (equal? only-after5314 50) "script-only module did not leak")
+(define only-after (try (only:probe) (catch (e) e)))
+(assert! (equal? only-after 50) "script-only module did not leak")
 
 ; A live rebind of the imported name sticks, and the workspace source
 ; fingerprint moves because the define is now on the root flat. Keep
 ; this last: later restores must not wipe it.
-(define fp-live5314 (evo:source-fingerprint))
-(define live-rb5314 (mutate:rebind "leak:probe5314" "(define (leak:probe5314) 999)" "live5314"))
-(assert! (eq? live-rb5314 #t) "live rebind of the imported name")
+(define fp-live (evo:source-fingerprint))
+(define live-rebind (mutate:rebind "leak:probe" "(define (leak:probe) 999)" "live5314"))
+(assert! (eq? live-rebind #t) "live rebind of the imported name")
 (eval-current)
-(assert! (= 999 (leak:probe5314)) "live rebind sticks")
-(assert! (not (= fp-live5314 (evo:source-fingerprint))) "live rebind changes the fingerprint")
+(assert! (= 999 (leak:probe)) "live rebind sticks")
+(assert! (not (= fp-live (evo:source-fingerprint))) "live rebind changes the fingerprint")
 (file-delete "/tmp/aura5314_suite_leakmod.aura")
 (file-delete "/tmp/aura5314_suite_only.aura")
 

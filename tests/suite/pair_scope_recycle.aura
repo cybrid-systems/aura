@@ -65,14 +65,14 @@
 ; while the accumulator chain lives only in the native frame, then the
 ; interpreted caller traverses it. A missing root would collect the chain
 ; or make the sum diverge.
-(define (build-list-5749 n)
+(define (build-list n)
   (let loop ((i 0) (acc '()))
     (if (>= i n) acc (loop (+ i 1) (cons i acc)))))
 
-(define (sum-list-5749 xs acc)
-  (if (null? xs) acc (sum-list-5749 (cdr xs) (+ acc (car xs)))))
+(define (sum-list xs acc)
+  (if (null? xs) acc (sum-list (cdr xs) (+ acc (car xs)))))
 
 (test-case "pair-scope:native list survives allocation-seam GC"
   (hash "issue" 5749 "tags" (list "jit" "gc"))
-  (check (= 44999850000 (sum-list-5749 (build-list-5749 300000) 0))))
+  (check (= 44999850000 (sum-list (build-list 300000) 0))))
 

@@ -51,70 +51,70 @@
 ; (query :op) reads. (mutate :op) writes. The old prefixes are unbound.
 ; A short op names one primitive. Failures exit 1.
 
-(define fails5009 0)
-(define (ok5009 cond name)
+(define query-fails 0)
+(define (query-ok cond name)
   (if cond
       #t
-      (begin (set! fails5009 (+ fails5009 1))
+      (begin (set! query-fails (+ query-fails 1))
              (display "FAIL-5009 ") (display name) (newline))))
 
-(define (raised5009 thunk)
-  (eq? (try (thunk) (catch (caught) 'raised-5009)) 'raised-5009))
+(define (raised? thunk)
+  (eq? (try (thunk) (catch (caught) 'raised)) 'raised))
 
 ; An unknown op is a bad-arg pair, not a thrown error. try returns that pair.
-(define (bad-op-5009 thunk)
+(define (bad-op thunk)
   (let ((v (try (thunk) (catch (caught) caught))))
     (and (pair? v) (equal? (car v) "bad-arg"))))
 
 (set-code "(define (f x) x)")
 
-(ok5009 (integer? (query :generation)) "query :generation reads")
-(ok5009 (equal? (query "qr:generation") (query :generation))
+(query-ok (integer? (query :generation)) "query :generation reads")
+(query-ok (equal? (query "qr:generation") (query :generation))
         "string op is the query: name")
-(ok5009 (integer? (query :memory-used)) "query :memory-used reads")
-(ok5009 (integer? (query :memory-limit)) "query :memory-limit reads")
-(ok5009 (not (raised5009 (lambda () (query :validate-nodes)))) "query :validate-nodes runs")
+(query-ok (integer? (query :memory-used)) "query :memory-used reads")
+(query-ok (integer? (query :memory-limit)) "query :memory-limit reads")
+(query-ok (not (raised? (lambda () (query :validate-nodes)))) "query :validate-nodes runs")
 
-(ok5009 (raised5009 (lambda () (ast:generation))) "ast:generation is unbound")
-(ok5009 (raised5009 (lambda () (ast:snapshot "nope"))) "ast:snapshot is unbound")
-(ok5009 (raised5009 (lambda () (workspace:memory-used))) "workspace:memory-used is unbound")
-(ok5009 (let ((v (try (query "ast:generation") (catch (caught) caught))))
+(query-ok (raised? (lambda () (ast:generation))) "ast:generation is unbound")
+(query-ok (raised? (lambda () (ast:snapshot "nope"))) "ast:snapshot is unbound")
+(query-ok (raised? (lambda () (workspace:memory-used))) "workspace:memory-used is unbound")
+(query-ok (let ((v (try (query "ast:generation") (catch (caught) caught))))
           (and (pair? v) (equal? (car v) "no-prim")))
         "retired string op is not a query")
 
 ; Snapshot and restore are writes. A read must not checkpoint or roll back.
-(define before5009 (query :code))
-(ok5009 (bad-op-5009 (lambda () (query :snapshot))) "query :snapshot is unknown")
-(ok5009 (equal? (query :code) before5009) "query :snapshot did not edit the workspace")
-(define sid5009 (mutate :snapshot "algebra"))
-(ok5009 (integer? sid5009) "mutate :snapshot returns an id")
+(define code-before (query :code))
+(query-ok (bad-op (lambda () (query :snapshot))) "query :snapshot is unknown")
+(query-ok (equal? (query :code) code-before) "query :snapshot did not edit the workspace")
+(define snapshot-id (mutate :snapshot "algebra"))
+(query-ok (integer? snapshot-id) "mutate :snapshot returns an id")
 (mutate :rebind "f" "(lambda (x) (+ x 1))" "bump")
-(ok5009 (not (equal? (query :code) before5009)) "rebind changed the code")
-(ok5009 (eq? (mutate :restore sid5009) #t) "mutate :restore rolls back")
-(ok5009 (equal? (query :code) before5009) "code is the snapshot again")
-(ok5009 (bad-op-5009 (lambda () (query :restore sid5009))) "query :restore is unknown")
+(query-ok (not (equal? (query :code) code-before)) "rebind changed the code")
+(query-ok (eq? (mutate :restore snapshot-id) #t) "mutate :restore rolls back")
+(query-ok (equal? (query :code) code-before) "code is the snapshot again")
+(query-ok (bad-op (lambda () (query :restore snapshot-id))) "query :restore is unknown")
 
 ; The scheduler is not a query or mutate op.
-(ok5009 (bad-op-5009 (lambda () (query :spawn))) "query :spawn is not fiber:spawn")
-(ok5009 (bad-op-5009 (lambda () (query :yield))) "query :yield is not fiber:yield")
-(ok5009 (bad-op-5009 (lambda () (mutate :cancel 1))) "mutate :cancel is not fiber:cancel")
+(query-ok (bad-op (lambda () (query :spawn))) "query :spawn is not fiber:spawn")
+(query-ok (bad-op (lambda () (query :yield))) "query :yield is not fiber:yield")
+(query-ok (bad-op (lambda () (mutate :cancel 1))) "mutate :cancel is not fiber:cancel")
 
 ; One short name, one shape. The pair-shaped ref is its own op.
-(ok5009 (not (equal? (query :stable-ref 0) (query :stable-ref-pair 0)))
+(query-ok (not (equal? (query :stable-ref 0) (query :stable-ref-pair 0)))
         "query :stable-ref is not the pair shape")
-(ok5009 (bad-op-5009 (lambda () (mutate :stable-ref 0)))
+(query-ok (bad-op (lambda () (mutate :stable-ref 0)))
         "mutate :stable-ref is not a second shape")
 
 (let ((sid (mutate :snapshot "algebra-diff")))
-  (ok5009 (pair? (query :diff sid)) "query :diff is the line-pair read")
-  (ok5009 (equal? (query :diff sid) (query "qr:diff" sid)) "query:diff string form")
-  (ok5009 (hash? (query :mutation-log-summary)) "mutation-log summary is its own op"))
+  (query-ok (pair? (query :diff sid)) "query :diff is the line-pair read")
+  (query-ok (equal? (query :diff sid) (query "qr:diff" sid)) "query:diff string form")
+  (query-ok (hash? (query :mutation-log-summary)) "mutation-log summary is its own op"))
 
-(define badq (try (query :no-such-op-5009) (catch (caught) caught)))
-(ok5009 (and (pair? badq) (equal? (car badq) "bad-arg")) "query rejects unknown op")
-(define badm (try (mutate :no-such-op-5009) (catch (caught) caught)))
-(ok5009 (and (pair? badm) (equal? (car badm) "bad-arg")) "mutate rejects unknown op")
+(define badq (try (query :no-such-op) (catch (caught) caught)))
+(query-ok (and (pair? badq) (equal? (car badq) "bad-arg")) "query rejects unknown op")
+(define badm (try (mutate :no-such-op) (catch (caught) caught)))
+(query-ok (and (pair? badm) (equal? (car badm) "bad-arg")) "mutate rejects unknown op")
 
-(if (= fails5009 0)
+(if (= query-fails 0)
     (display "OK-5009 one read verb, one write verb\n")
     (exit 1))

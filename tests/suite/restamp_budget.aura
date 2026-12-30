@@ -29,18 +29,18 @@
 ; ── AC1: repeated restamp cycles lose nothing ───────────────────────────────
 ; set-code replaces the whole source, so each cycle is evaluated on its own;
 ; what must survive the restamp is the TREE the cycle just built.
-(set-code "(define (f4633 x) (+ x 1))")
+(set-code "(define (cycle-one-fn x) (+ x 1))")
 (eval-current)
 (define n1 (ast:node-count))
 (assert! (> n1 0) "AC1: first eval-current built nodes")
-(assert! (= (f4633 3) 4) "AC1: cycle-1 definition resolves")
+(assert! (= (cycle-one-fn 3) 4) "AC1: cycle-1 definition resolves")
 
-(set-code "(define (g4633 x) (* x 2)) (define h4633 9)")
+(set-code "(define (cycle-two-fn x) (* x 2)) (define cycle-two-value 9)")
 (eval-current)
 (define n2 (ast:node-count))
 (assert! (> n2 n1) "AC1: second restamp cycle grew the tree, losing nothing")
-(assert! (= (g4633 4) 8) "AC1: cycle-2 definition resolves after the restamp")
-(assert! (= h4633 9) "AC1: cycle-2 value binding resolves after the restamp")
+(assert! (= (cycle-two-fn 4) 8) "AC1: cycle-2 definition resolves after the restamp")
+(assert! (= cycle-two-value 9) "AC1: cycle-2 value binding resolves after the restamp")
 
 ; ── AC2: restamp budget surface readable, Soft/unlimited default ───────────
 (define h (engine:metrics "query:mutation-boundary-hold-stats"))
@@ -73,7 +73,7 @@
 
 ; the tree is still whole after all of the above
 (assert! (= (ast:node-count) n2) "AC3: node count unchanged by the wire round-trips")
-(assert! (= (g4633 5) 10) "AC3: definitions still callable after the round-trips")
+(assert! (= (cycle-two-fn 5) 10) "AC3: definitions still callable after the round-trips")
 
 (if (= *fails* 0)
     (begin (display "OK-4633 restamp-path stack-safety + no data loss\n"))

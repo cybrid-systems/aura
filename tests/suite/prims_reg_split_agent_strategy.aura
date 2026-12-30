@@ -6,7 +6,7 @@
 (require "std/io" all:)
 (require "std/workspace" all:)
 
-(set-code "(define probe5033d 1)") (eval-current)
+(set-code "(define probe-agent 1)") (eval-current)
 
 (define fails 0)
 (define (check pred msg)
@@ -27,10 +27,10 @@
 (check (integer? (hash-ref sstats "escalations")) "stats escalations")
 
 ;; ── synthesize parts: templates (register / fill) ────────────────────
-(check (synthesize:register-template "double5033d"
+(check (synthesize:register-template "double-template"
          "(define (double-{name} x) (* 2 x))" "name")
        "synthesize:register-template")
-(check (synthesize:fill "double5033d" "val") "synthesize:fill")
+(check (synthesize:fill "double-template" "val") "synthesize:fill")
 
 ;; ── strategy parts: intend bookkeeping ───────────────────────────────
 (define ih (intend-history))
@@ -53,7 +53,7 @@
 
 (check (hash? (orch:agent-directory)) "orch:agent-directory")
 
-(define sc (orch:scope-spawn "probe5033d"))
+(define sc (orch:scope-spawn "probe-agent"))
 (check (hash? sc) "orch:scope-spawn hash")
 (check (eq? #t (hash-ref sc "ok")) "orch:scope-spawn ok")
 (define sj (orch:scope-join-all))
