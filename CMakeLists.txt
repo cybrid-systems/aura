@@ -6059,3 +6059,42 @@ add_dependencies(all_domain_test_targets test_type_registry_checkpoint)
 # scheduler-hook evaluator on a destroyed private Evaluator.
 aura_add_domain_test(test_offload_query_evaluator)
 add_dependencies(all_domain_test_targets test_offload_query_evaluator)
+
+# Issue #6346: FlatAST soa_write_epoch_ seqlock read/write fences.
+aura_add_domain_test(test_ast_seqlock_memory_order)
+aura_domain_test_link_light(test_ast_seqlock_memory_order)
+add_dependencies(all_domain_test_targets test_ast_seqlock_memory_order)
+
+# Issue #6347: JIT FFI fast-slot descriptor seqlock + atomic payload.
+aura_add_domain_test(test_jit_ffi_fast_desc_concurrency)
+aura_domain_test_link_light(test_jit_ffi_fast_desc_concurrency)
+add_dependencies(all_domain_test_targets test_jit_ffi_fast_desc_concurrency)
+
+# Issue #6348: park/wake Dekker fences + offload early-break Running restore.
+aura_add_domain_test(test_park_handoff_memory_order)
+target_sources(test_park_handoff_memory_order PRIVATE
+    src/offload/offload_pool.cpp
+    src/offload/offload_service.cpp
+    src/offload/offload_quota.cpp)
+aura_domain_test_link_light(test_park_handoff_memory_order)
+add_dependencies(all_domain_test_targets test_park_handoff_memory_order)
+
+# Issue #6349: provenance occupancy ring multi-writer seqlock.
+aura_add_domain_test(test_provenance_occupancy_ring_concurrency)
+aura_domain_test_link_light(test_provenance_occupancy_ring_concurrency)
+add_dependencies(all_domain_test_targets test_provenance_occupancy_ring_concurrency)
+
+# Issue #6350: bus shared-memory image seqlock.
+aura_add_domain_test(test_bus_image_seqlock_concurrency)
+aura_domain_test_link_light(test_bus_image_seqlock_concurrency)
+add_dependencies(all_domain_test_targets test_bus_image_seqlock_concurrency)
+
+# Issue #6351: occurrence persist seqlock multi-writer + rehydrate copy.
+aura_add_domain_test(test_occurrence_persist_seqlock_concurrency)
+aura_domain_test_link_light(test_occurrence_persist_seqlock_concurrency)
+add_dependencies(all_domain_test_targets test_occurrence_persist_seqlock_concurrency)
+
+# Issue #6352: Evaluator raw back-pointer atomic pins + acquire fence.
+aura_add_domain_test(test_evaluator_pin_seqlock)
+aura_domain_test_link_light(test_evaluator_pin_seqlock)
+add_dependencies(all_domain_test_targets test_evaluator_pin_seqlock)

@@ -6,6 +6,8 @@
 
 #include "test_harness.hpp"
 
+#include "core/atomic_fence_port.h"
+
 #include <atomic>
 #include <bit>
 #include <cstdint>
@@ -53,7 +55,7 @@ static std::int64_t seqlock_torn_reads(CompilerService& cs) {
         double gen = 0.0;
         while (!stop.load(std::memory_order_relaxed)) {
             seq.store(seq.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
-            std::atomic_thread_fence(std::memory_order_release);
+            aura::util::thread_fence(std::memory_order_release);
             gen += 1.0;
             const auto bits = std::bit_cast<std::uint64_t>(gen);
             for (int k = 1; k <= 64; ++k)

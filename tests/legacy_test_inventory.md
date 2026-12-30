@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1036 | Preferred destination suites |
-| **Total scanned** | **1036** | |
+| `tests/core/test_*.cpp` | 1043 | Preferred destination suites |
+| **Total scanned** | **1043** | |
 
 ### Related artifacts
 
@@ -36,14 +36,14 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 124 | 124 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 284 | 284 | P0 — high volume; strong domain suite foothold |
-| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 124 | 124 | P1 — domain suite already collapses many obs gates |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 286 | 286 | P0 — high volume; strong domain suite foothold |
+| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 125 | 125 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 65 | 65 | P1 — domain hygiene suite exists |
-| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 93 | 93 | P2 — link-profile heavy; migrate AC smoke first |
-| `shape_soa` | Shape / SoA / column layout | 0 | 0 | 59 | 59 | P2 — small-medium; soa_batch precedent |
-| `observability` | Observability / metrics / query:*-stats | 0 | 0 | 156 | 156 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 96 | 96 | P3 — review case-by-case |
+| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 94 | 94 | P2 — link-profile heavy; migrate AC smoke first |
+| `shape_soa` | Shape / SoA / column layout | 0 | 0 | 60 | 60 | P2 — small-medium; soa_batch precedent |
+| `observability` | Observability / metrics / query:*-stats | 0 | 0 | 157 | 157 | P2 — often thin schema probes; collapse into obs matrix |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 97 | 97 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -249,6 +249,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_ast_concurrency.cpp`
 - `tests/core/test_ast_ops_stats_workspace_lock.cpp`
 - `tests/reflect/test_ast_pod_reflect_b3.cpp`
+- `tests/core/test_ast_seqlock_memory_order.cpp`
 - `tests/compiler/test_ast_unparse.cpp`
 - `tests/compiler/test_ast_workspace_modules.cpp`
 - `tests/compiler/test_atomic_batch_core_batch.cpp`
@@ -312,6 +313,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_bus_golden.cpp`
 - `tests/compiler/test_bus_host.cpp`
 - `tests/compiler/test_bus_image.cpp`
+- `tests/compiler/test_bus_image_seqlock_concurrency.cpp`
 - `tests/compiler/test_bus_keep_apply.cpp`
 - `tests/compiler/test_bus_multi_peer.cpp`
 - `tests/compiler/test_bus_multi_target.cpp`
@@ -496,6 +498,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_eval_parse_error_face.cpp`
 - `tests/compiler/test_eval_quoted_datum.cpp`
 - `tests/compiler/test_eval_relower_hotpath.cpp`
+- `tests/compiler/test_evaluator_pin_seqlock.cpp`
 - `tests/compiler/test_evo_speculative.cpp`
 - `tests/compiler/test_evolution_audit_decision_forensic.cpp`
 - `tests/compiler/test_exhausted_min_dirty_reemit.cpp`
@@ -661,6 +664,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_jit_deferred_reclaim_concurrent.cpp`
 - `tests/compiler/test_jit_disk_cache.cpp`
 - `tests/compiler/test_jit_dual_string_heap.cpp`
+- `tests/compiler/test_jit_ffi_fast_desc_concurrency.cpp`
 - `tests/compiler/test_jit_full_opcode_coverage.cpp`
 - `tests/compiler/test_jit_interpreter_equivalence_oracle.cpp`
 - `tests/compiler/test_jit_macro_deopt_hygiene.cpp`
@@ -835,6 +839,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_occurrence_goal_vacuous_solve_prevent.cpp`
 - `tests/compiler/test_occurrence_mutate_narrowing.cpp`
 - `tests/compiler/test_occurrence_persist_rehydrate.cpp`
+- `tests/compiler/test_occurrence_persist_seqlock_concurrency.cpp`
 - `tests/compiler/test_occurrence_provenance_chain_completeness.cpp`
 - `tests/compiler/test_occurrence_typing_blame_post_mutate_recovery.cpp`
 - `tests/compiler/test_occurrence_typing_blame_post_mutate_task2.cpp`
@@ -874,6 +879,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_param_annot_mutation_contract.cpp`
 - `tests/core/test_param_begin_count_publish.cpp`
 - `tests/core/test_param_data_mutation_contract.cpp`
+- `tests/serve/test_park_handoff_memory_order.cpp`
 - `tests/compiler/test_partial_cone_cap.cpp`
 - `tests/compiler/test_partial_cone_commit_gate.cpp`
 - `tests/compiler/test_partial_cs_single_source.cpp`
@@ -939,6 +945,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_prompt6_linear_jit_l2_post_invalidate_arena_gc.cpp`
 - `tests/compiler/test_propagate_marker_cycle_guard.cpp`
 - `tests/compiler/test_provenance_blame_hygiene.cpp`
+- `tests/core/test_provenance_occupancy_ring_concurrency.cpp`
 - `tests/compiler/test_published_snapshot.cpp`
 - `tests/compiler/test_pure_init_snapshot.cpp`
 - `tests/compiler/test_qq_unwrap_targeted_restamp.cpp`
@@ -1391,13 +1398,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_lambda_define_cache.cpp` (—) [domain_suite, theme_compiler] — set per workspace epoch so tw_tier_binding_ok cannot O(n)-scan the flat
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (284)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (286)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (284)
+#### domain/ (286)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/compiler/test_adaptive_runtime.cpp` (—) [domain_suite, theme_compiler] — Issue #6032: selective invalidation keeps unrelated units and halves heat.
@@ -1491,6 +1498,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_edsl_validate_or_refresh.cpp` (—) [domain_suite, theme_compiler] — AC1: query:children/node/parent/*-stable/node-marker/node-provenance
 - `tests/compiler/test_envframe_dualpath_stale_closed_loop.cpp` (—) [domain_suite, theme_compiler] — Issue #417/#418/#543/#602 (#1978 renamed): issue# moved from filename to header.
 - `tests/reflect/test_error_kind_names_wire.cpp` (—) [domain_suite, theme_reflect] — Wire C1 into business: P2996 validates name tables used by
+- `tests/compiler/test_evaluator_pin_seqlock.cpp` (—) [domain_suite, theme_compiler] — load the raw back-pointer atomically and acquire-fence between the pointer
 - `tests/compiler/test_evolution_audit_decision_forensic.cpp` (—) [large, domain_suite, theme_compiler] — AC1: additive forensic-source enum (stable int)
 - `tests/compiler/test_exhausted_min_dirty_reemit.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Continuous Defuse fail to exhaust → force-JIT mask set +
 - `tests/orch/test_failure_policy_bridge.cpp` (—) [large, domain_suite, theme_orch] — Issue #2756 — WorkflowFailurePolicy composition (batch + AgentScope +
@@ -1607,6 +1615,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_production_readiness_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — tests/compiler/test_production_readiness_batch.cpp
 - `tests/compiler/test_production_security_defaults.cpp` (—) [domain_suite, theme_compiler] — AC1: apply_production_security_defaults → Restricted (unset AURA_SANDBOX)
 - `tests/compiler/test_provenance_blame_hygiene.cpp` (—) [domain_suite, theme_compiler] — Issue #1877 (#1978 renamed): issue# moved from filename to header.
+- `tests/core/test_provenance_occupancy_ring_concurrency.cpp` (—) [domain_suite, theme_core] — multi-writer stampers (CAS even->odd), fence the odd marker before payload
 - `tests/compiler/test_query_and_replace_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — Issue #2527: mutate:query-and-replace-batch — first-class sugar
 - `tests/compiler/test_query_by_marker_provenance.cpp` (—) [domain_suite, theme_compiler] — AC1: all 3 individual primitives are registered and return schema=2242
 - `tests/compiler/test_query_mutate_consistency.cpp` (—) [domain_suite, theme_compiler] — test_query_mutate_consistency.cpp — Issue #1374:
@@ -1684,13 +1693,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_rollback_latest.cpp` (—) [domain_suite, theme_compiler] — AC1: source has no second all_mutations() ID walk inside rollback-latest
 - `tests/core/test_workspace_state_lock.cpp` (—) [domain_suite, theme_core] — tests/core/test_workspace_state_lock.cpp — Issue #1994 (F-004), retargeted
 
-### `fiber_orch` — Fiber / orchestration / steal / Guard (124)
+### `fiber_orch` — Fiber / orchestration / steal / Guard (125)
 
 **Target:** tests/core/test_fiber_resume_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P1 — domain suite already collapses many obs gates
 
-#### domain/ (124)
+#### domain/ (125)
 
 - `tests/compiler/test_adaptive_compile_queue.cpp` (—) [small, domain_suite, theme_compiler] — enqueue, >=2 worker threads observed, all jobs completed, bounded queue.
 - `tests/orch/test_agent_apply_mutex.cpp` (—) [large, domain_suite, theme_orch] — AC1: No process-static mutex on orch spawn apply path (grep clean).
@@ -1769,6 +1778,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_orphan_reap_stress.cpp` (—) [domain_suite, theme_serve] — AC1: orphan_mutex_ held for minimal time (just iterate + decide
 - `tests/compiler/test_pair_tlab_lockfree.cpp` (—) [small, domain_suite, theme_compiler] — across evaluator lifetimes, and multi-fiber pair allocation correctness.
 - `tests/serve/test_panic_checkpoint_fiber_resume_safety.cpp` (—) [domain_suite, theme_serve] — test_panic_checkpoint_fiber_resume_safety.cpp — Issue #592:
+- `tests/serve/test_park_handoff_memory_order.cpp` (—) [domain_suite, theme_serve] — (write Intend / publish ready, then read the other side). Without seq_cst
 - `tests/core/test_pcv_tls_default_on.cpp` (—) [domain_suite, theme_core] — AC1: Production default enables TLS; AURA_PCV_TLS=0 / test override off
 - `tests/core/test_pcv_tls_scratch.cpp` (—) [domain_suite, theme_core] — AC1: Soft / default: behavior identical (TLS off → same cow_alloc path)
 - `tests/compiler/test_per_defuse_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_per_defuse_batch.cpp — batch driver for per_defuse_index family.
@@ -1935,13 +1945,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_symbol_eq.cpp` (—) [domain_suite, theme_compiler] — AC1: (eq? 'commit 'commit) → #t  (interned short-str cache)
 - `tests/compiler/test_unquote_splicing_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — AC1: pre_scan cites #2807; unquote-splicing boundary + metric
 
-### `jit_incremental` — JIT / AOT / incremental relower (93)
+### `jit_incremental` — JIT / AOT / incremental relower (94)
 
 **Target:** domain suite for incremental_*; keep heavy JIT in issue bundles
 
 **Priority:** P2 — link-profile heavy; migrate AC smoke first
 
-#### domain/ (93)
+#### domain/ (94)
 
 - `tests/compiler/test_adaptive_cascade_depth_partial_thr.cpp` (—) [domain_suite, theme_compiler] — AC1: After enough samples, high cascade-depth raises the threshold.
 - `tests/compiler/test_adaptive_partial_relower_threshold.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Cold-start stays at default 8 until enough samples
@@ -1998,6 +2008,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_jit_deferred_reclaim_concurrent.cpp` (—) [domain_suite, theme_compiler] — x mutate:rebind / hot-swap recompilation / invalidate x GC stress
 - `tests/compiler/test_jit_disk_cache.cpp` (—) [domain_suite, theme_compiler] — format/checksum validation, atomic concurrent writes, 0600/0700 perms,
 - `tests/compiler/test_jit_dual_string_heap.cpp` (—) [domain_suite, theme_compiler] — AC1: (display (string-append "A" "B")) → AB under default JIT
+- `tests/compiler/test_jit_ffi_fast_desc_concurrency.cpp` (—) [domain_suite, theme_compiler] — relaxed, writers must release-fence the odd sequence marker before payload
 - `tests/compiler/test_jit_full_opcode_coverage.cpp` (—) [domain_suite, theme_compiler] — Issue #1289/#1512/#1658/#427/#532 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_jit_interpreter_equivalence_oracle.cpp` (—) [domain_suite, theme_compiler] — AC1: Oracle is zero-cost when disabled (mode 0/2).
 - `tests/compiler/test_jit_macro_introduced_preserve.cpp` (—) [large, domain_suite, theme_compiler] — AC1: source cites #2022; side-table + FunctionMeta + FlatFunction fields
@@ -2037,16 +2048,17 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workload_adaptive_relower.cpp` (—) [domain_suite, theme_compiler] — AC1: default base=8 compatible with #2032 (no forced signals)
 - `tests/compiler/test_write_string_escape.cpp` (—) [domain_suite, theme_compiler] — AC1: (write "a\"b") → "a\"b" under default JIT path
 
-### `shape_soa` — Shape / SoA / column layout (59)
+### `shape_soa` — Shape / SoA / column layout (60)
 
 **Target:** tests/core/test_soa_batch.cpp (no move needed)
 
 **Priority:** P2 — small-medium; soa_batch precedent
 
-#### domain/ (59)
+#### domain/ (60)
 
 - `tests/compiler/test_apply_closure_envframe_soa.cpp` (—) [large, domain_suite, theme_compiler] — Issue #1365/#1475/#1511/#1626/#1632/#1660 (#1978 renamed): issue# moved from filename to header.
 - `tests/core/test_ast_concurrency.cpp` (—) [domain_suite, theme_core] — Issue #2444 — region_by_sym_dense_ concurrent set_function_region +
+- `tests/core/test_ast_seqlock_memory_order.cpp` (—) [domain_suite, theme_core] — must fence the odd marker before column writes; readers must fence column
 - `tests/compiler/test_ast_unparse.cpp` (—) [domain_suite, theme_compiler] — AC1: unparse callable via aura.core.ast_unparse (no Evaluator import)
 - `tests/core/test_binding_gens_atomic.cpp` (—) [domain_suite, theme_core] — AC1: atomic shared_ptr snapshot for readers
 - `tests/compiler/test_boot_replace_subtree.cpp` (—) [domain_suite, theme_compiler] — AC1: constructing CompilerService runs register_all_primitives
@@ -2105,13 +2117,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_value_tag_hot_path.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Pure is_* (is_fixnum_hot / is_int) match classify; single low2 path
 - `tests/compiler/test_workspace_delete_child.cpp` (—) [domain_suite, theme_compiler] — tests/compiler/test_workspace_delete_child.cpp — Issue #1770: WorkspaceTree delete_child test.
 
-### `observability` — Observability / metrics / query:*-stats (156)
+### `observability` — Observability / metrics / query:*-stats (157)
 
 **Target:** tests/compiler/test_obs_schema_matrix.cpp + tests/compiler/obs_schema_cases.hpp
 
 **Priority:** P2 — often thin schema probes; collapse into obs matrix
 
-#### domain/ (156)
+#### domain/ (157)
 
 - `tests/compiler/test_adaptive_reverify_limit.cpp` (—) [domain_suite, theme_compiler] — Issue #2939 — dep-closure reverify (BFS over var_to_constraints_) to
 - `tests/compiler/test_adt_exhaustiveness_production_hard.cpp` (—) [domain_suite, theme_compiler] — test_adt_exhaustiveness_production_hard.cpp -- source-cite AC for Issue #3559
@@ -2201,6 +2213,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_observability_tier_table.cpp` (—) [obs_named, domain_suite, theme_compiler] — Issue #1670 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_occ_cache_stats_wired.cpp` (—) [domain_suite, theme_compiler] — Issue #1781 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_occurrence_cache_key.cpp` (—) [domain_suite, theme_compiler] — AC1: same shape + epoch → second visit is structural key hit
+- `tests/compiler/test_occurrence_persist_seqlock_concurrency.cpp` (—) [domain_suite, theme_compiler] — writers via CAS even->odd, fence the odd marker before payload writes,
 - `tests/core/test_open_issues_meta_batch.cpp` (—) [batch_driver, domain_suite, theme_core] — Issue #514/#515/#516/#517/#520 (#1978 renamed): issue# moved from filename to header.
 - `tests/orch/test_orch_obs_facade.cpp` (—) [large, domain_suite, theme_orch] — tests/orch/test_orch_obs_facade.cpp
 - `tests/compiler/test_orch_scope_child.cpp` (—) [domain_suite, theme_compiler] — AC1: spawn_child hierarchy + cancel_all top-down propagation
@@ -2270,13 +2283,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (96)
+### `uncategorized` — Uncategorized / mixed (97)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (96)
+#### domain/ (97)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2298,6 +2311,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_bus_evidence_binding.cpp` (—) [domain_suite, theme_compiler] — Issue #5379: candidate evidence five-tuple binding and stale-submit
 - `tests/compiler/test_bus_golden.cpp` (—) [domain_suite, theme_compiler] — Issue #5122: committed golden bus image fixture.
 - `tests/compiler/test_bus_image.cpp` (—) [large, domain_suite, theme_compiler] — Issue #5122: relocatable bus image — golden two-process traversal and
+- `tests/compiler/test_bus_image_seqlock_concurrency.cpp` (—) [domain_suite, theme_compiler] — then release an even generation; readers must verify the generation after
 - `tests/compiler/test_bus_keep_apply.cpp` (—) [domain_suite, theme_compiler] — Issue #5378: KEEP atomically applies the trial's PatchRecord to the
 - `tests/compiler/test_bus_multi_peer.cpp` (—) [domain_suite, theme_compiler] — Issue #5377: bus:host serves multiple peers concurrently. Three real
 - `tests/compiler/test_bus_multi_target.cpp` (—) [domain_suite, theme_compiler] — Issue #5397: the target extension — one worldline rewrites several

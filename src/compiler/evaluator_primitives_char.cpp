@@ -3,6 +3,7 @@
 
 module;
 #include "core/scale_constants.hh"
+#include "core/atomic_fence_port.h"
 
 #include "primitives_detail.h"
 #include "runtime_shared.h"
@@ -1811,7 +1812,7 @@ void RegSplitParts::register_view_consistent_primitive(PrimRegistrar add, Evalua
                     continue;
                 }
                 copy_view(tmp.data(), base, m);
-                std::atomic_thread_fence(std::memory_order_acquire);
+                aura::util::thread_fence(std::memory_order_acquire);
                 const auto s2 = seq.load(std::memory_order_relaxed);
                 if (s1 == s2) {
                     std::memcpy(s.data(), tmp.data(), tmp.size());
