@@ -4125,16 +4125,11 @@ add_test(NAME test_panic_checkpoint_aba COMMAND ./test_panic_checkpoint_aba)
 
 
 
-# Issue #2202: chaos multi-worker mutate × steal × GC × mailbox × panic.
-# DISABLED (#5247, 65643af85): taken off the issue-farm after segfault,
-# double-free, or hang. #2324 re-enabled the yield-under-mutation tests
-# and did not re-enable this target. Listed in cmake/AuraUnbuiltTests.cmake.
-# Do not add it to all_domain_test_targets without a timeout.
-# aura_add_domain_test(test_chaos_fiber_mutation_gc_mailbox)
-
-# aura_domain_test_link_llvm_jit(test_chaos_fiber_mutation_gc_mailbox)
-
-# add_dependencies(all_domain_test_targets test_chaos_fiber_mutation_gc_mailbox)
+# Issue #2202 / #6334: chaos multi-worker mutate × steal × GC × mailbox × panic.
+aura_add_domain_test(test_chaos_fiber_mutation_gc_mailbox)
+aura_domain_test_link_llvm_jit(test_chaos_fiber_mutation_gc_mailbox)
+set_tests_properties(test_chaos_fiber_mutation_gc_mailbox_verification PROPERTIES TIMEOUT 180)
+add_dependencies(all_domain_test_targets test_chaos_fiber_mutation_gc_mailbox)
 
 
 

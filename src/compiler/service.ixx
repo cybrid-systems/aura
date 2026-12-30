@@ -6794,7 +6794,16 @@ public:
         std::atomic<bool> upgrading{false};
         std::atomic<bool> force_tier2{false};
         std::vector<std::pair<std::uint32_t, std::int64_t>> spec_const_args;
+        mutable std::mutex adaptive_key_mu;
         adaptive::UnitKey adaptive_key;
+        [[nodiscard]] adaptive::UnitKey load_adaptive_key() const noexcept {
+            std::scoped_lock<std::mutex> lk(adaptive_key_mu);
+            return adaptive_key;
+        }
+        void store_adaptive_key(const adaptive::UnitKey& key) noexcept {
+            std::scoped_lock<std::mutex> lk(adaptive_key_mu);
+            adaptive_key = key;
+        }
         std::uint32_t local_count = 0;
         std::uint32_t arg_count = 0;
         std::uint32_t self_cell = UINT32_MAX; // evaluator cell the body reads for self
@@ -6958,8 +6967,8 @@ public:
                         std::scoped_lock<std::mutex> lk(mu_);
                         if (pending_ > 0)
                             --pending_;
+                        idle_cv_.notify_all();
                     }
-                    idle_cv_.notify_all();
                 });
             if (!accepted) {
                 if (slot)
@@ -6971,8 +6980,8 @@ public:
                     std::scoped_lock<std::mutex> lk(mu_);
                     if (pending_ > 0)
                         --pending_;
+                    idle_cv_.notify_all();
                 }
-                idle_cv_.notify_all();
             }
         }
         // Test / bench hook: wait until this worker's queue is drained.
@@ -7204,7 +7213,7 @@ public:
                     }
                 }
                 if (p != nullptr) {
-                    job->slot->adaptive_key = job->adaptive_key;
+                    job->slot->store_adaptive_key(job->adaptive_key);
                     job->slot->spec_const_args = job->spec_const_args;
                     adaptive::trace_event("compile", job->name);
                     adaptive::trace_event(job->adaptive_key.tier >= 2 ? "tier2" : "tier1",
@@ -8926,9 +8935,9 @@ public:
             if (s.tier.load(std::memory_order_acquire) >= 2 ||
                 s.upgrading.load(std::memory_order_acquire))
                 return;
-            if (!adaptive::storm_check(s.adaptive_key, adaptive::adaptive_now_ms()).allow)
-                return;
             if (s.native_calls.load(std::memory_order_relaxed) < ::aura::scale::kOneTwentyEight)
+                return;
+            if (!adaptive::storm_check(s.load_adaptive_key(), adaptive::adaptive_now_ms()).allow)
                 return;
             const double cpu_ms =
                 static_cast<double>(std::clock()) * 1000.0 /
@@ -9272,10 +9281,11 @@ public:
         // Issue #6266: dispatch_ir_define_closure bypasses IRInterpreter on a
         // native hit, so record the call once here (tw_tier_try and
         // ir_func_tier already record calls at their own dispatch sites).
-        if (res && slot.adaptive_key.source_id != 0) {
-            const auto& uk = slot.adaptive_key;
-            (void)hotness::record_call(
-                hotness::UnitKey{uk.source_id, uk.define_sym, uk.source_node, uk.body_id});
+        if (res) {
+            if (const auto uk = slot.load_adaptive_key(); uk.source_id != 0) {
+                (void)hotness::record_call(
+                    hotness::UnitKey{uk.source_id, uk.define_sym, uk.source_node, uk.body_id});
+            }
         }
         return res;
     }
@@ -9717,7 +9727,7 @@ public:
                 const bool ok = arg_index < args.size() && types::is_int(args[arg_index]) &&
                                 types::as_int(args[arg_index]) == expected;
                 if (!ok) {
-                    adaptive::storm_note_guard_failure(slot.adaptive_key,
+                    adaptive::storm_note_guard_failure(slot.load_adaptive_key(),
                                                        adaptive::adaptive_now_ms());
                     adaptive::trace_event("guard-fail", slot.debug_name);
                     adaptive::trace_event("deopt", slot.debug_name);

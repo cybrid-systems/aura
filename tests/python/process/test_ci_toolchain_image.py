@@ -29,7 +29,7 @@ PINNED = {
     # saves the cache from the shard container's workspace path).
     # CI speedup adds issue-farm-objects and splits ubsan-smoke into
     # ubsan-compile (matrix) + ubsan-smoke, so two more jobs use the image.
-    ".github/workflows/ci.yml": 18,
+    ".github/workflows/ci.yml": 19,
     ".github/workflows/dist.yml": 1,
     # 10 with the spec-JIT/hotpath arm64 job (#5429/#5430), alloc-bench (#5637)
     # and the performance matrix (#5721).
@@ -45,7 +45,7 @@ KRB5_ACTION = "uses: ./.github/actions/ci-krb5"
 KRB5_USES = {
     # 11: issue-farm-objects and the ubsan-compile/ubsan-smoke split add two
     # container jobs that install the krb5 link names.
-    ".github/workflows/ci.yml": 11,
+    ".github/workflows/ci.yml": 12,
     ".github/workflows/dist.yml": 1,
     ".github/workflows/nightly.yml": 10,
     ".github/workflows/release.yml": 1,

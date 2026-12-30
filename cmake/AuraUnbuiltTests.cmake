@@ -37,7 +37,6 @@ set(AURA_UNBUILT_TESTS
   "tests/serve/test_scheduler_llm_bottleneck_adaptive_steal_gc.cpp|bundle-member|Member of disabled jit_late2 or jit_late3. The generated main calls aura_test_*_run entry points the members do not define (65643af85)."
   # stabilization-65643af85
   "tests/core/test_hotpath_matrix_batch.cpp|stabilization-65643af85|Disabled in 65643af85 (2026-07-29) after segfault, double-free, or hang. #2324 re-enabled the yield-under-mutation tests and did not re-enable this target."
-  "tests/runtime/test_chaos_fiber_mutation_gc_mailbox.cpp|stabilization-65643af85|Disabled in 65643af85 (2026-07-29) after segfault, double-free, or hang. #2324 re-enabled the yield-under-mutation tests and did not re-enable this target."
   # sigsegv
   "tests/serve/test_production_sweep.cpp|sigsegv|Header: standalone; SIGSEGV when linked into a batch."
   # flaky

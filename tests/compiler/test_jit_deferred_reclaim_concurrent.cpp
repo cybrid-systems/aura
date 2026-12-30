@@ -72,14 +72,17 @@ std::filesystem::path find_aura_bin(const char* argv0) {
     if (const char* env = std::getenv("AURA_BIN"); env != nullptr && *env != '\0')
         return std::filesystem::path(env);
     std::vector<std::filesystem::path> candidates;
-    candidates.emplace_back("aura");
-    candidates.emplace_back("build/aura");
+    // #6334: prefer the sibling aura binary in the same build directory
+    // (e.g. build_tsan/aura for build_tsan/test_*) before falling back to
+    // Release build/aura, avoiding TSAN/non-TSAN shared-library mismatch.
     if (argv0 != nullptr && *argv0 != '\0') {
         std::error_code ec;
         const auto self = std::filesystem::weakly_canonical(argv0, ec);
         if (!ec)
             candidates.push_back(self.parent_path() / "aura");
     }
+    candidates.emplace_back("aura");
+    candidates.emplace_back("build/aura");
     for (const auto& c : candidates) {
         std::error_code ec;
         if (std::filesystem::is_regular_file(c, ec))

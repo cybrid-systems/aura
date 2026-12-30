@@ -1030,6 +1030,7 @@ void Env::set_pool(const aura::ast::StringPool* p) {
             const bool keep_shared = syms_unchanged && static_cast<bool>(capture_index_);
             const bool same_keys = syms_unchanged && !symid_index_.empty();
             bindings_symid_ = std::move(rekeyed);
+            bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
             if (!same_keys && !keep_shared) {
                 // Issue #4343: SymIds remapped — rebuild the O(1) index.
                 capture_index_.reset();
@@ -1065,6 +1066,7 @@ void Env::set_pool(const aura::ast::StringPool* p) {
                 syms_unchanged = bindings_symid_[i].first == rekeyed[i].first;
             const bool keep_shared = syms_unchanged && static_cast<bool>(capture_index_);
             bindings_symid_ = std::move(rekeyed);
+            bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
             bindings_linear_ownership_state_ = std::move(rekeyed_lin);
             if (!keep_shared) {
                 // Issue #4343: SymIds remapped — rebuild the O(1) index.
@@ -1082,6 +1084,7 @@ void Env::copy_capture_vectors(std::span<const std::pair<aura::ast::SymId, types
                                std::shared_ptr<const CapSnapshot> indexes) {
     auto bind_guard = lock_bindings_exclusive();
     bindings_symid_.assign(syms.begin(), syms.end());
+    bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
     bindings_.assign(names.begin(), names.end());
     symid_index_.clear();
     binding_index_.clear();
@@ -1211,6 +1214,7 @@ void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prim
     if (!binding_index_.empty())
         binding_index_.clear();
     bindings_symid_.clear();
+    bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
     if (!symid_index_.empty())
         symid_index_.clear();
     bindings_linear_ownership_state_.clear();
@@ -1226,6 +1230,7 @@ void Env::bind_params_symid_deferred(std::span<const aura::ast::SymId> param_sym
                                      std::span<const types::EvalValue> arg_vals) {
     const std::size_t count = std::min(param_syms.size(), arg_vals.size());
     bindings_symid_.clear();
+    bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
     bindings_linear_ownership_state_.clear();
     bindings_.clear();
     if (!binding_index_.empty())
@@ -1236,6 +1241,7 @@ void Env::bind_params_symid_deferred(std::span<const aura::ast::SymId> param_sym
         bindings_symid_.reserve(count);
         for (std::size_t idx = 0; idx < count; ++idx)
             bindings_symid_.emplace_back(param_syms[idx], arg_vals[idx]);
+        bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
         bindings_linear_ownership_state_.assign(count, linear_rt::Untracked);
         if (count > 8) {
             for (std::size_t idx = 0; idx < count; ++idx)
@@ -1248,6 +1254,7 @@ void Env::bind_params_symid_deferred(std::span<const aura::ast::SymId> param_sym
 }
 void Env::release_call_frame_refs() noexcept {
     bindings_symid_.clear();
+    bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
     bindings_linear_ownership_state_.clear();
     if (!bindings_.empty())
         bindings_.clear();
@@ -1308,6 +1315,7 @@ void Env::bind_symid(aura::ast::SymId s, types::EvalValue v) {
 void Env::bind_symid_fast(aura::ast::SymId s, types::EvalValue v) {
     auto bind_guard = lock_bindings_exclusive();
     bindings_symid_.emplace_back(s, std::move(v));
+    bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
     note_symid_index_after_append(s);
     bindings_linear_ownership_state_.push_back(linear_rt::Untracked);
     name_mirror_deferred_ = true;
@@ -1326,6 +1334,7 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
     // shared top env; empty (no cost) on every call frame.
     auto bind_guard = lock_bindings_exclusive();
     bindings_symid_.emplace_back(s, std::move(v));
+    bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
     // Issue #4343: O(1) SymId lookup index (last-wins for shadowing).
     // Issue #4599 follow-up: small frames (< 9 bindings) scan instead —
     // no map node per call parameter.
@@ -1379,6 +1388,7 @@ void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::ui
         // pool mutation externally (single-fiber eval / workspace lock).
         auto s = pool_.load(std::memory_order_acquire)->intern(n);
         bindings_symid_.emplace_back(s, bindings_.back().second);
+        bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
         // Issue #4343: O(1) SymId lookup index (small frames scan).
         note_symid_index_after_append(s);
         linear_rt::note_state_written(state); // #4683
@@ -1439,6 +1449,7 @@ bool Env::unbind_local_symid(aura::ast::SymId s) {
             if (owner_ != nullptr)
                 owner_->gc_satb_write(bindings_symid_[i - 1].second);
             bindings_symid_.erase(bindings_symid_.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
             if (i - 1 < bindings_linear_ownership_state_.size())
                 bindings_linear_ownership_state_.erase(bindings_linear_ownership_state_.begin() +
                                                        static_cast<std::ptrdiff_t>(i - 1));

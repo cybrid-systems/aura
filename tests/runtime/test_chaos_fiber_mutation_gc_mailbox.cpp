@@ -6,7 +6,10 @@
 //   AC2: Happy path ≤120s on CI-class hardware (default steps modest)
 //   AC3: AURA_CHAOS_FAULT=skip_clear_gc_defer trips orphan-defer invariant
 //        (proves assertions work) and test still exits 0 when detection OK
-//   AC4: Extension notes in docs/development/chaos-runtime.md
+//   AC4: Extension notes in-source (docs/development/chaos-runtime.md was
+//        removed in 63e54d644 "drop hand-written docs"; to extend this
+//        chaos suite, add an op arm in chaos_fiber_body and an end-of-run
+//        invariant in check_happy_invariants, keyed by AURA_CHAOS_SEED).
 //   AC5: Optional longer run via AURA_CHAOS_STEPS / AURA_CHAOS_FIBERS
 //
 // Defaults (override via env):
@@ -16,6 +19,7 @@
 
 #include "test_harness.hpp"
 
+#include "core/runtime_config.hh"
 #include "core/gc_hooks.h"
 #include "serve/fiber.h"
 #include "serve/metrics.h"
@@ -185,6 +189,7 @@ static void chaos_fiber_body(ChaosState& st, std::uint64_t fiber_seed, int steps
 
 // ── End-of-run invariants (happy path) ──────────────────────
 static bool check_happy_invariants(ChaosState& st, int n_fibers) {
+    const int failed_before = g_failed;
     std::println("\n--- invariants (happy path) ---");
     CHECK(st.fibers_done.load() == n_fibers, "all fibers Done");
     CHECK(st.ops_done.load() > 0, "ops progressed");
@@ -220,7 +225,7 @@ static bool check_happy_invariants(ChaosState& st, int n_fibers) {
     std::println("  ops={} yields={} rejects={} mb_push={} mb_recv={} gc={} panic_arms={}",
                  st.ops_done.load(), st.yields.load(), st.yield_rejects.load(), st.mb_pushes.load(),
                  st.mb_recvs.load(), st.gc_requests.load(), st.panic_arms.load());
-    return g_failed == 0;
+    return g_failed == failed_before;
 }
 
 // ── AC1/AC2 happy chaos run ─────────────────────────────────
@@ -311,11 +316,10 @@ static void ac_source_docs_seed() {
     CHECK(src.find("AURA_CHAOS_SEED") != std::string::npos, "documents AURA_CHAOS_SEED");
     CHECK(src.find("AURA_CHAOS_FAULT") != std::string::npos, "documents AURA_CHAOS_FAULT");
     CHECK(src.find("Issue #2202") != std::string::npos, "cites #2202");
-    auto doc = read_file("docs/development/chaos-runtime.md");
-    CHECK(!doc.empty(), "docs/development/chaos-runtime.md present");
-    CHECK(doc.find("AURA_CHAOS_SEED") != std::string::npos, "doc seed");
-    CHECK(doc.find("extend") != std::string::npos || doc.find("Extend") != std::string::npos,
-          "doc extension guidance");
+    CHECK(src.find("AURA_CHAOS_WORKERS") != std::string::npos, "documents AURA_CHAOS_WORKERS");
+    CHECK(src.find("AURA_CHAOS_STEPS") != std::string::npos, "documents AURA_CHAOS_STEPS");
+    CHECK(src.find("extend") != std::string::npos || src.find("Extend") != std::string::npos,
+          "in-source extension guidance");
     // Determinism: same seed → same first RNG draw.
     std::mt19937_64 a(chaos_seed());
     std::mt19937_64 b(chaos_seed());
@@ -325,6 +329,10 @@ static void ac_source_docs_seed() {
 } // namespace
 
 int main() {
+    // #4437/#6334: synthetic panic-defer arms run concurrently with
+    // MutationBoundaryGuard without a live PanicCheckpoint, so opt out of
+    // production sandbox lock like other multi-worker unit/chaos tests.
+    ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     std::println("=== Issue #2202: chaos multi-worker mutate×steal×GC×mailbox×panic ===");
     ac_source_docs_seed();
 

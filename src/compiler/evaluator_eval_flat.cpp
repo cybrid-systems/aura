@@ -12158,7 +12158,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         if (primitives_detail::t_fiber_cow_overlay_depth == 0) {
             const auto cap = cap_token(env);
             const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
-            const auto bn = top_env().bindings_symid().size();
+            const auto bn = top_env().bindings_symid_size();
             const auto cn = cells_.size();
             const auto fg = flat.generation();
             const auto fuid = flat.name_res_uid();
@@ -13137,7 +13137,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     // is shadowed locally stays on the exact lookup. The high-frequency
     // runner globals resolve to top_ even when read from a function body.
     const auto top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-    const auto top_bind_n = top_env().bindings_symid().size();
+    const auto top_bind_n = top_env().bindings_symid_size();
     const auto cells_n = cells_.size();
     const auto flat_gen = f->generation();
     SetCellSite5066* set_site = nullptr;
@@ -14477,7 +14477,7 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
         return false;
     const auto cap = cap_token(eval_env);
     const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
-    const auto bn = top_env().bindings_symid().size();
+    const auto bn = top_env().bindings_symid_size();
     const auto cn = cells_.size();
     const auto fg = flat->generation();
     const auto fuid = flat->name_res_uid();
@@ -14739,7 +14739,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.sym = v.sym_id;
                             s.cap = cap_token(eval_env);
                             s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-                            s.bind_n = top_env().bindings_symid().size();
+                            s.bind_n = top_env().bindings_symid_size();
                             s.cells_n = cells_.size();
                             s.flat_gen = f->generation();
                             s.cell = static_cast<std::uint64_t>(*top_ci);
@@ -14753,7 +14753,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.sym = v.sym_id;
                             s.cap = cap_token(eval_env);
                             s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-                            s.bind_n = top_env().bindings_symid().size();
+                            s.bind_n = top_env().bindings_symid_size();
                             s.cells_n = cells_.size();
                             s.flat_gen = f->generation();
                             s.cell = 0;
@@ -14789,7 +14789,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.sym = v.sym_id;
                             s.cap = cap_token(eval_env);
                             s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-                            s.bind_n = top_env().bindings_symid().size();
+                            s.bind_n = top_env().bindings_symid_size();
                             s.cells_n = cells_.size();
                             s.flat_gen = f->generation();
                             s.cell = static_cast<std::uint64_t>(ci);
@@ -14811,7 +14811,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
         const auto fg = static_cast<std::uint64_t>(f->generation());
         const auto fuid = f->name_res_uid();
-        const auto bn = top_env().bindings_symid().size();
+        const auto bn = top_env().bindings_symid_size();
         const auto cn = cells_.size();
         const auto& s = var_res_slot(f, current_id, v.sym_id);
         if (s.flat != f || s.flat_uid != fuid || s.flat_gen != fg || s.node != current_id ||
@@ -14892,7 +14892,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             entry.node = current_id;
             entry.sym = v.sym_id;
             entry.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-            entry.bind_n = top_env().bindings_symid().size();
+            entry.bind_n = top_env().bindings_symid_size();
             entry.cells_n = cells_.size();
             bool cacheable = false;
             if (is_primitive(*val) && as_primitive_slot(*val) < primitives_.slot_count()) {
@@ -14949,7 +14949,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     s.sym = v.sym_id;
                     s.cap = cap_token(eval_env);
                     s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-                    s.bind_n = top_env().bindings_symid().size();
+                    s.bind_n = top_env().bindings_symid_size();
                     s.cells_n = cells_.size();
                     s.flat_gen = f->generation();
                     s.cell = static_cast<std::uint64_t>(ci);
@@ -14984,7 +14984,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 s.sym = v.sym_id;
                 s.cap = cap_token(eval_env);
                 s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-                s.bind_n = top_env().bindings_symid().size();
+                s.bind_n = top_env().bindings_symid_size();
                 s.cells_n = cells_.size();
                 s.flat_gen = f->generation();
                 s.cell = static_cast<std::uint64_t>(*top_ci);
@@ -14997,7 +14997,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 s.sym = v.sym_id;
                 s.cap = cap_token(eval_env);
                 s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
-                s.bind_n = top_env().bindings_symid().size();
+                s.bind_n = top_env().bindings_symid_size();
                 s.cells_n = cells_.size();
                 s.flat_gen = f->generation();
                 s.cell = 0;

@@ -1137,7 +1137,8 @@ public:
         , parent_id_(other.parent_id_)
         , env_version_(other.env_version_)
         , arena_frame_id_(other.arena_frame_id_)
-        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
+        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed))
+        , bindings_symid_count_(bindings_symid_.size()) {}
     Env& operator=(const Env& other) {
         if (this == &other)
             return *this;
@@ -1167,6 +1168,7 @@ public:
         arena_frame_id_ = other.arena_frame_id_;
         bindings_legacy_uses_.store(other.bindings_legacy_uses_.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
+        bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
         return *this;
     }
     // Containers move; the atomics are load/store (an atomic has no
@@ -1196,7 +1198,8 @@ public:
         , parent_id_(other.parent_id_)
         , env_version_(other.env_version_)
         , arena_frame_id_(other.arena_frame_id_)
-        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
+        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed))
+        , bindings_symid_count_(bindings_symid_.size()) {}
     Env& operator=(Env&& other) noexcept {
         if (this == &other)
             return *this;
@@ -1226,6 +1229,7 @@ public:
         arena_frame_id_ = other.arena_frame_id_;
         bindings_legacy_uses_.store(other.bindings_legacy_uses_.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
+        bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
         return *this;
     }
     ~Env() = default;
@@ -1562,6 +1566,12 @@ public:
     std::span<const std::pair<aura::ast::SymId, types::EvalValue>> bindings_symid() const {
         return bindings_symid_;
     }
+    // Issue #6334: race-free binding count for hot-path cache stamps
+    // (top_env().bindings_symid_size()) while concurrent set_pool / bind
+    // rewrites bindings_symid_ under the bindings write lock.
+    [[nodiscard]] std::size_t bindings_symid_size() const noexcept {
+        return bindings_symid_count_.load(std::memory_order_relaxed);
+    }
     // Mutable mirror of bindings_symid() for the SoA path:
     // Phase 2.3 materialize_call_env replaces the SymId-keyed
     // bindings wholesale from an EnvFrame. Kept as a thin
@@ -1573,6 +1583,7 @@ public:
     // replacement of bindings_symid_ (materialize_call_env / bulk load).
     // Forward walk, last-wins — preserves shadowing semantics.
     void rebuild_symid_index() {
+        bindings_symid_count_.store(bindings_symid_.size(), std::memory_order_relaxed);
         symid_index_.clear();
         for (std::size_t i = 0; i < bindings_symid_.size(); ++i)
             symid_index_[bindings_symid_[i].first] = i;
@@ -1754,6 +1765,7 @@ private:
     // Cycle 2+ migrates callers incrementally, watching the
     // metric trend to 0.
     mutable std::atomic<std::size_t> bindings_legacy_uses_{0};
+    std::atomic<std::size_t> bindings_symid_count_{0};
 
 public:
     [[nodiscard]] std::uint64_t arena_frame_id() const noexcept { return arena_frame_id_; }
@@ -1778,6 +1790,7 @@ public:
         bindings_.clear();
         binding_index_.clear();
         bindings_symid_.clear();
+        bindings_symid_count_.store(0, std::memory_order_relaxed);
         symid_index_.clear();
         bindings_linear_ownership_state_.clear();
         cap_snap_.reset();
