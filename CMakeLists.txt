@@ -2450,6 +2450,7 @@ target_link_libraries(test_nodeview_roundtrip PRIVATE aura_test_objects stdc++ p
 # field_offset rollbacks, structural counter, multi-round monotonic
 # + regression. Non-duplicative with #266/#369/#553/#213.
 aura_add_domain_test(test_mutation_rollback_coverage)
+aura_add_domain_test(test_region_rollback_isolation)
 aura_domain_test_link_light(test_mutation_rollback_coverage)
 # Issue #4936: mutation-record wire bytes through the memcpy helpers.
 # Imports aura.core.mutation only; no JIT.

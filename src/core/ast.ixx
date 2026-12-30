@@ -28,6 +28,7 @@ module;
 #include <vector>
 #include "core/alloc_account.hh"
 #include "core/persistent_child_vector.hh"
+#include "core/fiber_context.hh"
 #include "core/cow_column.hh"   // Issue #4772: chunk-tracked COW columns
 #include "core/paged_column.hh" // concurrent-reader-safe paged SoA columns
 #include "core/cpp26_contract_stats.h"
@@ -7923,7 +7924,8 @@ public:
     abort_restore_dual_topology(std::size_t mutation_log_checkpoint,
                                 std::vector<PersistentChildVector<NodeId>>&& children_snapshot,
                                 DirtySoaSnapshot&& dirty_soa_snapshot = {},
-                                MarkerProvenanceSnapshot&& markers = {}) {
+                                MarkerProvenanceSnapshot&& markers = {},
+                                std::uint64_t region_key = 0) {
         // Issue #2959 fix: the children_ buffer swap + parent_/dirty/marker
         // column restores must run under the SoA writer side (exclusive
         // flatast_mutex_ + seqlock section) so lock-free get() readers retry
@@ -7937,7 +7939,7 @@ public:
         // swap + rebuild + canary window.
         StructuralMutationGuard guard(this);
         contract_assert(static_cast<bool>(guard));
-        const auto rolled = rollback_to_size(mutation_log_checkpoint);
+        const auto rolled = rollback_to_size(mutation_log_checkpoint, region_key);
         SoAWriteGuard soa(this);
         // Issue #4937: ast:restore's assign_from_image installs a smaller
         // flat, then a production guard deny (a density-streak latch from
@@ -10121,6 +10123,10 @@ public:
     [[nodiscard]] std::uint64_t mutation_composite_transaction_id() const noexcept {
         return mutation_composite_transaction_id_;
     }
+    // Issue #6335: region key of the active MutationBoundary (0 = global).
+    [[nodiscard]] static std::uint64_t current_mutation_region_key() noexcept {
+        return ::aura::core::fiber_ctx::active().mutation_region_key;
+    }
     // Record a mutation on a node. Returns the mutation_id.
     std::uint64_t add_mutation(NodeId node, std::string_view op_name, std::string_view old_type,
                                std::string_view new_type, std::string_view summary,
@@ -10160,6 +10166,7 @@ public:
                 .author_fingerprint = mutation_author_fingerprint_,
                 .parent_mutation_id = mutation_parent_mutation_id_,
                 .composite_transaction_id = mutation_composite_transaction_id_,
+                .region_key = current_mutation_region_key(),
             });
             lightweight_frames_.back().push_back(std::move(rec));
             lightweight_records_total_.fetch_add(1, std::memory_order_relaxed);
@@ -10182,6 +10189,7 @@ public:
             .author_fingerprint = mutation_author_fingerprint_,
             .parent_mutation_id = mutation_parent_mutation_id_,
             .composite_transaction_id = mutation_composite_transaction_id_,
+            .region_key = current_mutation_region_key(),
         }));
         if (node != NULL_NODE) {
             mark_dirty_upward(node);
@@ -10408,6 +10416,7 @@ public:
             .composite_transaction_id = mutation_composite_transaction_id_,
             .old_value = static_cast<std::uint64_t>(displaced_root),
             .new_value = displaced_macro,
+            .region_key = current_mutation_region_key(),
         }));
         if (target_node != NULL_NODE)
             mark_dirty_upward(target_node);
@@ -12368,13 +12377,29 @@ public:
     // future (after wrap-around at uint64_t max), but the
     // log size is monotonically non-decreasing within a
     // session.
-    std::size_t rollback_to_size(std::size_t checkpoint_size)
+    [[nodiscard]] bool any_committed_in_suffix_(std::size_t checkpoint_size,
+                                                std::uint64_t region_key) const noexcept {
+        const auto& log = mutation_log_.view();
+        for (std::size_t i = checkpoint_size; i < log.size(); ++i) {
+            const auto& rec = log[i];
+            if (rec.status == MutationStatus::Committed &&
+                (region_key == 0 || rec.region_key == region_key))
+                return true;
+        }
+        return false;
+    }
+    // Issue #6335: region_key != 0 rolls back only records written by that
+    // region; other regions' Committed suffix records stay intact. 0 keeps
+    // the legacy rollback-all behavior for SingleWriter / global boundaries.
+    std::size_t rollback_to_size(const std::size_t checkpoint_size,
+                                 const std::uint64_t region_key = 0)
         // Issue #213 follow-up: C++26 contract. The function
         // is total — handles any checkpoint_size (including
         // past the log end, in which case it's a no-op). The
         // contract documents the semantic: result count
-        // is 0 when checkpoint_size >= log.size().
-        pre(true) {
+        // is 0 when checkpoint_size >= log.size(), and no
+        // target-region Committed record remains in the suffix.
+        pre(true) post(!any_committed_in_suffix_(checkpoint_size, region_key)) {
         if (mutation_log_.size() <= checkpoint_size)
             return 0;
         note_mutation_log_prefix_edited();
@@ -12396,17 +12421,21 @@ public:
         defer_rollback_restamp_ = true;
         // Issue #2457 / #2793: detach once; inverse on in-hand refs.
         auto& log = mutation_log_.mut();
+        const bool region_filtered = region_key != 0;
+        const auto matches_region = [region_key, region_filtered](const MutationRecord& rec) {
+            return !region_filtered || rec.region_key == region_key;
+        };
         for (std::size_t i = log.size(); i > checkpoint_size; --i) {
             auto& rec = log[i - 1];
-            if (rec.status == MutationStatus::Committed) {
+            if (rec.status == MutationStatus::Committed && matches_region(rec)) {
                 if (rollback_record_for_boundary_abort(rec))
                     ++count;
             }
         }
-        // Issue #2793 defense: no Committed records may remain in the
-        // aborted suffix (audit invariant). Force any residual.
+        // Issue #2793 defense: no target-region Committed records may remain
+        // in the aborted suffix (audit invariant). Force any residual.
         for (std::size_t i = checkpoint_size; i < log.size(); ++i) {
-            if (log[i].status == MutationStatus::Committed) {
+            if (log[i].status == MutationStatus::Committed && matches_region(log[i])) {
                 log[i].status = MutationStatus::RolledBack;
                 mutation_log_status_torn_total_.fetch_add(1, std::memory_order_relaxed);
                 ++count;
@@ -12421,7 +12450,7 @@ public:
         // sessions cannot OOM. Small rollbacks must retain entries —
         // test_issue_213 and tooling inspect RolledBack status in-place.
         static constexpr std::size_t kMutationLogTruncateThreshold = 10'000;
-        if (mutation_log_.size() > checkpoint_size &&
+        if (region_key == 0 && mutation_log_.size() > checkpoint_size &&
             mutation_log_.size() > kMutationLogTruncateThreshold) {
             const std::size_t dropped = mutation_log_.size() - checkpoint_size;
             mutation_log_.resize(checkpoint_size);

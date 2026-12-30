@@ -95,6 +95,9 @@ export struct MutationRecord {
     // mutations in the atomic batch carry the same id).
     // 0 = not part of a composite transaction.
     std::uint64_t composite_transaction_id = 0;
+    // Issue #6335: MutationBoundary region key that wrote this record.
+    // 0 = global / SingleWriter (legacy rollback-to-all semantics).
+    std::uint64_t region_key = 0;
 };
 
 // Issue #282: provenance record for Occurrence Typing
@@ -271,6 +274,7 @@ namespace mutation {
         std::uint64_t author_fingerprint = 0;
         std::uint64_t parent_mutation_id = 0;
         std::uint64_t composite_transaction_id = 0;
+        std::uint64_t region_key = 0;
     };
 
     export struct SubtreeMutationParams {
@@ -288,6 +292,7 @@ namespace mutation {
         // Issue #4435: displaced root and MacroIntroduced bit. 0 is pre-fix.
         std::uint64_t old_value = 0;
         std::uint64_t new_value = 0;
+        std::uint64_t region_key = 0;
     };
 
     export [[nodiscard]] std::uint64_t timestamp_ms() noexcept {
@@ -303,7 +308,7 @@ namespace mutation {
             p.status, p.field_offset, p.old_value, p.new_value, p.has_rollback_data, NULL_NODE, 0,
             "", false, InvariantStatus::NotChecked,
             // Issue #1419: stamp compound provenance
-            p.author_fingerprint, p.parent_mutation_id, p.composite_transaction_id};
+            p.author_fingerprint, p.parent_mutation_id, p.composite_transaction_id, p.region_key};
     }
 
     export [[nodiscard]] MutationRecord
@@ -314,7 +319,7 @@ namespace mutation {
             p.parent_id, p.child_idx, std::string(p.old_subtree_source), true,
             InvariantStatus::NotChecked,
             // Issue #1419: stamp compound provenance
-            p.author_fingerprint, p.parent_mutation_id, p.composite_transaction_id};
+            p.author_fingerprint, p.parent_mutation_id, p.composite_transaction_id, p.region_key};
     }
 
     export [[nodiscard]] std::expected<StructuralRollbackOp, MutationError>

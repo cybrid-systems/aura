@@ -120,6 +120,8 @@ struct Context {
     void* macro_inner_ckpt = nullptr;
     // resource_quota::t_quota_tenant (#3049 / #3668).
     std::uint64_t quota_tenant = 0;
+    // Issue #6335: current MutationBoundary region key (0 = global / SingleWriter).
+    std::uint64_t mutation_region_key = 0;
     // evaluator_primitives_messaging.cpp: scoped CLI body lock (#4054).
     void* cli_body_lock = nullptr;
     // lowering_impl.cpp: #4681 call-slot scratch (lower-call scoped).

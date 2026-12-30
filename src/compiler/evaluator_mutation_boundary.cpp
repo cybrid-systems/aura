@@ -1219,12 +1219,13 @@ void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     // it must not report a children restore — the flag feeds the macro-rollback
     // counter and a false true inflated it.
     if (checkpoint_skips_child_restore(cp)) {
-        stats.field_records_rolled = workspace_flat_->rollback_to_size(cp.mutation_log_size);
+        stats.field_records_rolled =
+            workspace_flat_->rollback_to_size(cp.mutation_log_size, cp.region_key);
         stats.children_column_restored = false;
     } else {
         stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
             cp.mutation_log_size, std::move(cp.children_snapshot), std::move(cp.dirty_soa_snapshot),
-            std::move(cp.marker_provenance_snapshot));
+            std::move(cp.marker_provenance_snapshot), cp.region_key);
         stats.children_column_restored = true;
     }
     if (stats.field_records_rolled > 0)
@@ -1391,6 +1392,7 @@ void Evaluator::enter_mutation_boundary() {
                           macro_introduced_count_at_entry, flat_generation_at_entry,
                           std::move(children_snapshot), fine_rollback, std::move(sym_id_snapshot),
                           std::move(param_snapshot), lightweight};
+    cp.region_key = aura::core::fiber_ctx::active().mutation_region_key;
     // Issue #3865: capture the dirty SoA family at checkpoint (non-
     // lightweight) — restored with the topology on abort (no phantom
     // over-dirty cones). Empty on lightweight = keep live columns.
@@ -1762,12 +1764,14 @@ void Evaluator::exit_rollback_failed_dual_topology_(
         // Review 2026-12-10: the flag is set per branch below — the skip path
         // does not restore children_ and must not claim it did.
         if (checkpoint_skips_child_restore(cp)) {
-            stats.field_records_rolled = workspace_flat_->rollback_to_size(cp.mutation_log_size);
+            stats.field_records_rolled =
+                workspace_flat_->rollback_to_size(cp.mutation_log_size, cp.region_key);
             stats.children_column_restored = false;
         } else {
             stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
                 cp.mutation_log_size, std::move(cp.children_snapshot),
-                std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot));
+                std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot),
+                cp.region_key);
             stats.children_column_restored = true;
         }
         if (stats.field_records_rolled > 0) {
@@ -2112,11 +2116,12 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 // Issue #4346: empty children_ snapshot is not a pre-image.
                 if (checkpoint_skips_child_restore(cp))
                     stats.field_records_rolled =
-                        workspace_flat_->rollback_to_size(cp.mutation_log_size);
+                        workspace_flat_->rollback_to_size(cp.mutation_log_size, cp.region_key);
                 else
                     stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
                         cp.mutation_log_size, std::move(cp.children_snapshot),
-                        std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot));
+                        std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot),
+                        cp.region_key);
                 if (stats.field_records_rolled > 0) {
                     bump_mutation_log_rollback_count();
                     if (nested_boundary)
@@ -2432,14 +2437,14 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         // phantom over-dirty cones (#3865 incomplete).
                         // Issue #4346: empty children_ snapshot is not a pre-image.
                         if (checkpoint_skips_child_restore(cp))
-                            stats.field_records_rolled =
-                                workspace_flat_->rollback_to_size(cp.mutation_log_size);
+                            stats.field_records_rolled = workspace_flat_->rollback_to_size(
+                                cp.mutation_log_size, cp.region_key);
                         else
                             stats.field_records_rolled =
                                 workspace_flat_->abort_restore_dual_topology(
                                     cp.mutation_log_size, std::move(cp.children_snapshot),
                                     std::move(cp.dirty_soa_snapshot),
-                                    std::move(cp.marker_provenance_snapshot));
+                                    std::move(cp.marker_provenance_snapshot), cp.region_key);
                         if (stats.field_records_rolled > 0) {
                             bump_mutation_log_rollback_count();
                             if (nested_boundary)
@@ -2628,11 +2633,12 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 // Issue #4346: empty children_ snapshot is not a pre-image.
                 if (checkpoint_skips_child_restore(cp))
                     stats.field_records_rolled =
-                        workspace_flat_->rollback_to_size(cp.mutation_log_size);
+                        workspace_flat_->rollback_to_size(cp.mutation_log_size, cp.region_key);
                 else
                     stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
                         cp.mutation_log_size, std::move(cp.children_snapshot),
-                        std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot));
+                        std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot),
+                        cp.region_key);
                 if (stats.field_records_rolled > 0) {
                     bump_mutation_log_rollback_count();
                     if (nested_boundary)
@@ -2782,14 +2788,16 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
         Evaluator* ev;
         bool outermost;
         bool heap_slot;
+        std::uint64_t region_key;
         ~ClearStagedDefuseOnOutermost() {
             // Issue #6334: concurrent HeapSlotShared guards never populate
             // defuse_affected_syms_; clearing the shared set from two heap
-            // guards raced. Only AST-writing outermost boundaries clear it.
-            if (outermost && ev && !heap_slot)
+            // guards raced. Issue #6335: concurrent RegionExclusive guards
+            // also race on the shared set; the next global boundary clears it.
+            if (outermost && ev && !heap_slot && region_key == 0)
                 ev->defuse_affected_syms_.clear();
         }
-    } clear_staged_defuse{{}, this, !nested_boundary, cp.heap_slot_only};
+    } clear_staged_defuse{{}, this, !nested_boundary, cp.heap_slot_only, cp.region_key};
     // Issue #3322: production/Full force-close the pre-proof observation
     // window (nested exit + outermost render-fast skip). Soft/Off: no-op.
     // Does not stamp TypeLinearCommitProof or persist occurrence.
@@ -2862,7 +2870,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
             // Also undo any durable log entries (structural ops fall through).
             BoundaryRollbackStats stats;
             stats.field_records_rolled =
-                n + workspace_flat_->rollback_to_size(cp.mutation_log_size);
+                n + workspace_flat_->rollback_to_size(cp.mutation_log_size, cp.region_key);
             if (stats.field_records_rolled > 0)
                 bump_mutation_log_rollback_count();
             last_boundary_rollback_stats_ = stats;
@@ -4780,6 +4788,11 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
         ev_->workspace_flat_ ? ev_->workspace_flat_->macro_expansion_dirty_total() : 0;
     if (fine_rollback_)
         ev_->request_fine_rollback_for_next_boundary();
+    if (region_mode_) {
+        prior_region_key_ = aura::core::fiber_ctx::active().mutation_region_key;
+        aura::core::fiber_ctx::active().mutation_region_key = admitted_region_key_;
+        region_key_saved_ = true;
+    }
     ev_->enter_mutation_boundary();
     // Issue #2222: arm fiber-local LinearEnforce Strict hold for the
     // Guard lifetime so Soft process mode still early-detects incomplete
@@ -5376,6 +5389,10 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // not held.
             ev_->retire_session_string_caps(session_mid_at_enter_);
             session_mid_at_enter_ = 0;
+        }
+        if (region_key_saved_) {
+            aura::core::fiber_ctx::active().mutation_region_key = prior_region_key_;
+            region_key_saved_ = false;
         }
         return; // Issue #1590: quota soft-reject never entered a boundary
                 // Issue #3743: never-entered inert does not restamp (no gen bump).
@@ -8253,6 +8270,10 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         restamp_nested_thin_hot_cone(*ev_->workspace_flat_, g_tls_nested_hot_cone_from);
         g_tls_nested_hot_cone_from = ~std::size_t{0};
     }
+    if (region_key_saved_) {
+        aura::core::fiber_ctx::active().mutation_region_key = prior_region_key_;
+        region_key_saved_ = false;
+    }
     // unique_lock destructor runs automatically here.
 }
 // ── enable_fine_rollback (instance) ──────────────────────────────────────
@@ -8285,6 +8306,8 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& 
     , region_shard_(o.region_shard_)
     , admitted_region_key_(o.admitted_region_key_)
     , admitted_cone_mask_(o.admitted_cone_mask_)
+    , prior_region_key_(o.prior_region_key_)
+    , region_key_saved_(o.region_key_saved_)
     , inert_(o.inert_)
     , enter_ts_(std::move(o.enter_ts_))
     , uncaught_at_enter_(o.uncaught_at_enter_)
@@ -8319,6 +8342,8 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& 
     o.region_shard_ = 0;
     o.admitted_region_key_ = 0;
     o.admitted_cone_mask_ = 0;
+    o.prior_region_key_ = 0;
+    o.region_key_saved_ = false;
     o.inert_ = false;
     o.enter_ts_.reset();
     o.defuse_version_at_enter_ = 0;
@@ -8361,6 +8386,8 @@ Evaluator::MutationBoundaryGuard::operator=(MutationBoundaryGuard&& o) noexcept 
         region_shard_ = o.region_shard_;
         admitted_region_key_ = o.admitted_region_key_;
         admitted_cone_mask_ = o.admitted_cone_mask_;
+        prior_region_key_ = o.prior_region_key_;
+        region_key_saved_ = o.region_key_saved_;
         inert_ = o.inert_;
         enter_ts_ = std::move(o.enter_ts_);
         uncaught_at_enter_ = o.uncaught_at_enter_;
@@ -8390,6 +8417,8 @@ Evaluator::MutationBoundaryGuard::operator=(MutationBoundaryGuard&& o) noexcept 
         o.region_shard_ = 0;
         o.admitted_region_key_ = 0;
         o.admitted_cone_mask_ = 0;
+        o.prior_region_key_ = 0;
+        o.region_key_saved_ = false;
         o.inert_ = false;
         o.enter_ts_.reset();
         o.defuse_version_at_enter_ = 0;

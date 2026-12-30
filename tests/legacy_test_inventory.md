@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1045 | Preferred destination suites |
-| **Total scanned** | **1045** | |
+| `tests/core/test_*.cpp` | 1046 | Preferred destination suites |
+| **Total scanned** | **1046** | |
 
 ### Related artifacts
 
@@ -36,7 +36,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 124 | 124 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 286 | 286 | P0 — high volume; strong domain suite foothold |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 287 | 287 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 126 | 126 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 65 | 65 | P1 — domain hygiene suite exists |
@@ -993,6 +993,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_region_heap_alloc.cpp`
 - `tests/compiler/test_region_heap_poison.cpp`
 - `tests/compiler/test_region_priority_deopt_throttle.cpp`
+- `tests/compiler/test_region_rollback_isolation.cpp`
 - `tests/compiler/test_reload_recovery_query.cpp`
 - `tests/compiler/test_relower_fallback_reason.cpp`
 - `tests/compiler/test_relower_strategy_cache_lock.cpp`
@@ -1400,13 +1401,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_lambda_define_cache.cpp` (—) [domain_suite, theme_compiler] — set per workspace epoch so tw_tier_binding_ok cannot O(n)-scan the flat
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (286)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (287)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (286)
+#### domain/ (287)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/compiler/test_adaptive_runtime.cpp` (—) [domain_suite, theme_compiler] — Issue #6032: selective invalidation keeps unrelated units and halves heat.
@@ -1629,6 +1630,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_rebind_rollback_nodeid_validity.cpp` (—) [domain_suite, theme_compiler] — AC1: rebind source cites #2795; old_value after parse + live check
 - `tests/compiler/test_reemit_mutation_boundary_handshake.cpp` (—) [domain_suite, theme_compiler] — Handshake policy for Agent / plugin authors (AC5 / #2205):
 - `tests/compiler/test_reemit_production_provider_wired.cpp` (—) [domain_suite, theme_compiler] — loop, not native-replace closed loop). Single-workspace MVP; no
+- `tests/compiler/test_region_rollback_isolation.cpp` (—) [domain_suite, theme_compiler] — AC1: two overlapping RegionExclusive guards, one commits and one fails; the
 - `tests/compiler/test_replace_pattern_multi_match_nodeid_stability.cpp` (—) [domain_suite, theme_compiler] — AC1: lockless two-phase make_ref_layout + is_valid_in + reverse parent;
 - `tests/compiler/test_replace_value_audit_consistency.cpp` (—) [domain_suite, theme_compiler] — AC1: replace-value + rollback_to_size cite #2793; force RolledBack helper
 - `tests/compiler/test_require_effect_auto_isolation.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Restricted + tenant principal unset + require_effect(Mutate) →

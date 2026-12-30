@@ -22606,6 +22606,8 @@ public:
         // Issue #5529: set-code changed one literal on this same flat.
         // Exit skips the O(nodes) scans and the full restamp.
         bool literal_patch_quiet = false;
+        // Issue #6335: region key active at enter (0 = global / SingleWriter).
+        std::uint64_t region_key = 0;
     };
     // Issue #264: snapshot taken at fiber yield while a mutation
     // boundary may be active (per-fiber stack on Fiber).
@@ -23801,6 +23803,9 @@ public:
         // type/occurrence commit bind (mask==0 → global exclusive / quiet).
         std::uint64_t admitted_region_key_ = 0;
         std::uint64_t admitted_cone_mask_ = 0;
+        // Issue #6335: previous fiber-context region key restored on dtor.
+        std::uint64_t prior_region_key_ = 0;
+        bool region_key_saved_ = false;
         // Issue #1590: inert guard after legacy-ctor mutation-quota reject
         // (no lock, no depth, dtor is a no-op). try_acquire returns AuraError
         // instead of constructing inert.

@@ -24,6 +24,7 @@ module;
 #include "core/security_event_wal.hh"      // Issue #3542: macro-mutate-needs-macro-self-evo
 #include "core/capability_model.hh"        // Issue #3542: MacroSelfEvo mutate fence
 #include "core/workspace_epoch.hh"         // Issue #2237: current_mutation_epoch
+#include "core/fiber_context.hh"           // Issue #6335: current mutation region key
 #include "serve/fiber.h"                   // Issue #2237: aura_fiber_current_id
 #include "compiler/mutation_hold_budget.h" // Issue #3480: inbody poll + force-release counters
 #include "compiler/mutate_type_gate.hh"    // Issue #4357: light rebind stays off under hard gate
@@ -7252,7 +7253,8 @@ void RegSplitParts::mutate_atomic_batch_abort_workspace(const AtomicBatchAbortCt
     // mutation id. rollback_since compares mutation_id, so a
     // pre-write deny inverted earlier committed removes whose
     // ids are larger than that length (#4392).
-    ev.workspace_flat_->rollback_to_size(static_cast<std::size_t>(c.initial_log_size));
+    ev.workspace_flat_->rollback_to_size(static_cast<std::size_t>(c.initial_log_size),
+                                         ::aura::core::fiber_ctx::active().mutation_region_key);
     ev.workspace_flat_->rollback_atomic_batch();
     ev.sync_atomic_batch_metadata_metrics();                  // #1893
     ev.workspace_flat_->rebuild_parent_links_from_children(); // #1502
