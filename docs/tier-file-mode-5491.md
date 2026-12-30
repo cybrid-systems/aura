@@ -59,7 +59,7 @@ Fresh process, min of three, OrbStack Linux aarch64:
 The call-head fallback above let every fresh closure reach the hook under
 its call-head name: a named-let `loop`, or a per-call lambda. The hook's
 map is keyed by closure word and closure ids are never reused, so each one
-left an entry and a `TierSlot4682` behind for the life of the service
+left an entry and a `TierSlot` behind for the life of the service
 (about 980 B per `evo:trial`, four `loop` closures each, in the #5662
 window). Only the current top binding of a name can run native
 (`tw_tier_self_bound`), so the hook now creates an entry only for

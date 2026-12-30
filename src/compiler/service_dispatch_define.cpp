@@ -18,7 +18,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
     // lookups below run under the shared IR cache gate; every path that
     // RUNS a body drops it first (unique_lock) and pins the binding by
     // shared_ptr, so no body ever executes under the cache gate.
-    IrGateLock4709 ir_gate(ir_cache_gate_);
+    IrGateLock ir_gate(ir_cache_gate_);
     relock_ir_gate_(ir_gate); // #4765
     // Issue #4712: resolve the owning define by binding identity when
     // the cid->name index has no row. A workspace replace (set-code /
@@ -80,7 +80,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
                 types::EvalValue out{};
                 const auto ran = run_pinned_ir_closure_(pinned, pinned->closure_id, args, 0, &out);
                 relock_ir_gate_(ir_gate); // #4765
-                if (ran == PinnedRun4717::Ok)
+                if (ran == PinnedRun::Ok)
                     return out;
             }
             // Issue #4753: the define may have no IR publication for the
@@ -150,9 +150,9 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
             types::EvalValue out{};
             const auto ran = run_pinned_ir_closure_(pinned, cid, args, 1, &out);
             relock_ir_gate_(ir_gate); // #4765
-            if (ran == PinnedRun4717::Ok)
+            if (ran == PinnedRun::Ok)
                 return out;
-            if (ran == PinnedRun4717::Failed)
+            if (ran == PinnedRun::Failed)
                 return std::nullopt;
         }
         // Issue #4815: a closure a top-level VALUE define minted while
@@ -174,9 +174,9 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
             types::EvalValue out{};
             const auto ran = run_value_define_closure(pinned, cid, args, &out);
             relock_ir_gate_(ir_gate); // #4765
-            if (ran == PinnedRun4717::Ok)
+            if (ran == PinnedRun::Ok)
                 return out;
-            if (ran == PinnedRun4717::Failed)
+            if (ran == PinnedRun::Failed)
                 return std::nullopt;
         }
         return std::nullopt;
@@ -285,7 +285,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
             unlock_ir_gate_(ir_gate);
         std::optional<types::EvalValue> nr;
         {
-            ExecRunLock4765 exec(pinned->exec_mtx); // #4765
+            ExecRunLock exec(pinned->exec_mtx); // #4765
             nr = tier_try_native(*pinned, name, args);
         }
         if (nr)
@@ -298,7 +298,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
     if (ir_gate.owns_lock())
         unlock_ir_gate_(ir_gate);
     types::EvalValue out{};
-    if (run_pinned_ir_closure_(binding, cid, args, 0, &out) != PinnedRun4717::Ok)
+    if (run_pinned_ir_closure_(binding, cid, args, 0, &out) != PinnedRun::Ok)
         return std::nullopt;
     return out;
 }

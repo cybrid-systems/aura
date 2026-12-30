@@ -372,7 +372,7 @@ void ac6008_two_evaluators_concurrent_hash() {
 void ac6009_to_contracts() {
     std::println("\n--- #6009-#6015: concurrency, reclaim, barrier and test contracts ---");
     const auto service = aura::test::aura_read_repo_file("src/compiler/service.ixx");
-    CHECK(service.find("static thread_local JitToEvalCache6009 state;") != std::string::npos &&
+    CHECK(service.find("static thread_local JitToEvalCache state;") != std::string::npos &&
               service.find("state.g_jit_idx_to_eval_idx.clear();") != std::string::npos &&
               service.find("inline std::unordered_map<std::uint64_t, std::size_t> "
                            "g_jit_idx_to_eval_idx;") == std::string::npos,

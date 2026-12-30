@@ -991,7 +991,7 @@ void Env::set_pool(const aura::ast::StringPool* p) {
             std::vector<std::pair<aura::ast::SymId, types::EvalValue>> rekeyed;
             rekeyed.reserve(bindings_.size());
             const auto* mut = p;
-            RekeyMemo4682* memo = nullptr;
+            RekeyMemo* memo = nullptr;
             if (gen != 0) {
                 for (auto& m : rekey_memo)
                     if (m.epoch == gen)

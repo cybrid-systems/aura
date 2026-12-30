@@ -28,8 +28,8 @@ namespace aura::compiler {
 // and resumes on another worker must see its own cells, and a sibling lower
 // on the same worker must not adopt them. Both live in the running fiber's
 // context (the scratch vector itself is owned by CompilerService).
-const CallSlotCells4681*& call_slot_cells() noexcept {
-    return reinterpret_cast<const CallSlotCells4681*&>(
+const CallSlotCells*& call_slot_cells() noexcept {
+    return reinterpret_cast<const CallSlotCells*&>(
         aura::core::fiber_ctx::active().lower_call_slot_cells);
 }
 std::vector<std::string>*& call_slot_hits() noexcept {

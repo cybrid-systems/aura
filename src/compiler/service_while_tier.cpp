@@ -47,7 +47,7 @@ namespace {
         return 0;
     }
 } // namespace
-bool CompilerService::try_publish_tier1_stencil(TierJob4682& job) {
+bool CompilerService::try_publish_tier1_stencil(TierJob& job) {
     if (!job.slot)
         return false;
     if (job.instrs.size() != job.blocks.size())
@@ -99,20 +99,20 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
         tw_ineligible_record(flat, node_id, flat_generation, bind_gen, /*kind=*/2);
         return -1;
     };
-    std::shared_ptr<TierSlot4682> slot_ref;
+    std::shared_ptr<TierSlot> slot_ref;
     std::vector<std::string> names_copy;
     std::vector<std::uint8_t> mutated_copy;
     std::vector<std::uint8_t> kinds_copy;
     bool prepared_now = false;
     {
         std::unique_lock<std::mutex> while_lock(tw_while_mu);
-        TwWhileKey4682 key{flat, node_id, flat_generation};
+        TwWhileKey key{flat, node_id, flat_generation};
         auto it = tw_while.find(key);
         if (it == tw_while.end()) {
             if (tw_while.size() >= ::aura::scale::kFiveTwelve)
                 tw_while.clear(); // bounded: one entry per hot loop body
             it = tw_while.try_emplace(key).first;
-            TwWhileEntry4682& entry = it->second;
+            TwWhileEntry& entry = it->second;
             const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
             const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
             std::string while_source;
@@ -321,7 +321,7 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
                 entry.ineligible = true;
                 return refuse("sets a nonlocal binding");
             }
-            TierValueCells4682 value_cells;
+            TierValueCells value_cells;
             if (workspace_lambda_free_name_unresolved(
                     scratch_flat, scratch_pool, pr.root, "__while__", value_cells,
                     /*resolve_top_values=*/false, nullptr, NULL_ENV_ID)) {
@@ -347,7 +347,7 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
                 entry.ineligible = true;
                 return refuse("loop body is not one pure standalone function");
             }
-            entry.slot = std::make_shared<TierSlot4682>();
+            entry.slot = std::make_shared<TierSlot>();
             constexpr std::uint32_t kNoCell = std::numeric_limits<std::uint32_t>::max();
             auto job = tier_snapshot(mod, types::make_void(), *entry.slot,
                                      "__tier6161__while" + std::to_string(node_id), kNoCell,
@@ -381,7 +381,7 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
                 tier_worker_a->drain();
             prepared_now = true;
         } else {
-            TwWhileEntry4682& existing = it->second;
+            TwWhileEntry& existing = it->second;
             if (existing.ineligible || !existing.slot ||
                 existing.slot->state.load(std::memory_order_acquire) == 3) {
                 if (!existing.ineligible) {
@@ -391,7 +391,7 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
                 return -1;
             }
         }
-        TwWhileEntry4682& entry = it->second;
+        TwWhileEntry& entry = it->second;
         slot_ref = entry.slot;
         names_copy = entry.names;
         mutated_copy = entry.mutated;

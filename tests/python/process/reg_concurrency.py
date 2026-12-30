@@ -107,14 +107,14 @@ class Concurrency5476(unittest.TestCase):
         # callback/run_job_ as a parameter. Pin that ownership shape (and the
         # absence of the old shared member) instead of the deleted run_ loop.
         service_ixx = read("src/compiler/service.ixx")
-        self.assertNotIn("TierStats4682* stats_ = nullptr;", service_ixx)
-        enqueue_pos = service_ixx.find("void enqueue(std::unique_ptr<TierJob4682> job, TierStats4682& stats)")
-        self.assertGreaterEqual(enqueue_pos, 0, "TierWorker4682::enqueue present")
+        self.assertNotIn("TierStats* stats_ = nullptr;", service_ixx)
+        enqueue_pos = service_ixx.find("void enqueue(std::unique_ptr<TierJob> job, TierStats& stats)")
+        self.assertGreaterEqual(enqueue_pos, 0, "TierWorker::enqueue present")
         enqueue_win = service_ixx[enqueue_pos : enqueue_pos + 1600]
-        self.assertIn("TierStats4682* stats_ptr = &stats;", enqueue_win)
+        self.assertIn("TierStats* stats_ptr = &stats;", enqueue_win)
         self.assertIn("run_job_(std::move(job), stats_ptr);", enqueue_win)
-        run_job_pos = service_ixx.find("void run_job_(std::shared_ptr<TierJob4682> job, TierStats4682* stats)")
-        self.assertGreaterEqual(run_job_pos, 0, "TierWorker4682::run_job_ present")
+        run_job_pos = service_ixx.find("void run_job_(std::shared_ptr<TierJob> job, TierStats* stats)")
+        self.assertGreaterEqual(run_job_pos, 0, "TierWorker::run_job_ present")
         self.assertIn("if (stats)", service_ixx[run_job_pos : run_job_pos + 12000])
 
         heap = read("src/compiler/cell_heap.hh")

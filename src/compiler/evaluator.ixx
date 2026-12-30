@@ -1718,11 +1718,11 @@ private:
     // rekey produced per pool (keyed by the pool's unique intern_epoch)
     // and reuse slot i only when pool->resolve(sym) still equals
     // bindings_[i].first — identical to what intern() would return.
-    struct RekeyMemo4682 {
+    struct RekeyMemo {
         std::uint64_t epoch = 0;
         std::vector<aura::ast::SymId> syms;
     };
-    RekeyMemo4682 rekey_memo[2];
+    RekeyMemo rekey_memo[2];
     std::uint8_t rekey_memo_next = 0;
     // Issue #1539: parallel linear ownership SoA (same length as
     // bindings_symid_). Copied into EnvFrame by alloc_env_frame_from_env.
@@ -4117,14 +4117,14 @@ public:
         // Issue #6075: per-thread 256-entry direct-mapped cache + shared_mutex
         // read fast path. symbol_table_ is append-only per Evaluator, keyed by
         // unique symbol_table_uid_ so recycled Evaluator addresses never alias.
-        struct SymTlsEntry6075 {
+        struct SymTlsEntry {
             std::uint64_t uid = 0;
             std::uint64_t hash = 0;
             std::uint64_t sidx = 0;
             std::string key;
         };
         static constexpr std::size_t kSymTlsSize = 256;
-        static thread_local std::array<SymTlsEntry6075, kSymTlsSize> tls_sym{};
+        static thread_local std::array<SymTlsEntry, kSymTlsSize> tls_sym{};
         std::uint64_t h = 14695981039346656037ULL;
         for (unsigned char c : name) {
             h ^= c;
@@ -5471,7 +5471,7 @@ public:
         if (hist.size() >= kMaxHist)
             hist.erase(hist.begin());
         const auto seq = macro_seq_a.fetch_add(1, std::memory_order_acq_rel) + 1;
-        hist.push_back(MacroHist4901{seq, std::make_shared<MacroDef>(it->second)});
+        hist.push_back(MacroHist{seq, std::make_shared<MacroDef>(it->second)});
     }
     // Issue #4901: the definition a call in flat `f` expands with. A flat
     // whose top-level eval already finished (a procedure body defined by an
@@ -8989,9 +8989,9 @@ public:
         static_assert(std::is_convertible_v<std::invoke_result_t<F, EnvId, const EnvFrame&>, bool>,
                       "walk_env_frames: F must return a type convertible to bool "
                       "(true=continue, false=stop)");
-        std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock4536;
+        std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> shard_read_locks;
         for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-            rlock4536[ef_i] =
+            shard_read_locks[ef_i] =
                 std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
         // Issue #4529: per-hop resolve under the frame's shard lock —
         // external callers (tests, env_depth, introspection) hold no
@@ -10323,11 +10323,11 @@ private:
     // registered at or before S (see pinned_macro_def). Bounded per
     // name; the shared_ptr keeps a superseded definition valid while a
     // walker frame expands with it.
-    struct MacroHist4901 {
+    struct MacroHist {
         std::uint64_t seq = 0;
         std::shared_ptr<MacroDef> def;
     };
-    std::unordered_map<std::string, std::vector<MacroHist4901>, aura::core::TransparentStringHash,
+    std::unordered_map<std::string, std::vector<MacroHist>, aura::core::TransparentStringHash,
                        std::equal_to<>>
         macro_history;
     // Starts at 1 so a flat that finished before any registration (pin 1)
@@ -10344,7 +10344,7 @@ private:
     // unchanged and the expansion root is still a live MacroIntroduced
     // node. Only used with the sandbox inactive (a production face keeps
     // the per-call MacroSelfEvo consult inside clone_macro_body).
-    struct HygienicCallMemo4894 {
+    struct HygienicCallMemo {
         std::uint64_t epoch = 0;
         const void* md_flat = nullptr;
         aura::ast::NodeId body_id = aura::ast::NULL_NODE;
@@ -10353,7 +10353,7 @@ private:
         std::vector<aura::ast::NodeId> children;
     };
     std::mutex hyg_call_memo_mtx;
-    std::unordered_map<const void*, std::unordered_map<aura::ast::NodeId, HygienicCallMemo4894>>
+    std::unordered_map<const void*, std::unordered_map<aura::ast::NodeId, HygienicCallMemo>>
         hyg_call_memo;
     std::vector<Env*> modules_; // module objects (arena-allocated, indexed by ModuleRef.index)
     std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
@@ -11994,14 +11994,14 @@ private:
         nullptr;
     // Issue #4779: per top-level define name, the closure generation it
     // currently publishes and the one it superseded (kept as grace).
-    struct DefineClosureGenerations4779 {
+    struct DefineClosureGenerations {
         ClosureId cur = 0;
         ClosureId prev = 0;
         bool has_cur = false;
         bool has_prev = false;
     };
     std::mutex define_closure_gens_mu_;
-    std::unordered_map<std::string, DefineClosureGenerations4779> define_closure_gens_;
+    std::unordered_map<std::string, DefineClosureGenerations> define_closure_gens_;
     // Issue #3033 / #3117: dual-topology abort IR-cache fence (set by
     // CompilerService on init; null when standalone).
     std::function<void()> abort_ir_cache_begin_force_fn_ = nullptr;

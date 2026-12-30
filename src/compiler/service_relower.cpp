@@ -1361,7 +1361,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                         value_cells;
                     // Issue #4681: call-slot names lower to the same
                     // live TopCellLoad - no embedded copy to go stale.
-                    const aura::compiler::CallSlotCells4681& call_slots;
+                    const aura::compiler::CallSlotCells& call_slots;
                     const std::unordered_map<std::string, IRCacheEntry,
                                              aura::core::TransparentStringHash, std::equal_to<>>&
                         ir_cache_v2;

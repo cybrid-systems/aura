@@ -17593,10 +17593,9 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
             if (sites.size() >= ::aura::scale::kFourK)
                 sites.clear();
             sites.insert_or_assign(
-                current_id,
-                HygienicCallMemo4894{
-                    memo_epoch, md.flat, md.body_id, expanded, f->size(),
-                    std::vector<aura::ast::NodeId>(v.children.begin(), v.children.end())});
+                current_id, HygienicCallMemo{memo_epoch, md.flat, md.body_id, expanded, f->size(),
+                                             std::vector<aura::ast::NodeId>(v.children.begin(),
+                                                                            v.children.end())});
             remember_hyg_tls(expanded, f->size());
         }
         // Evaluate the cloned + inner-expanded

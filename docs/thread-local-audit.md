@@ -110,7 +110,7 @@
 | `src/compiler/evaluator.ixx:3432` | `// thread_local depth below: Env::lookup / Env::lookup_cell_index load it` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator.ixx:3434` | `// never opens an overlay pays exactly one thread_local read per env` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator.ixx:3436` | `extern thread_local std::uint32_t t_fiber_cow_overlay_depth;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/evaluator.ixx:4127` | `static thread_local std::array<SymTlsEntry6075, kSymTlsSize> tls_sym{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator.ixx:4127` | `static thread_local std::array<SymTlsEntry, kSymTlsSize> tls_sym{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator.ixx:9167` | `// Once per eval_flat_body entry. thread_local sample counters stay here.` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator.ixx:10716` | `inline static thread_local const Evaluator* tls_cli_spawn_gate_owner_ = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator.ixx:11410` | `// a fresh append. NOT thread_local — the (mutate:*) primitives go` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
@@ -364,17 +364,17 @@
 | `src/compiler/service.ixx:555` | `inline thread_local std::vector<aura::compiler::Evaluator*> g_linear_hook_eval_stack;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:556` | `static thread_local std::vector<aura::compiler::Evaluator*> g_lock_hook_eval_stack;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:701` | `static thread_local std::string tls_sym_name;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/service.ixx:749` | `static thread_local JitToEvalCache6009 state;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/service.ixx:749` | `static thread_local JitToEvalCache state;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:2325` | `// Issue #984: clear thread_local lowering hooks on reset so a` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:6997` | `thread_local const bool reset_suppressed = [] {` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/service.ixx:7002` | `thread_local std::unique_ptr<aura::jit::AuraJIT> jit;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:7003` | `thread_local std::unordered_map<std::string, CachedCode_> code_cache;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/service.ixx:7602` | `// never a half-written one. One thread_local load when no overlay is` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/service.ixx:8323` | `static thread_local TwTierState4682 state;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/service.ixx:8931` | `static thread_local std::array<TwFast4682, ::aura::scale::kBits64> tw_fast;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/service.ixx:8323` | `static thread_local TwTierState state;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/service.ixx:8931` | `static thread_local std::array<TwFast, ::aura::scale::kBits64> tw_fast;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:8995` | `static thread_local std::unordered_map<std::uint64_t, std::string> tw_canon;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:9314` | `static thread_local int conv_depth = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/service.ixx:9871` | `static thread_local std::array<ActiveNativeEntry4682, ::aura::scale::kBits64>` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/service.ixx:9871` | `static thread_local std::array<ActiveNativeEntry, ::aura::scale::kBits64>` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:9873` | `static thread_local std::uint32_t active_native_n = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:10262` | `static inline thread_local std::uint32_t retired_resolve_depth_ = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/service.ixx:16191` | `// install sets thread_local hooks; clear must be called on session` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |

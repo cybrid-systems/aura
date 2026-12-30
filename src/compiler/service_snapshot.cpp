@@ -987,7 +987,7 @@ namespace {
     }
 
     std::size_t apply_profile_guided_specialization(
-        CompilerService::TierJob4682& job, const aura::ir::IRFunction& caller,
+        CompilerService::TierJob& job, const aura::ir::IRFunction& caller,
         const aura::ir::IRModule& mod, std::uint32_t& expanded_local_count,
         const std::vector<ProfileInlineCandidate>& pre_resolved) {
         if (job.feedback_profile == nullptr || !job.feedback_profile->sites ||
@@ -1143,15 +1143,16 @@ namespace {
         return inline_sites;
     }
 } // namespace
-std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
-    const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
-    const std::string& name, std::uint32_t mk_self_cell, std::uint32_t target_func_id,
-    std::uint32_t self_env_index, std::uint32_t env_prefix, bool allow_zero_self_refs) {
+std::unique_ptr<CompilerService::TierJob>
+CompilerService::tier_snapshot(const aura::ir::IRModule& mod, types::EvalValue self_word,
+                               TierSlot& slot, const std::string& name, std::uint32_t mk_self_cell,
+                               std::uint32_t target_func_id, std::uint32_t self_env_index,
+                               std::uint32_t env_prefix, bool allow_zero_self_refs) {
     (void)allow_zero_self_refs;
     using Op = aura::ir::IROpcode;
     // Issue #5491: under the tier trace, name the structural refusal. The
     // per-opcode refusal is named by the default arm of the scan below.
-    const auto tier_refuse = [&](const char* why) -> std::unique_ptr<TierJob4682> {
+    const auto tier_refuse = [&](const char* why) -> std::unique_ptr<TierJob> {
         if (tier_jit_trace()) {
             std::fprintf(stderr, "[tier4682] %s ineligible: %s", name.c_str(), why);
             std::fputc(10, stderr);
@@ -1490,7 +1491,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
         if (self_cell >= evaluator_.cells().size() || evaluator_.cells()[self_cell] != self_word)
             return tier_refuse("self cell does not hold this closure word");
     }
-    auto job = std::make_unique<TierJob4682>();
+    auto job = std::make_unique<TierJob>();
     // Issue #6026: attach the IR/TW feedback profile before promotion.
     job->feedback_profile = feedback::find_row(name);
     // Issue #6027: compile-unit key + dependency snapshot at the same point
