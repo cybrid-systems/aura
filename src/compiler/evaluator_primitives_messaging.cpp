@@ -3082,6 +3082,16 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                 // degrades / busy-spins (sock stall, IO thread idle in
                 // ep_poll). `joiner_fiber` is migration-invariant.
                 auto* joiner_fiber = aura::serve::g_current_fiber;
+                // Issue #6333: a fiber holding a real MutationBoundaryGuard must
+                // not enter the join wait loop with the hold live — Fiber::yield
+                // would be rejected (#5991/#2554), spinning the worker, starving
+                // a same-worker child, or deadlocking a child needing
+                // workspace_mtx_. Release the outermost hold and fail-close the
+                // in-flight mutation before parking (same contract as channel/IO
+                // waits, #5274). Soft orch windows (real_depth == 0) have no
+                // outermost Guard so this is a no-op (#4853).
+                if (!channel_can_park_fiber())
+                    (void)aura_mutation_hold_release_before_block();
                 while (true) {
                     // Issue #4708: a cancelled JOINER stops waiting and
                     // raises the same catchable condition instead of
@@ -3108,7 +3118,20 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                     CliBodyLockJoinGuard body_join_guard;
                     // Yield with BlockingIO so the scheduler
                     // doesn't steal this fiber while we wait.
+                    const auto bio_before =
+                        joiner_fiber ? joiner_fiber->yield_blocking_io_count() : 0;
                     aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+                    // Issue #6333: every wait iteration must either yield the
+                    // worker or exit; never busy-spin on a rejected yield.
+                    const bool yielded =
+                        !joiner_fiber || joiner_fiber->yield_blocking_io_count() > bio_before;
+                    contract_assert(yielded);
+                    if (!yielded) {
+                        aura::serve::g_scheduler->remove_joiner(joiner_target_id, joiner_fiber);
+                        joiner_target_id = 0;
+                        joiner_cleanup.target_id = 0;
+                        break;
+                    }
                     // After wakeup: either the target's on_fiber_done
                     // wrote our eventfd (target done — fetch below),
                     // or a spurious/early wake fired (loop re-parks).
@@ -3164,6 +3187,11 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
             // down for as long as the join blocks (the #5274 shape), so the
             // body's allocations are never reclaimed while it runs. Declared
             // before the lock guard so the mutex is released before unpark.
+            // Issue #6333: release any real MutationBoundary hold (fail-closed)
+            // before blocking on the cv so a child needing workspace_mtx_ cannot
+            // deadlock.
+            if (!channel_can_park_fiber())
+                (void)aura_mutation_hold_release_before_block();
             TwPlainPark park_b;
             std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
             // Issue #4708: the wait is cancellation-aware -- a cancelled
@@ -3202,6 +3230,11 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                 // #4853: allow that yield inside the soft orch body window
                 // (it re-queues the fiber as Ready, so it always resumes).
                 auto* self = aura::serve::g_current_fiber;
+                // Issue #6333: release any real MutationBoundary hold (fail-closed)
+                // before yielding; soft orch windows (#4853, real_depth == 0) have
+                // no outermost Guard so this is a no-op.
+                if (!channel_can_park_fiber())
+                    (void)aura_mutation_hold_release_before_block();
                 ev.release_cli_spawn_gate_on_owner_thread();
                 const bool prev_join_allow = self->join_wait_yield_allowed();
                 self->set_join_wait_yield_allowed(true);
@@ -3221,12 +3254,24 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                                                             ev.primitive_error_counter_ptr());
                     if (std::chrono::steady_clock::now() >= join_deadline)
                         break;
+                    const auto exp_before = self->yield_explicit_count();
                     aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
+                    // Issue #6333: every wait iteration must either yield the
+                    // worker or exit; never busy-spin on a rejected yield.
+                    const bool yielded = self->yield_explicit_count() > exp_before;
+                    contract_assert(yielded);
+                    if (!yielded)
+                        break;
                 }
             } else {
                 // Issue #5729: same certified park as the fallback branch
                 // above: a plain CLI main thread joining a thread-backend
                 // fiber must not block that fiber's file-heap sweeps.
+                // Issue #6333: release any real MutationBoundary hold (fail-closed)
+                // before blocking on the cv so a thread-backend child needing
+                // workspace_mtx_ cannot deadlock.
+                if (!channel_can_park_fiber())
+                    (void)aura_mutation_hold_release_before_block();
                 TwPlainPark park_b;
                 ev.release_cli_spawn_gate_on_owner_thread();
                 std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
