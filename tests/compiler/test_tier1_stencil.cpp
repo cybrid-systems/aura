@@ -322,21 +322,31 @@ bool run_interpreter_speedup() {
     locals[0] = args[0];
     const auto expected = (kN * (kN - 1) / 2) * 2;
 
+    double stencil_wall_ms = 0.0;
+    double interp_wall_ms = 0.0;
+    auto wall_ms = [](std::chrono::steady_clock::time_point a,
+                      std::chrono::steady_clock::time_point b) -> double {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
     auto measure_stencil = [&]() -> double {
         locals.fill(0);
         locals[0] = args[0];
+        const auto wall_started = std::chrono::steady_clock::now();
         const double started = thread_cpu_ms();
         aura::jit::tier1::begin_call(nullptr);
         const auto got = compiled.fn(locals.data(), 1);
         const bool fallback = aura::jit::tier1::end_call();
         const double finished = thread_cpu_ms();
+        stencil_wall_ms += wall_ms(wall_started, std::chrono::steady_clock::now());
         CHECK(!fallback && got == expected, "speedup stencil result");
         return finished - started;
     };
     auto measure_interp = [&]() -> double {
+        const auto wall_started = std::chrono::steady_clock::now();
         const double started = thread_cpu_ms();
         const auto got = interp_flat(loop.fn, args);
         const double finished = thread_cpu_ms();
+        interp_wall_ms += wall_ms(wall_started, std::chrono::steady_clock::now());
         CHECK(got == expected, "speedup interpreter result");
         return finished - started;
     };
@@ -352,8 +362,8 @@ bool run_interpreter_speedup() {
     }
     const double speedup = stencil_ms > 0.0 ? interp_ms / stencil_ms : 0.0;
     std::println("  loop N={}: tier1={:.3f}ms interpreter={:.3f}ms speedup={:.2f}x (thread CPU, "
-                 "min of {})",
-                 kN, stencil_ms, interp_ms, speedup, kReps);
+                 "min of {}); wall total tier1={:.3f}ms interpreter={:.3f}ms",
+                 kN, stencil_ms, interp_ms, speedup, kReps, stencil_wall_ms, interp_wall_ms);
     CHECK(speedup >= 3.0, "Tier-1 is >=3x faster than interpreter");
     return true;
 }
