@@ -4388,10 +4388,20 @@ bool Evaluator::reclaim_tw_incremental_step(
             // fresh budget (same-slice sweep is kept for tiny heaps so
             // one-slice cycles do not double their reclaim window).
             const std::uint64_t now_us = gc_thread_cpu_us();
+            const std::uint64_t remark_cpu_us =
+                now_us >= slice_cpu_start_us ? (now_us - slice_cpu_start_us) : 0;
             constexpr std::size_t kRemarkSweepBacklogSlots = std::size_t{4} * std::size_t{8192};
             const std::size_t sweep_backlog =
                 st.n_pairs + st.n_strings + st.n_vecs + st.n_cells + st.n_floats + st.n_hashes;
-            const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots;
+            const bool tighten_remark_defer =
+                gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
+            // Defer sweeping a large heap after a heavy Remark so we do not
+            // stack two full slices; when Remark itself was tiny (< 400 us CPU)
+            // and not tightened, continue directly into Sweeping anchored to
+            // slice_cpu_start_us (<= 1500 us total) instead of spending a
+            // separate <100 us STW pause for Remark alone.
+            const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots &&
+                                             (tighten_remark_defer || remark_cpu_us >= 400ull);
             if (large_sweep_backlog)
                 inc_sweep_deferred_.store(true, std::memory_order_release);
             deadline_us =
@@ -4410,7 +4420,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────
     const char* explicit_sweep_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
     const bool has_explicit_sweep_slice =
-        explicit_sweep_slice != nullptr && explicit_sweep_slice[0] != '\0';
+        explicit_sweep_slice != nullptr && explicit_sweep_slice[0] != 0;
     // Issue #6355: anchor the default 700 us sweep cap to slice_cpu_start_us
     // (not sweep_cpu_t0) so a slice that already spent 300-500 us in roots /
     // mark / remark yields before exceeding the 1 ms STW target instead of
@@ -4423,7 +4433,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             : std::min<std::uint64_t>(slice_budget_us,
                                       full_sweep_tighten ? 700ull : ::aura::scale::kFifteenHundred);
     const std::uint64_t sweep_deadline_us =
-        (has_explicit_sweep_slice || !full_sweep_tighten)
+        (has_explicit_sweep_slice || (!full_sweep_tighten && !remark_ran_this_slice))
             ? std::min(deadline_us, gc_thread_cpu_us() + sweep_cap_us)
             : std::min(deadline_us, slice_cpu_start_us + sweep_cap_us);
     if (st.phase == IncGcState::Phase::Sweeping &&

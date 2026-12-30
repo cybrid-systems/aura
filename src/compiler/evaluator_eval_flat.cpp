@@ -3847,6 +3847,71 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         reclaim_tw_incremental_step(envs, held, gc_slice_start_us, trace_total_wall_start_ms,
                                     budget_us, needs_roots, more_root_chunks, remark_roots_complete,
                                     had_pending, cycle_done, cycle_gc_us, &deferred_frees);
+    // When a trailing Marking slice drains its remaining work quickly while STW
+    // is already held (snap_mode 0 includes every active and dirty-since-mark
+    // segment, matching Remark snap_mode 2), fold Remark into this same STW
+    // slice instead of taking an extra STW pause just for Remark.
+    if (stepped && !cycle_done && !needs_roots && !verify_roots && inc_gc_phase_probe() == 3u) {
+        const std::uint64_t mark_now_us = aura::gc_trace::now_steady_us();
+        const std::uint64_t mark_elapsed_us =
+            mark_now_us >= gc_slice_start_us ? (mark_now_us - gc_slice_start_us) : 0;
+        const bool full_stw_tighten =
+            gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
+        const std::uint64_t fold_cutoff_us = full_stw_tighten ? 200ull : 800ull;
+        if (mark_elapsed_us < fold_cutoff_us && mark_elapsed_us < budget_us) {
+            envs.clear();
+            held.clear();
+            remark_roots_complete = !stw.timed_out;
+            RootSegCounters rem_counters;
+            TwRootSet* self_cur = t_tw_cur;
+            TwRootSet* self_def = t_tw_default.seg;
+            envs.reserve(stw.snapshot.size() * 2 + ::aura::scale::kBits16);
+            if (self_cur) {
+                collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
+                                        self_cur->spans, envs, held);
+                ++rem_counters.scanned;
+            }
+            if (self_def && self_def != self_cur) {
+                collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
+                                        self_def->spans, envs, held);
+                ++rem_counters.scanned;
+            }
+            for (const auto& sp : stw.snapshot) {
+                TwRootSet* set = sp.get();
+                if (set == self_cur || set == self_def)
+                    continue;
+                if (set->dead.load(std::memory_order_acquire))
+                    continue;
+                if (!tw_segment_markable_at(set, stw.epoch)) {
+                    const bool plain = !set->fiber_owned;
+                    if (!plain || set->plain_walking.load(std::memory_order_acquire))
+                        remark_roots_complete = false;
+                    continue;
+                }
+                collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
+                                        held);
+                ++rem_counters.scanned;
+                g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
+            }
+            std::vector<std::int64_t> ir_roots;
+            if (local_ir_drivers > 0)
+                (void)ir_inflight::collect_closure_envs(ir_roots);
+            if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+                held.reserve(held.size() + ir_roots.size());
+                for (const auto raw : ir_roots) {
+                    if (!gc_raw_is_no_pointer_imm(raw))
+                        held.push_back(types::EvalValue(raw));
+                }
+            }
+            aura::gc_trace::record_root_segment_stats(
+                rem_counters.scanned, rem_counters.skipped_clean, rem_counters.cached_reused);
+            const std::uint64_t rem_budget_us = budget_us - mark_elapsed_us;
+            (void)reclaim_tw_incremental_step(
+                envs, held, aura::gc_trace::now_steady_us(), aura::gc_trace::now_wall_ms(),
+                rem_budget_us, /*have_roots=*/true, /*more_root_chunks=*/false,
+                remark_roots_complete, had_pending, cycle_done, cycle_gc_us, &deferred_frees);
+        }
+    }
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
     // Issue #6129: full-liveness verification at cycle end while the STW
