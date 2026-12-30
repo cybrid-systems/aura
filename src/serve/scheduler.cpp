@@ -2351,13 +2351,15 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
             Fiber* wr = nullptr;
             Fiber* ww = nullptr;
             if (match_r) {
-                slot.reader->revents.store(ev, std::memory_order_release);
+                // Issue #6348: readiness store paired with the wake-side
+                // seq_cst hand-off fence (Dekker StoreLoad).
+                slot.reader->revents.store(ev, std::memory_order_seq_cst);
                 slot.reader->active.store(false, std::memory_order_release);
                 wr = slot.reader->fiber;
                 slot.reader.reset();
             }
             if (match_w) {
-                slot.writer->revents.store(ev, std::memory_order_release);
+                slot.writer->revents.store(ev, std::memory_order_seq_cst);
                 slot.writer->active.store(false, std::memory_order_release);
                 if (slot.writer->fiber != wr)
                     ww = slot.writer->fiber;
@@ -2522,13 +2524,13 @@ void Scheduler::handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t e
             slot.reader != nullptr && (ev & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) != 0;
         const bool match_w = slot.writer != nullptr && (ev & (EPOLLOUT | EPOLLHUP | EPOLLERR)) != 0;
         if (match_r) {
-            slot.reader->revents.store(ev, std::memory_order_release);
+            slot.reader->revents.store(ev, std::memory_order_seq_cst);
             slot.reader->active.store(false, std::memory_order_release);
             wake_reader = slot.reader->fiber;
             slot.reader.reset();
         }
         if (match_w) {
-            slot.writer->revents.store(ev, std::memory_order_release);
+            slot.writer->revents.store(ev, std::memory_order_seq_cst);
             slot.writer->active.store(false, std::memory_order_release);
             if (slot.writer->fiber != wake_reader)
                 wake_writer = slot.writer->fiber;
@@ -2579,12 +2581,12 @@ void Scheduler::unwatch_fd(int fd) noexcept {
             return;
         auto& slot = it->second;
         if (slot.reader) {
-            slot.reader->revents.store(EPOLLHUP | EPOLLERR, std::memory_order_release);
+            slot.reader->revents.store(EPOLLHUP | EPOLLERR, std::memory_order_seq_cst);
             slot.reader->active.store(false, std::memory_order_release);
             wake_reader = slot.reader->fiber;
         }
         if (slot.writer) {
-            slot.writer->revents.store(EPOLLHUP | EPOLLERR, std::memory_order_release);
+            slot.writer->revents.store(EPOLLHUP | EPOLLERR, std::memory_order_seq_cst);
             slot.writer->active.store(false, std::memory_order_release);
             if (slot.writer->fiber != wake_reader)
                 wake_writer = slot.writer->fiber;

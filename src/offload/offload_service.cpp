@@ -115,6 +115,7 @@ void OffloadService::await(const std::shared_ptr<Ticket>& ticket) {
         // Re-check after the store - a finished ticket never yields.
         if (terminal(ticket->status.load(std::memory_order_acquire))) {
             fiber->cancel_offload_park_handoff();
+            fiber->set_state(aura::serve::FiberState::Running);
             break;
         }
         aura::serve::Fiber::yield();
@@ -141,6 +142,7 @@ bool OffloadService::await_for(const std::shared_ptr<Ticket>& ticket,
         fiber->set_state(aura::serve::FiberState::Waiting);
         if (terminal(ticket->status.load(std::memory_order_acquire))) {
             fiber->cancel_offload_park_handoff();
+            fiber->set_state(aura::serve::FiberState::Running);
             break;
         }
         // Issue #5514: arm the park deadline so the scheduler wakes this

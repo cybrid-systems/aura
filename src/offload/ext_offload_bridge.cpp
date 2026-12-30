@@ -62,6 +62,7 @@ namespace {
             fiber->set_state(aura::serve::FiberState::Waiting);
             if (terminal(ticket->status.load(std::memory_order_acquire))) {
                 fiber->cancel_offload_park_handoff();
+                fiber->set_state(aura::serve::FiberState::Running);
                 break;
             }
             aura::serve::Fiber::yield();

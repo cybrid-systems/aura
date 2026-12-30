@@ -174,7 +174,9 @@ void OffloadPool::finish(const Task& task, Status status, std::string error) {
             task.ticket->out = Error{error.empty() ? std::string("cancelled") : std::move(error)};
         }
         completed_at = std::chrono::steady_clock::now();
-        task.ticket->status.store(status, std::memory_order_release);
+        // Issue #6348: readiness publication paired with the waker's
+        // seq_cst fence + hand-off load (Dekker StoreLoad).
+        task.ticket->status.store(status, std::memory_order_seq_cst);
         if (ran) {
             std::erase(running_tickets_, task.ticket);
             if (running_ > 0)

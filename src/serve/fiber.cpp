@@ -24,6 +24,7 @@
 #include "core/fiber_context.hh"        // Issue #4716: per-fiber evaluator execution context
 #include "core/request_arena.hh"        // Issue #5714: per-fiber request arena stack migration
 #include "core/ownership.hh"            // Issue #4936: immortal<T>
+#include "core/atomic_fence_port.h"     // Issue #6348: seq_cst hand-off fences
 #include "observability/aura_probes.hh" // Issue #5409: USDT fiber probes
 
 #include <sys/mman.h>
@@ -1869,50 +1870,100 @@ int Fiber::eventfd() const {
 #endif
 }
 
+namespace {
+
+    // Issue #6348: park/wake hand-off is a Dekker pattern — the suspender
+    // publishes Intend then rechecks readiness, while the waker publishes ready
+    // then reads the hand-off cell. Both sides need a StoreLoad barrier between
+    // the store and the following load. seq_cst store/loads alone compile to
+    // stlr/ldar on arm64 (no StoreLoad), so the explicit seq_cst fences below are
+    // load-bearing. Allowed transitions:
+    //   0->1 (begin), 1->0 (cancel before park), 1->2 (commit parked),
+    //   1->3 (note owed), 2->0 (note enqueue / cancel), 3->0 (commit requeue).
+    inline void handoff_assert_transition(std::uint8_t from, std::uint8_t to) noexcept {
+        contract_assert(from == to || (from == 0 && to == 1) || (from == 1 && to == 0) ||
+                        (from == 1 && to == 2) || (from == 1 && to == 3) ||
+                        (from == 2 && to == 0) || (from == 3 && to == 0));
+    }
+
+    inline void handoff_begin(std::atomic<std::uint8_t>& cell) noexcept {
+        const auto prev = cell.load(std::memory_order_relaxed);
+        handoff_assert_transition(prev, 1);
+        cell.store(1, std::memory_order_seq_cst); // Intend
+        aura::util::thread_fence(std::memory_order_seq_cst);
+    }
+
+    inline void handoff_cancel(std::atomic<std::uint8_t>& cell) noexcept {
+        const auto prev = cell.load(std::memory_order_relaxed);
+        handoff_assert_transition(prev, 0);
+        cell.store(0, std::memory_order_release); // Idle
+    }
+
+    inline bool handoff_note_ready(std::atomic<std::uint8_t>& cell) noexcept {
+        aura::util::thread_fence(std::memory_order_seq_cst);
+        auto s = cell.load(std::memory_order_seq_cst);
+        for (;;) {
+            if (s == 2) { // Parked → caller enqueues
+                if (cell.compare_exchange_weak(s, 0, std::memory_order_seq_cst,
+                                               std::memory_order_seq_cst)) {
+                    handoff_assert_transition(2, 0);
+                    return true;
+                }
+                continue;
+            }
+            if (s == 1) { // Intend → worker requeues
+                if (cell.compare_exchange_weak(s, 3, std::memory_order_seq_cst,
+                                               std::memory_order_seq_cst)) {
+                    handoff_assert_transition(1, 3);
+                    return false;
+                }
+                continue;
+            }
+            handoff_assert_transition(s, s);
+            return false;
+        }
+    }
+
+    inline bool handoff_commit(std::atomic<std::uint8_t>& cell) noexcept {
+        auto s = cell.load(std::memory_order_seq_cst);
+        for (;;) {
+            if (s == 3) { // Owed → requeue
+                if (cell.compare_exchange_weak(s, 0, std::memory_order_seq_cst,
+                                               std::memory_order_seq_cst)) {
+                    handoff_assert_transition(3, 0);
+                    return true;
+                }
+                continue;
+            }
+            if (s == 1) { // Intend → fully parked
+                if (cell.compare_exchange_weak(s, 2, std::memory_order_seq_cst,
+                                               std::memory_order_seq_cst)) {
+                    handoff_assert_transition(1, 2);
+                    return false;
+                }
+                continue;
+            }
+            handoff_assert_transition(s, s);
+            return false;
+        }
+    }
+
+} // namespace
+
 void Fiber::begin_park_handoff() noexcept {
-    park_handoff_.store(1, std::memory_order_release); // Intend
+    handoff_begin(park_handoff_);
 }
 
 void Fiber::cancel_park_handoff() noexcept {
-    park_handoff_.store(0, std::memory_order_release); // Idle
+    handoff_cancel(park_handoff_);
 }
 
 bool Fiber::note_park_handoff_ready() noexcept {
-    auto s = park_handoff_.load(std::memory_order_acquire);
-    for (;;) {
-        if (s == 2) { // Parked → caller enqueues
-            if (park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
-                                                    std::memory_order_acquire))
-                return true;
-            continue;
-        }
-        if (s == 1) { // Intend → worker requeues
-            if (park_handoff_.compare_exchange_weak(s, 3, std::memory_order_acq_rel,
-                                                    std::memory_order_acquire))
-                return false;
-            continue;
-        }
-        return false;
-    }
+    return handoff_note_ready(park_handoff_);
 }
 
 bool Fiber::commit_park_handoff() noexcept {
-    auto s = park_handoff_.load(std::memory_order_acquire);
-    for (;;) {
-        if (s == 3) { // Owed → requeue
-            if (park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
-                                                    std::memory_order_acquire))
-                return true;
-            continue;
-        }
-        if (s == 1) { // Intend → fully parked
-            if (park_handoff_.compare_exchange_weak(s, 2, std::memory_order_acq_rel,
-                                                    std::memory_order_acquire))
-                return false;
-            continue;
-        }
-        return false;
-    }
+    return handoff_commit(park_handoff_);
 }
 
 // Issue #5657: offload await park hand-off. The completion sink runs on the
@@ -1924,96 +1975,36 @@ bool Fiber::commit_park_handoff() noexcept {
 // the fiber is still inside yield stores Owed and the worker requeues it
 // instead of arming EPOLLONESHOT.
 void Fiber::begin_offload_park_handoff() noexcept {
-    offload_park_handoff_.store(1, std::memory_order_release); // Intend
+    handoff_begin(offload_park_handoff_);
 }
 
 void Fiber::cancel_offload_park_handoff() noexcept {
-    offload_park_handoff_.store(0, std::memory_order_release); // Idle
+    handoff_cancel(offload_park_handoff_);
 }
 
 bool Fiber::note_offload_park_ready() noexcept {
-    auto s = offload_park_handoff_.load(std::memory_order_acquire);
-    for (;;) {
-        if (s == 2) { // Parked → caller enqueues
-            if (offload_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
-                                                            std::memory_order_acquire))
-                return true;
-            continue;
-        }
-        if (s == 1) { // Intend → worker requeues
-            if (offload_park_handoff_.compare_exchange_weak(s, 3, std::memory_order_acq_rel,
-                                                            std::memory_order_acquire))
-                return false;
-            continue;
-        }
-        return false;
-    }
+    return handoff_note_ready(offload_park_handoff_);
 }
 
 bool Fiber::commit_offload_park_handoff() noexcept {
-    auto s = offload_park_handoff_.load(std::memory_order_acquire);
-    for (;;) {
-        if (s == 3) { // Owed → requeue
-            if (offload_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
-                                                            std::memory_order_acquire))
-                return true;
-            continue;
-        }
-        if (s == 1) { // Intend → fully parked
-            if (offload_park_handoff_.compare_exchange_weak(s, 2, std::memory_order_acq_rel,
-                                                            std::memory_order_acquire))
-                return false;
-            continue;
-        }
-        return false;
-    }
+    return handoff_commit(offload_park_handoff_);
 }
 
 // Issue #5716: lock-free Intend/Parked/Owed hand-off for epoll wait_fd.
 void Fiber::begin_io_park_handoff() noexcept {
-    io_park_handoff_.store(1, std::memory_order_release); // Intend
+    handoff_begin(io_park_handoff_);
 }
 
 void Fiber::cancel_io_park_handoff() noexcept {
-    io_park_handoff_.store(0, std::memory_order_release); // Idle
+    handoff_cancel(io_park_handoff_);
 }
 
 bool Fiber::note_io_park_ready() noexcept {
-    auto s = io_park_handoff_.load(std::memory_order_acquire);
-    for (;;) {
-        if (s == 2) { // Parked → caller enqueues
-            if (io_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
-                                                       std::memory_order_acquire))
-                return true;
-            continue;
-        }
-        if (s == 1) { // Intend → worker requeues
-            if (io_park_handoff_.compare_exchange_weak(s, 3, std::memory_order_acq_rel,
-                                                       std::memory_order_acquire))
-                return false;
-            continue;
-        }
-        return false;
-    }
+    return handoff_note_ready(io_park_handoff_);
 }
 
 bool Fiber::commit_io_park_handoff() noexcept {
-    auto s = io_park_handoff_.load(std::memory_order_acquire);
-    for (;;) {
-        if (s == 3) { // Owed → requeue
-            if (io_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
-                                                       std::memory_order_acquire))
-                return true;
-            continue;
-        }
-        if (s == 1) { // Intend → fully parked
-            if (io_park_handoff_.compare_exchange_weak(s, 2, std::memory_order_acq_rel,
-                                                       std::memory_order_acquire))
-                return false;
-            continue;
-        }
-        return false;
-    }
+    return handoff_commit(io_park_handoff_);
 }
 
 void Fiber::unmap_stack() noexcept {
