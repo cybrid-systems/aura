@@ -61,7 +61,7 @@ def _env() -> dict[str, str]:
     return env
 
 
-class FiberChannelWait5921(unittest.TestCase):
+class FiberChannelWaitTests(unittest.TestCase):
     def _run(self, src: str, flags: list[str]) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "chan.aura"
@@ -155,7 +155,7 @@ CHANNEL_STRING_GC_SRC = r"""
 """
 
 
-class FiberChannelString6004(unittest.TestCase):
+class FiberChannelStringTests(unittest.TestCase):
     def test_pure_string_recv_survives_concurrent_incremental_gc(self) -> None:
         """Issue #6004: pure-string channel recv mint is guarded through
         publish_result so a concurrent sweep cannot reclaim the new string."""
@@ -185,7 +185,7 @@ class FiberChannelString6004(unittest.TestCase):
         self.assertIn("BAD=0", r.stdout)
 
 
-class FiberChannelFloat5993(unittest.TestCase):
+class FiberChannelFloatTests(unittest.TestCase):
     def test_channel_list_boxed_floats_survive_sender_exit_and_gc(self) -> None:
         """Issue #5993: channel:send deep-copies boxed float values, not their
         sender-pool slot indexes (a queued list kept 5027.0's old index after

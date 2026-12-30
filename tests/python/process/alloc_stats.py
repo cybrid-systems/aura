@@ -1972,7 +1972,7 @@ class AllocStats(unittest.TestCase):
         )
 
 
-class Issue5736WriteBarrierTests(unittest.TestCase):
+class WriteBarrierTests(unittest.TestCase):
     """Issue #5736: one barrier flag word, plus the AURA_GC_VERIFY checker."""
 
     @staticmethod
@@ -2050,7 +2050,7 @@ class Issue5736WriteBarrierTests(unittest.TestCase):
         self.assertIn("missed escape promotion", r.stderr)
 
 
-class Issue5742HeapBudgetTests(unittest.TestCase):
+class HeapBudgetTests(unittest.TestCase):
     """Issue #5742: the heap budget comes from AURA_HEAP_MAX / cgroup and is observable."""
 
     _PROG = """
@@ -2151,7 +2151,7 @@ class Issue5742HeapBudgetTests(unittest.TestCase):
         self.assertIn("--heap-max", helped.stdout + helped.stderr)
 
 
-class Issue5744StickyEvalTests(unittest.TestCase):
+class StickyEvalTests(unittest.TestCase):
     """Issue #5744: sticky-mark-bit evaluation counters (new vs old live pairs)."""
 
     _SCRIPT = "tests/bench/sticky_eval.aura"
@@ -2358,7 +2358,7 @@ class Issue5744StickyEvalTests(unittest.TestCase):
         self.assertGreaterEqual(data["full"], 2, data)
 
 
-class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
+class TlabAndParallelMarkTests(unittest.TestCase):
     """Issue #5740: PairTlab scaling/stress, SATB overflow fallback, and WorkPacket parallel mark."""
 
     def test_remark_root_snapshot_is_one_shot(self) -> None:
@@ -2655,7 +2655,7 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         self.assertGreater(m["INC_CYCLES"], 0, m)
 
 
-class Issue6086GcObservabilityTests(unittest.TestCase):
+class GcObservabilityTests(unittest.TestCase):
     """Issue #6086 (G2): GC phase observability, fixed-bucket histogram, and cycle attribution."""
 
     def test_histogram_and_cycle_metrics_match_offline_trace(self) -> None:
@@ -2768,7 +2768,7 @@ class Issue6086GcObservabilityTests(unittest.TestCase):
                 )
 
 
-class Issue6087DeferredSweepTests(unittest.TestCase):
+class DeferredSweepTests(unittest.TestCase):
     """Issue #6087 (G3): bounded-batch post-STW closure/EnvFrame sweep under concurrency."""
 
     def test_concurrent_deferred_sweep_bounded_batches_and_reuse(self) -> None:
@@ -2827,7 +2827,7 @@ class Issue6087DeferredSweepTests(unittest.TestCase):
         self.assertGreaterEqual(int(kv["AFTER_EF_US"]), 0, kv)
 
 
-class Issue6094MovingDensifyDecoupleTests(unittest.TestCase):
+class MovingDensifyDecoupleTests(unittest.TestCase):
     """Issue #6094: spaced light-path mutate:rebind avoids 30-40ms Moving densify spikes."""
 
     def test_spaced_light_path_rebind_stays_fast_under_default_moving_config(self) -> None:
@@ -2878,7 +2878,7 @@ class Issue6094MovingDensifyDecoupleTests(unittest.TestCase):
         self.assertLessEqual(int(kv["MAX_MS"]), 25, kv)
 
 
-class Issue6089RootScanDedupTests(unittest.TestCase):
+class RootScanDedupTests(unittest.TestCase):
     """Issue #6089 (G5): parked-fiber root cache reuse, clean remark skip, and verify parity."""
 
     def test_idle_parked_fibers_skip_and_reuse_roots_with_verify_parity(self) -> None:
@@ -2991,7 +2991,7 @@ class Issue6089RootScanDedupTests(unittest.TestCase):
             os.unlink(src_path)
 
 
-class Issue6088StickyDefaultTests(unittest.TestCase):
+class StickyDefaultTests(unittest.TestCase):
     """Issue #6088 (G4): sticky generational GC default-on, fallback, and dedup JIT card barrier."""
 
     def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
@@ -3079,7 +3079,7 @@ class Issue6088StickyDefaultTests(unittest.TestCase):
         self.assertEqual(d_off.get("SUM"), 3500 * 30, d_off)
 
 
-class Issue6090AllocSiteProfileTests(unittest.TestCase):
+class AllocSiteProfileTests(unittest.TestCase):
     """Issue #6090 (G6): sampled allocation-site lifetime profile and arena/shared routing."""
 
     def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
@@ -3160,7 +3160,7 @@ class Issue6090AllocSiteProfileTests(unittest.TestCase):
         self.assertEqual(d_off.get("PROF_AGG"), 0, d_off)
 
 
-class Issue6091SloAdaptivePacerTests(unittest.TestCase):
+class SloAdaptivePacerTests(unittest.TestCase):
     """Issue #6091 (G7): SLO-driven adaptive GC pacer default-on metrics and fallback switch."""
 
     def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
@@ -3224,7 +3224,7 @@ class Issue6091SloAdaptivePacerTests(unittest.TestCase):
         self.assertEqual(d_off.get("TOTAL"), 60 * 1500, d_off)
 
 
-class Issue6095RequestArenaStringLiteralTests(unittest.TestCase):
+class RequestArenaStringLiteralTests(unittest.TestCase):
     """Issue #6095/#6097: GlobalAllocGuard string literal intern must not use
     an arena-owned fiber slab slot, and AURA_REQUEST_ARENA=0 must not hang."""
 

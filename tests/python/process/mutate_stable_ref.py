@@ -39,7 +39,7 @@ PROG = r"""
 """
 
 
-class TestIssue5165CheckStableRefArity(unittest.TestCase):
+class TestCheckStableRefArity(unittest.TestCase):
     def test_zero_args_is_bad_arg(self) -> None:
         env = os.environ.copy()
         for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_PIPELINE_STRICT", "AURA_KEEP_GOING"):

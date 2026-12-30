@@ -51,7 +51,7 @@ def serve(args: list[str], line: str) -> subprocess.CompletedProcess[str]:
         )
 
 
-class TestIssue5167ServePreset(unittest.TestCase):
+class TestServePreset(unittest.TestCase):
     def test_preset_dev_grants_set_code(self) -> None:
         proc = serve(["--serve", "--preset", "dev"], SET_CODE)
         blob = proc.stdout + proc.stderr

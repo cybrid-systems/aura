@@ -115,7 +115,7 @@ def _run(body: str) -> tuple[int, int, int]:
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
-class TestIssue4854FiberSlabRelease(unittest.TestCase):
+class TestFiberSlabRelease(unittest.TestCase):
     def test_agent_and_scope_bodies_release_their_slab(self) -> None:
         for name, body in _PROBES.items():
             with self.subTest(probe=name):

@@ -40,7 +40,7 @@ def _run(source: str, timeout: float = 20.0):
         os.unlink(path)
 
 
-class TestBlockingRecvExit4871(unittest.TestCase):
+class TestBlockingRecvExit(unittest.TestCase):
     def test_worker_exit_is_clean_and_prompt(self) -> None:
         src = r"""
 (define (hg h k d) (if (hash-has-key? h k) (hash-ref h k) d))

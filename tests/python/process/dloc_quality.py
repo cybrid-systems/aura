@@ -65,7 +65,7 @@ ISSUE_REPRO = """
 """
 
 
-class TestIssue4855DiagnosticQuality(unittest.TestCase):
+class TestDiagnosticQuality(unittest.TestCase):
     """#4855: an agent-facing type error names the op, the argument and the
     failing form; hash-ref does not swallow a missing key."""
 

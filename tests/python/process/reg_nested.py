@@ -53,7 +53,7 @@ def _run(source: str, entry: str, strict: str):
         os.unlink(path)
 
 
-class TestReaderNested4875(unittest.TestCase):
+class TestReaderNested(unittest.TestCase):
     def test_comment_contents_are_not_code(self) -> None:
         expected = {"G": "a\nb", "G2": "(1 2)\nb", "H": "a\nb"}
         for key, out in expected.items():

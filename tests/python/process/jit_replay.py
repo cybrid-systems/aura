@@ -54,7 +54,7 @@ def run_aura(args: list[str], timeout: float = 90) -> subprocess.CompletedProces
         )
 
 
-class TestIssue5686NoReplayAfterLeaveNative(unittest.TestCase):
+class TestNoReplayAfterLeaveNative(unittest.TestCase):
     def test_refused_primitive_value_runs_ir_once(self) -> None:
         for src, expect in CASES:
             with self.subTest(src=src):

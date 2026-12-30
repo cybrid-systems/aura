@@ -60,7 +60,7 @@ def _run(
         os.unlink(path)
 
 
-class TestIssueBatch4838To4846(unittest.TestCase):
+class TestIssueBatchTo(unittest.TestCase):
     def test_fiber_inline_lambda_keeps_payload(self) -> None:
         proc = _run(
             """
@@ -148,7 +148,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
         self.assertIn("eval error", bad.stderr)
 
 
-class TestIssue4848DefaultPipelineForms(unittest.TestCase):
+class TestDefaultPipelineForms(unittest.TestCase):
     """#4848: the default policy must run ordinary language forms."""
 
     def _assert_program(self, source: str, expected: list[str]) -> None:
@@ -210,7 +210,7 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
         self.assertIn("tree-walker fallback forbidden", strict.stderr)
 
 
-class TestIssue4855TypeErrorNamesOperation(unittest.TestCase):
+class TestTypeErrorNamesOperation(unittest.TestCase):
     """#4855: a type error names the operation and the failing argument."""
 
     def test_arith_error_names_op_and_argument(self) -> None:
@@ -228,7 +228,7 @@ class TestIssue4855TypeErrorNamesOperation(unittest.TestCase):
         self.assertIn("got String 'two'", proc.stderr)
 
 
-class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
+class TestAndRequestArenaCellPublish(unittest.TestCase):
     """#5997 / #5998: overlay commit and atomic:update! publish through store_cell_value."""
 
     def test_overlay_commit_promotes_request_arena_and_tracks_nil(self) -> None:
@@ -281,7 +281,7 @@ class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
                 self.assertIn(expected_post, proc.stdout, proc.stdout)
 
 
-class TestIssue6085RequestArenaEscapeAndLifecycle(unittest.TestCase):
+class TestRequestArenaEscapeAndLifecycle(unittest.TestCase):
     """#6085 (G1): RequestArena escape promotion across interpreter/IR/JIT, async fibers, and exception balance."""
 
     def test_escape_sites_interpreter_ir_jit(self) -> None:

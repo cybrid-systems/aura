@@ -73,7 +73,7 @@ def _located_diagnostic(stderr: str) -> str:
     return ""
 
 
-class TestIssue4856DualModeConsistency(unittest.TestCase):
+class TestDualModeConsistency(unittest.TestCase):
     """The same script must behave the same under --load and --serve-async-bench."""
 
     def _assert_same(self, source: str, expect_stdout: list[str] | None = None) -> None:

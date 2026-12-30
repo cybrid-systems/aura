@@ -42,7 +42,7 @@ CASES = (
     ),
 )
 
-PROBE_6021 = """\
+PROBETests = """\
 (define h (hash))
 (hash-set! h 1 1)
 (define (probe h n)
@@ -53,7 +53,7 @@ PROBE_6021 = """\
 (display (probe h 50)) (newline)
 """
 
-PROBE_6021_NONREC = """\
+PROBE_NONRECTests = """\
 (define h (hash 1 1))
 (define (probe-nr h) (+ (hash-length h) (if (hash-has-key? h 1) 1 0)))
 (define acc 0)
@@ -75,7 +75,7 @@ PROBE = """\
 """
 
 
-PROBE_6070_STRINGS = """\
+PROBE_STRINGSTests = """\
 (define top-prefix "api:")
 (define roles-admin (list "admin"))
 (define (route-roles m p)
@@ -103,7 +103,7 @@ PROBE_6070_STRINGS = """\
 (display (sym-or-kw #f)) (newline)
 """
 
-PROBE_6070_PRIMS = """\
+PROBE_PRIMSTests = """\
 (define (resp-status r)
   (if (hash? r) (if (number? (hash-ref r "status" 0)) (hash-ref r "status" 0) 0) 0))
 (define (lookup-label r)
@@ -163,7 +163,7 @@ class TierJitNonRecursive(unittest.TestCase):
         # must reach the native tier instead of falling back for the whole body.
         with tempfile.TemporaryDirectory() as workdir:
             probe = Path(workdir) / "probe_hash.aura"
-            probe.write_text(PROBE_6021, encoding="utf-8")
+            probe.write_text(PROBETests, encoding="utf-8")
             env = dict(os.environ)
             env["AURA_SANDBOX"] = "off"
             env["AURA_TIER_JIT"] = "1"
@@ -201,7 +201,7 @@ class TierJitNonRecursive(unittest.TestCase):
         # PrimCalls must reach the native tier.
         with tempfile.TemporaryDirectory() as workdir:
             probe = Path(workdir) / "probe_nonrec.aura"
-            probe.write_text(PROBE_6021_NONREC, encoding="utf-8")
+            probe.write_text(PROBE_NONRECTests, encoding="utf-8")
             env = dict(os.environ)
             env["AURA_SANDBOX"] = "off"
             env["AURA_TIER_JIT"] = "1"
@@ -239,7 +239,7 @@ class TierJitNonRecursive(unittest.TestCase):
         # and pure string PrimCalls must compile to native tier and match eval.
         with tempfile.TemporaryDirectory() as workdir:
             probe = Path(workdir) / "probe_6070_strings.aura"
-            probe.write_text(PROBE_6070_STRINGS, encoding="utf-8")
+            probe.write_text(PROBE_STRINGSTests, encoding="utf-8")
             env = dict(os.environ)
             env["AURA_SANDBOX"] = "off"
             env["AURA_TIER_JIT"] = "1"
@@ -278,7 +278,7 @@ class TierJitNonRecursive(unittest.TestCase):
         # must compile natively and stay GC-safe with exact interpreter parity.
         with tempfile.TemporaryDirectory() as workdir:
             probe = Path(workdir) / "probe_6070_prims.aura"
-            probe.write_text(PROBE_6070_PRIMS, encoding="utf-8")
+            probe.write_text(PROBE_PRIMSTests, encoding="utf-8")
             env = dict(os.environ)
             env["AURA_SANDBOX"] = "off"
             env["AURA_TIER_JIT"] = "1"

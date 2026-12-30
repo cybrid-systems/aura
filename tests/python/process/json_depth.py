@@ -43,7 +43,7 @@ def _lines(stdout: str) -> dict[str, str]:
     return out
 
 
-class JsonDepth5152(unittest.TestCase):
+class JsonDepthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         if not AURA_BIN.exists():

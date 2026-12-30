@@ -45,7 +45,7 @@ def _run(source: str, strict: str = "force-soa", timeout: float = 60.0, direct: 
         os.unlink(path)
 
 
-class TestForceSoaCells4865(unittest.TestCase):
+class TestForceSoaCells(unittest.TestCase):
     def test_fiber_set_and_channel_visible(self) -> None:
         src = """
 (define c 0)

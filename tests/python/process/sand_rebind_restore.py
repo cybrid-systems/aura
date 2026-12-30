@@ -65,7 +65,7 @@ def _env(extra: dict[str, str]) -> dict[str, str]:
     return env
 
 
-class RebindRestore4937(unittest.TestCase):
+class RebindRestoreTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         if not AURA_BIN.exists():

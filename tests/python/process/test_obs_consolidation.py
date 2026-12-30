@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 COMPILER = ROOT / "src" / "compiler"
 
 
-class ObsConsolidation1963(unittest.TestCase):
+class ObsConsolidationTests(unittest.TestCase):
     def test_consolidated_tus_exist(self) -> None:
         self.assertTrue((COMPILER / "evaluator_primitives_obs_eval.cpp").is_file())
         self.assertTrue((COMPILER / "evaluator_primitives_obs_jit.cpp").is_file())
@@ -61,22 +61,22 @@ CASES = (
     (
         1963,
         "test_consolidated_tus_exist",
-        "ObsConsolidation1963.test_consolidated_tus_exist",
+        "ObsConsolidationTests.test_consolidated_tus_exist",
     ),
     (
         1963,
         "test_no_numbered_split_files",
-        "ObsConsolidation1963.test_no_numbered_split_files",
+        "ObsConsolidationTests.test_no_numbered_split_files",
     ),
     (
         1963,
         "test_consolidated_headers_cite",
-        "ObsConsolidation1963.test_consolidated_headers_cite",
+        "ObsConsolidationTests.test_consolidated_headers_cite",
     ),
     (
         1963,
         "test_cmake_lists_only_consolidated",
-        "ObsConsolidation1963.test_cmake_lists_only_consolidated",
+        "ObsConsolidationTests.test_cmake_lists_only_consolidated",
     ),
 )
 

@@ -63,7 +63,7 @@ WHILE_BODY = '(define i 0)\n(while (< i 3) (car i) (set! i (+ i 1)))\n(display "
 TAIL_AFTER_OUTPUT = '(display "A")\n(newline)\n(display "B")\n(newline)\n(car 5)\n'
 
 
-class TestTopLevelErrorsEveryFace4899(unittest.TestCase):
+class TestTopLevelErrorsEveryFace(unittest.TestCase):
     def _each(self):
         for sandbox in SANDBOXES:
             for strict in STRICTS:

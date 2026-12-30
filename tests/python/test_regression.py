@@ -6747,7 +6747,7 @@ def test_fiber_superseded_generation():
     print("  OK test_fiber_superseded_generation (cross-rebind dispatch stays live)")
 
 
-def _run_aura_4715(program, *, runs=1, timeout=180):
+def run_aura(program, *, runs=1, timeout=180):
     """Issue #4715: run an overlay program on the CLI thread backend."""
     env = os.environ.copy()
     env["AURA_TIER_JIT"] = "0"
@@ -6820,7 +6820,7 @@ def test_fiber_cow_overlay_conflict_condition():
            "cond-ok" "cond-bad")))
 (newline)
 """
-    out = _run_aura_4715(program, runs=2)
+    out = run_aura(program, runs=2)
     for attempt, line in enumerate(out):
         assert line.startswith("(1 string-ok cond-ok)"), (
             f"#4715 condition run {attempt}: the commit must stay a "
@@ -6875,7 +6875,7 @@ def test_fiber_cow_overlay_write_skew_read_set():
            "report-ok" "report-bad")))
 (newline)
 """
-    out = _run_aura_4715(program, runs=3)
+    out = run_aura(program, runs=3)
     for attempt, line in enumerate(out):
         assert line.startswith("(1 1 msg-ok cond-ok 5 -1 report-ok)"), (
             f"#4715 write skew run {attempt}: a commit computed from a stale read "
@@ -6933,7 +6933,7 @@ def test_fiber_cow_overlay_commit_mutation_log():
            "rollback-rec-ok" "rollback-rec-bad")))
 (newline)
 """
-    out = _run_aura_4715(program, runs=2)
+    out = run_aura(program, runs=2)
     for attempt, line in enumerate(out):
         assert line.startswith("(1 1 commit-rec-ok 1 rollback-rec-ok)"), (
             f"#4715 provenance run {attempt}: an overlay commit (and its rejected "
@@ -7218,7 +7218,7 @@ def test_fiber_cow_overlay_disjoint_commit():
                (mutate :overlay-report)))
 (newline)
 """
-    out = _run_aura_4715(program, runs=2)
+    out = run_aura(program, runs=2)
     for attempt, line in enumerate(out):
         assert line.startswith("(2 7 9 "), (
             f"#4715 disjoint commit run {attempt}: both private defines must commit; got {line!r}"
@@ -7264,7 +7264,7 @@ def test_fiber_cow_overlay_same_name_conflict():
                (mutate :overlay-report)))
 (newline)
 """
-    line = _run_aura_4715(arm_a, runs=3)[2]
+    line = run_aura(arm_a, runs=3)[2]
     assert line.startswith("(1 0 20 "), (
         f"#4715 conflict arm A: fiber must win and the stale main commit must conflict; got {line!r}"
     )
@@ -7283,7 +7283,7 @@ def test_fiber_cow_overlay_same_name_conflict():
                (mutate :overlay-report)))
 (newline)
 """
-    serial = _run_aura_4715(arm_b, runs=2)
+    serial = run_aura(arm_b, runs=2)
     for attempt, line_b in enumerate(serial):
         assert line_b.startswith("(2 "), (
             f"#4715 conflict arm B run {attempt}: serialized siblings must both commit; got {line_b!r}"
@@ -7322,7 +7322,7 @@ def test_fiber_cow_overlay_rollback_single_fiber():
                (mutate :overlay-report)))
 (newline)
 """
-    line = _run_aura_4715(program)[0]
+    line = run_aura(program)[0]
     assert line.startswith("(2 #t 41 -1 42 "), (
         f"#4715 rollback: private writes must not reach the shared env; got {line!r}"
     )
@@ -7355,7 +7355,7 @@ def test_fiber_cow_overlay_torn_read():
 (display (list (cow-read 0 0) (fiber:join fc) (mutate :overlay-get "cow-v" -1)))
 (newline)
 """
-    line = _run_aura_4715(program)[0]
+    line = run_aura(program)[0]
     assert line.startswith("(50 1 1)"), (
         f"#4715 torn read: every read must see 0 or 1 and the commit must land; got {line!r}"
     )
@@ -7403,7 +7403,7 @@ def test_fiber_cow_overlay_rebind_eval_current():
          (mutate :overlay-report))))
 (newline)
 """
-    out = _run_aura_4715(program, runs=2)
+    out = run_aura(program, runs=2)
     for attempt, line in enumerate(out):
         assert line.startswith("(1 1 49 1 1 49 #t "), (
             f"#4715 AC2 rebind+eval-current run {attempt}: the body must read its"
@@ -7442,7 +7442,7 @@ def test_fiber_cow_overlay_scalar_rebind_private():
          (if (error? cm) 0 1) after (mutate :overlay-report))))
 (newline)
 """
-    for attempt, line in enumerate(_run_aura_4715(program, runs=2)):
+    for attempt, line in enumerate(run_aura(program, runs=2)):
         assert line.startswith("(1 1 9 5 1 9 "), (
             f"#4715 AC2 scalar rebind run {attempt}: the overlay body must read its"
             f" private 9, a sibling fiber must still read the committed 5, and the"
@@ -7485,7 +7485,7 @@ def test_fiber_cow_overlay_rebind_conflict():
          after (mutate :overlay-report))))
 (newline)
 """
-    for attempt, line in enumerate(_run_aura_4715(program, runs=3)):
+    for attempt, line in enumerate(run_aura(program, runs=3)):
         assert line.startswith("(9 1 1 11 "), (
             f"#4715 AC2 conflict run {attempt}: own private 9, the sibling commits 11,"
             f" our stale commit must report fiber:cow-conflict and the winner must"
@@ -7517,7 +7517,7 @@ def test_fiber_cow_overlay_set_bang_private():
    (list set-r sib (if (error? cm) 0 1) after (mutate :overlay-report))))
 (newline)
 """
-    line = _run_aura_4715(program, runs=2)[1]
+    line = run_aura(program, runs=2)[1]
     assert line.startswith("(9 5 1 9 "), (
         f"#4715 AC2 set!: the overlay must see its own 9, a sibling must still read"
         f" 5, and the commit must publish 9; got {line!r}"

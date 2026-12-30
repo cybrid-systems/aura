@@ -138,7 +138,7 @@ REQUESTS = (
 # `aura lsp` process, AURA_LSP_DEBOUNCE_MS=60000, aarch64. Samples are the
 # requests after the first. Comment samples are documentSymbol after didChange
 # on a 10_000-line comment buffer (the index rebuild, not the 300 ms debounce).
-BEFORE_5545 = {
+BEFORE_LSP_BASELINE_MS = {
     "references_ms": (26.0, 24.9, 21.6, 16.6, 16.5, 21.8, 21.4),
     "rename_ms": (24.1, 27.7, 22.9, 27.3, 23.1, 27.3, 29.3),
     "comment_ms": (21.2, 21.1, 19.8, 17.7, 17.5, 16.4),
@@ -171,8 +171,8 @@ def timed_request(client: Client, rid: int, method: str, params: dict, timeout: 
     return (time.perf_counter() - started) * 1000.0, reply
 
 
-def measure_5545(check: bool) -> int:
-    """One process, second request onward. See BEFORE_5545 for the baseline."""
+def measure_lsp_latency(check: bool) -> int:
+    """One process, second request onward. See BEFORE_LSP_BASELINE_MS for the baseline."""
     failures: list[str] = []
     # --- 10k comment lines: index rebuild is documentSymbol after didChange.
     # The debounce is pushed out so it cannot land inside the sample.
@@ -268,7 +268,7 @@ def measure_5545(check: bool) -> int:
     print("#5545 baseline bcf7af598 (same harness, before the cache)", flush=True)
     if comment_samples:
         # Every sample follows a didChange, so none of them is a cache hit.
-        before_comments = list(BEFORE_5545["comment_ms"])
+        before_comments = list(BEFORE_LSP_BASELINE_MS["comment_ms"])
         comment_median = statistics.median(comment_samples)
         print(
             f"  comment_rebuild: before_median={statistics.median(before_comments):6.1f}ms"
@@ -282,11 +282,11 @@ def measure_5545(check: bool) -> int:
     else:
         failures.append("comment rebuild produced no sample")
     if len(ref_samples) > 1:
-        summarize("references", BEFORE_5545["references_ms"], ref_samples)
+        summarize("references", BEFORE_LSP_BASELINE_MS["references_ms"], ref_samples)
     else:
         failures.append("references produced no second sample")
     if len(ren_samples) > 1:
-        summarize("rename", BEFORE_5545["rename_ms"], ren_samples)
+        summarize("rename", BEFORE_LSP_BASELINE_MS["rename_ms"], ren_samples)
     else:
         failures.append("rename produced no second sample")
     if check and len(ref_samples) > 1 and percentile(ref_samples[1:], 99) >= 100.0:
@@ -310,7 +310,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     if args.issue == 5545:
-        return measure_5545(args.check)
+        return measure_lsp_latency(args.check)
 
     failures: list[str] = []
     previous: dict[str, float] = {}

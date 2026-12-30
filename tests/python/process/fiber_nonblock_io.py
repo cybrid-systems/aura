@@ -154,7 +154,7 @@ def _run_aura(
         os.unlink(path)
 
 
-class TestNonBlockingSchedulerIO5716(unittest.TestCase):
+class TestNonBlockingSchedulerIO(unittest.TestCase):
     def test_scheduler_io_timeout_binary_and_cancel(self) -> None:
         p = _run_aura(["--serve-async-bench", "{PATH}", "--worker-threads=1"], _FUNC_SUITE_SRC)
         self.assertEqual(p.returncode, 0, f"stdout:\n{p.stdout}\nstderr:\n{p.stderr}")

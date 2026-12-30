@@ -62,7 +62,7 @@ def _run(sandbox: str | None, source: str = SOURCE, timeout: float = 60.0):
         os.unlink(path)
 
 
-class TestVectorFillMutate4874(unittest.TestCase):
+class TestVectorFillMutate(unittest.TestCase):
     def test_restricted_denies_vector_fill(self) -> None:
         p = _run(None)
         self.assertEqual(p.returncode, 0, p.stderr)

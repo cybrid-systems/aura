@@ -94,7 +94,7 @@ CASES = {
 }
 
 
-class TestForceSoaWorkflow4904(unittest.TestCase):
+class TestForceSoaWorkflow(unittest.TestCase):
     def test_all_faces(self) -> None:
         # Sandbox off: every face must produce the expected result. Sandbox
         # unset (production default): the orchestration face may refuse the

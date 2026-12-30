@@ -39,7 +39,7 @@ def _run(source: str, strict: str, timeout: float = 60.0):
         os.unlink(path)
 
 
-class TestForceSoaSplit4869(unittest.TestCase):
+class TestForceSoaSplit(unittest.TestCase):
     def test_character_literals_are_not_syntax(self) -> None:
         src = r"""
 (define p #\()

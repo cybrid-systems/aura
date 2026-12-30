@@ -111,7 +111,7 @@ def bench_module64() -> dict:
         }
 
 
-def bench_steady_1000() -> dict:
+def bench_steady_1k() -> dict:
     if not TEST_PMR.is_file():
         return {"ok": False, "error": f"missing {TEST_PMR} (build test_pmr_alloc_fiber_safe)"}
     rc, out, err, wall, rss_kb = _run_child([str(TEST_PMR)], timeout=wait_utils.scaled_timeout(300))
@@ -143,7 +143,7 @@ def bench_steady_1000() -> dict:
     }
 
 
-def bench_rebind_1000() -> dict:
+def bench_rebind_1k() -> dict:
     if not AURA.is_file():
         return {"ok": False, "error": f"missing {AURA}"}
     script = r"""
@@ -206,8 +206,8 @@ def main() -> int:
     args = ap.parse_args()
     result = {
         "module64": bench_module64(),
-        "steady_1000": bench_steady_1000(),
-        "rebind_1000": bench_rebind_1000(),
+        "steady_1000": bench_steady_1k(),
+        "rebind_1000": bench_rebind_1k(),
         "chaos": bench_chaos(),
     }
     print("| Scenario | Result | Median wall / wall | Peak RSS | Startup GC | Notes |")

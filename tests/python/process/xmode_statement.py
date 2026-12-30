@@ -49,7 +49,7 @@ ST_ERR = '(define x 1)\n(error "boom")\n(display "after") (newline)\n'
 ST_NESTED = '(display "x")\n(vector-ref (vector 1 2) 5)\n(display "after") (newline)\n'
 
 
-class TestStatementPositionErrors4899(unittest.TestCase):
+class TestStatementPositionErrors(unittest.TestCase):
     def _assert_reported(self, src: str, needle: str) -> None:
         for strict in ("", "0", "force-soa"):
             for direct in (True, False):

@@ -59,7 +59,7 @@ def run_aura(
         return invoke(Path(tmp))
 
 
-class TestIssue5171ToolFile(unittest.TestCase):
+class TestToolFile(unittest.TestCase):
     def test_typecheck_reads_the_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

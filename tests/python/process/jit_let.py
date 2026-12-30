@@ -87,7 +87,7 @@ def run_aura(args: list[str], timeout: float = 45) -> subprocess.CompletedProces
         )
 
 
-class TestIssue5175JitLetBinding(unittest.TestCase):
+class TestJitLetBinding(unittest.TestCase):
     def test_jit_string_pool_memory_is_bounded(self) -> None:
         # Issue #6013: 300k unique temporary strings must be reclaimed by the
         # JIT pool sweep at jump safepoints instead of growing VmHWM linearly

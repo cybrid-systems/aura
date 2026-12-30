@@ -59,7 +59,7 @@ def run_aura(
         )
 
 
-class TestIssue5568StaticJitSpecialization(unittest.TestCase):
+class TestStaticJitSpecialization(unittest.TestCase):
     def test_static_slots_specialize_and_match_interpreter(self) -> None:
         interp = run_aura(["-e", PROGRAM])
         jit = run_aura(["--jit", PROGRAM], {"AURA_JIT_SPEC_TRACE": "1"})

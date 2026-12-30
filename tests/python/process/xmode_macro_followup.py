@@ -91,7 +91,7 @@ CASES = {
 }
 
 
-class TestForceSoaMacroView4901(unittest.TestCase):
+class TestForceSoaMacroView(unittest.TestCase):
     def test_all_faces_agree(self) -> None:
         failures = []
         for name, (src, want) in CASES.items():

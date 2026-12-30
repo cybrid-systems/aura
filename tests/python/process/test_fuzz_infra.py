@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FUZZ = ROOT / "tests" / "fuzz"
 
 
-class FuzzInfra1935(unittest.TestCase):
+class FuzzInfraTests(unittest.TestCase):
     def test_layout(self) -> None:
         for name in ("common.py", "run_all.py", "corpus_tools.py", "README.md"):
             self.assertTrue((FUZZ / name).is_file(), name)
@@ -91,37 +91,37 @@ CASES = (
     (
         1935,
         "test_layout",
-        "FuzzInfra1935.test_layout",
+        "FuzzInfraTests.test_layout",
     ),
     (
         1935,
         "test_drivers_restored",
-        "FuzzInfra1935.test_drivers_restored",
+        "FuzzInfraTests.test_drivers_restored",
     ),
     (
         1935,
         "test_registry_list",
-        "FuzzInfra1935.test_registry_list",
+        "FuzzInfraTests.test_registry_list",
     ),
     (
         1935,
         "test_build_py_fuzz_list",
-        "FuzzInfra1935.test_build_py_fuzz_list",
+        "FuzzInfraTests.test_build_py_fuzz_list",
     ),
     (
         1935,
         "test_corpus_tools_status",
-        "FuzzInfra1935.test_corpus_tools_status",
+        "FuzzInfraTests.test_corpus_tools_status",
     ),
     (
         1935,
         "test_docs",
-        "FuzzInfra1935.test_docs",
+        "FuzzInfraTests.test_docs",
     ),
     (
         1935,
         "test_common_import",
-        "FuzzInfra1935.test_common_import",
+        "FuzzInfraTests.test_common_import",
     ),
 )
 

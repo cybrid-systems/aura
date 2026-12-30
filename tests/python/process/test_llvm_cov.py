@@ -24,7 +24,7 @@ def load_module(name: str, path: Path):
     return mod
 
 
-class LlvmCov1933(unittest.TestCase):
+class LlvmCovTests(unittest.TestCase):
     def test_cmake_module(self) -> None:
         p = ROOT / "cmake" / "AuraCoverage.cmake"
         self.assertTrue(p.is_file())
@@ -114,42 +114,42 @@ CASES = (
     (
         1933,
         "test_cmake_module",
-        "LlvmCov1933.test_cmake_module",
+        "LlvmCovTests.test_cmake_module",
     ),
     (
         1933,
         "test_cmake_include",
-        "LlvmCov1933.test_cmake_include",
+        "LlvmCovTests.test_cmake_include",
     ),
     (
         1933,
         "test_preset",
-        "LlvmCov1933.test_preset",
+        "LlvmCovTests.test_preset",
     ),
     (
         1933,
         "test_report_script_importable",
-        "LlvmCov1933.test_report_script_importable",
+        "LlvmCovTests.test_report_script_importable",
     ),
     (
         1933,
         "test_parse_totals_helper",
-        "LlvmCov1933.test_parse_totals_helper",
+        "LlvmCovTests.test_parse_totals_helper",
     ),
     (
         1933,
         "test_build_py_check_tools",
-        "LlvmCov1933.test_build_py_check_tools",
+        "LlvmCovTests.test_build_py_check_tools",
     ),
     (
         1933,
         "test_docs",
-        "LlvmCov1933.test_docs",
+        "LlvmCovTests.test_docs",
     ),
     (
         1933,
         "test_nightly_workflow",
-        "LlvmCov1933.test_nightly_workflow",
+        "LlvmCovTests.test_nightly_workflow",
     ),
 )
 

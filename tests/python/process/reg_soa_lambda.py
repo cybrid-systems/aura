@@ -53,7 +53,7 @@ CASES = [
 ]
 
 
-class TestForceSoaLambdaArg4895(unittest.TestCase):
+class TestForceSoaLambdaArg(unittest.TestCase):
     def test_lambda_arg_called_in_non_tail_form(self) -> None:
         for src, want in CASES:
             for direct in (True, False):

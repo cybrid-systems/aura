@@ -38,7 +38,7 @@ SRC = r"""
 """
 
 
-class FiberRequire5827(unittest.TestCase):
+class FiberRequireTests(unittest.TestCase):
     def test_concurrent_first_require_in_fibers(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             prog = Path(td) / "main.aura"

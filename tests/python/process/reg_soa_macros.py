@@ -41,7 +41,7 @@ def _run(source: str, direct: bool = True, strict: str = "force-soa"):
 HYG = "(define-hygienic-macro (or2-h a b) (let ((t a)) (if t t b)))\n"
 
 
-class TestForceSoaDirectMacros4893(unittest.TestCase):
+class TestForceSoaDirectMacros(unittest.TestCase):
     def _check(self, src: str, want: str) -> None:
         for direct in (True, False):
             for strict in ("force-soa", "0"):

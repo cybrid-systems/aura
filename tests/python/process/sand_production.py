@@ -37,7 +37,7 @@ def _run(source: str, timeout: float = 60.0):
         os.unlink(path)
 
 
-class TestProductionSandbox4870(unittest.TestCase):
+class TestProductionSandbox(unittest.TestCase):
     def test_agent_and_scope_bodies_run(self) -> None:
         src = r"""
 (define (hg h k d) (if (hash-has-key? h k) (hash-ref h k) d))

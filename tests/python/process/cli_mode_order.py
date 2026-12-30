@@ -49,7 +49,7 @@ def run_aura(args: list[str], text: str = EXPR) -> subprocess.CompletedProcess[s
         )
 
 
-class TestIssue5170ModeOrder(unittest.TestCase):
+class TestModeOrder(unittest.TestCase):
     def test_preset_dev_before_serve_grants_write(self) -> None:
         proc = run_aura(["--preset", "dev", "--serve"])
         blob = proc.stdout + proc.stderr

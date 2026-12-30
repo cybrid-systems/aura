@@ -57,7 +57,7 @@ def _run(source: str) -> tuple[subprocess.CompletedProcess[str], float]:
     return proc, time.monotonic() - t0
 
 
-class TestIssue4872RejoinEvicted(unittest.TestCase):
+class TestRejoinEvicted(unittest.TestCase):
     def _check(self, source: str, expect: list[str]) -> None:
         try:
             proc, elapsed = _run(source)

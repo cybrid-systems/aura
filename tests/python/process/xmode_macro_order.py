@@ -58,7 +58,7 @@ WITH_BETWEEN = (
 )
 
 
-class TestMacroRedefinitionOrder4901(unittest.TestCase):
+class TestMacroRedefinitionOrder(unittest.TestCase):
     def test_each_call_uses_the_previous_definition(self) -> None:
         for src, want in ((REDEF, ["11", "1000"]), (WITH_BETWEEN, ["11", "between", "1000"])):
             for strict in ("force-soa", "0", ""):

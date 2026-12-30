@@ -45,7 +45,7 @@ def _run(source: str) -> subprocess.CompletedProcess[str]:
         os.unlink(path)
 
 
-class TestExportContracts5198(unittest.TestCase):
+class TestExportContracts(unittest.TestCase):
     def test_iota_list_then_iter(self) -> None:
         p = _run(
             '(require "std/list" all:)\n'

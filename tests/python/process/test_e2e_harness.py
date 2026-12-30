@@ -40,7 +40,7 @@ def _result(**kw) -> AuraRunResult:
     return AuraRunResult(**base)
 
 
-class E2EHarness1934(unittest.TestCase):
+class E2EHarnessTests(unittest.TestCase):
     def test_discover_has_at_least_10(self) -> None:
         scripts = discover_commercial_readiness()
         self.assertGreaterEqual(len(scripts), 10)
@@ -134,42 +134,42 @@ CASES = (
     (
         1934,
         "test_discover_has_at_least_10",
-        "E2EHarness1934.test_discover_has_at_least_10",
+        "E2EHarnessTests.test_discover_has_at_least_10",
     ),
     (
         1934,
         "test_check_e2e_pass_ok",
-        "E2EHarness1934.test_check_e2e_pass_ok",
+        "E2EHarnessTests.test_check_e2e_pass_ok",
     ),
     (
         1934,
         "test_check_e2e_pass_fail_line",
-        "E2EHarness1934.test_check_e2e_pass_fail_line",
+        "E2EHarnessTests.test_check_e2e_pass_fail_line",
     ),
     (
         1934,
         "test_check_e2e_pass_crash",
-        "E2EHarness1934.test_check_e2e_pass_crash",
+        "E2EHarnessTests.test_check_e2e_pass_crash",
     ),
     (
         1934,
         "test_pass_labels_mismatch_message",
-        "E2EHarness1934.test_pass_labels_mismatch_message",
+        "E2EHarnessTests.test_pass_labels_mismatch_message",
     ),
     (
         1934,
         "test_golden_roundtrip",
-        "E2EHarness1934.test_golden_roundtrip",
+        "E2EHarnessTests.test_golden_roundtrip",
     ),
     (
         1934,
         "test_goldens_exist_for_suite",
-        "E2EHarness1934.test_goldens_exist_for_suite",
+        "E2EHarnessTests.test_goldens_exist_for_suite",
     ),
     (
         1934,
         "test_docs",
-        "E2EHarness1934.test_docs",
+        "E2EHarnessTests.test_docs",
     ),
 )
 

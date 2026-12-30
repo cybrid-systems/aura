@@ -99,7 +99,7 @@ def project(d: Path) -> tuple[Path, Path, Path]:
     return geom, report, main
 
 
-class LspRefactor5260(unittest.TestCase):
+class LspRefactorTests(unittest.TestCase):
     def test_references_list_the_declaration_and_cross_require_uses(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

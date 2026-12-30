@@ -59,7 +59,7 @@ def _run(sandbox: str | None, timeout: float = 60.0):
         os.unlink(path)
 
 
-class TestRunWorkflowRegionKeys4878(unittest.TestCase):
+class TestRunWorkflowRegionKeys(unittest.TestCase):
     def test_restricted_stage_with_keys_runs(self) -> None:
         p = _run(None)
         self.assertEqual(p.returncode, 0, p.stderr)

@@ -213,7 +213,7 @@ class TestCollectAdded(unittest.TestCase):
             path.unlink(missing_ok=True)
 
     def test_modified_existing_numbered_file_is_not_added(self) -> None:
-        rel = "tests/bench/zdt1_surrogate_4943.aura"
+        rel = "tests/cross_mode/three_way/tail_loop_1000.aura"
         status = subprocess.run(
             [*GIT, "status", "--porcelain", "--", rel],
             cwd=ROOT,

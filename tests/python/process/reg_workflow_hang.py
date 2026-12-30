@@ -54,7 +54,7 @@ def _env(soft: bool) -> dict[str, str]:
     return env
 
 
-class TestIssue4897(unittest.TestCase):
+class TestRegWorkflowHang(unittest.TestCase):
     def _run(self, src: str, soft: bool, extra: list[str]) -> subprocess.CompletedProcess:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")

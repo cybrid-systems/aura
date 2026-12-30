@@ -13,7 +13,7 @@ SCRIPT = ROOT / "scripts" / "tools" / "inventory_legacy_tests.py"
 INVENTORY = ROOT / "tests" / "legacy_test_inventory.md"
 
 
-class Inventory1957(unittest.TestCase):
+class InventoryTests(unittest.TestCase):
     def test_script_and_inventory_exist(self) -> None:
         self.assertTrue(SCRIPT.is_file(), "inventory script")
         self.assertTrue(INVENTORY.is_file(), "inventory markdown")
@@ -64,22 +64,22 @@ CASES = (
     (
         1957,
         "test_script_and_inventory_exist",
-        "Inventory1957.test_script_and_inventory_exist",
+        "InventoryTests.test_script_and_inventory_exist",
     ),
     (
         1957,
         "test_inventory_cites_and_themes",
-        "Inventory1957.test_inventory_cites_and_themes",
+        "InventoryTests.test_inventory_cites_and_themes",
     ),
     (
         1957,
         "test_check_mode_clean",
-        "Inventory1957.test_check_mode_clean",
+        "InventoryTests.test_check_mode_clean",
     ),
     (
         1957,
         "test_no_new_test_issue_policy_in_readme",
-        "Inventory1957.test_no_new_test_issue_policy_in_readme",
+        "InventoryTests.test_no_new_test_issue_policy_in_readme",
     ),
 )
 

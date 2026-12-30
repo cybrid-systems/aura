@@ -152,7 +152,7 @@ def session_names(blob: str) -> set[str]:
     return set(re.findall(r'"([^"]*)"', m.group(1)))
 
 
-class ServeProtocol5158(unittest.TestCase):
+class ServeProtocolTests(unittest.TestCase):
     def test_same_client_accepted_set(self) -> None:
         sync, sync_err = drive("--serve")
         async_, async_err = drive("--serve-async")

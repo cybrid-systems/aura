@@ -92,7 +92,7 @@ def _threads(pid: int) -> int:
     return -1
 
 
-class FiberBackend5919(unittest.TestCase):
+class FiberBackendTests(unittest.TestCase):
     def _run_file(self, src: str, flags: list[str]) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "svc.aura"

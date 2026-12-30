@@ -51,7 +51,7 @@ def _env() -> dict[str, str]:
     return env
 
 
-class TestIssue4864(unittest.TestCase):
+class TestDlocFileFace(unittest.TestCase):
     def test_oneshot_file_face_matches_load_face(self) -> None:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")

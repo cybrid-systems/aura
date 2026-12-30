@@ -35,7 +35,7 @@ def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-class NamedLetReentrant5116(unittest.TestCase):
+class NamedLetReentrantTests(unittest.TestCase):
     def test_serve_async_sees_each_capture(self) -> None:
         r = _run(["--serve-async-bench", str(REENTRANT)])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

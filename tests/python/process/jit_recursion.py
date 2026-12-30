@@ -78,7 +78,7 @@ def run_aura(
         )
 
 
-class TestIssue5173JitRecursion(unittest.TestCase):
+class TestJitRecursion(unittest.TestCase):
     def assert_jit_matches(self, program: str, expect: str, extra: dict[str, str] | None = None) -> None:
         interp = run_aura(["-e", program], extra)
         jit = run_aura(["--jit", program], extra)

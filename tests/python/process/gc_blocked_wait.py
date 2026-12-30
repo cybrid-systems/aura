@@ -41,7 +41,7 @@ PROG = """
 """
 
 
-class GcBlockedWait5920(unittest.TestCase):
+class GcBlockedWaitTests(unittest.TestCase):
     def test_blocked_wait_uses_bounded_incremental_slices(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "sleep_gc.aura"

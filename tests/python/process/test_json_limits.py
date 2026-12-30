@@ -19,17 +19,17 @@ CASES = (
     (
         5152,
         "test_depth_limit_is_catchable",
-        "json_depth.JsonDepth5152.test_depth_limit_is_catchable",
+        "json_depth.JsonDepthTests.test_depth_limit_is_catchable",
     ),
     (
         5152,
         "test_uncaught_repro_survives",
-        "json_depth.JsonDepth5152.test_uncaught_repro_survives",
+        "json_depth.JsonDepthTests.test_uncaught_repro_survives",
     ),
     (
         5152,
         "test_help_text_names_the_limit",
-        "json_depth.JsonDepth5152.test_help_text_names_the_limit",
+        "json_depth.JsonDepthTests.test_help_text_names_the_limit",
     ),
     (
         0,

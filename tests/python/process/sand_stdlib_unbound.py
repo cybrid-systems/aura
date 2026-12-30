@@ -63,7 +63,7 @@ def _src(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
-class TestIssue5169StdlibUnbound(unittest.TestCase):
+class TestStdlibUnbound(unittest.TestCase):
     def test_checker_accepts_tree(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(CHECK)],

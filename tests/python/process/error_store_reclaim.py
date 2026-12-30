@@ -92,7 +92,7 @@ RAISE_PROGRAM = r"""
 """
 
 
-class ErrorStore5924(unittest.TestCase):
+class ErrorStoreTests(unittest.TestCase):
     def test_causes_survive_past_reclaimed_slots(self) -> None:
         # 17001 > the pre-fix 16383 cap. reclaim-off has no collector to sweep
         # the slots, so the reservation itself must hold them.

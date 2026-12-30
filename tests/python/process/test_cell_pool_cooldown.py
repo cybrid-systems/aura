@@ -75,7 +75,7 @@ SRC = """(define keep
 # One snooze step appends ~128 cell slots (kReclaimTriggerFloor). A flat pool
 # may still move by one #6021 cell batch; two snooze steps fail.
 
-SRC_6071 = """(define live
+SRCTests = """(define live
   (let loop ((i 0) (acc '()))
     (if (< i 25000) (loop (+ i 1) (cons i acc)) acc)))
 (define m0 (engine:metrics 'gc))
@@ -150,7 +150,7 @@ class TestCellPoolCooldown(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             probe = work / "sched_6071.aura"
-            probe.write_text(SRC_6071)
+            probe.write_text(SRCTests)
             env = os.environ.copy()
             for key in ("AURA_PRESET", "AURA_KEEP_GOING", "AURA_GC_RECLAIM_OFF"):
                 env.pop(key, None)

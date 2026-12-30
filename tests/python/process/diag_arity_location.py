@@ -28,7 +28,7 @@ def run(args: list[str], cwd: str | None = None, sandbox: str = "off") -> subpro
     )
 
 
-class Diag5235(unittest.TestCase):
+class TestDiagArityLocation(unittest.TestCase):
     def test_if_requires_branches(self) -> None:
         missing = run(["-e", "(if)"])
         self.assertNotEqual(missing.returncode, 0)

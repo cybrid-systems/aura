@@ -45,7 +45,7 @@ def names(symbols: object) -> list[str]:
     return [s["name"] for s in symbols]
 
 
-class LspSymbols5912(unittest.TestCase):
+class LspSymbols(unittest.TestCase):
     """Incomplete define forms are editor states, not definitions."""
 
     TEXT = "(define a 1)\n(define )\n(define ())\n(define 123)\n(define-type )\n(define-struct )\n(define ok 2)\n"
@@ -86,7 +86,7 @@ class LspSymbols5912(unittest.TestCase):
                 c.close()
 
 
-class LspSymbols5259(unittest.TestCase):
+class LspSymbolsTests(unittest.TestCase):
     def test_comment_and_string_defines_are_not_symbols(self) -> None:
         text = '; (define ghost 1)\n#| (define ghost 2) |#\n(display "(define ghost 3)")\n(display ghost)\n'
         with tempfile.TemporaryDirectory() as d:

@@ -19,72 +19,72 @@ CASES = (
     (
         5198,
         "test_iota_list_then_iter",
-        "export_contracts.TestExportContracts5198.test_iota_list_then_iter",
+        "export_contracts.TestExportContracts.test_iota_list_then_iter",
     ),
     (
         5198,
         "test_iota_iter_then_list",
-        "export_contracts.TestExportContracts5198.test_iota_iter_then_list",
+        "export_contracts.TestExportContracts.test_iota_iter_then_list",
     ),
     (
         5198,
         "test_sorted_both_orders",
-        "export_contracts.TestExportContracts5198.test_sorted_both_orders",
+        "export_contracts.TestExportContracts.test_sorted_both_orders",
     ),
     (
         5198,
         "test_vector_map_both_orders",
-        "export_contracts.TestExportContracts5198.test_vector_map_both_orders",
+        "export_contracts.TestExportContracts.test_vector_map_both_orders",
     ),
     (
         5198,
         "test_extract_code_both_orders",
-        "export_contracts.TestExportContracts5198.test_extract_code_both_orders",
+        "export_contracts.TestExportContracts.test_extract_code_both_orders",
     ),
     (
         5198,
         "test_require_overwrite_warns_and_still_loads",
-        "export_contracts.TestExportContracts5198.test_require_overwrite_warns_and_still_loads",
+        "export_contracts.TestExportContracts.test_require_overwrite_warns_and_still_loads",
     ),
     (
         6101,
         "test_nested_module_imports_do_not_warn_overwrite",
-        "export_contracts.TestExportContracts5198.test_nested_module_imports_do_not_warn_overwrite",
+        "export_contracts.TestExportContracts.test_nested_module_imports_do_not_warn_overwrite",
     ),
     (
         5198,
         "test_require_same_module_twice_does_not_warn",
-        "export_contracts.TestExportContracts5198.test_require_same_module_twice_does_not_warn",
+        "export_contracts.TestExportContracts.test_require_same_module_twice_does_not_warn",
     ),
     (
         5306,
         "test_reexport_of_stdlib_does_not_warn",
-        "export_contracts.TestExportContracts5198.test_reexport_of_stdlib_does_not_warn",
+        "export_contracts.TestExportContracts.test_reexport_of_stdlib_does_not_warn",
     ),
     (
         5199,
         "test_paren_semi_file_names_line_1",
-        "export_unclosed.TestUnclosedList5199.test_paren_semi_file_names_line_1",
+        "export_unclosed.TestUnclosedList.test_paren_semi_file_names_line_1",
     ),
     (
         5199,
         "test_paren_semi_load_names_line_1",
-        "export_unclosed.TestUnclosedList5199.test_paren_semi_load_names_line_1",
+        "export_unclosed.TestUnclosedList.test_paren_semi_load_names_line_1",
     ),
     (
         5199,
         "test_closed_paren_semi_runs",
-        "export_unclosed.TestUnclosedList5199.test_closed_paren_semi_runs",
+        "export_unclosed.TestUnclosedList.test_closed_paren_semi_runs",
     ),
     (
         5199,
         "test_plain_semicolon_header_runs",
-        "export_unclosed.TestUnclosedList5199.test_plain_semicolon_header_runs",
+        "export_unclosed.TestUnclosedList.test_plain_semicolon_header_runs",
     ),
     (
         5199,
         "test_mid_file_opener_is_not_eof",
-        "export_unclosed.TestUnclosedList5199.test_mid_file_opener_is_not_eof",
+        "export_unclosed.TestUnclosedList.test_mid_file_opener_is_not_eof",
     ),
 )
 

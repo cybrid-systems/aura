@@ -75,7 +75,7 @@ def repl_doc(name: str) -> str:
     return ""
 
 
-class LspSemantic5261(unittest.TestCase):
+class LspSemanticTests(unittest.TestCase):
     def test_hover_matches_repl_doc_for_primitives(self) -> None:
         text = "(display 1)\n(map car (list 1))\n"
         with tempfile.TemporaryDirectory() as d:

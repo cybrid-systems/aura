@@ -109,7 +109,7 @@ def _run(source: str, *, mode: str, sandbox_off: bool, timeout: float = 20.0):
         os.unlink(path)
 
 
-class TestBlockingRecvYields4873(unittest.TestCase):
+class TestBlockingRecvYields(unittest.TestCase):
     def _modes(self):
         for mode in ("load", "direct"):
             for sandbox_off in (False, True):

@@ -42,7 +42,7 @@ def _run(argv, env_extra, cwd):
     )
 
 
-class TestRelativeRequire4918(unittest.TestCase):
+class TestRelativeRequire(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)

@@ -169,7 +169,7 @@ def _run_probe(source: str, timeout: float = 240.0) -> subprocess.CompletedProce
         os.unlink(path)
 
 
-class TestIssue4854OrchRss(unittest.TestCase):
+class TestOrchRss(unittest.TestCase):
     def _growth(self, source: str) -> tuple[int, list[int]]:
         proc = _run_probe(source)
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
@@ -256,7 +256,7 @@ class TestIssue4854OrchRss(unittest.TestCase):
         self.assertIn("new-recv z", proc.stdout)
 
 
-class TestIssue4854OrchResultHashSlots(unittest.TestCase):
+class TestOrchResultHashSlots(unittest.TestCase):
     """#4854: the orch result hashes must not leak their hash tables.
 
     Every orch primitive that returns a hash (orch:agent-join,
@@ -347,7 +347,7 @@ class TestIssue4854OrchResultHashSlots(unittest.TestCase):
         )
 
 
-class TestIssue4854ServeFiberRetireGuard(unittest.TestCase):
+class TestServeFiberRetireGuard(unittest.TestCase):
     """#4854 safety: serve-scheduler fibers are never early-retired.
 
     The RSS fix drops settled Done fibers from Scheduler::owned_fibers_.
@@ -425,32 +425,32 @@ CASES = (
     (
         4854,
         "test_growth_is_bounded",
-        "TestIssue4854OrchRss.test_growth_is_bounded",
+        "TestOrchRss.test_growth_is_bounded",
     ),
     (
         4854,
         "test_live_channel_survives_gc",
-        "TestIssue4854OrchRss.test_live_channel_survives_gc",
+        "TestOrchRss.test_live_channel_survives_gc",
     ),
     (
         4854,
         "test_channel_close_recycles_slot",
-        "TestIssue4854OrchRss.test_channel_close_recycles_slot",
+        "TestOrchRss.test_channel_close_recycles_slot",
     ),
     (
         4854,
         "test_orch_result_hash_slots_stay_flat",
-        "TestIssue4854OrchResultHashSlots.test_orch_result_hash_slots_stay_flat",
+        "TestOrchResultHashSlots.test_orch_result_hash_slots_stay_flat",
     ),
     (
         4854,
         "test_serve_async_yield_reclaim_no_crash",
-        "TestIssue4854ServeFiberRetireGuard.test_serve_async_yield_reclaim_no_crash",
+        "TestServeFiberRetireGuard.test_serve_async_yield_reclaim_no_crash",
     ),
     (
         4854,
         "test_joined_cache_is_bounded",
-        "TestIssue4854FiberJoinedCache.test_joined_cache_is_bounded",
+        "TestFiberJoinedCache.test_joined_cache_is_bounded",
     ),
 )
 
@@ -474,7 +474,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestIssue4854FiberJoinedCache(unittest.TestCase):
+class TestFiberJoinedCache(unittest.TestCase):
     """Issue #4854 residual: the #4839 repeated-join cache was unbounded.
 
     Every joined fiber's value stayed in s_fiber_joined for the process

@@ -54,7 +54,7 @@ def _env() -> dict[str, str]:
     return env
 
 
-class TestIssue4862(unittest.TestCase):
+class TestRegAgentAsk(unittest.TestCase):
     def test_bench_face_agent_ask_answers_and_does_not_hang(self) -> None:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")

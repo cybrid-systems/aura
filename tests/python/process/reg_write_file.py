@@ -47,7 +47,7 @@ def _run(src: str, *, sandbox_off: bool = True, extra=()):
         os.unlink(path)
 
 
-class TestWriteFileErrors4917(unittest.TestCase):
+class TestWriteFileErrors(unittest.TestCase):
     def test_missing_directory_is_io_error(self) -> None:
         missing = tempfile.mkdtemp() + "/no-such-dir/x.txt"
         for extra in ((), ("--load",)):

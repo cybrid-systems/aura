@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
 
 
-class TestNestedDefine4764(unittest.TestCase):
+class TestNestedDefine(unittest.TestCase):
     def test_inner_define_loop_runs(self) -> None:
         src = r"""
 (set-code "(define cntd (lambda (f xs) (define (lp xs n) (if (null? xs) n (lp (cdr xs) (if (f (car xs)) (+ n 1) n)))) (lp xs 0)))")

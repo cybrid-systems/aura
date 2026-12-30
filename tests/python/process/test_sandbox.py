@@ -29,12 +29,12 @@ CASES = (
     (
         4870,
         "test_agent_and_scope_bodies_run",
-        "sand_production.TestProductionSandbox4870.test_agent_and_scope_bodies_run",
+        "sand_production.TestProductionSandbox.test_agent_and_scope_bodies_run",
     ),
     (
         4870,
         "test_agent_ask_answers",
-        "sand_production.TestProductionSandbox4870.test_agent_ask_answers",
+        "sand_production.TestProductionSandbox.test_agent_ask_answers",
     ),
     (
         4912,
@@ -144,27 +144,27 @@ CASES = (
     (
         4919,
         "test_require_fs_and_read_only_calls",
-        "sand_std_require.TestStdRequireNoEffect4919.test_require_fs_and_read_only_calls",
+        "sand_std_require.TestStdRequireNoEffect.test_require_fs_and_read_only_calls",
     ),
     (
         4919,
         "test_write_call_denied_with_hint",
-        "sand_std_require.TestStdRequireNoEffect4919.test_write_call_denied_with_hint",
+        "sand_std_require.TestStdRequireNoEffect.test_write_call_denied_with_hint",
     ),
     (
         4919,
         "test_file_copy_needs_write_not_exec",
-        "sand_std_require.TestStdRequireNoEffect4919.test_file_copy_needs_write_not_exec",
+        "sand_std_require.TestStdRequireNoEffect.test_file_copy_needs_write_not_exec",
     ),
     (
         4919,
         "test_shell_denied_at_call",
-        "sand_std_require.TestStdRequireNoEffect4919.test_shell_denied_at_call",
+        "sand_std_require.TestStdRequireNoEffect.test_shell_denied_at_call",
     ),
     (
         4919,
         "test_bool_type_with_eq",
-        "sand_std_require.TestStdRequireNoEffect4919.test_bool_type_with_eq",
+        "sand_std_require.TestStdRequireNoEffect.test_bool_type_with_eq",
     ),
     (
         4928,
@@ -189,12 +189,12 @@ CASES = (
     (
         4937,
         "test_restore_matrix",
-        "sand_rebind_restore.RebindRestore4937.test_restore_matrix",
+        "sand_rebind_restore.RebindRestoreTests.test_restore_matrix",
     ),
     (
         4937,
         "test_rebind_missing_name_adds",
-        "sand_rebind_restore.RebindRestore4937.test_rebind_missing_name_adds",
+        "sand_rebind_restore.RebindRestoreTests.test_rebind_missing_name_adds",
     ),
     (
         4937,
@@ -284,52 +284,52 @@ CASES = (
     (
         5169,
         "test_checker_accepts_tree",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_checker_accepts_tree",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_checker_accepts_tree",
     ),
     (
         5169,
         "test_checker_flags_a_missing_qualified_call",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_checker_flags_a_missing_qualified_call",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_checker_flags_a_missing_qualified_call",
     ),
     (
         5169,
         "test_engine_catalog_skips_stats_only_getters",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_engine_catalog_skips_stats_only_getters",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_engine_catalog_skips_stats_only_getters",
     ),
     (
         5169,
         "test_refactor_inline_refuses_when_mutation_denied",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_refactor_inline_refuses_when_mutation_denied",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_refactor_inline_refuses_when_mutation_denied",
     ),
     (
         5169,
         "test_strategy_non_string_uses_best",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_strategy_non_string_uses_best",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_strategy_non_string_uses_best",
     ),
     (
         5169,
         "test_hot_update_reads_stats",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_hot_update_reads_stats",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_hot_update_reads_stats",
     ),
     (
         5169,
         "test_region_get_reads_stats",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_region_get_reads_stats",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_region_get_reads_stats",
     ),
     (
         5169,
         "test_check_success_reports_a_match",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_check_success_reports_a_match",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_check_success_reports_a_match",
     ),
     (
         5169,
         "test_heal_diagnose_fallback_is_bound",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_heal_diagnose_fallback_is_bound",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_heal_diagnose_fallback_is_bound",
     ),
     (
         5169,
         "test_sources_call_real_names",
-        "sand_stdlib_unbound.TestIssue5169StdlibUnbound.test_sources_call_real_names",
+        "sand_stdlib_unbound.TestStdlibUnbound.test_sources_call_real_names",
     ),
     (
         0,

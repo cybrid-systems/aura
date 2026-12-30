@@ -117,7 +117,7 @@ def _lines(stdout: str) -> dict[str, str]:
     return out
 
 
-class DensifyWedge5151(unittest.TestCase):
+class DensifyWedgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         if not AURA_BIN.exists():

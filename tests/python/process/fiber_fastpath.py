@@ -37,7 +37,7 @@ def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-class FiberFastPath5066(unittest.TestCase):
+class FiberFastPathTests(unittest.TestCase):
     def test_worker_cap_keeps_checksum(self) -> None:
         for workers in ("1", "4"):
             r = _run(["--worker-threads", workers, "--load", str(CHECK)])

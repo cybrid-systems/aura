@@ -65,7 +65,7 @@ def run_aura(args: list[str], timeout: float = 45) -> subprocess.CompletedProces
         )
 
 
-class TestIssue5174JitTailLoop(unittest.TestCase):
+class TestJitTailLoop(unittest.TestCase):
     def test_named_let_100000_matches_interpreter(self) -> None:
         interp = run_aura(["-e", NAMED])
         jit = run_aura(["--jit", NAMED])

@@ -44,7 +44,7 @@ def ir_offset(data: bytes) -> int:
     return int.from_bytes(data[16:24], "little")
 
 
-class CacheIr5159(unittest.TestCase):
+class CacheIrTests(unittest.TestCase):
     def test_cache_round_trip_reports_ir_and_refuses_a_truncated_section(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "out.abc"

@@ -51,7 +51,7 @@ def _env() -> dict[str, str]:
     return env
 
 
-class TestIssue4860(unittest.TestCase):
+class TestFiberStats(unittest.TestCase):
     def test_concurrent_stats_reads_do_not_corrupt_the_heap(self) -> None:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")

@@ -21,52 +21,52 @@ CASES = (
     (
         4864,
         "test_oneshot_file_face_matches_load_face",
-        "dloc_file_face.TestIssue4864.test_oneshot_file_face_matches_load_face",
+        "dloc_file_face.TestDlocFileFace.test_oneshot_file_face_matches_load_face",
     ),
     (
         4855,
         "test_caught_message_names_operation_and_argument",
-        "dloc_quality.TestIssue4855DiagnosticQuality.test_caught_message_names_operation_and_argument",
+        "dloc_quality.TestDiagnosticQuality.test_caught_message_names_operation_and_argument",
     ),
     (
         4855,
         "test_uncaught_error_is_reported_once_at_the_inner_form",
-        "dloc_quality.TestIssue4855DiagnosticQuality.test_uncaught_error_is_reported_once_at_the_inner_form",
+        "dloc_quality.TestDiagnosticQuality.test_uncaught_error_is_reported_once_at_the_inner_form",
     ),
     (
         4855,
         "test_repro_hash_ref_raises_on_missing_key",
-        "dloc_quality.TestIssue4855DiagnosticQuality.test_repro_hash_ref_raises_on_missing_key",
+        "dloc_quality.TestDiagnosticQuality.test_repro_hash_ref_raises_on_missing_key",
     ),
     (
         4855,
         "test_hash_ref_default_still_returns_the_default",
-        "dloc_quality.TestIssue4855DiagnosticQuality.test_hash_ref_default_still_returns_the_default",
+        "dloc_quality.TestDiagnosticQuality.test_hash_ref_default_still_returns_the_default",
     ),
     (
         4855,
         "test_hash_ref_missing_key_is_catchable",
-        "dloc_quality.TestIssue4855DiagnosticQuality.test_hash_ref_missing_key_is_catchable",
+        "dloc_quality.TestDiagnosticQuality.test_hash_ref_missing_key_is_catchable",
     ),
     (
         4855,
         "test_ir_executor_comparison_names_the_operation",
-        "dloc_quality.TestIssue4855DiagnosticQuality.test_ir_executor_comparison_names_the_operation",
+        "dloc_quality.TestDiagnosticQuality.test_ir_executor_comparison_names_the_operation",
     ),
     (
         4916,
         "test_module_error_names_module_file",
-        "dloc_module_file.TestModuleDiagLocation4916.test_module_error_names_module_file",
+        "dloc_module_file.TestModuleDiagLocation.test_module_error_names_module_file",
     ),
     (
         4916,
         "test_entry_error_names_entry_file",
-        "dloc_module_file.TestModuleDiagLocation4916.test_entry_error_names_entry_file",
+        "dloc_module_file.TestModuleDiagLocation.test_entry_error_names_entry_file",
     ),
     (
         4916,
         "test_deny_after_std_require_is_in_entry_file",
-        "dloc_module_file.TestModuleDiagLocation4916.test_deny_after_std_require_is_in_entry_file",
+        "dloc_module_file.TestModuleDiagLocation.test_deny_after_std_require_is_in_entry_file",
     ),
     (
         5639,

@@ -41,7 +41,7 @@ SRC = """(define slow 0)
 RUNS = 8
 
 
-class TestRunWorkflowNoStall4898(unittest.TestCase):
+class TestRunWorkflowNoStall(unittest.TestCase):
     def test_no_idle_timeout_stall(self) -> None:
         with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
             f.write(SRC)

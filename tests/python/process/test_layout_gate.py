@@ -27,7 +27,7 @@ FORBIDDEN_ROOT_DRIVERS = (
 )
 
 
-class Layout1932(unittest.TestCase):
+class LayoutTests(unittest.TestCase):
     def test_required_dirs(self) -> None:
         for name in REQUIRED_DIRS:
             self.assertTrue((TESTS / name).is_dir(), f"missing tests/{name}/")
@@ -82,32 +82,32 @@ CASES = (
     (
         1932,
         "test_required_dirs",
-        "Layout1932.test_required_dirs",
+        "LayoutTests.test_required_dirs",
     ),
     (
         1932,
         "test_python_harness",
-        "Layout1932.test_python_harness",
+        "LayoutTests.test_python_harness",
     ),
     (
         1932,
         "test_bench_drivers",
-        "Layout1932.test_bench_drivers",
+        "LayoutTests.test_bench_drivers",
     ),
     (
         1932,
         "test_thin_entrypoints",
-        "Layout1932.test_thin_entrypoints",
+        "LayoutTests.test_thin_entrypoints",
     ),
     (
         1932,
         "test_no_full_drivers_at_root",
-        "Layout1932.test_no_full_drivers_at_root",
+        "LayoutTests.test_no_full_drivers_at_root",
     ),
     (
         1932,
         "test_docs",
-        "Layout1932.test_docs",
+        "LayoutTests.test_docs",
     ),
 )
 

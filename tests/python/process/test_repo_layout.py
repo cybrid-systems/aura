@@ -11,7 +11,7 @@ TESTS = ROOT / "tests"
 MIGRATE = TESTS / "migrate_test_layout.py"
 
 
-class Layout1939(unittest.TestCase):
+class LayoutTests(unittest.TestCase):
     def test_required_category_dirs(self) -> None:
         for name in (
             "python",
@@ -102,37 +102,37 @@ CASES = (
     (
         1939,
         "test_required_category_dirs",
-        "Layout1939.test_required_category_dirs",
+        "LayoutTests.test_required_category_dirs",
     ),
     (
         1939,
         "test_python_harness_full_drivers",
-        "Layout1939.test_python_harness_full_drivers",
+        "LayoutTests.test_python_harness_full_drivers",
     ),
     (
         1939,
         "test_no_full_python_drivers_at_root",
-        "Layout1939.test_no_full_python_drivers_at_root",
+        "LayoutTests.test_no_full_python_drivers_at_root",
     ),
     (
         1939,
         "test_thin_entrypoints_only_scripts",
-        "Layout1939.test_thin_entrypoints_only_scripts",
+        "LayoutTests.test_thin_entrypoints_only_scripts",
     ),
     (
         1939,
         "test_migrate_status_clean",
-        "Layout1939.test_migrate_status_clean",
+        "LayoutTests.test_migrate_status_clean",
     ),
     (
         1939,
         "test_what_changed_docs",
-        "Layout1939.test_what_changed_docs",
+        "LayoutTests.test_what_changed_docs",
     ),
     (
         1939,
         "test_e2e_and_fuzz_present",
-        "Layout1939.test_e2e_and_fuzz_present",
+        "LayoutTests.test_e2e_and_fuzz_present",
     ),
 )
 

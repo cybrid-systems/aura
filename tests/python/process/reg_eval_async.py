@@ -40,7 +40,7 @@ REQUESTS = [
 ]
 
 
-class TestIssue4880(unittest.TestCase):
+class TestRegEvalAsync(unittest.TestCase):
     def test_serve_async_results(self) -> None:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")
@@ -101,7 +101,7 @@ def _next_reply(proc: subprocess.Popen[bytes], buf: list[bytes], timeout: float)
         buf[0] += chunk
 
 
-class TestTopLevelSleep5435(unittest.TestCase):
+class TestTopLevelSleep(unittest.TestCase):
     """Issue #5435: a top-level (fiber:sleep) must not wedge the other sessions.
 
     A session exec keeps the commit lock across its own sleep (a second eval

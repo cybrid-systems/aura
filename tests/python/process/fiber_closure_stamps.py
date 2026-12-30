@@ -63,7 +63,7 @@ _STAMPS = """
 """
 
 
-class TestClosureTenantStamps4891(unittest.TestCase):
+class TestClosureTenantStamps(unittest.TestCase):
     def test_off_face_writes_no_stamps(self) -> None:
         src = (
             _STAMPS

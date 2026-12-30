@@ -46,7 +46,7 @@ VSET = "(define v (vector 1 2))\n(vector-set! v 0 9)\n(display (list 'v v)) (new
 TRY = '(define v (vector 1 2))\n(display (try (vector-set! v 0 9) (catch (e) (list \'caught (format "~a" e)))))\n'
 
 
-class TestRestrictedMutateDenyForceSoa4896(unittest.TestCase):
+class TestRestrictedMutateDenyForceSoa(unittest.TestCase):
     def test_toplevel_mutate_deny_reported(self) -> None:
         for src, op in ((SETCAR, "set-car!"), (VSET, "vector-set!")):
             for direct in (True, False):

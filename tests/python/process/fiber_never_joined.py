@@ -57,7 +57,7 @@ _POOL = """
 """
 
 
-class TestNeverJoinedAgentStacks4890(unittest.TestCase):
+class TestNeverJoinedAgentStacks(unittest.TestCase):
     def test_done_agents_return_checkpoint_stacks(self) -> None:
         n = 600
         src = (

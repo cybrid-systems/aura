@@ -55,7 +55,7 @@ def run_aura(args: list[str], text: str, timeout: float = 20) -> subprocess.Comp
         return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
 
-class TestIssue5172ServeErrorValue(unittest.TestCase):
+class TestServeErrorValue(unittest.TestCase):
     def test_car_is_an_error_on_every_sync_path(self) -> None:
         sexp = run_aura(["--serve"], CAR)
         exe = run_aura(["--serve"], EXEC)

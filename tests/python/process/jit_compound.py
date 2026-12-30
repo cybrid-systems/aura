@@ -75,7 +75,7 @@ def run_aura(args: list[str], timeout: float = 45) -> subprocess.CompletedProces
         )
 
 
-class TestIssue5176JitCompoundDisplay(unittest.TestCase):
+class TestJitCompoundDisplay(unittest.TestCase):
     def test_jit_display_matches_interpreter(self) -> None:
         for src, expect in CASES:
             with self.subTest(src=src):

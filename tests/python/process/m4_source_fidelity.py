@@ -105,7 +105,7 @@ TRAILING_COMMENT = r"""
 """
 
 
-class RebindSourcePatch5438(unittest.TestCase):
+class RebindSourcePatchTests(unittest.TestCase):
     def test_second_rebind_after_a_line_count_change(self) -> None:
         (block,), rest = _run(LINE_SHIFT, 1)
         self.assertEqual(block, "(define a 1)\n(define b (+ 10\n (- 5 3)))\n(define c 4)\n")

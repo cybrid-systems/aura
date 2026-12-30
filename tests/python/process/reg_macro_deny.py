@@ -59,7 +59,7 @@ EVAL_TRY = (
 MODES = [(d, s) for d in (True, False) for s in ("force-soa", "0")]
 
 
-class TestMacroDenyActionable4876(unittest.TestCase):
+class TestMacroDenyActionable(unittest.TestCase):
     def test_toplevel_macro_deny_actionable(self) -> None:
         for name, src in (("defmacro", DEFMACRO), ("hygienic", HYG)):
             for direct, strict in MODES:

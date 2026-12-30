@@ -120,7 +120,7 @@ class FmtClient(Client):
         return reply.get("result", reply.get("error"))
 
 
-class LspFormat5263(unittest.TestCase):
+class LspFormatTests(unittest.TestCase):
     def _open(self, tmp: str, text: str) -> tuple[FmtClient, Path, str]:
         root = Path(tmp)
         path = root / "doc.aura"

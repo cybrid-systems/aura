@@ -25024,7 +25024,7 @@
           "ac": "AC5",
           "path": "tests/python/process/alloc_stats.py",
           "contains": [
-            "Issue5736WriteBarrierTests",
+            "WriteBarrierTests",
             "gc-verify-shared-to-private"
           ]
         },
@@ -25192,7 +25192,7 @@
           "path": "tests/python/process/test_fiber_process.py",
           "contains": [
             "5827",
-            "fiber_require_concurrent.FiberRequire5827.test_concurrent_first_require_in_fibers"
+            "fiber_require_concurrent.FiberRequireTests.test_concurrent_first_require_in_fibers"
           ]
         }
       ]

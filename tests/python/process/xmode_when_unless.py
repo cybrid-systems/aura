@@ -61,7 +61,7 @@ CASES = [
 ]
 
 
-class TestTopLevelWhenUnless4903(unittest.TestCase):
+class TestTopLevelWhenUnless(unittest.TestCase):
     def test_when_unless_all_faces(self) -> None:
         for src, want in CASES:
             for strict, direct in FACES:

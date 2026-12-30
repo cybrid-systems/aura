@@ -72,7 +72,7 @@ def _env() -> dict[str, str]:
     return env
 
 
-class TestIssue5166StringIndexType(unittest.TestCase):
+class TestStringIndexType(unittest.TestCase):
     def test_wrong_typed_index_is_catchable(self) -> None:
         env = _env()
         with tempfile.TemporaryDirectory() as tmp:

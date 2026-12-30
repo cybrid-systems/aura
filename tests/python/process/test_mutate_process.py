@@ -24,82 +24,82 @@ CASES = (
     (
         5164,
         "test_numeric_node_without_workspace_is_no_workspace",
-        "mutate_no_workspace.TestIssue5164MutateNoWorkspace.test_numeric_node_without_workspace_is_no_workspace",
+        "mutate_no_workspace.TestMutateNoWorkspace.test_numeric_node_without_workspace_is_no_workspace",
     ),
     (
         5165,
         "test_zero_args_is_bad_arg",
-        "mutate_stable_ref.TestIssue5165CheckStableRefArity.test_zero_args_is_bad_arg",
+        "mutate_stable_ref.TestCheckStableRefArity.test_zero_args_is_bad_arg",
     ),
     (
         5151,
         "test_define_sugar_repro",
-        "mutate_densify.DensifyWedge5151.test_define_sugar_repro",
+        "mutate_densify.DensifyWedgeTests.test_define_sugar_repro",
     ),
     (
         5151,
         "test_lambda_workspace",
-        "mutate_densify.DensifyWedge5151.test_lambda_workspace",
+        "mutate_densify.DensifyWedgeTests.test_lambda_workspace",
     ),
     (
         5937,
         "test_top_level_poly_rebind_commits",
-        "mutate_densify.DensifyWedge5151.test_top_level_poly_rebind_commits",
+        "mutate_densify.DensifyWedgeTests.test_top_level_poly_rebind_commits",
     ),
     (
         5151,
         "test_refused_mutate_then_admits",
-        "mutate_densify.DensifyWedge5151.test_refused_mutate_then_admits",
+        "mutate_densify.DensifyWedgeTests.test_refused_mutate_then_admits",
     ),
     (
         5159,
         "test_cache_round_trip_reports_ir_and_refuses_a_truncated_section",
-        "mutate_cache_ir.CacheIr5159.test_cache_round_trip_reports_ir_and_refuses_a_truncated_section",
+        "mutate_cache_ir.CacheIrTests.test_cache_round_trip_reports_ir_and_refuses_a_truncated_section",
     ),
     (
         5159,
         "test_inspect_ir_prints_the_module",
-        "mutate_cache_ir.CacheIr5159.test_inspect_ir_prints_the_module",
+        "mutate_cache_ir.CacheIrTests.test_inspect_ir_prints_the_module",
     ),
     (
         4874,
         "test_restricted_denies_vector_fill",
-        "mutate_vector_fill.TestVectorFillMutate4874.test_restricted_denies_vector_fill",
+        "mutate_vector_fill.TestVectorFillMutate.test_restricted_denies_vector_fill",
     ),
     (
         4874,
         "test_local_vector_is_not_shared_state",
-        "mutate_vector_fill.TestVectorFillMutate4874.test_local_vector_is_not_shared_state",
+        "mutate_vector_fill.TestVectorFillMutate.test_local_vector_is_not_shared_state",
     ),
     (
         4874,
         "test_off_allows_vector_fill",
-        "mutate_vector_fill.TestVectorFillMutate4874.test_off_allows_vector_fill",
+        "mutate_vector_fill.TestVectorFillMutate.test_off_allows_vector_fill",
     ),
     (
         5166,
         "test_wrong_typed_index_is_catchable",
-        "mutate_string_index.TestIssue5166StringIndexType.test_wrong_typed_index_is_catchable",
+        "mutate_string_index.TestStringIndexType.test_wrong_typed_index_is_catchable",
     ),
     (
         5166,
         "test_uncaught_cli_is_a_type_error",
-        "mutate_string_index.TestIssue5166StringIndexType.test_uncaught_cli_is_a_type_error",
+        "mutate_string_index.TestStringIndexType.test_uncaught_cli_is_a_type_error",
     ),
     (
         5688,
         "test_unrelated_rebind_with_two_arg_string_index",
-        "rebind_string_index.TestIssue5688RebindWithStringIndex.test_unrelated_rebind_with_two_arg_string_index",
+        "rebind_string_index.TestRebindWithStringIndex.test_unrelated_rebind_with_two_arg_string_index",
     ),
     (
         5688,
         "test_unrelated_rebind_with_three_arg_string_index",
-        "rebind_string_index.TestIssue5688RebindWithStringIndex.test_unrelated_rebind_with_three_arg_string_index",
+        "rebind_string_index.TestRebindWithStringIndex.test_unrelated_rebind_with_three_arg_string_index",
     ),
     (
         5688,
         "test_rebind_the_string_index_define_itself",
-        "rebind_string_index.TestIssue5688RebindWithStringIndex.test_rebind_the_string_index_define_itself",
+        "rebind_string_index.TestRebindWithStringIndex.test_rebind_the_string_index_define_itself",
     ),
 )
 

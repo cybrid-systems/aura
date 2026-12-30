@@ -6248,7 +6248,7 @@
           "ac": "AC4",
           "path": "tests/python/process/alloc_stats.py",
           "contains": [
-            "Issue5742HeapBudgetTests",
+            "HeapBudgetTests",
             "AURA_HEAP_MAX"
           ]
         },
@@ -6391,7 +6391,7 @@
           "ac": "AC6",
           "path": "tests/python/process/alloc_stats.py",
           "contains": [
-            "Issue5744StickyEvalTests",
+            "StickyEvalTests",
             "old_live_pairs",
             "test_cross_gen_card_barrier_preserves_old_to_new_writes",
             "test_periodic_full_gc_reclaims_dead_old_objects"

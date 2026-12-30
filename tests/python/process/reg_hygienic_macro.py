@@ -92,7 +92,7 @@ def _samples(stdout: str) -> dict[int, int]:
     return out
 
 
-class TestIssue4857(unittest.TestCase):
+class TestRegHygienicMacro(unittest.TestCase):
     def _assert_linear(self, face: str, stdout: str) -> None:
         t = _samples(stdout)
         self.assertIn(2000, t, f"{face}: missing 2k sample in {stdout!r}")

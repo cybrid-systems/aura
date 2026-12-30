@@ -63,7 +63,7 @@ def _run(source: str, entry: str, strict: str, timeout: float = 60.0):
         os.unlink(path)
 
 
-class TestReaderHash4875(unittest.TestCase):
+class TestReaderHash(unittest.TestCase):
     def test_unterminated_block_comment_is_a_located_error(self) -> None:
         for entry, strict in FACES:
             with self.subTest(entry=entry, strict=strict):

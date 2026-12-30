@@ -185,7 +185,7 @@ def _run(source: str, timeout: float = 240.0) -> subprocess.CompletedProcess[str
         os.unlink(path)
 
 
-class TestIssue4859EvalProgramOwnership(unittest.TestCase):
+class TestEvalProgramOwnership(unittest.TestCase):
     def _probe_deltas(self, body: str, size: int = 500) -> tuple[int, list[int]]:
         """Run the RSS probe and return (start KB, per-batch deltas KB)."""
         proc = _run(_render(body, size))

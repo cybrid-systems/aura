@@ -67,7 +67,7 @@ PLAIN = """; file header comment (plain semicolon)
 """
 
 
-class TestUnclosedList5199(unittest.TestCase):
+class TestUnclosedList(unittest.TestCase):
     def test_paren_semi_file_names_line_1(self) -> None:
         # Direct file face (split_oneshot_forms). Before this change:
         # error: 4:1: parse error: unclosed list: missing ')' before end of file

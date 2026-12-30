@@ -146,7 +146,7 @@ class MixedSoakGate(unittest.TestCase):
         self.assertIn("subsystems.runtime_cells.high_water_objects", sustained)
 
 
-class RequestMetrics6044(unittest.TestCase):
+class RequestMetricsTests(unittest.TestCase):
     def test_normal_soak_records_request_quality_and_report(self) -> None:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")

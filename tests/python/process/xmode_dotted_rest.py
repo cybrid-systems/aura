@@ -51,7 +51,7 @@ REST = (
 )
 
 
-class TestForceSoaRestBinding4900(unittest.TestCase):
+class TestForceSoaRestBinding(unittest.TestCase):
     def test_rest_binding_matches_static_face(self) -> None:
         for strict in ("force-soa", "0", ""):
             for direct in (True, False):

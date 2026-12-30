@@ -50,7 +50,7 @@ def _run(argv_extra, extra_env, cwd, target):
     )
 
 
-class TestModuleDiagLocation4916(unittest.TestCase):
+class TestModuleDiagLocation(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name) / "loc"

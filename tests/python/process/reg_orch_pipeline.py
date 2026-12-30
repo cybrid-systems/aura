@@ -53,7 +53,7 @@ def _run(
         os.unlink(path)
 
 
-class TestIssueBatch4847To4858(unittest.TestCase):
+class TestIssueBatchTo(unittest.TestCase):
     def test_agent_join_exits_clean(self) -> None:
         # Issue #4847 was 10/10 SIGSEGV at exit with the default pipeline
         # face and clean under force-soa. Five runs per face pin both sides

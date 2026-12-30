@@ -40,7 +40,7 @@ def _run(sandbox, soft=False, timeout=wait_utils.TIMEOUT_ONE_MIN, load=True):
         os.unlink(path)
 
 
-class TestMacroDenyMessage4876(unittest.TestCase):
+class TestMacroDenyMessage(unittest.TestCase):
     def test_restricted_names_the_effect_and_escape(self):
         p = _run(None)
         self.assertNotEqual(p.returncode, 0)

@@ -20,12 +20,12 @@ CASES = (
     (
         5438,
         "test_second_rebind_after_a_line_count_change",
-        "m4_source_fidelity.RebindSourcePatch5438.test_second_rebind_after_a_line_count_change",
+        "m4_source_fidelity.RebindSourcePatchTests.test_second_rebind_after_a_line_count_change",
     ),
     (
         5438,
         "test_body_ending_in_a_line_comment_reads_back",
-        "m4_source_fidelity.RebindSourcePatch5438.test_body_ending_in_a_line_comment_reads_back",
+        "m4_source_fidelity.RebindSourcePatchTests.test_body_ending_in_a_line_comment_reads_back",
     ),
 )
 

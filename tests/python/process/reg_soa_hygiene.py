@@ -54,7 +54,7 @@ def _loop_src(n: int) -> str:
     )
 
 
-class TestForceSoaHygienicMacroLinear4894(unittest.TestCase):
+class TestForceSoaHygienicMacroLinear(unittest.TestCase):
     def _ms(self, n: int, direct: bool) -> int:
         p = _run(_loop_src(n), direct=direct)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -73,7 +73,7 @@ class TestForceSoaHygienicMacroLinear4894(unittest.TestCase):
             self.assertLess(big, max(small, 5) * 8 + 50, tag)
 
 
-class TestMemoKeepsSemantics4894(unittest.TestCase):
+class TestMemoKeepsSemantics(unittest.TestCase):
     def _check(self, src: str, want: str, stricts=("force-soa", "0")) -> None:
         for direct in (True, False):
             for strict in stricts:

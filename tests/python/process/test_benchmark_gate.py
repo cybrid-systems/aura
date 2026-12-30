@@ -24,7 +24,7 @@ def load_bench():
     return mod
 
 
-class BenchmarkGate1936(unittest.TestCase):
+class BenchmarkGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.m = load_bench()
@@ -295,92 +295,92 @@ CASES = (
     (
         1936,
         "test_median",
-        "BenchmarkGate1936.test_median",
+        "BenchmarkGateTests.test_median",
     ),
     (
         1936,
         "test_classify_relative_noise_under_floor",
-        "BenchmarkGate1936.test_classify_relative_noise_under_floor",
+        "BenchmarkGateTests.test_classify_relative_noise_under_floor",
     ),
     (
         1936,
         "test_classify_relative_real_regression",
-        "BenchmarkGate1936.test_classify_relative_real_regression",
+        "BenchmarkGateTests.test_classify_relative_real_regression",
     ),
     (
         1936,
         "test_classify_catastrophic",
-        "BenchmarkGate1936.test_classify_catastrophic",
+        "BenchmarkGateTests.test_classify_catastrophic",
     ),
     (
         1936,
         "test_classify_catastrophic_still_needs_floor",
-        "BenchmarkGate1936.test_classify_catastrophic_still_needs_floor",
+        "BenchmarkGateTests.test_classify_catastrophic_still_needs_floor",
     ),
     (
         1936,
         "test_case_thresholds_meta",
-        "BenchmarkGate1936.test_case_thresholds_meta",
+        "BenchmarkGateTests.test_case_thresholds_meta",
     ),
     (
         1936,
         "test_update_requires_rationale",
-        "BenchmarkGate1936.test_update_requires_rationale",
+        "BenchmarkGateTests.test_update_requires_rationale",
     ),
     (
         1936,
         "test_fib_20_ci_runner_drift_within_meta",
-        "BenchmarkGate1936.test_fib_20_ci_runner_drift_within_meta",
+        "BenchmarkGateTests.test_fib_20_ci_runner_drift_within_meta",
     ),
     (
         1936,
         "test_docs_and_meta_exist",
-        "BenchmarkGate1936.test_docs_and_meta_exist",
+        "BenchmarkGateTests.test_docs_and_meta_exist",
     ),
     (
         1936,
         "test_append_update_log",
-        "BenchmarkGate1936.test_append_update_log",
+        "BenchmarkGateTests.test_append_update_log",
     ),
     (
         1936,
         "test_exit_status_beats_stdout_match",
-        "BenchmarkGate1936.test_exit_status_beats_stdout_match",
+        "BenchmarkGateTests.test_exit_status_beats_stdout_match",
     ),
     (
         1936,
         "test_coerce_benchmark_oracles",
-        "BenchmarkGate1936.test_coerce_benchmark_oracles",
+        "BenchmarkGateTests.test_coerce_benchmark_oracles",
     ),
     (
         1936,
         "test_measure_pipeline_records_returncode",
-        "BenchmarkGate1936.test_measure_pipeline_records_returncode",
+        "BenchmarkGateTests.test_measure_pipeline_records_returncode",
     ),
     (
         1936,
         "test_gate_ignores_wall_inflation_when_cpu_is_flat",
-        "BenchmarkGate1936.test_gate_ignores_wall_inflation_when_cpu_is_flat",
+        "BenchmarkGateTests.test_gate_ignores_wall_inflation_when_cpu_is_flat",
     ),
     (
         1936,
         "test_gate_still_fails_on_cpu_regression",
-        "BenchmarkGate1936.test_gate_still_fails_on_cpu_regression",
+        "BenchmarkGateTests.test_gate_still_fails_on_cpu_regression",
     ),
     (
         1936,
         "test_platform_baseline_roundtrip",
-        "BenchmarkGate1936.test_platform_baseline_roundtrip",
+        "BenchmarkGateTests.test_platform_baseline_roundtrip",
     ),
     (
         1936,
         "test_missing_platform_baseline_fails_strict",
-        "BenchmarkGate1936.test_missing_platform_baseline_fails_strict",
+        "BenchmarkGateTests.test_missing_platform_baseline_fails_strict",
     ),
     (
         1936,
         "test_gate_falls_back_to_wall_without_cpu_column",
-        "BenchmarkGate1936.test_gate_falls_back_to_wall_without_cpu_column",
+        "BenchmarkGateTests.test_gate_falls_back_to_wall_without_cpu_column",
     ),
 )
 

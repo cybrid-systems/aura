@@ -53,7 +53,7 @@ def read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
 
 
-class Concurrency5476(unittest.TestCase):
+class ConcurrencyTests(unittest.TestCase):
     def test_lock_order_and_set_code_error_state(self) -> None:
         service = read("src/compiler/service.ixx")
         pos = service.find("std::size_t bind_define_value_in_env_at(")

@@ -42,7 +42,7 @@ PROG = r"""
 """
 
 
-class TestIssue5164MutateNoWorkspace(unittest.TestCase):
+class TestMutateNoWorkspace(unittest.TestCase):
     def test_numeric_node_without_workspace_is_no_workspace(self) -> None:
         env = os.environ.copy()
         for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_PIPELINE_STRICT", "AURA_KEEP_GOING"):

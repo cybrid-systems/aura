@@ -131,7 +131,7 @@ def run_source_peak(
     return peak // 1024, out.strip()
 
 
-class FiberReclaimRss5925(unittest.TestCase):
+class FiberReclaimRssTests(unittest.TestCase):
     def test_plain_waiter_reclaims_during_fiber_allocations(self) -> None:
         reclaim_off, out_off = run_peak(10000, {"AURA_GC_RECLAIM_OFF": "1"})
         self.assertEqual(out_off, "bad=0 sumbad=0 hbad=0", out_off)
@@ -156,7 +156,7 @@ class FiberReclaimRss5925(unittest.TestCase):
         self.assertLess(on_20k, on_10k * 2.2, (on_10k, on_20k))
 
 
-class CodecInflightRss5928(unittest.TestCase):
+class CodecInflightRssTests(unittest.TestCase):
     def test_concurrent_codec_decodes_do_not_starve_gc(self) -> None:
         # Issue #5928: every fiber decodes a nested hash payload per iteration.
         # Before the fix any one in-flight decode made every collector stand
@@ -171,7 +171,7 @@ class CodecInflightRss5928(unittest.TestCase):
         self.assertLess(on_peak, 400, on_peak)
 
 
-class ConcurrentVectorHeapReads6001(unittest.TestCase):
+class ConcurrentVectorHeapReadsTests(unittest.TestCase):
     def test_channel_vector_send_while_fibers_mint_vectors(self) -> None:
         # Issue #6001 follow-up: channel:send encodes nested vectors through
         # vector-length / vector-ref while receiver fibers mint vectors via
@@ -208,7 +208,7 @@ class ConcurrentVectorHeapReads6001(unittest.TestCase):
         self.assertEqual(out, "bad=0", out)
 
 
-class ThreadFiberHashIntegrity5987(unittest.TestCase):
+class ThreadFiberHashIntegrityTests(unittest.TestCase):
     def test_thread_fiber_hash_and_string_isolated_under_churn(self) -> None:
         # Issue #5987: concurrent thread fibers parse/build hash payloads and
         # mutate containers while the incremental collector marks/sweeps.
@@ -246,7 +246,7 @@ class ThreadFiberHashIntegrity5987(unittest.TestCase):
             self.assertEqual(out, "bad=0", f"round {round_index}: {out}")
 
 
-class FiberReclaimScheduler5925(unittest.TestCase):
+class FiberReclaimSchedulerTests(unittest.TestCase):
     def test_scheduler_backend_reclaims_during_fiber_run(self) -> None:
         # Issue #5925: the M:N scheduler runs the root program as a fiber.
         # Every body sweep used to stand down while the suspended root IR

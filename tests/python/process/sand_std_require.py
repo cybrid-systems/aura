@@ -47,7 +47,7 @@ def _run(src: str, argv=(), env_extra=None):
         os.unlink(path)
 
 
-class TestStdRequireNoEffect4919(unittest.TestCase):
+class TestStdRequireNoEffect(unittest.TestCase):
     def test_require_fs_and_read_only_calls(self) -> None:
         src = (
             '(require "std/fs")\n(require "std/process")\n'

@@ -255,7 +255,7 @@ def code_action(uri: str, line: int, character: int = 0) -> list[dict]:
         c.close()
 
 
-class LspDiagnostics5262(unittest.TestCase):
+class LspDiagnosticsTests(unittest.TestCase):
     def test_codes_severity_and_message_match_the_json_faces(self) -> None:
         # File JSON and --serve build the same diagnostic from the same
         # structured record; the LSP wire position is 0-based.
@@ -664,7 +664,7 @@ class LspDiagnostics5262(unittest.TestCase):
 ARITY_NESTED = "(define (two a b) (+ a b))\n(display (two 1))\n"
 
 
-class LspDiagnostics5362(unittest.TestCase):
+class LspDiagnostics(unittest.TestCase):
     def test_arity_mismatch_in_a_nested_call_reports_the_call_site(self) -> None:
         diags, pulled, _actions, d, _uri = drive(ARITY_NESTED)
         self.assertEqual(pulled, diags)
@@ -700,7 +700,7 @@ class LspDiagnostics5362(unittest.TestCase):
 HTTP_POST = '(define (post-it url body)\n  (try (http-post url body) (catch (e) "")))\n'
 
 
-class LspDiagnostics5364(unittest.TestCase):
+class LspDiagnosticsC(unittest.TestCase):
     def test_unbound_message_is_readable_and_the_filter_still_keys_on_the_name(self) -> None:
         diags, _d, _uri = open_diagnostics(MEMQ)
         self.assertEqual(len(diags), 1, diags)
@@ -811,7 +811,7 @@ NOISE_MIN = (
 NOISE_VOID_CAR = '(define (g p x) (if p 0 (if x "a" 1)))\n(define (h v) (car (g #t #t)))\n(display (h 1))\n'
 
 
-class LspDiagnostics5363(unittest.TestCase):
+class LspDiagnosticsB(unittest.TestCase):
     def test_noise_min_file_runs_and_publishes_no_void_noise(self) -> None:
         # The file is valid: it must keep evaluating to bbds2.
         with tempfile.TemporaryDirectory() as d:

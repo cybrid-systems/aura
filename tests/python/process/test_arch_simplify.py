@@ -13,7 +13,7 @@ COMPILER = ROOT / "src" / "compiler"
 SCRIPTS = ROOT / "scripts"
 
 
-class ArchitecturalSimplification1964(unittest.TestCase):
+class ArchitecturalSimplificationTests(unittest.TestCase):
     def test_headers_exist(self) -> None:
         self.assertTrue((CORE / "workspace_epoch.hh").is_file())
         self.assertTrue((CORE / "transaction_guard.hh").is_file())
@@ -96,32 +96,32 @@ CASES = (
     (
         1964,
         "test_headers_exist",
-        "ArchitecturalSimplification1964.test_headers_exist",
+        "ArchitecturalSimplificationTests.test_headers_exist",
     ),
     (
         1964,
         "test_header_cites_cycles",
-        "ArchitecturalSimplification1964.test_header_cites_cycles",
+        "ArchitecturalSimplificationTests.test_header_cites_cycles",
     ),
     (
         1964,
         "test_set_body_bookkeeps_dispatch",
-        "ArchitecturalSimplification1964.test_set_body_bookkeeps_dispatch",
+        "ArchitecturalSimplificationTests.test_set_body_bookkeeps_dispatch",
     ),
     (
         1964,
         "test_mutation_epoch_field_deleted",
-        "ArchitecturalSimplification1964.test_mutation_epoch_field_deleted",
+        "ArchitecturalSimplificationTests.test_mutation_epoch_field_deleted",
     ),
     (
         1964,
         "test_bridge_dual_write_wired",
-        "ArchitecturalSimplification1964.test_bridge_dual_write_wired",
+        "ArchitecturalSimplificationTests.test_bridge_dual_write_wired",
     ),
     (
         1964,
         "test_epoch_migration_linter_strict_clean",
-        "ArchitecturalSimplification1964.test_epoch_migration_linter_strict_clean",
+        "ArchitecturalSimplificationTests.test_epoch_migration_linter_strict_clean",
     ),
 )
 

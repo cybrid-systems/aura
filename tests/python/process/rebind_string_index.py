@@ -49,7 +49,7 @@ WORKSPACES = {
 MUTATE = '(set-code (read-file "{ws}"))\n(eval-current)\n(display (mutate :rebind "{name}" "{body}" "t"))\n(newline)\n'
 
 
-class TestIssue5688RebindWithStringIndex(unittest.TestCase):
+class TestRebindWithStringIndex(unittest.TestCase):
     def _rebind(self, ws: str, name: str, body: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)

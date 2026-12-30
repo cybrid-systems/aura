@@ -59,7 +59,7 @@ def run_file(args: list[str], cwd: str | None = None) -> subprocess.CompletedPro
     )
 
 
-class Diag5234(unittest.TestCase):
+class TestServeErrorSemantics(unittest.TestCase):
     def test_display_of_error_value_reports_error(self) -> None:
         p, replies = serve(["(display (car 5))"])
         self.assertTrue(replies, p.stderr)

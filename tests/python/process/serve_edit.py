@@ -54,7 +54,7 @@ def serve(args: list[str], text: str, *, strict: str | None = None) -> subproces
         )
 
 
-class TestIssue5168ServeEditLoop(unittest.TestCase):
+class TestServeEditLoop(unittest.TestCase):
     def test_default_face_is_effect_denied(self) -> None:
         proc = serve(["--serve"], LOOP)
         blob = proc.stdout + proc.stderr

@@ -107,7 +107,7 @@ def _run(source: str, timeout: float = 300.0) -> subprocess.CompletedProcess[str
         os.unlink(path)
 
 
-class TestTickPairLeak5668(unittest.TestCase):
+class TestTickPairLeak(unittest.TestCase):
     def test_tick_pair_rss_is_flat(self) -> None:
         proc = _run(_render())
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
@@ -162,7 +162,7 @@ CASES = (
     (
         5668,
         "test_tick_pair_rss_is_flat",
-        "TestTickPairLeak5668.test_tick_pair_rss_is_flat",
+        "TestTickPairLeak.test_tick_pair_rss_is_flat",
     ),
 )
 

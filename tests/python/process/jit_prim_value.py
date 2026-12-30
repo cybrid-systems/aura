@@ -60,7 +60,7 @@ def run_aura(args: list[str], timeout: float = 60) -> subprocess.CompletedProces
         )
 
 
-class TestIssue5685PrimValueNoReplay(unittest.TestCase):
+class TestPrimValueNoReplay(unittest.TestCase):
     def test_jit_does_not_replay_earlier_forms(self) -> None:
         for src, expect in CASES:
             with self.subTest(src=src):

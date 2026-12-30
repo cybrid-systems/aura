@@ -285,7 +285,7 @@ def starts(publication: dict | None) -> list[tuple[int, int]]:
     return [(d["range"]["start"]["line"], d["range"]["start"]["character"]) for d in publication.get("diagnostics", [])]
 
 
-class LspProtocol5359(unittest.TestCase):
+class LspProtocol(unittest.TestCase):
     """One channel per client: pull displaces the push, and only for pull clients.
 
     eglot 1.24 declares textDocument.diagnostic and also feeds
@@ -376,7 +376,7 @@ class LspProtocol5359(unittest.TestCase):
                 c.close()
 
 
-class LspProtocol5258(unittest.TestCase):
+class LspProtocolTests(unittest.TestCase):
     def test_initialize_negotiates_encoding_and_reports_real_version(self) -> None:
         c = Client()
         try:

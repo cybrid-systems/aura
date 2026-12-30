@@ -74,7 +74,7 @@ def _bench_env(soft: bool) -> dict[str, str]:
     return env
 
 
-class TestIssue4877(unittest.TestCase):
+class TestRegAgentAskSlow(unittest.TestCase):
     def _run_once(self, label: str, soft: bool, extra_args: list[str]) -> None:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")
