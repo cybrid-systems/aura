@@ -201,7 +201,12 @@ void test_same_process_concurrency() {
     CHECK(!img.empty(), "AC1: image mapping created");
     CHECK(validate_image(img).ok(), "AC1: initial image validates");
 
-    std::atomic<bool> stop{false};
+    // Writers publish this once every commit is done. Readers keep going
+    // until they have made a pass after that point, so a reader that the
+    // scheduler has not run yet still observes the committed image instead of
+    // seeing a stop flag first (the AC1 observation check must not depend on
+    // reader threads being scheduled while the writers run).
+    std::atomic<bool> writers_done{false};
     std::atomic<std::uint64_t> bad{0};
     std::atomic<std::uint64_t> reads{0};
 
@@ -222,7 +227,8 @@ void test_same_process_concurrency() {
     for (int t = 0; t < 2; ++t) {
         readers.emplace_back([&, t]() {
             ChannelCursor cursor{};
-            while (!stop.load(std::memory_order_acquire)) {
+            for (;;) {
+                const bool final_pass = writers_done.load(std::memory_order_acquire);
                 std::span<const std::byte> records;
                 bool snapshot = false;
                 std::string why;
@@ -262,12 +268,14 @@ void test_same_process_concurrency() {
                     }
                 }
                 (void)t;
+                if (final_pass)
+                    break;
             }
         });
     }
     channel_writer.join();
     string_writer.join();
-    stop.store(true, std::memory_order_release);
+    writers_done.store(true, std::memory_order_release);
     for (auto& th : readers)
         th.join();
 
