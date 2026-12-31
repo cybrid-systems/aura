@@ -4395,13 +4395,18 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.n_pairs + st.n_strings + st.n_vecs + st.n_cells + st.n_floats + st.n_hashes;
             const bool tighten_remark_defer =
                 gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
-            // Defer sweeping a large heap after a heavy Remark so we do not
-            // stack two full slices; when Remark itself was tiny (< 400 us CPU)
-            // and not tightened, continue directly into Sweeping anchored to
-            // slice_cpu_start_us (<= 1500 us total) instead of spending a
-            // separate <100 us STW pause for Remark alone.
+            const char* explicit_remark_slice =
+                ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+            const bool has_explicit_remark_slice =
+                explicit_remark_slice != nullptr && explicit_remark_slice[0] != 0;
+            // Defer sweeping a large heap after a heavy/full Remark or under an
+            // explicit slice cap so we never stack two slices. Only when a
+            // non-tightened minor Remark itself was tiny (< 400 us CPU) continue
+            // directly into Sweeping anchored to slice_cpu_start_us (<= 1500 us
+            // total).
             const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots &&
-                                             (tighten_remark_defer || remark_cpu_us >= 400ull);
+                                             (has_explicit_remark_slice || !st.minor_cycle ||
+                                              tighten_remark_defer || remark_cpu_us >= 400ull);
             if (large_sweep_backlog)
                 inc_sweep_deferred_.store(true, std::memory_order_release);
             deadline_us =
@@ -4433,7 +4438,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             : std::min<std::uint64_t>(slice_budget_us,
                                       full_sweep_tighten ? 700ull : ::aura::scale::kFifteenHundred);
     const std::uint64_t sweep_deadline_us =
-        (has_explicit_sweep_slice || (!full_sweep_tighten && !remark_ran_this_slice))
+        ((has_explicit_sweep_slice || !full_sweep_tighten) && !remark_ran_this_slice)
             ? std::min(deadline_us, gc_thread_cpu_us() + sweep_cap_us)
             : std::min(deadline_us, slice_cpu_start_us + sweep_cap_us);
     if (st.phase == IncGcState::Phase::Sweeping &&

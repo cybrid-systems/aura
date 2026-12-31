@@ -3857,8 +3857,9 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             mark_now_us >= gc_slice_start_us ? (mark_now_us - gc_slice_start_us) : 0;
         const bool full_stw_tighten =
             gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull;
-        const std::uint64_t fold_cutoff_us = full_stw_tighten ? 200ull : 800ull;
-        if (mark_elapsed_us < fold_cutoff_us && mark_elapsed_us < budget_us) {
+        // Only fold on initial / non-tightened cycles (ewma < 900 us) so
+        // steady-state tightened workloads keep their slice cadence and p99.
+        if (!full_stw_tighten && mark_elapsed_us < 800ull && mark_elapsed_us < budget_us) {
             envs.clear();
             held.clear();
             remark_roots_complete = !stw.timed_out;
