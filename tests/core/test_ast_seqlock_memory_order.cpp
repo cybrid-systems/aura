@@ -53,12 +53,18 @@ int main() {
         std::atomic<std::uint64_t> bad{0};
         std::atomic<std::uint64_t> reads{0};
         std::thread writer([&]() {
-            for (int batch = 0; batch < 200; ++batch) {
+            // A loaded runner can finish the 200 batches before a reader thread
+            // is scheduled at all (reads == 0 -> "readers ran" false negative).
+            // Keep writing until the readers have sampled the batches; AC3
+            // gates its finish the same way.
+            int batch = 0;
+            do {
                 for (int i = 0; i < 8; ++i)
                     (void)flat.add_node(NodeTag::Call);
+                ++batch;
                 if ((batch & 3) == 0)
                     std::this_thread::yield();
-            }
+            } while (batch < 200 || reads.load(std::memory_order_relaxed) == 0);
             stop.store(true, std::memory_order_release);
         });
         std::vector<std::thread> readers;
@@ -95,14 +101,16 @@ int main() {
         std::atomic<std::uint64_t> bad{0};
         std::atomic<std::uint64_t> reads{0};
         std::thread writer([&]() {
-            for (int iter = 0; iter < 300; ++iter) {
+            int iter = 0;
+            do {
                 auto guard = flat.begin_soa_write();
                 const NodeTag next = (iter & 1) == 0 ? NodeTag::Variable : NodeTag::Call;
                 for (auto id : ids)
                     flat.set_tag_live_adjusted(id, next);
+                ++iter;
                 if ((iter & 7) == 0)
                     std::this_thread::yield();
-            }
+            } while (iter < 300 || reads.load(std::memory_order_relaxed) == 0);
             stop.store(true, std::memory_order_release);
         });
         std::vector<std::thread> readers;

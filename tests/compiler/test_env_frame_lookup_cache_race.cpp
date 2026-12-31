@@ -140,12 +140,16 @@ void ac2_env_frame_concurrent_lookup_and_invalidate() {
         });
     }
 
-    // 写者反复触发 invalidate_lookup_index()，强制读者与失效/重建并发竞争
-    for (int round = 0; round < 600; ++round) {
+    // 写者反复触发 invalidate_lookup_index()，强制读者与失效/重建并发竞争。
+    // 门槛取读者实际完成量（同 AC3）：重载 runner 上 600 轮可能在读者获得
+    // 调度前就跑完，ok_reads 停在 0 造成假阴性。
+    int round = 0;
+    do {
         frame.invalidate_lookup_index();
         if ((round & 7) == 0)
             std::this_thread::yield();
-    }
+        ++round;
+    } while (round < 600 || ok_reads.load(std::memory_order_relaxed) < 4096);
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : readers)
         t.join();
