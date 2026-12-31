@@ -7529,6 +7529,8 @@ public:
     void tw_frame_sweep_lock(TwSweepDeferred& deferred);
     void tw_frame_sweep_run(TwSweepDeferred& deferred);
     void tw_cap_snap_sweep_run(TwSweepDeferred& deferred);
+    void tw_post_stw_sweep_enqueue(TwSweepDeferred& deferred);
+    bool tw_post_stw_sweep_drain(std::uint64_t budget_us, bool flush_all);
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);
@@ -12927,6 +12929,7 @@ private:
     // epoch runs it, so the trim sees those frees and still stays inside an
     // epoch (#4758).
     std::atomic<bool> tw_trim_pending_{false};
+    std::atomic<bool> post_stw_sweep_pending_{false};
     bool file_reclaim_active_ = false;
     // Issue #5715: incremental tri-color mark + SATB write barrier + incremental sweep state.
     struct IncGcState;

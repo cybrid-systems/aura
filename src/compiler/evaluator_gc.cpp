@@ -1606,7 +1606,6 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
         }
         return job.pinned.contains(id) || job.live_tw.contains(id) || job.seen_ir.contains(id);
     };
-    constexpr std::size_t kClosureExtractBatch = 64;
     std::size_t total_extracted = 0;
     {
         // Issue #4891: owner stamps of the swept closures are dropped when
@@ -1627,6 +1626,7 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
             }
             if (dead_ids.empty())
                 continue;
+            constexpr std::size_t kClosureExtractBatch = 64;
             for (std::size_t off = 0; off < dead_ids.size(); off += kClosureExtractBatch) {
                 const std::size_t end = std::min(dead_ids.size(), off + kClosureExtractBatch);
                 aura::compiler::lock_order::AuditScope lo_closures(
@@ -1846,6 +1846,35 @@ struct Evaluator::IncGcState {
     // IncGcState::Phase::X uses; the graph and helper live at file scope.
     using Phase = IncGcPhase;
     Phase phase = Phase::Idle;
+    // Issue #6356: deferred post-STW closure / env-frame / cap-snapshot sweep
+    // drained in small CPU-bounded chunks across subsequent safepoints so a
+    // GC-finishing real-time slice does not stack ~500 us of post-STW cleanup
+    // onto the STW pause.
+    struct PostStwSweep {
+        std::mutex mu;
+        std::atomic<std::uint64_t> next_drain_ok_us{0};
+        bool active = false;
+        bool closure_armed = false;
+        bool closure_bitmap_built = false;
+        bool closure_use_bitmap = false;
+        std::uint64_t closure_base = 0;
+        std::size_t closure_shard = 0;
+        std::size_t closure_total_extracted = 0;
+        std::vector<std::uint64_t> closure_live_bits;
+        TwSweepDeferred::ClosureSweep closure_job;
+        std::vector<std::unordered_map<ClosureId, Closure>::node_type> dead_closures;
+
+        bool frame_armed = false;
+        std::array<std::vector<EnvId>, kEnvFramesShardCount> frame_by_shard;
+        std::size_t frame_shard = 0;
+        std::size_t frame_off = 0;
+
+        std::vector<EnvId> snap_ids;
+        std::size_t snap_off = 0;
+        std::vector<std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>>::node_type>
+            dead_snaps;
+        bool scavenge_jit_slot_pool = false;
+    } post_stw;
     bool satb_registered = false;
     // Issue #5923: the remark root snapshot is taken once per cycle; a
     // second snapshot after the slice budget is spent livelocks the mark.
@@ -2696,6 +2725,285 @@ namespace {
 } // namespace
 void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
     delete state;
+}
+void Evaluator::tw_post_stw_sweep_enqueue(TwSweepDeferred& d) {
+    if (post_stw_sweep_pending_.load(std::memory_order_acquire))
+        (void)tw_post_stw_sweep_drain(0, /*flush_all=*/true);
+    if (!inc_gc_) {
+        tw_closure_sweep_run(d);
+        tw_frame_sweep_run(d);
+        tw_cap_snap_sweep_run(d);
+        if (d.scavenge_jit_slot_pool)
+            aura_pair_slot_pool_scavenge();
+        return;
+    }
+    auto& ps = inc_gc_->post_stw;
+    std::scoped_lock lk(ps.mu);
+    if (d.closure_sweep.armed) {
+        ps.closure_job = std::move(d.closure_sweep);
+        d.closure_sweep.armed = false;
+        ps.closure_armed = true;
+        ps.closure_bitmap_built = false;
+        ps.closure_use_bitmap = false;
+        ps.closure_base = 0;
+        ps.closure_shard = 0;
+        ps.closure_total_extracted = 0;
+        ps.closure_live_bits.clear();
+    }
+    if (d.frame_sweep.armed && !d.frame_sweep.dead.empty()) {
+        for (auto& shard_vec : ps.frame_by_shard)
+            shard_vec.clear();
+        for (const EnvId id : d.frame_sweep.dead)
+            ps.frame_by_shard[env_frame_shard_index(id)].push_back(id);
+        d.frame_sweep.dead.clear();
+        d.frame_sweep.locks.clear();
+        d.frame_sweep.held.clear();
+        d.frame_sweep.armed = false;
+        ps.frame_armed = true;
+        ps.frame_shard = 0;
+        ps.frame_off = 0;
+    } else {
+        d.frame_sweep.armed = false;
+        d.frame_sweep.dead.clear();
+    }
+    if (!d.snap_ids.empty()) {
+        ps.snap_ids = std::move(d.snap_ids);
+        d.snap_ids.clear();
+        ps.snap_off = 0;
+    }
+    if (!d.closures.empty()) {
+        ps.dead_closures.reserve(ps.dead_closures.size() + d.closures.size());
+        for (auto& node : d.closures)
+            ps.dead_closures.push_back(std::move(node));
+        d.closures.clear();
+    }
+    if (!d.snaps.empty()) {
+        ps.dead_snaps.reserve(ps.dead_snaps.size() + d.snaps.size());
+        for (auto& node : d.snaps)
+            ps.dead_snaps.push_back(std::move(node));
+        d.snaps.clear();
+    }
+    if (d.scavenge_jit_slot_pool) {
+        ps.scavenge_jit_slot_pool = true;
+        d.scavenge_jit_slot_pool = false;
+    }
+    ps.active = ps.closure_armed || ps.frame_armed || !ps.snap_ids.empty() ||
+                !ps.dead_closures.empty() || !ps.dead_snaps.empty() || ps.scavenge_jit_slot_pool;
+    if (ps.active) {
+        ps.next_drain_ok_us.store(aura::gc_trace::now_steady_us() + 400ull,
+                                  std::memory_order_relaxed);
+        post_stw_sweep_pending_.store(true, std::memory_order_release);
+    }
+}
+bool Evaluator::tw_post_stw_sweep_drain(std::uint64_t budget_us, bool flush_all) {
+    if (!post_stw_sweep_pending_.load(std::memory_order_acquire) || !inc_gc_)
+        return false;
+    auto& ps = inc_gc_->post_stw;
+    if (!flush_all &&
+        aura::gc_trace::now_steady_us() < ps.next_drain_ok_us.load(std::memory_order_relaxed))
+        return false;
+    std::unique_lock<std::mutex> lk(ps.mu, std::defer_lock);
+    if (flush_all)
+        lk.lock();
+    else if (!lk.try_lock())
+        return false;
+    if (!ps.active) {
+        post_stw_sweep_pending_.store(false, std::memory_order_release);
+        return false;
+    }
+    const std::uint64_t cpu_start = gc_thread_cpu_us();
+    const std::uint64_t cpu_deadline =
+        flush_all ? std::numeric_limits<std::uint64_t>::max() : (cpu_start + budget_us);
+    constexpr std::uint64_t kMaxBitmapSpan = 1ULL << 22;
+    constexpr std::size_t kClosureExtractBatch = 64;
+    constexpr std::size_t kFrameClearBatch = 64;
+    constexpr std::size_t kSnapChunk = 256;
+    constexpr std::size_t kDestroyBatch = 64;
+
+    if (ps.closure_armed) {
+        const std::uint64_t cl_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t cl_w0 = aura::gc_trace::now_wall_ms();
+        std::size_t chunk_extracted = 0;
+        auto& job = ps.closure_job;
+        if (!ps.closure_bitmap_built) {
+            ps.closure_bitmap_built = true;
+            ps.closure_base = job.pin_freeze;
+            ps.closure_use_bitmap =
+                (job.hi > job.pin_freeze) && ((job.hi - job.pin_freeze) <= kMaxBitmapSpan);
+            if (ps.closure_use_bitmap) {
+                const std::uint64_t span = job.hi - ps.closure_base;
+                ps.closure_live_bits.assign(static_cast<std::size_t>((span + 63ULL) >> 6), 0ULL);
+                auto mark_bit = [&](std::uint64_t id) noexcept {
+                    if (id >= ps.closure_base && id < job.hi) {
+                        const std::uint64_t rel = id - ps.closure_base;
+                        ps.closure_live_bits[static_cast<std::size_t>(rel >> 6)] |=
+                            (1ULL << (rel & 63ULL));
+                    }
+                };
+                for (const auto id : job.pinned)
+                    mark_bit(id);
+                for (const auto id : job.live_tw)
+                    mark_bit(id);
+                for (const auto id : job.seen_ir)
+                    mark_bit(id);
+            }
+        }
+        const auto is_live_id = [&](std::uint64_t id) -> bool {
+            if (id < job.pin_freeze || id >= job.hi)
+                return true;
+            if (ps.closure_use_bitmap) {
+                const std::uint64_t rel = id - ps.closure_base;
+                return ((ps.closure_live_bits[static_cast<std::size_t>(rel >> 6)] >>
+                         (rel & 63ULL)) &
+                        1ULL) != 0;
+            }
+            return job.pinned.contains(id) || job.live_tw.contains(id) || job.seen_ir.contains(id);
+        };
+        {
+            SweptClosureStamps swept_stamps(*this);
+            while (ps.closure_shard < kClosuresShardCount) {
+                const std::size_t cl_i = ps.closure_shard++;
+                {
+                    aura::compiler::lock_order::AuditScope lo_closures(
+                        aura::compiler::lock_order::Level::Closures);
+                    std::unique_lock<std::shared_mutex> wlock(closures_shards_[cl_i].mu);
+                    auto& map = closures_shards_[cl_i].map;
+                    for (auto it = map.begin(); it != map.end();) {
+                        const auto id = it->first;
+                        if (is_live_id(id) || it->second.arena_frame_id != 0) {
+                            ++it;
+                            continue;
+                        }
+                        invalidate_closure_lifetime(it->second);
+                        swept_stamps.note(id);
+                        auto next_it = std::next(it);
+                        ps.dead_closures.push_back(map.extract(it));
+                        it = next_it;
+                        ++chunk_extracted;
+                        ++ps.closure_total_extracted;
+                    }
+                }
+                if (!flush_all && gc_thread_cpu_us() >= cpu_deadline)
+                    break;
+            }
+            if (ps.closure_shard >= kClosuresShardCount) {
+                if (ps.closure_total_extracted > 0) {
+                    bump_closures_apply_epoch();
+                    drop_apply_closure_tls();
+                }
+                job.locks.clear();
+                job.held.clear();
+                job.pinned.clear();
+                job.live_tw.clear();
+                job.seen_ir.clear();
+                job.armed = false;
+                ps.closure_live_bits.clear();
+                ps.closure_armed = false;
+            }
+        }
+        const std::uint64_t cl_t1 = aura::gc_trace::now_steady_us();
+        if (cl_t1 >= cl_t0)
+            aura::gc_trace::record_after_stw_lock_us(cl_t1 - cl_t0);
+        aura::gc_trace::record_stw_phase("closures_after_stw", "tw_inc_gc", cl_t0, cl_t1, cl_w0,
+                                         aura::gc_trace::now_wall_ms(), 0, chunk_extracted);
+    }
+
+    if (ps.frame_armed && (flush_all || gc_thread_cpu_us() < cpu_deadline)) {
+        const std::uint64_t ef_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t ef_w0 = aura::gc_trace::now_wall_ms();
+        std::vector<EnvId> batch_cleared;
+        while (ps.frame_shard < kEnvFramesShardCount) {
+            auto& shard_dead = ps.frame_by_shard[ps.frame_shard];
+            while (ps.frame_off < shard_dead.size()) {
+                const std::size_t off = ps.frame_off;
+                const std::size_t end = std::min(shard_dead.size(), off + kFrameClearBatch);
+                {
+                    std::unique_lock<std::shared_mutex> flk(env_frame_shards_[ps.frame_shard].mu);
+                    const std::size_t n_frames = env_frames_.size();
+                    for (std::size_t k = off; k < end; ++k) {
+                        const EnvId id = shard_dead[k];
+                        if (id >= n_frames)
+                            continue;
+                        EnvFrame& fr = env_frames_[id];
+                        fr.invalidate_lookup_index();
+                        fr.bindings_.clear();
+                        fr.bindings_symid_.clear();
+                        fr.bindings_linear_ownership_state_.clear();
+                        fr.pool_ = nullptr;
+                        fr.live_safe_top_ = false;
+                        fr.version_ = INVALID_VERSION;
+                        batch_cleared.push_back(id);
+                    }
+                }
+                ps.frame_off = end;
+                if (!flush_all && gc_thread_cpu_us() >= cpu_deadline)
+                    break;
+            }
+            if (ps.frame_off >= shard_dead.size()) {
+                shard_dead.clear();
+                ps.frame_off = 0;
+                ++ps.frame_shard;
+            } else {
+                break;
+            }
+        }
+        if (!batch_cleared.empty()) {
+            std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
+            env_frame_reuse_.reserve(env_frame_reuse_.size() + batch_cleared.size());
+            for (const EnvId id : batch_cleared)
+                env_frame_reuse_.push_back(id);
+        }
+        if (ps.frame_shard >= kEnvFramesShardCount)
+            ps.frame_armed = false;
+        const std::uint64_t ef_t1 = aura::gc_trace::now_steady_us();
+        if (ef_t1 >= ef_t0)
+            aura::gc_trace::record_after_stw_lock_us(ef_t1 - ef_t0);
+        aura::gc_trace::record_stw_phase("envframes_after_stw", "tw_inc_gc", ef_t0, ef_t1, ef_w0,
+                                         aura::gc_trace::now_wall_ms(), batch_cleared.size(), 0);
+    }
+
+    while (ps.snap_off < ps.snap_ids.size() && (flush_all || gc_thread_cpu_us() < cpu_deadline)) {
+        const std::size_t end = std::min(ps.snap_ids.size(), ps.snap_off + kSnapChunk);
+        bool extracted = false;
+        for (std::size_t k = ps.snap_off; k < end; ++k) {
+            auto& cs = cap_snap_shard(ps.snap_ids[k]);
+            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+            if (auto node = cs.cap_snap_cache_.extract(ps.snap_ids[k]); !node.empty()) {
+                ps.dead_snaps.push_back(std::move(node));
+                extracted = true;
+            }
+        }
+        if (extracted)
+            cap_snap_epoch.fetch_add(1, std::memory_order_release);
+        ps.snap_off = end;
+    }
+    if (ps.snap_off >= ps.snap_ids.size()) {
+        ps.snap_ids.clear();
+        ps.snap_off = 0;
+    }
+
+    while (!ps.dead_closures.empty() && (flush_all || gc_thread_cpu_us() < cpu_deadline)) {
+        const std::size_t drop = std::min(ps.dead_closures.size(), kDestroyBatch);
+        ps.dead_closures.resize(ps.dead_closures.size() - drop);
+    }
+    while (!ps.dead_snaps.empty() && (flush_all || gc_thread_cpu_us() < cpu_deadline)) {
+        const std::size_t drop = std::min(ps.dead_snaps.size(), kDestroyBatch);
+        ps.dead_snaps.resize(ps.dead_snaps.size() - drop);
+    }
+
+    if (!ps.closure_armed && !ps.frame_armed && ps.snap_ids.empty() && ps.dead_closures.empty() &&
+        ps.dead_snaps.empty()) {
+        if (ps.scavenge_jit_slot_pool) {
+            ps.scavenge_jit_slot_pool = false;
+            aura_pair_slot_pool_scavenge();
+        }
+        ps.active = false;
+        post_stw_sweep_pending_.store(false, std::memory_order_release);
+    } else if (!flush_all) {
+        ps.next_drain_ok_us.store(aura::gc_trace::now_steady_us() + 400ull,
+                                  std::memory_order_relaxed);
+    }
+    return true;
 }
 // Issue #6135: built-in RootSource implementations registered into
 // Evaluator::root_providers_ on construction and unregistered on teardown.

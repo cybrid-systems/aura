@@ -3311,6 +3311,8 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         }
         const bool hard_pressure = cur_bytes >= hard_bytes_cap || cur_allocs >= hard_allocs_cap ||
                                    cur_cl >= static_cast<std::uint64_t>(trig_cl) * 4;
+        if (post_stw_sweep_pending_.load(std::memory_order_relaxed))
+            (void)tw_post_stw_sweep_drain(250ull, /*flush_all=*/false);
         if (!hard_pressure) {
             const auto now_us = aura::gc_trace::now_steady_us();
             if (now_us < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
@@ -3343,7 +3345,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 bool cell_pool_growing = false;
                 if ((since_sweep >= kReclaimTriggerFloor || cell_pressure) && !fiber_busy) {
                     std::scoped_lock lock(alloc_storage_lock_);
-                    pair_freelist_empty = pair_reuse_freelist_.empty();
+                    pair_freelist_empty = pair_reuse_freelist_.empty() ||
+                                          (vector_heap_.size() >= 65536uz &&
+                                           vector_reuse_freelist_.size() < kReclaimTriggerFloor);
                     const bool cell_freelist_short = cell_freelist_needs_reclaim(
                         cells_.size(), cell_reuse_eval_.size(),
                         tw_cell_freelist_at_sweep_.load(std::memory_order_relaxed),
@@ -3393,6 +3397,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     }
 }
 bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget_override_us) {
+    if (post_stw_sweep_pending_.load(std::memory_order_acquire)) {
+        (void)tw_post_stw_sweep_drain(250ull, /*flush_all=*/false);
+    }
     if (inc_gc_active_.load(std::memory_order_relaxed) &&
         !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
         const auto pace = gc_pace_config();
@@ -3404,9 +3411,13 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         if (pace.enabled && !has_explicit_slice && !urgent && budget_override_us == 0) {
             const auto next_ok = tw_next_mark_ok_us_.load(std::memory_order_relaxed);
             if (next_ok != 0 && aura::gc_trace::now_steady_us() < next_ok) {
-                bool cell_pressure = false;
+                bool pool_pressure = false;
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
+                    const bool pair_or_vec_empty =
+                        (vector_heap_.size() >= 65536uz &&
+                         vector_reuse_freelist_.size() < kReclaimTriggerFloor);
+                    bool cell_pressure = false;
                     if (cells_.size() >= kCellFreelistReserve) {
                         const bool grew =
                             cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
@@ -3416,8 +3427,9 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                                 : cell_freelist_reserve(cells_.size());
                         cell_pressure = grew || cell_reuse_eval_.size() < reserve;
                     }
+                    pool_pressure = pair_or_vec_empty || cell_pressure;
                 }
-                if (!cell_pressure) {
+                if (!pool_pressure) {
                     const auto cur_allocs =
                         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                     const auto trig_allocs =
@@ -4003,42 +4015,56 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     tw_closure_sweep_lock(deferred_frees);
     tw_frame_sweep_lock(deferred_frees);
     tw_stw_release(stw);
-    tw_closure_sweep_run(deferred_frees);
-    const std::uint64_t frame_sweep_start_us = aura::gc_trace::now_steady_us();
-    const std::int64_t frame_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
-    tw_frame_sweep_run(deferred_frees);
-    tw_cap_snap_sweep_run(deferred_frees);
-    if (deferred_frees.scavenge_jit_slot_pool)
-        aura_pair_slot_pool_scavenge();
-    // Issue #5819: run the fallback closure-stamp prune only after the env
-    // shard locks are gone; while they were held it took closure shards in
-    // the opposite order of the closure -> env acquisition above.
-    // Issue #6018: the backstop scan is O(live closures); throttle it to at
-    // most once per second (SweptClosureStamps still drops stamps eagerly).
-    if (should_prune_closure_stamps_eval_flat())
-        (void)prune_closure_tenant_stamps();
-    const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
-    tw_stw_end(stw);
-    if (closure_sweep_armed || frame_sweep_armed) {
-        const std::uint64_t lock_end_us =
-            frame_sweep_armed ? frame_sweep_end_us : frame_sweep_start_us;
-        if (lock_end_us >= closure_sweep_start_us)
-            aura::gc_trace::record_after_stw_lock_us(lock_end_us - closure_sweep_start_us);
+    const char* post_explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+    const bool post_has_explicit_slice =
+        post_explicit_slice != nullptr && post_explicit_slice[0] != 0;
+    const bool defer_post_stw = !post_has_explicit_slice && aura_fiber_body_active() == 0 &&
+                                aura_fiber_bodies_running_other() == 0 &&
+                                gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed) >= 900ull &&
+                                (closure_sweep_armed || frame_sweep_armed);
+    if (defer_post_stw) {
+        tw_stw_end(stw);
+        tw_post_stw_sweep_enqueue(deferred_frees);
+        if (should_prune_closure_stamps_eval_flat())
+            (void)prune_closure_tenant_stamps();
+    } else {
+        tw_closure_sweep_run(deferred_frees);
+        const std::uint64_t frame_sweep_start_us = aura::gc_trace::now_steady_us();
+        const std::int64_t frame_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
+        tw_frame_sweep_run(deferred_frees);
+        tw_cap_snap_sweep_run(deferred_frees);
+        if (deferred_frees.scavenge_jit_slot_pool)
+            aura_pair_slot_pool_scavenge();
+        // Issue #5819: run the fallback closure-stamp prune only after the env
+        // shard locks are gone; while they were held it took closure shards in
+        // the opposite order of the closure -> env acquisition above.
+        // Issue #6018: the backstop scan is O(live closures); throttle it to at
+        // most once per second (SweptClosureStamps still drops stamps eagerly).
+        if (should_prune_closure_stamps_eval_flat())
+            (void)prune_closure_tenant_stamps();
+        const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
+        tw_stw_end(stw);
+        if (closure_sweep_armed || frame_sweep_armed) {
+            const std::uint64_t lock_end_us =
+                frame_sweep_armed ? frame_sweep_end_us : frame_sweep_start_us;
+            if (lock_end_us >= closure_sweep_start_us)
+                aura::gc_trace::record_after_stw_lock_us(lock_end_us - closure_sweep_start_us);
+        }
+        if (closure_sweep_armed) {
+            aura::gc_trace::record_stw_phase("closures_after_stw", "tw_inc_gc",
+                                             closure_sweep_start_us, frame_sweep_start_us,
+                                             closure_sweep_wall_start_ms, frame_sweep_wall_start_ms,
+                                             0, deferred_frees.closures.size());
+        }
+        if (frame_sweep_armed) {
+            aura::gc_trace::record_stw_phase(
+                "envframes_after_stw", "tw_inc_gc", frame_sweep_start_us, frame_sweep_end_us,
+                frame_sweep_wall_start_ms, aura::gc_trace::now_wall_ms(), frame_dead_count,
+                deferred_frees.snaps.size());
+        }
+        deferred_frees.snaps.clear();
+        deferred_frees.closures.clear();
     }
-    if (closure_sweep_armed) {
-        aura::gc_trace::record_stw_phase("closures_after_stw", "tw_inc_gc", closure_sweep_start_us,
-                                         frame_sweep_start_us, closure_sweep_wall_start_ms,
-                                         frame_sweep_wall_start_ms, 0,
-                                         deferred_frees.closures.size());
-    }
-    if (frame_sweep_armed) {
-        aura::gc_trace::record_stw_phase("envframes_after_stw", "tw_inc_gc", frame_sweep_start_us,
-                                         frame_sweep_end_us, frame_sweep_wall_start_ms,
-                                         aura::gc_trace::now_wall_ms(), frame_dead_count,
-                                         deferred_frees.snaps.size());
-    }
-    deferred_frees.snaps.clear();
-    deferred_frees.closures.clear();
     if (stepped) {
         if (sched_mode == 0)
             gc_sched_yield_slices_total_.fetch_add(1, std::memory_order_relaxed);
@@ -4114,7 +4140,9 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             bool pair_freelist_empty = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
-                pair_freelist_empty = pair_reuse_freelist_.empty();
+                pair_freelist_empty = pair_reuse_freelist_.empty() ||
+                                      (vector_heap_.size() >= 65536uz &&
+                                       vector_reuse_freelist_.size() < kReclaimTriggerFloor);
                 const bool pool_grew_since_mark =
                     cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
                 if (!inc_cells_swept_this_cycle_.load(std::memory_order_acquire)) {
@@ -4152,10 +4180,9 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             // minor cycles and high-pressure bursts so multi-slice sweeps finish
             // promptly without accumulating floating garbage; only yield
             // kPacerMinStride during tightened full cycles below trigger.
-            const bool eager_slice =
-                cell_headroom_low ||
-                (sweep_deferred && (!full_stw_tighten || high_alloc_pressure ||
-                                    pair_freelist_empty || cur_allocs >= trig_allocs));
+            const bool eager_slice = cell_headroom_low || pair_freelist_empty ||
+                                     (sweep_deferred && (!full_stw_tighten || high_alloc_pressure ||
+                                                         cur_allocs >= trig_allocs));
             std::uint64_t stride =
                 eager_slice
                     ? 0
@@ -4180,7 +4207,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             const auto raw_byte_stride = eager_slice ? 0 : kIncSliceByteStrideOf(trig_bytes);
             const auto byte_stride = stw_tighten ? (raw_byte_stride / 3) : raw_byte_stride;
             inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
-            if (large_cell_pressure || high_alloc_pressure) {
+            if (large_cell_pressure || high_alloc_pressure || pair_freelist_empty) {
                 tw_next_mark_ok_us_.store(0, std::memory_order_relaxed);
             } else if (pace.enabled &&
                        !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
@@ -4218,6 +4245,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
 // by the trigger above and an explicit (gc-heap) under --load. True = the
 // mark/sweep ran; false = it stood down (gate held, uncertified body, knob).
 bool Evaluator::reclaim_tw_unreachable_now() {
+    if (post_stw_sweep_pending_.load(std::memory_order_acquire))
+        (void)tw_post_stw_sweep_drain(0, /*flush_all=*/true);
     if (in_startup_phase()) {
         constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
         constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
@@ -7959,9 +7988,9 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_pattern(std::span<const typ
         }
     };
     const MatchSub match_sub{&flat, pat_flat, wildcard_sym};
-    // ── Phase 1 (#2800): collect StableNodeRef before any workspace parse ──
-    // Snapshot end_id so match scan does not extend into later replacements.
-    // make_ref_layout + stamp captures gen; apply re-checks is_valid_in.
+    // ── Phase 1 (#2800): collect StableNodeRef before any workspace parse ──    // Snapshot end_id
+    // so match scan does not extend into later replacements. make_ref_layout + stamp captures gen;
+    // apply re-checks is_valid_in.
     const auto end_id = flat.size();
     using StableNodeRef = aura::ast::FlatAST::StableNodeRef;
     std::vector<StableNodeRef> matches;
@@ -15969,9 +15998,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     return FlatStep::ret(*host);
             }
         }
-        // Issue #4599 follow-up: a non-dotted call uses the
-        // evaluated argument buffer directly — the second
-        // TwSmallArgs + pin pair was a pure copy.
+        // Issue #4599 follow-up: a non-dotted call uses the        // evaluated argument buffer //
+        // directly — the second TwSmallArgs + pin pair was a pure copy.
         TwSmallArgs cargs_buf;
         std::span<EvalValue> cargs;
         if (!cl.dotted) {
