@@ -629,8 +629,9 @@ void RegSplitParts::register_json_evo_primitives(
     // computes them yet; a caller may already pass them and a reader sees
     // them in the same fixed position.
     static constexpr std::string_view kEvoV2Keys[] = {
-        "algo",     "gen",        "slot",        "search", "candidate", "parents",
-        "behavior", "objectives", "constraints", "gate",   "weight"};
+        "algo",         "gen",        "slot",         "search",        "candidate",   "parents",
+        "behavior",     "objectives", "constraints",  "gate",          "weight",      "agent",
+        "parent-agent", "round",      "source-agent", "source-parent", "source-round"};
     register_prim(
         add, ev, "evo:record!",
         [&ev, &string_heap, &pairs, &error_values,
@@ -686,6 +687,7 @@ void RegSplitParts::register_json_evo_primitives(
             // Issue #4939: v=2 members.
             int version = 1;
             std::string extras;
+            std::string gate_name = "none";
             if (a.size() > 7 && !is_void(a[7])) {
                 if (!is_hash(a[7]))
                     return make_primitive_error(string_heap, error_values,
@@ -730,6 +732,11 @@ void RegSplitParts::register_json_evo_primitives(
                         continue;
                     const auto key = types::make_string(string_heap.mint(std::string(known_key)));
                     const EvalValue v = (*href)({a[7], key});
+                    if (std::string_view(known_key) == "gate" && is_string(v)) {
+                        const auto gi = as_string_idx(v);
+                        if (gi < string_heap.size())
+                            gate_name = ev.string_at(gi);
+                    }
                     auto fn = ev.primitives().lookup("json-encode");
                     if (!fn)
                         return make_primitive_error(string_heap, error_values,
@@ -753,6 +760,20 @@ void RegSplitParts::register_json_evo_primitives(
                     extras += ev.string_at(ei);
                 }
             }
+            const bool gated = gate_name != "" && gate_name != "none";
+            if (!extras.empty())
+                extras += ",";
+            extras += "\"gated\":";
+            extras += gated ? "true" : "false";
+            extras += ",\"accepted\":";
+            extras += (gated && decision == "KEEP") ? "true" : "false";
+            extras += ",\"outcome\":\"";
+            if (gated)
+                extras += decision == "KEEP" ? "gate-keep" : "gate-rollback";
+            else
+                extras += decision == "KEEP" ? "ungated-keep" : "rollback";
+            extras += "\"";
+            version = 2;
             const std::string id = aura::evo::log_append({.kind = "record",
                                                           .target = target,
                                                           .decision = decision,

@@ -29,6 +29,8 @@ struct AgentLayer {
     std::uint64_t deadline_ms = 0; // steady_clock ms; 0 = no deadline
     std::uint64_t max_uses = 0;    // 0 = unlimited
     std::atomic<std::uint64_t> uses{0};
+    std::uint64_t max_mutations = 0; // Issue #6251: 0 = unlimited
+    std::atomic<std::uint64_t> mutations{0};
     std::atomic<bool> revoked{false};
     std::string name;
 };
@@ -124,6 +126,13 @@ inline Registry& registry() noexcept {
 }
 
 inline thread_local std::vector<std::shared_ptr<AgentLayer>> tls_layers;
+inline thread_local std::uint64_t tls_round = 0;
+inline std::uint64_t current_round() noexcept {
+    return tls_round;
+}
+inline void set_current_round(std::uint64_t round) noexcept {
+    tls_round = round;
+}
 
 inline std::shared_ptr<AgentLayer> current_layer() noexcept {
     if (tls_layers.empty())
@@ -140,20 +149,26 @@ class Scope {
 public:
     explicit Scope(std::shared_ptr<AgentLayer> layer)
         : pushed_(layer != nullptr) {
-        if (pushed_)
+        if (pushed_) {
+            saved_round_ = tls_round;
+            tls_round = 0;
             tls_layers.push_back(std::move(layer));
+        }
     }
     Scope(const Scope&) = delete;
     Scope& operator=(const Scope&) = delete;
     Scope(Scope&&) = delete;
     Scope& operator=(Scope&&) = delete;
     ~Scope() {
-        if (pushed_ && !tls_layers.empty())
+        if (pushed_ && !tls_layers.empty()) {
             tls_layers.pop_back();
+            tls_round = saved_round_;
+        }
     }
 
 private:
     bool pushed_ = false;
+    std::uint64_t saved_round_ = 0;
 };
 
 inline void parse_caps(const std::vector<std::string>& caps, AgentLayer& layer) {
@@ -272,11 +287,10 @@ inline std::shared_ptr<AgentLayer> find_pending(const std::string& name) {
     return nullptr;
 }
 
-inline std::shared_ptr<AgentLayer> make_layer(std::string name, std::uint64_t tenant_id,
-                                              std::uint64_t parent_id,
-                                              const std::vector<std::string>& caps,
-                                              std::uint64_t ttl_ms, std::uint64_t max_uses,
-                                              bool explicit_layer) {
+inline std::shared_ptr<AgentLayer>
+make_layer(std::string name, std::uint64_t tenant_id, std::uint64_t parent_id,
+           const std::vector<std::string>& caps, std::uint64_t ttl_ms, std::uint64_t max_uses,
+           bool explicit_layer, std::uint64_t max_mutations = 0) {
     auto layer = std::make_shared<AgentLayer>();
     auto& r = registry();
     layer->id = r.next_id.fetch_add(1, std::memory_order_relaxed);
@@ -285,6 +299,7 @@ inline std::shared_ptr<AgentLayer> make_layer(std::string name, std::uint64_t te
     layer->explicit_layer = explicit_layer;
     layer->name = std::move(name);
     layer->max_uses = max_uses;
+    layer->max_mutations = max_mutations;
     if (ttl_ms != 0)
         layer->deadline_ms = steady_ms() + ttl_ms;
     parse_caps(caps, *layer);

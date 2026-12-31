@@ -554,6 +554,77 @@ class Presets(unittest.TestCase):
         self.assertNotIn("SUPERSECRET", r.stdout + r.stderr)
         self.assertIn("agent-audit=", r.stdout)
 
+    def test_agent_provenance_and_budget(self) -> None:
+        # Issue #6250/#6251: agent/round mutation provenance and per-agent budget.
+        src = (
+            "(define (f x) (+ x 1))\n"
+            '(define sp (orch:spawn-agent "a" (lambda () (begin\n'
+            '(display "m1=") (display (try (mutate :rebind "f" "(lambda (x) (+ x 2))" "r1") '
+            '(catch (e) (format "err ~a" e)))) (newline)\n'
+            '(display "m2=") (display (try (mutate :rebind "f" "(lambda (x) (+ x 3))" "r2") '
+            '(catch (e) (format "err ~a" e)))) (newline)))\n'
+            ':attach-mailbox #f :grant "mutate:rebind" :region-key 1 :budget 1))\n'
+            '(orch:agent-join "a" :timeout-ms 5000)\n'
+            '(display "mlog=") (display (query :mutation-log)) (newline)\n'
+        )
+        r = self.run_file("agent-prov.aura", src, "--preset", "prod", "--grant", "mutate:rebind")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("m1=", r.stdout)
+        self.assertIn("agent-budget-exceeded", r.stdout + r.stderr)
+        self.assertIn("agent=1", r.stdout)
+        self.assertIn("round=1", r.stdout)
+
+    def test_worldline_labels_and_budget_evidence(self) -> None:
+        # Issues #6268/#6269/#6270: no macro probe noise, single ROLLBACK
+        # with cone evidence, explicit ungated KEEP labels.
+        src = (
+            '(require "std/evo" all:)\n'
+            "(define (f x) (+ x 1))\n"
+            '(mutate :rebind "f" "(lambda (x) (+ x 2))" "probe rebind")\n'
+            '(mutate :rebind "f" "(lambda (x) (+ x 3))" "over" :budget 0)\n'
+            "(define w (evo:worldline))\n"
+            '(display "n=") (display (length w)) (newline)\n'
+            '(map (lambda (r) (begin (display (hash-ref r "decision" "")) (display "|") '
+            '(display (hash-ref r "accepted" "?")) (display "|") (display (hash-ref r "outcome" "?")) '
+            '(display "|ev=") (let ((e (hash-ref r "evidence" #f))) '
+            '(if (hash? e) (begin (display (hash-ref e "cone" "")) (display ",") '
+            '(display (hash-ref e "budget" "")) (display ",") (display (hash-ref e "radius" ""))) '
+            '(display "none"))) (newline))) w)\n'
+            '(display "sec=") (write (query :security-audit)) (newline)\n'
+        )
+        r = self.run_file("wl.aura", src, "--preset", "dev")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("n=2", r.stdout)
+        self.assertIn("KEEP|#f|ungated-keep", r.stdout)
+        self.assertIn("ROLLBACK|#f|ungated-rollback", r.stdout)
+        self.assertEqual(r.stdout.count("ROLLBACK|"), 1)
+        self.assertIn("ROLLBACK|#f|ungated-rollback|ev=1,0,0", r.stdout)
+        self.assertNotIn("macro-self-evo-not-granted", r.stdout)
+
+    def test_evo_lineage_provenance_filters(self) -> None:
+        # Issue #6271: optional agent/parent/round source on lineage records.
+        src = (
+            '(require "std/evo" all:)\n'
+            '(evo:record! "cand-a" "KEEP" "reason-a" (hash "ok" #t) "newA" 0 "" '
+            '(hash "agent" "a1" "parent-agent" "root" "round" 1 "gate" "mygate"))\n'
+            '(evo:record! "cand-b" "KEEP" "reason-b" (hash "ok" #t) "newB" 0 "" '
+            '(hash "agent" "a2" "round" 2))\n'
+            '(map (lambda (r) (begin (display (hash-ref r "target" "")) (display "|") '
+            '(display (hash-ref r "agent" "")) (display "|") (display (hash-ref r "round" 0)) '
+            '(display "|") (display (hash-ref r "gate" "none")) (display "|") '
+            '(display (hash-ref r "gated" "?")) (display "|") '
+            '(display (hash-ref r "accepted" "?")) (display "|") '
+            '(display (hash-ref r "outcome" "?")) (newline))) (evo:records))\n'
+            '(display "fa=") (display (length (evo:trace (hash "agent" "a1")))) (newline)\n'
+            '(display "fr=") (display (length (evo:trace (hash "round" 2)))) (newline)\n'
+        )
+        r = self.run_file("lineage.aura", src, "--preset", "dev", AURA_SANDBOX="off")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("cand-a|a1|1|mygate|#t|#t|gate-keep", r.stdout)
+        self.assertIn("cand-b|a2|2|none|#f|#f|ungated-keep", r.stdout)
+        self.assertIn("fa=1", r.stdout)
+        self.assertIn("fr=1", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -211,11 +211,22 @@
        (if (list? v) (map (lambda (e) (evo-audit-entry e source)) v) (quote ()))))
     (else (quote ()))))
 
-(define (evo-trace-match? rec want-target want-decision want-run want-gate)
+(define (evo-trace-field-match rec primary fallback want)
+  (let ((v (evo-trace-field rec primary)))
+    (if (string=? v "")
+      (evo-trace-want? (evo-trace-field rec fallback) want)
+      (evo-trace-want? v
+        (if (number? want) (number->string want) want)))))
+
+(define (evo-trace-match? rec want-target want-decision want-run want-gate
+                           want-agent want-round want-outcome)
   (and (evo-trace-want? (evo-trace-field rec "target") want-target)
        (evo-trace-decision? (evo-trace-field rec "decision") want-decision)
        (evo-trace-want? (evo-trace-field rec "run") want-run)
-       (evo-trace-want? (evo-trace-field rec "gate") want-gate)))
+       (evo-trace-want? (evo-trace-field rec "gate") want-gate)
+       (evo-trace-field-match rec "agent" "source-agent" want-agent)
+       (evo-trace-field-match rec "round" "source-round" want-round)
+       (evo-trace-want? (evo-trace-field rec "outcome") want-outcome)))
 
 ; (evo:trace opts) — the one entry.
 ;   opts: "source" ("trace" default | "mutation-audit" | "security" |
@@ -229,14 +240,19 @@
          (want-decision (hash-ref o "decision" #f))
          (want-run (hash-ref o "run" #f))
          (want-gate (hash-ref o "gate" #f))
+         (want-agent (hash-ref o "agent" #f))
+         (want-round (hash-ref o "round" #f))
+         (want-outcome (hash-ref o "outcome" #f))
          (rows (if (string=? source "trace")
                  (evo-trace-all)
                  (evo-audit-source-rows source o))))
-    (if (and (not want-target) (not want-decision) (not want-run) (not want-gate))
+    (if (and (not want-target) (not want-decision) (not want-run) (not want-gate)
+             (not want-agent) (not want-round) (not want-outcome))
       rows
       (filter
         (lambda (rec)
-          (evo-trace-match? rec want-target want-decision want-run want-gate))
+          (evo-trace-match? rec want-target want-decision want-run want-gate
+                            want-agent want-round want-outcome))
         rows))))
 
 (define (evo:records)

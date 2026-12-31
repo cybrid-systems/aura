@@ -307,13 +307,14 @@ namespace {
     std::shared_ptr<aura::core::agent_security::AgentLayer>
     agent_spawn_layer(Evaluator& ev, const std::string& name, std::uint64_t tenant,
                       const std::vector<std::string>& grant_caps, bool has_grant,
-                      std::uint64_t delegation_id, std::uint64_t ttl_ms, std::uint64_t max_uses) {
+                      std::uint64_t delegation_id, std::uint64_t ttl_ms, std::uint64_t max_uses,
+                      std::uint64_t max_mutations) {
         using namespace aura::core::agent_security;
         if (delegation_id != 0)
             return find_by_id(delegation_id);
         if (has_grant) {
-            auto requested =
-                make_layer(name, tenant, current_agent_id(), grant_caps, ttl_ms, max_uses, true);
+            auto requested = make_layer(name, tenant, current_agent_id(), grant_caps, ttl_ms,
+                                        max_uses, true, max_mutations);
             if (auto parent = current_layer())
                 requested = agent_intersect_layers(parent, requested);
             store_named(requested);
@@ -2275,6 +2276,7 @@ struct SpawnAgentArgs {
     std::uint64_t delegation_id = 0;
     std::uint64_t ttl_ms = 0;
     std::uint64_t max_uses = 0;
+    std::uint64_t max_mutations = 0;
     std::shared_ptr<aura::serve::mf_mailbox::MultiFiberMailbox> prev_mailbox;
 };
 // Issue #5033: orch:scope-spawn parsed arguments (shared by the phase parts).
@@ -4317,6 +4319,11 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
                            types::is_int(val)) {
                     early_st.max_uses =
                         static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(val)));
+                } else if (k == "max-mutations" || k == "max_mutations" || k == "max-changes" ||
+                           k == "max_changes" || k == "mutation-budget" || k == "budget") {
+                    if (types::is_int(val))
+                        early_st.max_mutations = static_cast<std::uint64_t>(
+                            std::max<std::int64_t>(0, types::as_int(val)));
                 }
             }
             SpawnAgentArgs st;
@@ -4337,6 +4344,7 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
             st.delegation_id = early_st.delegation_id;
             st.ttl_ms = early_st.ttl_ms;
             st.max_uses = early_st.max_uses;
+            st.max_mutations = early_st.max_mutations;
             if (auto err = RegSplitParts::spawn_agent_guards(ev, a, st, build_orch_hash,
                                                              orch_keyword_key, add_deny_class,
                                                              add_reclaimed_pending_lifecycle)) {
@@ -4601,8 +4609,9 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
     // the body across a fiber:spawn thread boundary (same helper).
     const bool nested_body = nested_body_context();
     const auto resolved_tenant = st.tenant_id != 0 ? st.tenant_id : ev.capability_tenant_id();
-    auto agent_layer = agent_spawn_layer(ev, name, resolved_tenant, st.grant_caps, st.has_grant,
-                                         st.delegation_id, st.ttl_ms, st.max_uses);
+    auto agent_layer =
+        agent_spawn_layer(ev, name, resolved_tenant, st.grant_caps, st.has_grant, st.delegation_id,
+                          st.ttl_ms, st.max_uses, st.max_mutations);
     auto body = [&ev, cid, region_key, body_outcome, nested_body, agent_layer]() {
         if (!cid)
             return;

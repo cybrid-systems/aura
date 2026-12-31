@@ -2798,6 +2798,9 @@ public:
     std::uint64_t mutation_author_fingerprint_ = 0;
     std::uint64_t mutation_parent_mutation_id_ = 0;
     std::uint64_t mutation_composite_transaction_id_ = 0;
+    std::uint64_t mutation_agent_id_ = 0;
+    std::uint64_t mutation_parent_agent_id_ = 0;
+    std::uint64_t mutation_round_ = 0;
     // Issue #282: Occurrence Typing provenance log. Each entry
     // is captured when synthesize_flat_if applies a narrowing
     // (predicate → refined type in a branch). Exposed via
@@ -10117,6 +10120,12 @@ public:
     [[nodiscard]] std::uint64_t mutation_parent_mutation_id() const noexcept {
         return mutation_parent_mutation_id_;
     }
+    void set_mutation_agent_provenance(std::uint64_t agent_id, std::uint64_t parent_agent_id,
+                                       std::uint64_t round) noexcept {
+        mutation_agent_id_ = agent_id;
+        mutation_parent_agent_id_ = parent_agent_id;
+        mutation_round_ = round;
+    }
     void set_mutation_composite_transaction_id(std::uint64_t id) noexcept {
         mutation_composite_transaction_id_ = id;
     }
@@ -10167,6 +10176,9 @@ public:
                 .parent_mutation_id = mutation_parent_mutation_id_,
                 .composite_transaction_id = mutation_composite_transaction_id_,
                 .region_key = current_mutation_region_key(),
+                .agent_id = mutation_agent_id_,
+                .parent_agent_id = mutation_parent_agent_id_,
+                .round = mutation_round_,
             });
             lightweight_frames_.back().push_back(std::move(rec));
             lightweight_records_total_.fetch_add(1, std::memory_order_relaxed);
@@ -10190,6 +10202,9 @@ public:
             .parent_mutation_id = mutation_parent_mutation_id_,
             .composite_transaction_id = mutation_composite_transaction_id_,
             .region_key = current_mutation_region_key(),
+            .agent_id = mutation_agent_id_,
+            .parent_agent_id = mutation_parent_agent_id_,
+            .round = mutation_round_,
         }));
         if (node != NULL_NODE) {
             mark_dirty_upward(node);
@@ -10417,6 +10432,9 @@ public:
             .old_value = static_cast<std::uint64_t>(displaced_root),
             .new_value = displaced_macro,
             .region_key = current_mutation_region_key(),
+            .agent_id = mutation_agent_id_,
+            .parent_agent_id = mutation_parent_agent_id_,
+            .round = mutation_round_,
         }));
         if (target_node != NULL_NODE)
             mark_dirty_upward(target_node);

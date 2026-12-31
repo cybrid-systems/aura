@@ -4010,7 +4010,11 @@ void register_query_lifecycle_mutation_log_parts(PrimRegistrar add, PairHeap& pa
                                       " op=" + rec.operator_name + " sum=" + rec.summary +
                                       " author=" + std::to_string(rec.author_fingerprint) +
                                       " parent=" + std::to_string(rec.parent_mutation_id) +
-                                      " composite=" + std::to_string(rec.composite_transaction_id);
+                                      " composite=" + std::to_string(rec.composite_transaction_id) +
+                                      " agent=" + std::to_string(rec.agent_id) +
+                                      " parent-agent=" + std::to_string(rec.parent_agent_id) +
+                                      " round=" + std::to_string(rec.round) +
+                                      " change_id=" + std::to_string(rec.mutation_id);
                 const auto sidx = ev->push_string_heap(std::move(s));
                 const auto p_idx = ev->push_pair(make_string(sidx), list);
                 list = make_pair(p_idx);
@@ -4083,6 +4087,9 @@ void register_query_lifecycle_mutation_log_parts(PrimRegistrar add, PairHeap& pa
             insert_kv("parent-mutation-id", static_cast<std::int64_t>(rec->parent_mutation_id));
             insert_kv("composite-transaction-id",
                       static_cast<std::int64_t>(rec->composite_transaction_id));
+            insert_kv("agent-id", static_cast<std::int64_t>(rec->agent_id));
+            insert_kv("parent-agent-id", static_cast<std::int64_t>(rec->parent_agent_id));
+            insert_kv("round", static_cast<std::int64_t>(rec->round));
             std::size_t hidx = 0;
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish

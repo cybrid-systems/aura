@@ -4160,7 +4160,9 @@ aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPo
         using aura::core::capability::g_capability_effect_metrics;
         const auto tenant = tenant_for_macro_self_evo_check();
         const bool sandbox_active = aura::core::sandbox::is_sandbox_active();
-        const auto chk = check_macro_self_evo(tenant, sandbox_active, /*wildcard_ok=*/false);
+        const auto chk = check_macro_self_evo(tenant, sandbox_active, /*wildcard_ok=*/false,
+                                              /*call_fiber_id=*/0, /*caller_mid=*/0,
+                                              /*record=*/false);
         if (!chk.allowed) {
             g_macro_self_evo_denied_total.fetch_add(1, std::memory_order_relaxed);
             // Expected under Restricted without MacroSelfEvo grant — quiet

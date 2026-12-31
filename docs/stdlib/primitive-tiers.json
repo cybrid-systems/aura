@@ -33,7 +33,7 @@
     "S-PURE": "pure value->value function; #1440 kept json-*/string-* core for speed, not for semantics",
     "D-ALIAS": "redundant registration: the same behaviour is already reachable through another name",
     "K-EXC-5003": "Kernel exceptions added with the SRFI-151 baseline: bitwise/bit-count/arithmetic-shift cannot be expressed in Aura before any bit primitive exists (#5003).",
-    "D-PREFIX-5009": "retired duplicate prefix (#5009): the same behaviour is the op of one (query \u2026) / (mutate \u2026) verb; kept registered and flagged deprecated for one release cycle",
+    "D-PREFIX-5009": "retired duplicate prefix (#5009): the same behaviour is the op of one (query …) / (mutate …) verb; kept registered and flagged deprecated for one release cycle",
     "K-ORCH-VERB-5006": "orchestration verb: scheduler/mailbox host state; Aura cannot implement it without the fiber scheduler",
     "D-SINGLE-5006": "single-use prefix (#5006): the engine name stays for one release cycle as a deprecated alias; the operation is a query/mutate op or a std library function",
     "K-EXC-5006": "Kernel exceptions added with the five orchestration verbs (#5006): they replace 24 prefixed orch: names, the deprecated aliases retire next cycle, and no removable name was left in the same change.",
@@ -804,21 +804,66 @@
       "tier": "kernel",
       "rule": "K-EXC-5714"
     },
-    "ac:build": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "ac:find-all": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "ac:pattern-count": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "ac:release!": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:axpy": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:cosine": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:dot": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:f32-matrix": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:f32-pack": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:f64-matrix": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:f64-pack": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:l2": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:norm": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:release!": { "tier": "kernel", "rule": "K-EXC-5723" },
-    "vec:top-k": { "tier": "kernel", "rule": "K-EXC-5723" },
+    "ac:build": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "ac:find-all": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "ac:pattern-count": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "ac:release!": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:axpy": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:cosine": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:dot": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:f32-matrix": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:f32-pack": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:f64-matrix": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:f64-pack": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:l2": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:norm": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:release!": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
+    "vec:top-k": {
+      "tier": "kernel",
+      "rule": "K-EXC-5723"
+    },
     "eof-object?": {
       "tier": "kernel",
       "rule": "K-VAL"

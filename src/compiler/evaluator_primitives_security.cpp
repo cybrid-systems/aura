@@ -4539,15 +4539,15 @@ static void security_audit_append_durable_miss(Evaluator& ev, Heap& heap, Pairs&
                 }
                 const auto kind = static_cast<SecurityEventKind>(rec->kind);
                 auto line = std::format(
-                    "seq={} kind={} tenant={} fiber={} mutation_id={} epoch={} "
+                    "seq={} kind={} tenant={} fiber={} mutation_id={} epoch={} change_id={} "
                     "effect={} "
                     "op=\"{}\" reason=\"{}\" denied={} typed_seq={} typed_kind={} "
                     "typed_outcome={} schema={} typed-trail-miss={} typed-trail-size={} "
                     "se-ring-size={} wal-replay-hint={} typed-summary-from-wal={} "
                     "typed-outcome-wal={} typed-kind-wal={} wal-lookup-window-miss=0",
                     rec->seq, security_audit_kind_name(kind), rec->tenant_id, rec->fiber_id,
-                    rec->mutation_id, rec->epoch, rec->effect_bits, rec->op, rec->reason,
-                    rec->denied ? 1 : 0, 0, "-", "-", kSecurityAuditUnifyIssue, 1,
+                    rec->mutation_id, rec->epoch, rec->epoch, rec->effect_bits, rec->op,
+                    rec->reason, rec->denied ? 1 : 0, 0, "-", "-", kSecurityAuditUnifyIssue, 1,
                     static_cast<unsigned>(kTypedMutationAuditTrailSize),
                     static_cast<unsigned>(kSecurityEventRingSize), 1, typed_summary_from_wal,
                     typed_outcome_wal, typed_kind_wal);
@@ -4754,14 +4754,15 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
                     }
                 }
                 auto line = std::format(
-                    "seq={} kind={} tenant={} fiber={} mutation_id={} epoch={} effect={} "
+                    "seq={} kind={} tenant={} fiber={} mutation_id={} epoch={} change_id={} "
+                    "effect={} "
                     "op=\"{}\" reason=\"{}\" denied={} typed_seq={} typed_kind={} "
                     "typed_outcome={} schema={} typed-trail-miss={} typed-trail-size={} "
                     "se-ring-size={} wal-replay-hint={} typed-summary-from-wal={} "
                     "typed-outcome-wal={} typed-kind-wal={} wal-lookup-window-miss=0",
                     e.seq, security_audit_kind_name(e.kind), e.tenant_id, e.fiber_id, e.mutation_id,
-                    e.epoch, e.effect_bits, op_out, reason_out, e.denied ? 1 : 0, typed_seq,
-                    typed_kind, typed_outcome, kSecurityAuditUnifyIssue, typed_miss,
+                    e.epoch, e.epoch, e.effect_bits, op_out, reason_out, e.denied ? 1 : 0,
+                    typed_seq, typed_kind, typed_outcome, kSecurityAuditUnifyIssue, typed_miss,
                     static_cast<unsigned>(kTypedMutationAuditTrailSize),
                     static_cast<unsigned>(kSecurityEventRingSize), wal_hint, typed_summary_from_wal,
                     typed_outcome_wal, typed_kind_wal);

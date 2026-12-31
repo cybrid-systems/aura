@@ -126,6 +126,7 @@ std::uint64_t aura_specjit_per_eval_storm_clear_total_v_read(void);
 std::uint64_t aura_specjit_per_eval_storm_skip_foreign_total_v_read(void);
 } // extern "C"
 namespace aura::compiler::primitives_detail {
+thread_local std::string g_rebind_budget_evidence;
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
 using MakeErrorVal = std::function<EvalValue(const std::string&, const std::string&)>;
@@ -4199,11 +4200,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
                 const std::string evidence =
                     std::format("{{\"cone\":{},\"budget\":{},\"radius\":{}}}", affected,
                                 cone_budget, cone.radius);
-                (void)aura::evo::log_append({.kind = "mutate:rebind",
-                                             .target = name,
-                                             .decision = "ROLLBACK",
-                                             .reason = "rebind-budget-exceeded",
-                                             .evidence_json = evidence});
+                g_rebind_budget_evidence = evidence;
                 return mev("rebind-budget-exceeded",
                            std::format("mutate:rebind '{}' affected cone {} exceeds budget {}",
                                        name, affected, cone_budget));
@@ -6705,6 +6702,25 @@ EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& 
     using aura::compiler::security::kCapWildcard;
     using aura::compiler::security::kEffectMutate;
     const char* op = op_name.c_str();
+    const auto agent_layer = aura::core::agent_security::current_layer();
+    if (agent_layer && agent_layer->max_mutations != 0) {
+        const auto used = agent_layer->mutations.fetch_add(1, std::memory_order_acq_rel) + 1;
+        if (used > agent_layer->max_mutations) {
+            ev.bump_capability_denial();
+            return mev("agent-budget-exceeded",
+                       std::format("agent {} mutation budget exhausted ({})", agent_layer->id,
+                                   agent_layer->max_mutations));
+        }
+    }
+    if (agent_layer && aura::core::agent_security::current_round() == 0)
+        aura::core::agent_security::set_current_round(1);
+    if (auto* ws = ev.workspace_flat_) {
+        ws->set_mutation_agent_provenance(agent_layer ? agent_layer->id : 0,
+                                          agent_layer ? agent_layer->parent_id : 0,
+                                          aura::core::agent_security::current_round());
+        if (agent_layer)
+            ws->set_mutation_author_fingerprint(agent_layer->id);
+    }
     if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
         m->mutate_force_effect_check_total.fetch_add(1, std::memory_order_relaxed);
     // Issue #5274: a reason belongs to the boundary that is about to run.
@@ -11478,6 +11494,9 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
             const std::uint64_t mut_before = mutation_counter();
             EvalValue r = call();
             const std::uint64_t mut_after = mutation_counter();
+            const auto change_epoch = ::aura::core::current_mutation_epoch();
+            const std::string budget_evidence = std::move(g_rebind_budget_evidence);
+            g_rebind_budget_evidence.clear();
             const double ms =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
                     .count();
@@ -11551,10 +11570,19 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
             if (decision != "FORK") {
                 if (!extras.empty())
                     extras += ",";
-                extras += "\"gate\":\"none\"";
+                extras += "\"gate\":\"none\",\"gated\":false,\"accepted\":false";
+                extras += ",\"change_id\":" + std::to_string(change_epoch);
+                if (decision == "KEEP") {
+                    extras += ",\"outcome\":\"ungated-keep\"";
+                    evidence_json = "{\"proven\":false,\"why\":\"ungated\",\"gate\":\"none\","
+                                    "\"gated\":false,\"accepted\":false,"
+                                    "\"outcome\":\"ungated-keep\"}";
+                } else {
+                    extras += ",\"outcome\":\"ungated-rollback\"";
+                }
+                if (!budget_evidence.empty())
+                    evidence_json = budget_evidence;
                 version = 2;
-                if (decision == "KEEP")
-                    evidence_json = "{\"proven\":false,\"why\":\"ungated\",\"gate\":\"none\"}";
             }
             aura::evo::log_append({.kind = op,
                                    .target = target,

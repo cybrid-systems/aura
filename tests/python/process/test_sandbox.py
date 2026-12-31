@@ -142,6 +142,21 @@ CASES = (
         "sand_presets.Presets.test_secret_agent_cannot_export_plaintext",
     ),
     (
+        6250,
+        "test_agent_provenance_and_budget",
+        "sand_presets.Presets.test_agent_provenance_and_budget",
+    ),
+    (
+        6268,
+        "test_worldline_labels_and_budget_evidence",
+        "sand_presets.Presets.test_worldline_labels_and_budget_evidence",
+    ),
+    (
+        6271,
+        "test_evo_lineage_provenance_filters",
+        "sand_presets.Presets.test_evo_lineage_provenance_filters",
+    ),
+    (
         4912,
         "test_grant_write_dir_all_pipelines",
         "sand_write_scope.WriteScope.test_grant_write_dir_all_pipelines",
