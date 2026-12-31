@@ -195,7 +195,10 @@ sandbox mode, the single-tenant gate and the grant bits on session creation.
   process** is the supported configuration; create the session on the thread
   that will use it, and destroy it before creating another.
 * Sessions are not a sandbox. `aura_eval_source` runs Aura with whatever
-  effects the process allows (`AURA_SANDBOX` / `AURA_EVAL_GRANT`).
+  effects the process allows (`AURA_SANDBOX` / `AURA_EVAL_GRANT`). The
+  embedded session itself is not a sandbox boundary: apply the same prod
+  preset / narrow grants and remember that the prod preset ignores
+  `AURA_SANDBOX=off`.
 
 ### Artifact
 

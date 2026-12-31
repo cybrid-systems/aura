@@ -100,7 +100,10 @@ sandbox off:
 | a service / untrusted code | `--preset prod` (the Restricted default) |
 | hot-swap one define in production | `--preset prod --grant mutate:rebind` |
 | that service, also listening | `--preset prod --grant mutate:rebind,network` |
-| that service, also loading a native library | `--preset prod --grant mutate:rebind,network,ffi` |
+| only one outbound host | `--preset prod --grant mutate:rebind,network:api.example.com` |
+| that service, also loading a native library | `--preset prod --grant mutate:rebind,network,ffi:libplugin.so` |
+| run only one command | `--grant exec:git` or `--grant shell:make` |
+| read only under some directories | `--grant read:data/` (prod default is project/entry/tenant root) |
 | only one extra capability | `--grant write` (or `mutate`, `ffi`, `exec`, `network`) |
 | write only under some directories | `--grant write:out/` (repeatable: `--grant write:out/,write:data/`) |
 | dev minus something | `--preset dev --deny write` |
@@ -125,17 +128,30 @@ so `out/../x` and a symlink inside `out/` that points elsewhere are refused:
 and the banner shows the scope, e.g. `caps=mutate,read,write:out/`. A bare
 `--grant write` (or `--preset dev`) lifts the scope.
 
-`--preset prod` still rejects `write`, `mutate` (other than
-`mutate:rebind`), and `exec`. It accepts three grants: `mutate:rebind`,
-`network` (or `net`), and `ffi`. `mutate:rebind` admits only
-`(mutate :rebind ...)`. It does not admit `set-code`, any other
-`mutate:*` operation, or a file write. The call still passes the mutation
-boundary, the type gate, and the effect audit; an allow is recorded with
-reason `mutate:rebind`. `network` and `ffi` beside it do not turn those on;
-`ffi` only admits `std/ffi` and native images. The banner names the narrow
+`--preset prod` still rejects broad `write`, `mutate` (other than
+`mutate:rebind`), and broad `exec`. It accepts `mutate:rebind`,
+`network`/`net` or scoped `network:HOST` / `net:CIDR`, `ffi` or
+`ffi:LIB`, `read:DIR/`, and host-scoped `exec:CMD` / `shell:CMD`.
+`mutate:rebind` admits only `(mutate :rebind ...)`. It does not admit
+`set-code`, any other `mutate:*` operation, or a file write. The call still
+passes the mutation boundary, the type gate, and the effect audit; an allow
+is recorded with reason `mutate:rebind`. Scoped network/exec/ffi grants
+deny targets outside the listed hosts/CIDRs, commands, or libraries;
+outbound `tcp-connect`/`http-request` and `shell`/`command-output` enforce
+them before the host call. Native loads record the agent, library name, and
+that native code runs outside the Aura sandbox. The banner names the narrow
 grant, for example `caps=read,ffi`,
 `caps=read,network,mutate:rebind`, or
 `caps=read,ffi,network,mutate:rebind`.
+
+Prod and default Restricted reads stay inside the project root, the entry
+file's directory, and `AURA_TENANT_FS_ROOT`; `--grant read:DIR/` adds an
+explicit root. `read-file`, `load`, `file-exists?`, `directory-list`,
+`file-size`, and `file-copy` (source) refuse `..` and symlink escapes with
+`effect-denied: read-path not granted for PATH (readable: ...) op=...`.
+Secret store files are never readable by an agent through `read-file`; use
+`std/secret` `secret:use`, which never returns plaintext and audits only the
+secret name.
 
 `mutate:rebind` replaces a live workspace define by name. A name that is
 not in the workspace is **added**: a new top-level define is linked in and
@@ -146,7 +162,39 @@ then returns `no-workspace` rather than a usage error.
 
 `--quiet` drops it. `macro-self-evo`, `tenant-admin` and `syscall` are never
 granted from the command line; they remain host-side grants (#4575).
-`AURA_SANDBOX=off` still turns every check off, for local debugging only.
+`--preset prod` ignores `AURA_SANDBOX=off` and keeps sandbox checks enabled
+(the startup banner says so). `--preset dev` keeps the off hatch for local
+debugging only.
+
+### Agent security (v0.3.18)
+
+Agent fibers spawned by `orch:spawn-agent` (and the `std/agent` closed loop)
+carry a tenant-scoped agent principal. The effective capability is process ∩
+tenant ∩ agent; an agent layer can only narrow (omit it and the existing
+tenant behavior is unchanged). `:grant` narrows the spawned agent, and
+`agent:delegate!` intersects with the parent's current effective grants; it
+also accepts an optional deadline (`ttl-ms`) and `:max-uses`, and
+`agent:revoke!` / `agent:revoke-delegation!` blocks subsequent operations.
+Started atomic batches re-check the delegation before commit.
+
+Use `--preset dev` for local agent development and `--preset prod` with a
+narrow grant for production (`mutate:rebind` for hot-swap, `network:HOST` /
+`exec:CMD` for tools, `ffi:LIB` for native code). `agent:propose` produces a
+pending operation list without touching the live workspace; `agent:apply`
+(and direct mutation calls) go through the same per-operation authorization
+as a direct call, so a proposal-only agent cannot commit. High-risk production
+changes (`mutate:set-body`, workspace restore) require an approval record
+bound to operation, target, and agent (`approval:grant!`,
+`approval:revoke!`); the proposing agent cannot approve its own change and
+an approval never widens the capability grant. Shadow trials use
+`mutate :overlay-begin` / `:overlay-set!` / `:overlay-rollback`, which keep
+live values unchanged and isolate concurrent trials. Per-agent mutation
+budgets use `:budget N` on `orch:spawn-agent` and return a structured
+`agent-budget-exceeded` refusal without committing a partial batch. Agent
+and round provenance is carried on mutation-log and evolution records
+(`agent`, `parent-agent`, `round`, `change_id`); `evo:trace` filters by
+`agent`, `round`, and `outcome`. `AURA_SANDBOX=off` is not accepted as a
+production escape hatch.
 
 ## Runtime knobs
 
