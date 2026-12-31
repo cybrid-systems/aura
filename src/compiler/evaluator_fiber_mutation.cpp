@@ -2242,7 +2242,10 @@ extern "C" int aura_mutation_boundary_assert_mirrors_consistent(int is_active, i
     // Exit publish with residual stack depth is a tear (held false but
     // mutation_stack still non-empty). Enter may publish held before stack
     // push (depth==0 + held=true is documented-ok — #2184).
-    if (expect_held == 0 && snap.depth > 0)
+    // Issue #4089/#6250: an orch soft-boundary window may remain on the
+    // stack below a type-authority outermost Guard; those soft frames are
+    // not a held mutation (mailbox uses real_depth), so exempt them.
+    if (expect_held == 0 && snap.depth > 0 && !fib->orch_agent_boundary_active())
         bad = true;
     // Full Guard path: process-wide held must be live after enter publish.
     // Exit does not require process count == 0 (other evaluators may hold).

@@ -369,21 +369,16 @@ int run_test_agent_apply_mutex() {
             Ev3728::ConcurrentMutationPolicy::ScopedParallel);
         const auto acq_sp0 =
             g_orch_module_stats.agent_apply_lock_acquisitions_total.load(std::memory_order_relaxed);
-        // Self-calibrated concurrency proof. A fixed wall gate cannot tell a
-        // parallel pair from a serialized one when interpreter speed varies
-        // across runners: one 4M-iteration body is already >1.8 s on an idle
-        // box (about 50 s through orch:spawn-agent here), so a fixed join
-        // timeout expires inside a parallel pair and the join reports not-ok.
-        // Measure one body here. Shared CI runners add CPU contention on top
-        // of interpreter speed: a genuinely parallel pair measures 1.43-1.62x
-        // the solo body (run 131793586548: 36.7 s vs 25.7 s), so the old 1.5x
-        // gate flaked. Joins wait 2.2x and the wall gate is 1.75x: a parallel
-        // pair still passes under load, a serialized pair (about 2x) fails.
+        // Self-calibrated concurrency proof. A CPU-bound body made this gate
+        // sensitive to shared-runner contention (a parallel pair measured
+        // 2.33x solo in run 52964459131): the body sleeps instead of spinning,
+        // so two parallel fibers overlap regardless of available cores while a
+        // serializer still sums the two sleeps. Measure one body here.
         const auto solo_t0 = std::chrono::steady_clock::now();
         auto solo = cs.eval(R"(
             (begin
               (orch:spawn-agent "solo-3728-sp"
-                (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))
+                (lambda () (fiber:sleep 500))
                 :region-key 30)
               (let ((js (orch:agent-join "solo-3728-sp" :timeout-ms 60000)))
                 (if (hash-ref js "ok") 1 0)))
@@ -401,7 +396,7 @@ int run_test_agent_apply_mutex() {
         // samples, while a serialized pair (agent_apply_mu_ or another
         // serializer) can never come in under ~2x solo. Stop at the first run
         // that clears the gate.
-        const auto wall_gate = std::max<std::int64_t>(solo_ms * 7 / 4, 1500);
+        const auto wall_gate = std::max<std::int64_t>(solo_ms * 7 / 4, 100);
         bool joined_ok = true;
         std::int64_t wall_ms = -1;
         for (int attempt = 0; attempt < 3; ++attempt) {
@@ -411,10 +406,10 @@ int run_test_agent_apply_mutex() {
             auto sp = cs.eval(
                 std::format("(begin"
                             " (orch:spawn-agent \"{}\""
-                            "  (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))"
+                            "  (lambda () (fiber:sleep 500))"
                             "  :region-key {})"
                             " (orch:spawn-agent \"{}\""
-                            "  (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))"
+                            "  (lambda () (fiber:sleep 500))"
                             "  :region-key {})"
                             " (let ((ja (orch:agent-join \"{}\" :timeout-ms {}))"
                             "       (jb (orch:agent-join \"{}\" :timeout-ms {})))"

@@ -3103,7 +3103,7 @@ struct CapabilityEffectStatsSnapshot {
 [[nodiscard]] inline MacroSelfEvoCheck
 check_macro_self_evo(TenantId tenant, bool sandbox_active = false, bool wildcard_ok = false,
                      std::uint32_t call_fiber_id = 0, std::uint64_t caller_mid = 0,
-                     bool record = true) noexcept {
+                     bool record = true, bool probe = false) noexcept {
     auto& reg = g_capability_registry();
     auto& met = g_capability_effect_metrics();
     met.macro_self_evo_check_total.fetch_add(1, std::memory_order_relaxed);
@@ -3161,7 +3161,8 @@ check_macro_self_evo(TenantId tenant, bool sandbox_active = false, bool wildcard
         // can key on it via capability_deny_last_reason_string().
         note_capability_deny_last_reason(kCapabilityDenyReasonNotGranted);
         if (record) {
-            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true, "macro-self-evo",
+            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true,
+                             probe ? "macro-self-evo-probe" : "macro-self-evo",
                              "macro-self-evo-not-granted");
         }
         return out;
@@ -3176,7 +3177,8 @@ check_macro_self_evo(TenantId tenant, bool sandbox_active = false, bool wildcard
         // Issue #3304: stamp parallel capability-deny code (epoch / fiber / mid).
         note_capability_deny_last_reason(kCapabilityDenyReasonProvenanceFence);
         if (record) {
-            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true, "macro-self-evo",
+            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true,
+                             probe ? "macro-self-evo-probe" : "macro-self-evo",
                              "macro-self-evo-provenance-fence");
         }
         return out;
@@ -3195,7 +3197,8 @@ check_macro_self_evo(TenantId tenant, bool sandbox_active = false, bool wildcard
         // Issue #3304: stamp parallel capability-deny code (policy missing).
         note_capability_deny_last_reason(kCapabilityDenyReasonPolicyMissing);
         if (record) {
-            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true, "macro-self-evo",
+            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true,
+                             probe ? "macro-self-evo-probe" : "macro-self-evo",
                              "macro-self-evo-policy-missing");
         }
         return out;
@@ -3209,7 +3212,8 @@ check_macro_self_evo(TenantId tenant, bool sandbox_active = false, bool wildcard
         // Issue #3304: stamp parallel capability-deny code (limits zero).
         note_capability_deny_last_reason(kCapabilityDenyReasonLimitsZero);
         if (record) {
-            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true, "macro-self-evo",
+            reg.record_audit(Effect::MacroSelfEvo, held, tenant, call_prov, true,
+                             probe ? "macro-self-evo-probe" : "macro-self-evo",
                              "macro-self-evo-limits-zero");
         }
         return out;
@@ -3220,7 +3224,7 @@ check_macro_self_evo(TenantId tenant, bool sandbox_active = false, bool wildcard
     met.macro_self_evo_allowed_total.fetch_add(1, std::memory_order_relaxed);
     if (record) {
         reg.record_audit(Effect::MacroSelfEvo, held | Effect::MacroSelfEvo, tenant, call_prov,
-                         false, "macro-self-evo");
+                         false, probe ? "macro-self-evo-probe" : "macro-self-evo");
     }
     return out;
 }

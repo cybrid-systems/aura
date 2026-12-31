@@ -2078,7 +2078,10 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 match_sites = workspace_flat_->has_match_sites_live();
             const bool batch_active = cp.bump_suppressed_at_entry ||
                                       (workspace_flat_ && workspace_flat_->atomic_batch_active());
-            const bool composite = (nested_boundary && !soft_only_below) || batch_active;
+            const bool nested_or_batch = nested_boundary || batch_active;
+            // Issue #4089/#6250: orch soft frames below this boundary are not
+            // a real composite nesting; only atomic batches are always composite.
+            const bool composite = nested_or_batch && (batch_active || !soft_only_below);
             const auto strat = typed_audit::get_strategy();
             // Issue #2145: Strict sandbox links Full-class hard gate.
             const bool strict_sandbox = aura::core::sandbox::is_strict();

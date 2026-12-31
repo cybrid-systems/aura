@@ -4695,6 +4695,11 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
                 if (filt_reason &&
                     std::string_view(e.reason).find(want_reason) == std::string_view::npos)
                     continue;
+                // Issue #6268: macro-expand capability probes are not this
+                // change's allow/deny conclusion; keep them out of the
+                // default forensic stream (denied_total still counts them).
+                if (std::string_view(e.op) == "macro-self-evo-probe")
+                    continue;
                 const char* typed_kind = "-";
                 const char* typed_outcome = "-";
                 std::uint64_t typed_seq = 0;

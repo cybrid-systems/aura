@@ -569,7 +569,7 @@ class Presets(unittest.TestCase):
         )
         r = self.run_file("agent-prov.aura", src, "--preset", "prod", "--grant", "mutate:rebind")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("m1=", r.stdout)
+        self.assertIn("m1=#t", r.stdout)
         self.assertIn("agent-budget-exceeded", r.stdout + r.stderr)
         self.assertIn("agent=1", r.stdout)
         self.assertIn("round=1", r.stdout)
