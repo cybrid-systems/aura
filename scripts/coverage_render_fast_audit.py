@@ -97,10 +97,10 @@ def _rows(mb: str, test: str, build: str) -> list[str]:
     must("Issue #3614", "AC4 #3614 persist order untouched", mb)
     must("consume_outermost_audit_rollback_needs_fail", "AC4 #3517 rollback retained", mb)
     for fn in (
-        "ac3625_1_production_render_still_audits",
-        "ac3625_2_soft_render_fast_still_skips",
-        "ac3625_3_suppress_counters_unchanged",
-        "ac3625_4_source_and_linter",
+        "case1_production_render_still_audits",
+        "case2_soft_render_fast_still_skips",
+        "case3_suppress_counters_unchanged",
+        "case4_source_and_linter",
     ):
         must(fn, "AC4 runtime AC", test)
     must("check_domain_core", "AC4 build.py registration", build)

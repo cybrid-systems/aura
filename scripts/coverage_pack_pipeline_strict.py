@@ -117,9 +117,9 @@ def _rows(src: str, soft: str, pack: str, cmake: str, build: str, obs: str) -> l
     must("ac5_nonpack_binding();", "AC3 soft fixture wired into runner", soft)
 
     # AC4 — pack runtime fixture.
-    must("ac3627_pack_env_unset", "AC4 pack fixture env-unset AC", pack)
-    must("ac3627_pack_ignores_dev_flag", "AC4 pack fixture dev-flag AC", pack)
-    must("ac3627_operator_wins", "AC4 pack fixture operator AC", pack)
+    must("pack_env_unset", "AC4 pack fixture env-unset AC", pack)
+    must("pack_ignores_dev_flag", "AC4 pack fixture dev-flag AC", pack)
+    must("operator_wins", "AC4 pack fixture operator AC", pack)
     must(CITE, "AC4 pack fixture cites issue", pack)
     must("TreeWalkerFallbackPolicy::Forbidden", "AC4 pack fixture asserts Forbidden", pack)
 
@@ -188,9 +188,9 @@ def _self_test() -> int:
         "    ac5_nonpack_binding();\n"
     )
     pack_ok = (
-        "void ac3627_pack_env_unset() {}\n"
-        "void ac3627_pack_ignores_dev_flag() {}\n"
-        "void ac3627_operator_wins() {}\n"
+        "void pack_env_unset() {}\n"
+        "void pack_ignores_dev_flag() {}\n"
+        "void operator_wins() {}\n"
         "// Issue #3627 pack fixture\n"
         '    CHECK(tree_walker_fallback_policy() == TreeWalkerFallbackPolicy::Forbidden, "");\n'
     )

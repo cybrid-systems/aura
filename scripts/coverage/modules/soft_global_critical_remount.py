@@ -60,10 +60,10 @@ def main() -> int:
 
     must("Issue #3812", "AC4 bridge", br)
     must("clear_critical_bypass_remount_armed", "AC4 one-shot clear", reg)
-    must("ac3812_1", "AC4 tests", test)
-    must("ac3812_2", "AC4 tests", test)
-    must("ac3812_3", "AC4 tests", test)
-    must("ac3812_4", "AC4 tests", test)
+    must("case1_registry_storm_conjunct", "AC4 tests", test)
+    must("case2_hard_ceiling_and_critical_default_deny", "AC4 tests", test)
+    must("case3_shape_only_passthrough", "AC4 tests", test)
+    must("case4_soak_no_amplify", "AC4 tests", test)
     must("check_domain_misc", "AC4 build", wired_text)
     if (ROOT / "tests" / "issues" / "test_issue_3812.cpp").is_file():
         fails.append("AC4: invent test present")

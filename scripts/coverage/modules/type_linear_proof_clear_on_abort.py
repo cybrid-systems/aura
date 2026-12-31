@@ -67,7 +67,7 @@ def main() -> int:
     must("TypeLinearCommitProof", "AC4 reuse", aud)
     if "struct TypeLinearCommitProofAbort" in aud:
         fails.append("AC4: second proof model (forbidden)")
-    must("ac3030_health_schema", "AC4 health test", th)
+    must("health_schema", "AC4 health test", th)
 
     # AC5
     must("check_domain_compiler", "AC5 build", wired_text)

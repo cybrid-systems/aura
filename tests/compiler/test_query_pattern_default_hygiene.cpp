@@ -257,7 +257,7 @@ static void ac6_existing_keywords() {
 // ── Issue #2763: delta rebuild default + MacroIntroduced hard filter ──
 // Prefer-existing #2123 suite per #81967.
 
-static void ac2763_1_delta_rebuild_low_dirty() {
+static void case1_delta_rebuild_low_dirty() {
     std::println("\n--- #2763 AC1: low dirty ratio → delta rebuild ---");
     // Source contract: production path chooses delta under low dirty ratio.
     const auto idx = read_file("src/compiler/evaluator_query_index.cpp");
@@ -315,7 +315,7 @@ static void ac2763_1_delta_rebuild_low_dirty() {
     CHECK(f1 == f0, "AC1: sparse dirty does not take full rebuild path");
 }
 
-static void ac2763_2_macro_hard_filter() {
+static void case2_macro_hard_filter() {
     std::println("\n--- #2763 AC2: MacroIntroduced hard-filtered by default ---");
     const auto matcher = read_file("src/compiler/query_matcher.ixx");
     const auto mcpp = read_file("src/compiler/query_matcher.cpp");
@@ -343,7 +343,7 @@ static void ac2763_2_macro_hard_filter() {
           "AC2: Agent key query-pattern-hygiene-filtered-total");
 }
 
-static void ac2763_3_soft_opt_in() {
+static void case3_soft_opt_in() {
     std::println("\n--- #2763 AC3: Soft/opt-in include-macro remains ergonomic ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC3: macro workspace");
@@ -361,7 +361,7 @@ static void ac2763_3_soft_opt_in() {
           "AC3: delta path still available (not full-only)");
 }
 
-static void ac2763_4_quiet_path() {
+static void case4_quiet_path() {
     std::println("\n--- #2763 AC4: quiet path (no dirty) → zero extra rebuild ---");
     const auto idx = read_file("src/compiler/evaluator_query_index.cpp");
     CHECK(idx.find("already synced") != std::string::npos ||
@@ -386,7 +386,7 @@ static void ac2763_4_quiet_path() {
     CHECK(d1 == d0 && f1 == f0, "AC4: second build with no dirty → zero rebuild credit");
 }
 
-static void ac2763_5_observability() {
+static void observability_case5_observability() {
     std::println("\n--- #2763 AC5: additive observability keys ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
@@ -433,7 +433,7 @@ static void ac2763_5_observability() {
 // Prefer-existing #2123/#2763 suite per #81967. Do not invent
 // test_edsl_query_concurrent_hygiene_safe_span.cpp.
 
-static void ac2989_1_safe_span_default() {
+static void case1_safe_span_default() {
     std::println("\n--- #2989 AC1: production query prims default SafePCVSpan ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto matcher = read_file("src/compiler/query_matcher.cpp");
@@ -447,7 +447,7 @@ static void ac2989_1_safe_span_default() {
           "AC1: query:safe-span-pin-count primitive");
 }
 
-static void ac2989_2_default_hygiene() {
+static void case2_default_hygiene() {
     std::println("\n--- #2989 AC2: MacroIntroduced not in default matches ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC2: macro workspace");
@@ -465,7 +465,7 @@ static void ac2989_2_default_hygiene() {
           "AC2: filter default-skip fired");
 }
 
-static void ac2989_3_metrics() {
+static void case3_metrics() {
     std::println("\n--- #2989 AC3: hygiene-skip-count + safe-span-pin-count ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC3: workspace");
@@ -492,7 +492,7 @@ static void ac2989_3_metrics() {
     CHECK(href(cs, "query-safe-span-default-wired") == 1, "AC3: wired sentinel");
 }
 
-static void ac2989_4_concurrent_query_mutate() {
+static void case4_concurrent_query_mutate() {
     std::println("\n--- #2989 AC4: multi-thread long query + concurrent mutate ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC4: macro workspace");
@@ -536,7 +536,7 @@ static void ac2989_4_concurrent_query_mutate() {
     CHECK(default_cnt >= 0 && allow_cnt >= default_cnt, "AC4: hygiene still holds");
 }
 
-static void ac2989_5_observability() {
+static void case5_observability() {
     std::println("\n--- #2989 AC5: additive observability ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
     const auto qmid = read_file("src/compiler/evaluator_primitives_query_obs_mid.cpp");
@@ -557,15 +557,15 @@ static void ac2989_5_observability() {
           "AC5: schema-query-pattern-delta-rebuild-wired-compat retained");
 }
 
-static void ac2989_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2989 AC6: source-cite + linter ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto t = read_file("tests/compiler/test_query_pattern_default_hygiene.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/query_concurrent_hygiene_safe_span.py");
     CHECK(qws.find("#2989") != std::string::npos, "AC6: workspace cites #2989");
-    CHECK(t.find("ac2989_1_safe_span_default") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2989_4_concurrent_query_mutate") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case1_safe_span_default") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case4_concurrent_query_mutate") != std::string::npos, "AC6: AC4 test");
     CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
@@ -573,7 +573,7 @@ static void ac2989_6_source_and_linter() {
           "AC6: no docs/design/2989-* per #1655");
 }
 
-static void ac2763_6_source_and_linter() {
+static void observability_case6_source_and_linter() {
     std::println("\n--- #2763 AC6: source-cite + linter ---");
     const auto idx = read_file("src/compiler/evaluator_query_index.cpp");
     const auto matcher = read_file("src/compiler/query_matcher.ixx");
@@ -586,9 +586,9 @@ static void ac2763_6_source_and_linter() {
     CHECK(matcher.find("#2763") != std::string::npos || mcpp.find("#2763") != std::string::npos,
           "AC6: matcher cites #2763");
     CHECK(qws.find("#2763") != std::string::npos, "AC6: query:pattern surface cites #2763");
-    CHECK(t.find("ac2763_1_delta_rebuild_low_dirty") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2763_2_macro_hard_filter") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2763_5_observability") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case1_delta_rebuild_low_dirty") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_macro_hard_filter") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("observability_case5_observability") != std::string::npos, "AC6: AC5 test");
     CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
@@ -600,7 +600,7 @@ static void ac2763_6_source_and_linter() {
 // Same face as reject_structural_macro_hygiene. Prefer-existing
 // #2123/#2763/#2989 suite per #81967. Soft find keeps today's include.
 
-static void ac3354_1_production_find_skip() {
+static void case1_production_find_skip() {
     std::println("\n--- #3354 AC1: production find/pattern skip MacroIntroduced ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto matcher = read_file("src/compiler/query_matcher.ixx");
@@ -638,7 +638,7 @@ static void ac3354_1_production_find_skip() {
     apply_dev_audit_defaults();
 }
 
-static void ac3354_2_allow_macro_unlock() {
+static void case2_allow_macro_unlock() {
     std::println("\n--- #3354 AC2: :allow-macro? unlocks macro nodes ---");
     apply_dev_audit_defaults();
     CompilerService cs;
@@ -666,7 +666,7 @@ static void ac3354_2_allow_macro_unlock() {
     apply_dev_audit_defaults();
 }
 
-static void ac3354_3_soft_find_include() {
+static void case3_soft_find_include() {
     std::println("\n--- #3354 AC3: Soft / Off find include unchanged ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     CHECK(qws.find("Soft / Off: no skip (today's include)") != std::string::npos,
@@ -690,7 +690,7 @@ static void ac3354_3_soft_find_include() {
     CHECK(skips1 == skips0, "AC3: Soft find does not bump skip counter");
 }
 
-static void ac3354_4_match_subset_mutate() {
+static void case4_match_subset_mutate() {
     std::println("\n--- #3354 AC4: query match set ⊆ mutate-admissible ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -709,7 +709,7 @@ static void ac3354_4_match_subset_mutate() {
     CHECK(rebind.has_value(), "AC4: mutate:rebind user node (query-admissible) succeeds");
 }
 
-static void ac3354_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3354 AC5: source-cite + linter ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto matcher = read_file("src/compiler/query_matcher.ixx");
@@ -718,8 +718,8 @@ static void ac3354_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/query_pattern_find_hygiene_align.py");
     CHECK(qws.find("#3354") != std::string::npos, "AC5: workspace cites #3354");
     CHECK(matcher.find("#3354") != std::string::npos, "AC5: matcher cites #3354");
-    CHECK(t.find("ac3354_1_production_find_skip") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3354_3_soft_find_include") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case1_production_find_skip") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case3_soft_find_include") != std::string::npos, "AC5: AC3 test");
     CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
@@ -750,27 +750,27 @@ int run_test_query_pattern_default_hygiene() {
     ac6_existing_keywords();
 
     std::println("\n=== Issue #2763: query:pattern delta rebuild + hygiene hard filter ===");
-    ac2763_1_delta_rebuild_low_dirty();
-    ac2763_2_macro_hard_filter();
-    ac2763_3_soft_opt_in();
-    ac2763_4_quiet_path();
-    ac2763_5_observability();
-    ac2763_6_source_and_linter();
+    case1_delta_rebuild_low_dirty();
+    case2_macro_hard_filter();
+    case3_soft_opt_in();
+    case4_quiet_path();
+    observability_case5_observability();
+    observability_case6_source_and_linter();
 
     std::println("\n=== Issue #2989: query concurrent SafePCVSpan + hygiene ===");
-    ac2989_1_safe_span_default();
-    ac2989_2_default_hygiene();
-    ac2989_3_metrics();
-    ac2989_4_concurrent_query_mutate();
-    ac2989_5_observability();
-    ac2989_6_source_and_linter();
+    case1_safe_span_default();
+    case2_default_hygiene();
+    case3_metrics();
+    case4_concurrent_query_mutate();
+    case5_observability();
+    case6_source_and_linter();
 
     std::println("\n=== Issue #3354: query pattern/find hygiene align ===");
-    ac3354_1_production_find_skip();
-    ac3354_2_allow_macro_unlock();
-    ac3354_3_soft_find_include();
-    ac3354_4_match_subset_mutate();
-    ac3354_5_source_and_linter();
+    case1_production_find_skip();
+    case2_allow_macro_unlock();
+    case3_soft_find_include();
+    case4_match_subset_mutate();
+    case5_source_and_linter();
 
     std::println("\n=== test_query_pattern_default_hygiene: {} passed, {} failed ===", g_passed,
                  g_failed);

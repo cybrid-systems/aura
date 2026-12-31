@@ -122,11 +122,11 @@ def _rows(ixx: str, impl: str, test: str, build: str) -> list[str]:
 
     # AC5 — runtime ACs + registration + no docs/design + no invented test.
     for fn in (
-        "ac3624_1_budget_allow_denies_tc_export",
-        "ac3624_2_drain_solved_restores_tc_export",
-        "ac3624_3_drain_nonsolved_stays_denied",
-        "ac3624_4_soft_observe_unchanged",
-        "ac3624_5_source_and_linter",
+        "case1_budget_allow_denies_tc_export",
+        "case2_drain_solved_restores_tc_export",
+        "case3_drain_nonsolved_stays_denied",
+        "case4_soft_observe_unchanged",
+        "drain_nonsolved_stays_case5_source_and_linter",
     ):
         must(fn, "AC5 runtime AC", test)
     must("check_domain_compiler", "AC5 build.py registration", build)

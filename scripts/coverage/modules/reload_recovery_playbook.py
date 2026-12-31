@@ -85,7 +85,7 @@ def main() -> int:
     must("schema_s", "AC4", hh)
 
     # AC5 / AC6
-    must("ac2953_playbook", "AC6", test)
+    must("playbook_decision_table", "AC6", test)
     must("check_domain_misc", "AC6", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2953.cpp").is_file():
         fails.append("AC6: test_issue_2953.cpp present (forbidden per #81967)")

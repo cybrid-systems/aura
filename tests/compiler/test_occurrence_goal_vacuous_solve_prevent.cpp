@@ -162,7 +162,7 @@ static void ac5_composite_commit_source() {
 // ── AC6: schema + linter + wiring ──
 
 // ── Issue #3788: partial Occurrence refined drift under production ──
-static void ac3788_1_partial_drift_production_conflict() {
+static void case1_partial_drift_production_conflict() {
     std::println(
         "\n--- #3788 AC1: partial drift + live dependents → CONFLICT under production ---");
     // Hermetic ground-type pairs often still pass consistent_unify one
@@ -210,7 +210,7 @@ static void ac3788_1_partial_drift_production_conflict() {
     apply_dev_audit_defaults();
 }
 
-static void ac3788_2_all_drift_unchanged() {
+static void all_drift_unchanged_case2_all_drift_unchanged() {
     std::println("\n--- #3788 AC2: all-drift CONFLICT (#2647) unchanged ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("occurrence_priority_roots_size() == 0") != std::string::npos,
@@ -218,7 +218,7 @@ static void ac3788_2_all_drift_unchanged() {
     CHECK(impl.find("#2647") != std::string::npos, "3788 AC2: #2647 cite retained");
 }
 
-static void ac3788_3_soft_observe() {
+static void case3_soft_observe() {
     std::println("\n--- #3788 AC3: Soft may observe miss without escalate ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -241,7 +241,7 @@ static void ac3788_3_soft_observe() {
           "3788 AC3: Soft observe miss / cite present");
 }
 
-static void ac3788_4_source_cite() {
+static void case4_source_cite() {
     std::println("\n--- #3788 AC4: source-cite + no invent ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("#3788") != std::string::npos, "3788 AC4: cites #3788");
@@ -251,7 +251,7 @@ static void ac3788_4_source_cite() {
 }
 
 // ── Issue #3794: Agent-face belt for #3788 partial drift ──
-static void ac3794_1_grant_refuse_latched() {
+static void case1_grant_refuse_latched() {
     std::println("\n--- #3794 AC1: production partial drift latches grant/commit refuse ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -278,7 +278,7 @@ static void ac3794_1_grant_refuse_latched() {
     apply_dev_audit_defaults();
 }
 
-static void ac3794_2_all_drift_unchanged() {
+static void case2_all_drift_unchanged() {
     std::println("\n--- #3794 AC2: all-drift CONFLICT (#2647/#3788) unchanged ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("occurrence_priority_roots_size() == 0") != std::string::npos,
@@ -286,7 +286,7 @@ static void ac3794_2_all_drift_unchanged() {
     CHECK(impl.find("#2647") != std::string::npos, "3794 AC2: #2647 cite");
 }
 
-static void ac3794_3_soft_no_latch() {
+static void case3_soft_no_latch() {
     std::println("\n--- #3794 AC3: Soft miss-only, no grant-refuse latch ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -298,7 +298,7 @@ static void ac3794_3_soft_no_latch() {
           "3794 AC3: Soft cite retained");
 }
 
-static void ac3794_4_no_rename() {
+static void case4_no_rename() {
     std::println("\n--- #3794 AC4: no query key rename / invent ---");
     CHECK(read_file("tests/compiler/test_issue_3794.cpp").empty(), "3794 AC4: no invent");
     CHECK(read_file("docs/design/3794-partial-drift-grant.md").empty(), "3794 AC4: no docs");
@@ -352,14 +352,14 @@ int run_test_occurrence_goal_vacuous_solve_prevent() {
     ac4_happy_path_zero_cost();
     ac5_composite_commit_source();
     ac6_schema_and_linter();
-    ac3788_1_partial_drift_production_conflict();
-    ac3788_2_all_drift_unchanged();
-    ac3788_3_soft_observe();
-    ac3788_4_source_cite();
-    ac3794_1_grant_refuse_latched();
-    ac3794_2_all_drift_unchanged();
-    ac3794_3_soft_no_latch();
-    ac3794_4_no_rename();
+    case1_partial_drift_production_conflict();
+    all_drift_unchanged_case2_all_drift_unchanged();
+    case3_soft_observe();
+    case4_source_cite();
+    case1_grant_refuse_latched();
+    case2_all_drift_unchanged();
+    case3_soft_no_latch();
+    case4_no_rename();
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

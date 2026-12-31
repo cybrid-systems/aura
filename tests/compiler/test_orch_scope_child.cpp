@@ -45,7 +45,7 @@ static std::int64_t href(CompilerService& cs, const char* key) {
 }
 
 // AC1: spawn_child hierarchy + cancel_all top-down propagation.
-static void ac2631_spawn_child_hierarchy() {
+static void spawn_child_hierarchy() {
     std::println("\n--- #2631 AC1: spawn_child hierarchy + cancel_all propagation ---");
     const auto scope_h = read_file("src/orch/agent_scope.h");
     CHECK(scope_h.find("spawn_child") != std::string::npos,
@@ -69,7 +69,7 @@ static void ac2631_spawn_child_hierarchy() {
 
 // AC2: ~AgentScope / scope-join-all drains children then parent
 //      (reservation release #2155/#2009).
-static void ac2631_cancel_top_down_propagates() {
+static void cancel_top_down_propagates() {
     std::println("\n--- #2631 AC2: cancel_all propagates top-down ---");
     const auto scope_h = read_file("src/orch/agent_scope.h");
     CHECK(scope_h.find("cancel_all") != std::string::npos, "AC2: AgentScope::cancel_all exists");
@@ -83,7 +83,7 @@ static void ac2631_cancel_top_down_propagates() {
 }
 
 // AC3: check_domain_orch.py --strict still green (no global registry).
-static void ac2631_mvp_linter_still_green() {
+static void mvp_linter_still_green() {
     std::println("\n--- #2631 AC3: MVP linter still green ---");
     const auto mvp = read_file("scripts/coverage/modules/orch_mvp_scope.py");
     CHECK(mvp.find("AgentRegistry") != std::string::npos,
@@ -94,7 +94,7 @@ static void ac2631_mvp_linter_still_green() {
 }
 
 // AC4: query:orch-module-stats metric + schema keys.
-static void ac2631_query_surface_schema() {
+static void query_surface_schema() {
     std::println("\n--- #2631 AC4: query surface + schema keys ---");
     CompilerService cs;
     CHECK(href(cs, "scope-child-total") >= 0, "AC4: scope-child-total key");
@@ -116,7 +116,7 @@ static void ac2631_query_surface_schema() {
 }
 
 // AC5: README + source-cite.
-static void ac2631_source_and_readme() {
+static void source_and_readme() {
     std::println("\n--- #2631 AC5: README + source-cite ---");
     const auto readme = read_file("src/orch/README.md");
     const auto spawn = read_file("src/orch/agent_spawn.h");
@@ -151,11 +151,11 @@ static void ac2631_source_and_readme() {
 
 int run_test_orch_scope_child() {
     std::println("=== Issue #2631: orch:scope-child hierarchical AgentScope surface ===");
-    ac2631_spawn_child_hierarchy();
-    ac2631_cancel_top_down_propagates();
-    ac2631_mvp_linter_still_green();
-    ac2631_query_surface_schema();
-    ac2631_source_and_readme();
+    spawn_child_hierarchy();
+    cancel_top_down_propagates();
+    mvp_linter_still_green();
+    query_surface_schema();
+    source_and_readme();
     std::println("\n=== #2631 Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

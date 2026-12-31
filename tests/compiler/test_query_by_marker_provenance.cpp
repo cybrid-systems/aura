@@ -262,7 +262,7 @@ static void ac4_combined_scenario() {
 }
 
 // ── Issue #3638: per-query index hit vs full-scan fallback telemetry ──
-static void ac3638_hit_fallback_telemetry() {
+static void hit_fallback_telemetry() {
     std::println("\n--- 3638 AC1/AC2/AC4: index hit vs full-scan fallback ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1)) (define (g x) (+ x 2))\")").has_value(),
@@ -297,7 +297,7 @@ int run_test_query_by_marker_provenance() {
     ac2_pattern_default_hygiene();
     ac3_metrics_in_combined_surfaces();
     ac4_combined_scenario();
-    ac3638_hit_fallback_telemetry();
+    hit_fallback_telemetry();
 
     std::println("\n=== test_query_by_marker_provenance: {} passed, {} failed ===", g_passed,
                  g_failed);

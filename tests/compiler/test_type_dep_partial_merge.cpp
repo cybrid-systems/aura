@@ -147,7 +147,7 @@ namespace detail_g {
     // ── Issue #2320: prune stale NodeIds from type_dep_graph_ on
     //   cache_epoch advance (bounded live entries). AC1-AC5 wiring +
     //   source-cite rows.
-    static void ac2320_prune_wiring() {
+    static void prune_wiring() {
         std::println("\n--- #2320 AC1: prune wiring + counters ---");
         const auto tc = read_file("src/compiler/type_checker.ixx");
         const auto obm = read_file("src/compiler/observability_metrics.h");
@@ -175,7 +175,7 @@ namespace detail_g {
               "AC1: type_dep_graph_cap_evict_total counter in observability_metrics.h");
     }
 
-    static void ac2320_query_keys_wired() {
+    static void query_keys_wired() {
         std::println("\n--- #2320 AC2: query primitive keys ---");
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "warm eval");
@@ -197,7 +197,7 @@ namespace detail_g {
               "AC2: #2283 type-dep-partial-merge-total retained");
     }
 
-    static void ac2320_soft_default_unchanged() {
+    static void soft_default_unchanged() {
         std::println("\n--- #2320 AC3: zero cost happy path (no env set) ---");
         const auto tc = read_file("src/compiler/type_checker.ixx");
         // AC3: under-budget + no set_cache_epoch → zero prune cost
@@ -209,7 +209,7 @@ namespace detail_g {
         // when invoked. Not called eagerly per mutate.
     }
 
-    static void ac2320_prune_correctness() {
+    static void prune_correctness() {
         std::println("\n--- #2320 AC4: prune correctness (no false-negative) ---");
         // AC4: After prune, #2283 merge still finds live dependents for
         // a mutated type; no false-negative empty affected for still-typed
@@ -223,7 +223,7 @@ namespace detail_g {
               "AC4: affected_nodes_for_type present (live filter)");
     }
 
-    static void ac2320_source_cite_rows() {
+    static void source_cite_rows() {
         std::println("\n--- #2320 AC5: source-cite rows ---");
         const auto tc = read_file("src/compiler/type_checker.ixx");
         const auto tci = read_file("src/compiler/type_checker_impl.cpp");
@@ -254,7 +254,7 @@ namespace detail_g {
 // narrow cone without the root Begin and lost g's binding. The observable
 // contract is the cone composition: the root must join the affected set.
 // ---------------------------------------------------------------------------
-static void ac4925_top_level_begin_define_adds_root() {
+static void top_level_begin_define_adds_root() {
     std::println("\n--- #4925: top-level (begin (define ...)) joins the narrow cone ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(begin (define (g x) x))\\n(define (f) (g 1))\")").has_value(),
@@ -293,7 +293,7 @@ static void ac4925_top_level_begin_define_adds_root() {
 int run_test_type_dep_partial_merge() {
     std::println("=== Issue #2283: type_dep_graph_ systematic merge ===");
     aura_type_dep_partial_merge::detail_g::run_type_dep_partial_merge();
-    aura_type_dep_partial_merge::ac4925_top_level_begin_define_adds_root();
+    aura_type_dep_partial_merge::top_level_begin_define_adds_root();
     return RUN_ALL_TESTS();
 }
 

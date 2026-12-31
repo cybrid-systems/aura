@@ -64,14 +64,14 @@ def main() -> int:
     must("run_post_mutate_typecheck_no_lock()", "AC1 typecheck", win)
     must("type_dirty_txn_this_boundary_", "AC1 field", ixx)
     must("note_type_dirty_txn_this_boundary", "AC1 typecheck notes txn", tc)
-    must("ac3658_1_replace_subtree_mirrors_cone", "AC1 cone suite", cone)
+    must("case1_replace_subtree_mirrors_cone", "AC1 cone suite", cone)
 
     must("mutate:rebind", "AC2 rebind", mut)
     must("run_post_mutate_typecheck_no_lock()", "AC2 rebind typecheck", mut)
     must("type_dirty_txn_phase1_invalidate_total", "AC2 #2516 phase1", tci)
     must("type_dirty_txn_phase2_reinfer_total", "AC2 #2516 phase2", tci)
     must("type_dirty_txn_phase3_mirror_total", "AC2 #2516 phase3", tci)
-    must("ac3658_2_rebind_no_double_txn", "AC2 cone suite", cone)
+    must("case2_rebind_no_double_txn", "AC2 cone suite", cone)
     p1 = tci.find("type_dirty_txn_phase1_invalidate_total")
     p2 = tci.find("type_dirty_txn_phase2_reinfer_total")
     p3 = tci.find("type_dirty_txn_phase3_mirror_total")
@@ -80,10 +80,10 @@ def main() -> int:
 
     if "mark_dirty_upward_call_count()" not in win and "mutation_log_size()" not in win:
         fails.append("AC3: vacuous skip missing dirty/log delta")
-    must("ac3658_3_vacuous_zero_extra", "AC3 cone suite", cone)
+    must("case3_vacuous_zero_extra", "AC3 cone suite", cone)
 
     must("production_defaults_active()", "AC4 Soft skip", win)
-    must("ac3658_4_soft_no_force", "AC4 cone suite", cone)
+    must("case4_soft_no_force", "AC4 cone suite", cone)
 
     must("check_domain_compiler", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

@@ -150,12 +150,12 @@ def main() -> int:
 
     # ── AC5: runtime doors + wiring + allowlist + no invent ──
     acs = [
-        "ac4153_1_mid_entry_refuses_stale_green",
-        "ac4153_2_elision_blocked_while_txn_dirty",
-        "ac4153_3_outermost_restamp_reopens",
-        "ac4153_4_idempotent_note_abort_stays_nongreen",
-        "ac4153_5_soft_no_extra_atomics",
-        "ac4153_6_source_cite_invalidate_shape",
+        "case1_mid_entry_refuses_stale_green",
+        "case2_elision_blocked_while_txn_dirty",
+        "case3_outermost_restamp_reopens",
+        "case4_idempotent_note_abort_stays_nongreen",
+        "case5_soft_no_extra_atomics",
+        "case6_source_cite_invalidate_shape",
     ]
     runner = test.find("int run_test_type_linear_commit_health()")
     check(runner != -1, "AC5: dispatched runner present")

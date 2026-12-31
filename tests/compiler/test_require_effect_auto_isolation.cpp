@@ -284,7 +284,7 @@ static void ac6_source_and_gate() {
 
 // AC1: foreign ref_tenant + Restricted + no cross-grant → IsolationDeny.
 // LastMutateError carries ref-tenant context for Agent-readable trail.
-static void ac2658_1_foreign_ref_tenant_isolation_deny() {
+static void case1_foreign_ref_tenant_isolation_deny() {
     std::println("\n--- #2658 AC1: foreign ref_tenant denies under Restricted ---");
     reset_all();
     CompilerService cs;
@@ -314,7 +314,7 @@ static void ac2658_1_foreign_ref_tenant_isolation_deny() {
 }
 
 // AC2: matching principal (or unset ref_tenant) → allow.
-static void ac2658_2_matching_ref_tenant_allows() {
+static void case2_matching_ref_tenant_allows() {
     std::println("\n--- #2658 AC2: matching ref_tenant allows ---");
     reset_all();
     bump_mutation_epoch(1);
@@ -339,7 +339,7 @@ static void ac2658_2_matching_ref_tenant_allows() {
 
 // AC3: default ref_tenant=0 path identical to pre-change behavior.
 // Verifies no regression on #2490 AC1-AC6 contract.
-static void ac2658_3_zero_ref_tenant_unchanged() {
+static void case3_zero_ref_tenant_unchanged() {
     std::println("\n--- #2658 AC3: default ref_tenant=0 matches pre-change (#2490) ---");
     reset_all();
     CompilerService cs;
@@ -358,7 +358,7 @@ static void ac2658_3_zero_ref_tenant_unchanged() {
 
 // AC4: production mutate:force path now routes through require_effect(..., ref_tenant).
 // Source-cite: evaluator_primitives_mutate.cpp mutates-for force wired.
-static void ac2658_4_production_path_source_cite() {
+static void case4_production_path_source_cite() {
     std::println("\n--- #2658 AC4: production mutate path source-cite ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(!mut.empty(), "AC4: mutate.cpp readable");
@@ -381,7 +381,7 @@ static void ac2658_4_production_path_source_cite() {
 
 // AC5: SecurityEvent mid still Mutation-epoch (not tenant id).
 // Single IsolationDeny count preserved per #2388 / #2156.
-static void ac2658_5_se_mid_unchanged() {
+static void case5_se_mid_unchanged() {
     std::println("\n--- #2658 AC5: SE mid still Mutation-epoch, single IsolationDeny ---");
     reset_all();
     CompilerService cs;
@@ -420,7 +420,7 @@ static void ac2658_5_se_mid_unchanged() {
 }
 
 // AC6: source-cite + coverage manifest (no docs/design per #1655).
-static void ac2658_6_source_and_coverage() {
+static void case6_source_and_coverage() {
     std::println("\n--- #2658 AC6: source-cite + coverage manifest ---");
     const auto ev_sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(ev_sec.find("Issue #2658") != std::string::npos,
@@ -449,7 +449,7 @@ static void ac2658_6_source_and_coverage() {
 }
 
 // ── #2689 AC1: inventory of side-effect prims holding StableNodeRef ──
-static void ac2689_1_inventory_stable_node_ref_paths() {
+static void case1_inventory_stable_node_ref_paths() {
     std::println("\n--- #2689 AC1: inventory of require_effect + StableNodeRef paths ---");
     // Source-cite table: every scope file that calls require_effect( MUST
     // either name ref_tenant in the same body OR call require_effect_on_ref(
@@ -483,7 +483,7 @@ static void ac2689_1_inventory_stable_node_ref_paths() {
 }
 
 // ── #2689 AC5: coverage linter self-test ──
-static void ac2689_5_linter_self_test() {
+static void case5_linter_self_test() {
     std::println("\n--- #2689 AC5: coverage linter self-test ---");
     // The linter must exist + run successfully on current source.
     const auto linter = read_file("scripts/coverage/modules/require_effect_on_ref.py");
@@ -501,7 +501,7 @@ static void ac2689_5_linter_self_test() {
 }
 
 // ── #2689 AC6: source-cite + no regression ──
-static void ac2689_6_source_and_no_design_doc() {
+static void case6_source_and_no_design_doc() {
     std::println("\n--- #2689 AC6: source-cite + no regression ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     // Issue #2689 sentinel in evaluator_security.cpp (just above require_effect).
@@ -524,7 +524,7 @@ static void ac2689_6_source_and_no_design_doc() {
 }
 
 // ── #2706 AC1: inventory — production prims use require_effect only ──
-static void ac2706_1_inventory_require_effect_only() {
+static void case1_inventory_require_effect_only() {
     std::println("\n--- #2706 AC1: inventory require_effect sole gate ---");
     // Source-cite table: side-effect entry TUs route through require_effect /
     // require_effect_on_ref — never bare Evaluator::check_and_record_effect.
@@ -557,7 +557,7 @@ static void ac2706_1_inventory_require_effect_only() {
 }
 
 // ── #2706 AC2: private + for_test surface + linter ──
-static void ac2706_2_private_and_linter() {
+static void case2_private_and_linter() {
     std::println("\n--- #2706 AC2: private check_and_record_effect + for_test ---");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -578,7 +578,7 @@ static void ac2706_2_private_and_linter() {
 }
 
 // ── #2706 AC5: query surface ──
-static void ac2706_5_query_surface() {
+static void case5_query_surface() {
     std::println("\n--- #2706 AC5: query surface ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("sole-require-effect-gate-armed") != std::string::npos,
@@ -598,7 +598,7 @@ static void ac2706_5_query_surface() {
 }
 
 // ── #2706 AC6: source-cite + no design doc ──
-static void ac2706_6_source_cite() {
+static void case6_source_cite() {
     std::println("\n--- #2706 AC6: source-cite + no design doc ---");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -616,7 +616,7 @@ static void ac2706_6_source_cite() {
 }
 
 // ── #2839: NodeId-only require_effect_for_node_id + inventory ──
-static void ac2839_1_node_id_helper_and_inventory() {
+static void case1_node_id_helper_and_inventory() {
     std::println("\n--- #2839 AC1: require_effect_for_node_id + inventory ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -644,7 +644,7 @@ static void ac2839_1_node_id_helper_and_inventory() {
           "2839 AC1 inventory: write-file exempt (filesystem)");
 }
 
-static void ac2839_2_for_node_id_restricted_unset_denies() {
+static void node_id_helper_case2_for_node_id_restricted_unset_denies() {
     std::println("\n--- #2839 AC2: for_node_id unset principal denies under Restricted ---");
     reset_all();
     CompilerService cs;
@@ -660,7 +660,7 @@ static void ac2839_2_for_node_id_restricted_unset_denies() {
 // AC1 source-cite — make_stamped_ref → require_effect_on_ref exercised live.
 // Principal + Mutate grant allows for_node_id (stamp path runs); an unset
 // principal on a fresh node denies (gate fires before any occupancy note).
-static void ac2839_1b_for_node_id_allow_then_deny() {
+static void case1b_for_node_id_allow_then_deny() {
     std::println("\n--- #2839 AC1b: for_node_id allow/deny behavioral ---");
     reset_all();
     bump_mutation_epoch(1);
@@ -684,7 +684,7 @@ static void ac2839_1b_for_node_id_allow_then_deny() {
     CHECK(!deny, "2839 AC1b: unset principal denies for_node_id (gate before note)");
 }
 
-static void ac2839_6_linter_and_no_invent() {
+static void node_id_helper_case6_linter_and_no_invent() {
     std::println("\n--- #2839 AC6: linter wire + no invent ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_serve") != std::string::npos,
@@ -704,7 +704,7 @@ static void ac2839_6_linter_and_no_invent() {
 // by 6 prim files, adds 2 documented exempt 2-arg ops (git-commit,
 // deny_sys), and exposes the inventory via query:security-posture so
 // Agent dashboards can verify the residual coverage from observability.
-static void ac2881_1_residual_scope_expanded() {
+static void case1_residual_scope_expanded() {
     std::println("\n--- #2881 AC1: residual scope expanded (6 new prim files) ---");
     const auto linter = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
     CHECK(!linter.empty() && linter.find("Issue #2881") != std::string::npos,
@@ -729,7 +729,7 @@ static void ac2881_1_residual_scope_expanded() {
     }
 }
 
-static void ac2881_2_residual_exempt_ops_documented() {
+static void case2_residual_exempt_ops_documented() {
     std::println("\n--- #2881 AC2: residual exempt ops documented (git-commit, deny_sys) ---");
     const auto linter = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
     const auto io_cpp = read_file("src/compiler/evaluator_primitives_io.cpp");
@@ -752,7 +752,7 @@ static void ac2881_2_residual_exempt_ops_documented() {
           "2881 AC2: #2839 exempt security:check-effect preserved");
 }
 
-static void ac2881_3_inventory_constants_wired() {
+static void case3_inventory_constants_wired() {
     std::println("\n--- #2881 AC3: residual inventory constants wired + "
                  "schema-residual-node-id-inventory-count-compat ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -807,7 +807,7 @@ static void ac2881_3_inventory_constants_wired() {
           "2881 AC3: residual inventory-count field");
 }
 
-static void ac2881_4_cross_source_cite() {
+static void case4_cross_source_cite() {
     std::println("\n--- #2881 AC4: cross-source-cite #2881 ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -821,7 +821,7 @@ static void ac2881_4_cross_source_cite() {
           "2881 AC4: evaluator_primitives_compile.cpp cites #2881 (lineage preserved)");
 }
 
-static void ac2881_5_linter_self_test_and_no_invent() {
+static void case5_linter_self_test_and_no_invent() {
     std::println("\n--- #2881 AC5: linter self-test + no invent + no docs/design ---");
     // build.py still wires the linter.
     const auto build = read_file("build.py");
@@ -851,7 +851,7 @@ static void ac2881_5_linter_self_test_and_no_invent() {
 // under Restricted. Mirror git-commit (#2072): require_effect(kEffectExec)
 // before fork (command-output captures via the jailed fork+pipe pattern,
 // #4233). Soft/Off deny_exec !sandbox_mode() short-circuit kept.
-static void ac3836_1_shell_command_output_require_effect() {
+static void case1_shell_command_output_require_effect() {
     std::println("\n--- #3836 AC1: shell/command-output call require_effect(Exec) ---");
     const auto filep = read_file("src/compiler/evaluator_primitives_file.cpp");
     CHECK(filep.find("Issue #3836") != std::string::npos, "3836 AC1: cite Issue #3836");
@@ -872,7 +872,7 @@ static void ac3836_1_shell_command_output_require_effect() {
           "3836 AC1: command-output require_effect before the jailed exec child fork");
 }
 
-static void ac3836_2_restricted_no_exec_denies() {
+static void case2_restricted_no_exec_denies() {
     std::println("\n--- #3836 AC2: Restricted + no Exec bits → require_effect deny ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -886,7 +886,7 @@ static void ac3836_2_restricted_no_exec_denies() {
     CHECK(!ok2, "3836 AC2: require_effect(Exec,\"command-output\") denies");
 }
 
-static void ac3836_3_soft_off_deny_exec_contract() {
+static void case3_soft_off_deny_exec_contract() {
     std::println("\n--- #3836 AC3: Soft/Off deny_exec !sandbox_mode() short-circuit preserved ---");
     const auto filep = read_file("src/compiler/evaluator_primitives_file.cpp");
     CHECK(filep.find("deny_exec") != std::string::npos, "3836 AC3: deny_exec present");
@@ -903,7 +903,7 @@ static void ac3836_3_soft_off_deny_exec_contract() {
     CHECK(ok2, "3836 AC3: Off sandbox require_effect(Exec,\"command-output\") allows");
 }
 
-static void ac3836_4_exempt_inventory_and_no_invent() {
+static void case4_exempt_inventory_and_no_invent() {
     std::println("\n--- #3836 AC4: EXEMPT_2ARG + wiring; no invent / docs ---");
     const auto fiber = read_file("scripts/coverage/modules/side_effect_fiber_principal.py");
     const auto mandate = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
@@ -930,7 +930,7 @@ static void ac3836_4_exempt_inventory_and_no_invent() {
     CHECK(!invent.good(), "3836 AC4: no test_issue_3836.cpp (forbidden)");
 }
 
-static void ac2942_1_add_mutate_uses_mandated_helpers() {
+static void case1_add_mutate_uses_mandated_helpers() {
     std::println("\n--- #2942 AC1: add_mutate uses for_node_id / on_ref ---");
     const auto mutate = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -947,7 +947,7 @@ static void ac2942_1_add_mutate_uses_mandated_helpers() {
         "2942 AC1: no bare require_effect(…, target_node, ref_tenant)");
 }
 
-static void ac2942_2_for_node_id_restricted_unset_denies() {
+static void case2_for_node_id_restricted_unset_denies() {
     std::println("\n--- #2942 AC2: for_node_id unset principal denies under Restricted ---");
     reset_all();
     CompilerService cs;
@@ -959,7 +959,7 @@ static void ac2942_2_for_node_id_restricted_unset_denies() {
     CHECK(!ok, "2942 AC2: Restricted + unset principal denies for_node_id");
 }
 
-static void ac2942_3_on_ref_foreign_tenant_denies() {
+static void case3_on_ref_foreign_tenant_denies() {
     std::println("\n--- #2942 AC3: on_ref foreign tenant denies under Restricted ---");
     reset_all();
     CompilerService cs;
@@ -977,7 +977,7 @@ static void ac2942_3_on_ref_foreign_tenant_denies() {
     CHECK(!ok, "2942 AC3: foreign ref_tenant denies before body");
 }
 
-static void ac2942_4_soft_off_unchanged() {
+static void case4_soft_off_unchanged() {
     std::println("\n--- #2942 AC4: Soft/Off for_node_id still allows (no isolation) ---");
     reset_all();
     CompilerService cs;
@@ -989,7 +989,7 @@ static void ac2942_4_soft_off_unchanged() {
     CHECK(ok, "2942 AC4: Off sandbox for_node_id allows");
 }
 
-static void ac2942_5_schema_and_lineage() {
+static void case5_schema_and_lineage() {
     std::println("\n--- #2942 AC5: schema-node-id-mandate-exempt-ops-count-compat + lineage ---");
     const auto posture = read_file("src/compiler/evaluator_primitives_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -1013,7 +1013,7 @@ static void ac2942_5_schema_and_lineage() {
           "2942 AC5: #2839 wired key preserved");
 }
 
-static void ac2942_6_linter_and_no_invent() {
+static void case6_linter_and_no_invent() {
     std::println("\n--- #2942 AC6: linter + no invent + no docs/design ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
@@ -1054,7 +1054,7 @@ static int run_linter_a(const char* extra_args) {
     return std::system(cmd.c_str());
 }
 
-static void ac3526_1_linter_flags_three_arg_probe() {
+static void case1_linter_flags_three_arg_probe() {
     std::println("\n--- #3526 AC1: linter flags 3-arg require_effect probe ---");
     const auto lint = read_file("scripts/coverage/modules/side_effect_node_id_mandate.py");
     CHECK(lint.find("Issue #3526") != std::string::npos, "3526 AC1: linter cites #3526");
@@ -1076,7 +1076,7 @@ static void ac3526_1_linter_flags_three_arg_probe() {
     CHECK(rc_probe != 0, "3526 AC1: 3-arg require_effect probe fails the linter");
 }
 
-static void ac3526_2_linter_passes_for_node_id_probe_and_production() {
+static void case2_linter_passes_for_node_id_probe_and_production() {
     std::println("\n--- #3526 AC2: for_node_id probe + production 3-arg scan clean ---");
     const auto tmp = std::string("/tmp/aura_3526_for_node_id_probe.cpp");
     {
@@ -1094,7 +1094,7 @@ static void ac3526_2_linter_passes_for_node_id_probe_and_production() {
     CHECK(rc_live == 0, "3526 AC2: production SCOPE_FILES have no 3-arg default residual");
 }
 
-static void ac3526_3_three_arg_node_id_restricted_denies() {
+static void case3_three_arg_node_id_restricted_denies() {
     std::println("\n--- #3526 AC3: Restricted 3-arg NodeId denies + counter ---");
     reset_all();
     CompilerService cs;
@@ -1113,7 +1113,7 @@ static void ac3526_3_three_arg_node_id_restricted_denies() {
     CHECK(isolation_denies_since(seq0) >= 1, "3526 AC3: IsolationDeny SE emitted");
 }
 
-static void ac3526_4_occupancy_three_arg_denies() {
+static void case4_occupancy_three_arg_denies() {
     std::println("\n--- #3526 AC4: Restricted+MT 3-arg occupancy of foreign NodeId denies ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1140,7 +1140,7 @@ static void ac3526_4_occupancy_three_arg_denies() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3526_5_soft_off_three_arg_allows() {
+static void case5_soft_off_three_arg_allows() {
     std::println("\n--- #3526 AC5: Soft/Off 3-arg NodeId still allows (no prevent store) ---");
     reset_all();
     CompilerService cs;
@@ -1157,7 +1157,7 @@ static void ac3526_5_soft_off_three_arg_allows() {
     CHECK(after == prev, "3526 AC5: Soft/Off does not bump nodeid_only_entry_prevented_total");
 }
 
-static void ac3526_6_source_cite_and_no_invent() {
+static void occupancy_three_arg_case6_source_cite_and_no_invent() {
     std::println("\n--- #3526 AC6: source-cite + no invent + no docs/design ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -1186,7 +1186,7 @@ static void ac3526_6_source_cite_and_no_invent() {
 // AuditWalRecord.provenance_mutation_id joins on the boundary-stamped
 // TypedMid value across MutationBoundary enter / steal / abort /
 // outermost success. Soft/Off contract unchanged (TypedMid==0 → 1).
-static void ac3296_1_typed_mid_ssot_first() {
+static void case1_typed_mid_ssot_first() {
     std::println("\n--- #3296 AC1: TypedMid SSOT precedes epoch in require_effect ---");
     const auto eval_src = read_file("src/compiler/evaluator_security.cpp");
     const auto tma_src = read_file("src/compiler/typed_mutation_audit.h");
@@ -1228,7 +1228,7 @@ static void ac3296_1_typed_mid_ssot_first() {
           "3296 AC1: typed_mutation_audit.h cites #3296");
 }
 
-static void ac3296_2_steal_clear_join() {
+static void case2_steal_clear_join() {
     std::println("\n--- #3296 AC2: Steal / abort clears TypedMid (no phantom N vs N') ---");
     using namespace aura::compiler::typed_audit;
     aura::compiler::typed_audit::clear_type_linear_commit_proof_for_test();
@@ -1248,7 +1248,7 @@ static void ac3296_2_steal_clear_join() {
     aura::compiler::typed_audit::clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3296_3_soft_off_zero_cost() {
+static void case3_soft_off_zero_cost() {
     std::println("\n--- #3296 AC3: Soft/Off — TypedMid==0 → mid=1 (zero extra atomics) ---");
     using namespace aura::compiler::typed_audit;
     aura::compiler::typed_audit::clear_type_linear_commit_proof_for_test();
@@ -1266,7 +1266,7 @@ static void ac3296_3_soft_off_zero_cost() {
     CHECK(req_pos != std::string::npos, "3296 AC3: require_effect signature present");
 }
 
-static void ac3296_4_audit_join_source_cite() {
+static void case4_audit_join_source_cite() {
     std::println(
         "\n--- #3296 AC4: Audit join — TypedMid == SE.mutation_id == grant.bound_mutation_id ---");
     const auto eval_src = read_file("src/compiler/evaluator_security.cpp");
@@ -1292,7 +1292,7 @@ static void ac3296_4_audit_join_source_cite() {
           "3296 AC4: record_audit dual-writes SE + WAL on the joined mid");
 }
 
-static void ac3296_5_linter_and_no_invent() {
+static void case5_linter_and_no_invent() {
     std::println(
         "\n--- #3296 AC5: linter self-test + no docs/design/ + no test_issue_3296.cpp ---");
     const auto build = read_file("build.py");
@@ -1341,7 +1341,7 @@ static void ac3296_5_linter_and_no_invent() {
 //     but sandbox_restricted=false so the new OR-arm does not fire).
 // AC5 Strict + MT + layout-only ref → deny (regression; pre-existing behavior).
 
-static void ac3365_1_restricted_mt_unstamped_denies() {
+static void case1_restricted_mt_unstamped_denies() {
     std::println("\n--- #3365 AC1: Restricted + MT + layout-only ref denies ---");
     aura::compiler::CompilerService cs;
     (void)cs;
@@ -1378,7 +1378,7 @@ static void ac3365_1_restricted_mt_unstamped_denies() {
     aura::core::workspace_isolation::g_workspace_isolation().clear_for_test();
 }
 
-static void ac3365_2_correct_stamp_allows() {
+static void case2_correct_stamp_allows() {
     std::println("\n--- #3365 AC2: Restricted + MT + correct-stamp ref allows ---");
     Evaluator ev{};
     ev.set_effect_sandbox_mode(1);
@@ -1406,7 +1406,7 @@ static void ac3365_2_correct_stamp_allows() {
     aura::core::workspace_isolation::g_workspace_isolation().clear_for_test();
 }
 
-static void ac3365_3_single_tenant_restricted_allows() {
+static void case3_single_tenant_restricted_allows() {
     std::println(
         "\n--- #3365 AC3: Single-tenant Restricted + layout-only ref allows (#2056 legacy) ---");
     Evaluator ev{};
@@ -1435,7 +1435,7 @@ static void ac3365_3_single_tenant_restricted_allows() {
     aura::core::workspace_isolation::g_workspace_isolation().clear_for_test();
 }
 
-static void ac3365_4_soft_off_zero_cost() {
+static void case4_soft_off_zero_cost() {
     std::println("\n--- #3365 AC4: Soft/Off + layout-only ref allows (zero-cost) ---");
     Evaluator ev{};
     // Off (mode=0) — even with multi-tenant active, sandbox_restricted=false
@@ -1462,7 +1462,7 @@ static void ac3365_4_soft_off_zero_cost() {
     aura::core::workspace_isolation::g_workspace_isolation().clear_for_test();
 }
 
-static void ac3365_5_strict_unstamped_denies() {
+static void case5_strict_unstamped_denies() {
     std::println("\n--- #3365 AC5: Strict + layout-only ref denies (regression) ---");
     Evaluator ev{};
     // Set sandbox strict (mode=2). Note: check_boundary_ex derives
@@ -1489,7 +1489,7 @@ static void ac3365_5_strict_unstamped_denies() {
     aura::core::workspace_isolation::g_workspace_isolation().clear_for_test();
 }
 
-static void ac3365_6_source_cite_and_no_invent() {
+static void correct_stamp_allows_case6_source_cite_and_no_invent() {
     std::println("\n--- #3365 AC6: source-cite + no docs/design/ ---");
     // Source-cite linter covers the new code paths.
     // check_domain_tests.py will reject if provenance_tracker.hh /
@@ -1510,7 +1510,7 @@ static void ac3365_6_source_cite_and_no_invent() {
 // Issue #3415: occupancy NodeId must not restamp a foreign owner as the
 // caller. Restricted+MT consults last stamp / hygiene; require_effect
 // isolation target uses foreign ref_tenant (align resolve_stamped).
-static void ac3415_1_occupancy_foreign_stamp_denies() {
+static void case1_occupancy_foreign_stamp_denies() {
     std::println("\n--- #3415 AC1: Restricted+MT occupancy of foreign-stamped NodeId denies ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1532,7 +1532,7 @@ static void ac3415_1_occupancy_foreign_stamp_denies() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3415_2_on_ref_foreign_still_denies() {
+static void case2_on_ref_foreign_still_denies() {
     std::println("\n--- #3415 AC2: stamped foreign on_ref still denies ---");
     reset_all();
     CompilerService cs;
@@ -1548,7 +1548,7 @@ static void ac3415_2_on_ref_foreign_still_denies() {
     CHECK(!ok, "3415 AC2: foreign stamped on_ref denies (#2658 no regression)");
 }
 
-static void ac3415_3_same_tenant_stamped_allows() {
+static void case3_same_tenant_stamped_allows() {
     std::println("\n--- #3415 AC3: same-tenant stamped ref still allows ---");
     reset_all();
     bump_mutation_epoch(1);
@@ -1565,7 +1565,7 @@ static void ac3415_3_same_tenant_stamped_allows() {
     CHECK(ok, "3415 AC3: same-tenant stamped ref allows with Mutate grant");
 }
 
-static void ac3415_4_soft_and_single_tenant_unchanged() {
+static void case4_soft_and_single_tenant_unchanged() {
     std::println("\n--- #3415 AC4: Soft / single-tenant Restricted occupancy unchanged ---");
     reset_all();
     CompilerService cs;
@@ -1588,7 +1588,7 @@ static void ac3415_4_soft_and_single_tenant_unchanged() {
           "3415 AC4: single-tenant Restricted occupancy allows (#2056)");
 }
 
-static void ac3415_5_no_grant_denies() {
+static void case5_no_grant_denies() {
     std::println("\n--- #3415 AC5: no Mutate grant denies ---");
     reset_all();
     CompilerService cs;
@@ -1601,7 +1601,7 @@ static void ac3415_5_no_grant_denies() {
           "3415 AC5: no Mutate grant denies");
 }
 
-static void ac3415_6_source_cite_and_no_invent() {
+static void same_tenant_stamped_case6_source_cite_and_no_invent() {
     std::println("\n--- #3415 AC6: source-cite + no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -1622,7 +1622,7 @@ static void ac3415_6_source_cite_and_no_invent() {
           "3415 AC6: no docs/design/3415-*");
 }
 
-static void ac3415_7_packed_resolve_keeps_stamp() {
+static void case7_packed_resolve_keeps_stamp() {
     std::println("\n--- #3415 AC7: packed resolve_mutate_node_arg keeps stamp ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto resolve = mut.find("auto resolve_mutate_node_arg");
@@ -1640,7 +1640,7 @@ static void ac3415_7_packed_resolve_keeps_stamp() {
 } // namespace
 
 // ── Issue #3629: occupancy ring — single-slot evict window closed ──
-static void ac3629_1_interleaved_stamp_keeps_occupancy() {
+static void case1_interleaved_stamp_keeps_occupancy() {
     std::println("\n--- #3629 AC1: interleaved stamp does not evict foreign occupancy ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1681,7 +1681,7 @@ static void ac3629_1_interleaved_stamp_keeps_occupancy() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3629_2_chaos_interleaved_nodes() {
+static void case2_chaos_interleaved_nodes() {
     std::println("\n--- #3629 AC2: 64 interleaved nodes, zero false allows while resident ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1718,7 +1718,7 @@ static void ac3629_2_chaos_interleaved_nodes() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3629_3_seqlock_hammer_and_reset() {
+static void case3_seqlock_hammer_and_reset() {
     std::println("\n--- #3629 AC3: seqlock stable under concurrent stamps; clear resets ---");
     reset_all();
     constexpr std::uint32_t kHot = 0x7Eu; // slot 126; kHot+1 never stamped
@@ -1754,7 +1754,7 @@ static void ac3629_3_seqlock_hammer_and_reset() {
           "3629 AC3: clear_for_test resets the whole ring");
 }
 
-static void ac3629_4_source_cite_and_no_invent() {
+static void chaos_interleaved_nodes_case4_source_cite_and_no_invent() {
     std::println("\n--- #3629 AC4: source-cite + no invent ---");
     static const auto slurp = [](const char* path) {
         for (const auto& p :
@@ -1788,7 +1788,7 @@ static void ac3629_4_source_cite_and_no_invent() {
 // caller-stamp false allow on a 1/256 ring collision under Restricted+MT
 // / Strict). Write path refuses to evict / flip; consult borrows the
 // slot occupant's tenant for the existing foreign on_ref deny. ──
-static void ac3641_1_same_slot_collision_fail_closed() {
+static void case1_same_slot_collision_fail_closed() {
     std::println("\n--- #3641 AC1: same-slot collision denies (no caller-stamp false allow) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1830,7 +1830,7 @@ static void ac3641_1_same_slot_collision_fail_closed() {
 // Issue #3641 AC2: non-same-slot interleave still denies — #3629 AC1 main
 // path (exact-match occupancy consult) has no regression; an empty-slot
 // NodeId-only caller stamp still allows (#2056).
-static void ac3641_2_non_same_slot_still_denies() {
+static void case2_non_same_slot_still_denies() {
     std::println("\n--- #3641 AC2: non-same-slot interleave still denies (#3629 main path) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1874,7 +1874,7 @@ static void ac3641_2_non_same_slot_still_denies() {
 
 // Issue #3641 AC3: a caller cannot stamp_stable_ref a foreign-owned node
 // occupancy into its own — owner tenant preserved; NodeId-only still denies.
-static void ac3641_3_no_owner_flip_via_stamp_stable_ref() {
+static void case3_no_owner_flip_via_stamp_stable_ref() {
     std::println("\n--- #3641 AC3: stamp_stable_ref cannot flip foreign owner ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1907,7 +1907,7 @@ static void ac3641_3_no_owner_flip_via_stamp_stable_ref() {
 
 // Issue #3641 AC4: Soft/Off zero extra storage — the ring is not consulted
 // and Soft stamps do not write it (no refuse path, no collision deny).
-static void ac3641_4_soft_off_zero_storage() {
+static void case4_soft_off_zero_storage() {
     std::println("\n--- #3641 AC4: Soft/Off ring untouched, consult skipped ---");
     reset_all(); // SandboxMode::Off
     CompilerService cs;
@@ -1932,7 +1932,7 @@ static void ac3641_4_soft_off_zero_storage() {
 // Issue #3641 AC5: the collision deny is joinable in the SE trail
 // (mid+tenant+fiber+epoch, node via the op name) and leaves no phantom
 // allow row in the mutation audit ring.
-static void ac3641_5_deny_audit_join_se_typed() {
+static void case5_deny_audit_join_se_typed() {
     std::println("\n--- #3641 AC5: deny rows join mid+tenant+fiber+epoch (SE + Typed) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -1990,7 +1990,7 @@ static void ac3641_5_deny_audit_join_se_typed() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3641_6_source_cite_and_no_invent() {
+static void deny_audit_join_case6_source_cite_and_no_invent() {
     std::println("\n--- #3641 AC6: source-cite + no invent ---");
     const auto prov = read_file("src/core/provenance_tracker.hh");
     CHECK(prov.find("kNodeOccupancyCollisionIssue = 3641") != std::string::npos,
@@ -2016,7 +2016,7 @@ static void ac3641_6_source_cite_and_no_invent() {
 // ── Issue #3724: occupancy note only after allow; bare-int mutate
 // under Restricted+MT must not first-writer hijack the ring. ──
 
-static void ac3724_1_query_root_deny_does_not_occupy() {
+static void case1_query_root_deny_does_not_occupy() {
     std::println("\n--- #3724 AC1: query:root int → denied mutate → occupancy not A ---");
     reset_all();
     // Install under Off. The deny under test is the later bare-int mutate,
@@ -2040,9 +2040,9 @@ static void ac3724_1_query_root_deny_does_not_occupy() {
                      std::to_string(aura::compiler::types::as_int(*root)) + " \"Int\")");
     // #3724: consult_bare skips for_node_id, so this no-grant mutate denies
     // on require_effect and must not stamp. The deny is a merr pair.
-    const auto face3724a = r ? mutate_face(cs, *r) : std::string{"<no-value>"};
-    CHECK(face3724a == "capability-denied",
-          std::format("3724 AC1: bare-int mutate denied ({})", face3724a));
+    const auto face_a = r ? mutate_face(cs, *r) : std::string{"<no-value>"};
+    CHECK(face_a == "capability-denied",
+          std::format("3724 AC1: bare-int mutate denied ({})", face_a));
     CHECK(aura::core::provenance::existing_stamp_for_node(nid) != 7,
           "3724 AC1: occupancy slot is not A after deny");
     CHECK(!ev.require_effect_for_node_id(static_cast<std::uint16_t>(kEffectMutate),
@@ -2053,7 +2053,7 @@ static void ac3724_1_query_root_deny_does_not_occupy() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3724_2_owner_not_isolation_denied_after_a_deny() {
+static void case2_owner_not_isolation_denied_after_a_deny() {
     std::println("\n--- #3724 AC2: owner packed mutate still allowed after A deny-stamp ---");
     reset_all();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -2085,9 +2085,9 @@ static void ac3724_2_owner_not_isolation_denied_after_a_deny() {
     ev.set_capability_tenant_id(7);
     auto denied =
         cs.eval(std::string("(mutate :replace-type ") + std::to_string(nid) + " \"Int\")");
-    const auto face3724b = denied ? mutate_face(cs, *denied) : std::string{"<no-value>"};
-    CHECK(face3724b == "capability-denied",
-          std::format("3724 AC2: A bare-int mutate denied ({})", face3724b));
+    const auto face_b = denied ? mutate_face(cs, *denied) : std::string{"<no-value>"};
+    CHECK(face_b == "capability-denied",
+          std::format("3724 AC2: A bare-int mutate denied ({})", face_b));
     CHECK(aura::core::provenance::existing_stamp_for_node(static_cast<std::uint32_t>(nid)) == 99,
           "3724 AC2: occupancy still B (A did not hijack)");
     ev.set_capability_tenant_id(99);
@@ -2100,7 +2100,7 @@ static void ac3724_2_owner_not_isolation_denied_after_a_deny() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3724_3_export_ref_still_occupies() {
+static void case3_export_ref_still_occupies() {
     std::println("\n--- #3724 AC3: export_ref / query:as-stable-ref still occupy ---");
     reset_all();
     CompilerService cs;
@@ -2121,7 +2121,7 @@ static void ac3724_3_export_ref_still_occupies() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3724_4_collision_fail_closed_intact() {
+static void case4_collision_fail_closed_intact() {
     std::println("\n--- #3724 AC4: #3641 collision borrow still in for_node_id ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto fn = sec.find("bool Evaluator::require_effect_for_node_id");
@@ -2139,7 +2139,7 @@ static void ac3724_4_collision_fail_closed_intact() {
     }
 }
 
-static void ac3724_5_soft_source_and_no_invent() {
+static void case5_soft_source_and_no_invent() {
     std::println("\n--- #3724 AC5/AC6: Soft unchanged + no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -2158,7 +2158,7 @@ static void ac3724_5_soft_source_and_no_invent() {
 }
 
 // ── Issue #3630: undeclared multi-tenant autodetect ──
-static void ac3630_1_detection_arms_idempotent() {
+static void case1_detection_arms_idempotent() {
     std::println("\n--- #3630 AC1: second distinct principal arms undeclared MT ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2210,7 +2210,7 @@ static void ac3630_1_detection_arms_idempotent() {
           "3630 AC1: arm persists across transitions");
 }
 
-static void ac3630_2_fences_on_after_autodetect() {
+static void case2_fences_on_after_autodetect() {
     std::println("\n--- #3630 AC2: autodetect lights the dark fences ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2239,7 +2239,7 @@ static void ac3630_2_fences_on_after_autodetect() {
           "3630 AC2: per-tenant quota map armed");
 }
 
-static void ac3630_3_no_false_arm_single_principal() {
+static void case3_no_false_arm_single_principal() {
     std::println("\n--- #3630 AC3: single-principal churn never arms ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2261,7 +2261,7 @@ static void ac3630_3_no_false_arm_single_principal() {
           "3630 AC3: posture flag unset");
 }
 
-static void ac3630_4_off_and_optout() {
+static void case4_off_and_optout() {
     std::println("\n--- #3630 AC4: Off never arms; AUTODETECT=0 dark but observable ---");
     // (a) Soft/Off: distinct principals never record (zero-cost, AC4).
     reset_all();
@@ -2300,7 +2300,7 @@ static void ac3630_4_off_and_optout() {
     ::aura::config::test_unsetenv("AURA_MT_AUTODETECT");
 }
 
-static void ac3630_5_source_cite_and_no_invent() {
+static void case5_source_cite_and_no_invent() {
     std::println("\n--- #3630 AC5: source-cite + no invent ---");
     static const auto slurp = [](const char* path) {
         for (const auto& p :
@@ -2339,7 +2339,7 @@ static void ac3630_5_source_cite_and_no_invent() {
     CHECK(slurp("tests/compiler/test_issue_3630.cpp").empty(), "3630: no test_issue file");
 }
 
-static void ac3993_source_cite();
+static void source_cite();
 
 // ── Issue #3640: add_mutate gate single spine (wrap_epoch != tenant) ────
 // Source-cite face: the isolation gate parses packed StableNodeRefs
@@ -2348,7 +2348,7 @@ static void ac3993_source_cite();
 // shallow parse read the wrap_epoch slot as ref_tenant. Runtime ACs
 // (deny / allow / Soft v1) live in test_hygiene_mutate_closed_loop.cpp
 // (3640 AC1/AC3/AC4) — the packed-drive service harness there.
-static void ac3640_gate_single_spine_source_cite() {
+static void gate_single_spine_source_cite() {
     std::println("\n--- #3640: gate single-spine source-cite ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("unpack_stable_ref_arg](std::span<const EvalValue> a)") != std::string::npos,
@@ -2370,10 +2370,10 @@ static void ac3640_gate_single_spine_source_cite() {
     CHECK(mut.find("is_hash(a[0])") != std::string::npos, "3991: wrapper consults hash");
     CHECK(mut.find("resolve_query_result_match") != std::string::npos,
           "3991: reuses resolve_query_result_match");
-    ac3993_source_cite();
+    source_cite();
 }
 
-static void ac3993_source_cite() {
+static void source_cite() {
     std::println("\n--- #3993: add_mutate gate_ref stamps packed/hash/live gen ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("Issue #3993") != std::string::npos, "3993: add_mutate gate cites #3993");
@@ -2394,7 +2394,7 @@ static void ac3993_source_cite() {
 // ── Issue #3773: require_effect_on_ref must refuse stale gen/COW under
 // Restricted/Strict before any effect is recorded (resolve_stamped Stage 2
 // parity). Soft/Off: zero extra cost.
-static void ac3773_1_restricted_stale_ref_denies_before_effect() {
+static void case1_restricted_stale_ref_denies_before_effect() {
     std::println("\n--- #3773 AC1: Restricted stamp→bump→on_ref(stale) denies ---");
     reset_all();
     // Mid-join hygiene: the deny SE's mid must join the Mutation epoch, not
@@ -2474,7 +2474,7 @@ static void ac3773_1_restricted_stale_ref_denies_before_effect() {
     (void)gen_before;
 }
 
-static void ac3773_2_fresh_stamped_ref_still_passes() {
+static void case2_fresh_stamped_ref_still_passes() {
     std::println("\n--- #3773 AC2: fresh stamped ref still passes with Mutate grant ---");
     reset_all();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -2512,7 +2512,7 @@ static void ac3773_2_fresh_stamped_ref_still_passes() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3773_3_soft_off_skips_freshness_gate() {
+static void case3_soft_off_skips_freshness_gate() {
     std::println(
         "\n--- #3773 AC3: Soft/Off zero extra cost (stale still reaches require_effect) ---");
     reset_all();
@@ -2551,7 +2551,7 @@ static void ac3773_3_soft_off_skips_freshness_gate() {
     }
 }
 
-static void ac3773_4_source_cite_and_no_invent() {
+static void fresh_stamped_ref_case4_source_cite_and_no_invent() {
     std::println("\n--- #3773 AC4: source-cite + no invent + no new query key ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3773") != std::string::npos, "3773 AC4: security cites #3773");
@@ -2595,7 +2595,7 @@ static void ac3773_4_source_cite_and_no_invent() {
 // face (old residual: the fall-through caller-stamped the queried id and
 // check_boundary_ex saw ref.tenant == caller → same-tenant allow). One
 // IsolationDeny with the live fiber id; zero write.
-static void ac4039_1_same_tenant_collision_denies() {
+static void case1_same_tenant_collision_denies() {
     std::println("\n--- #4039 AC1: same-tenant slot occupant does not authorize node 257 ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2644,7 +2644,7 @@ static void ac4039_1_same_tenant_collision_denies() {
 
 // AC2: exact match — A on its own exact-stamped node still allows when A
 // holds Mutate (the collision deny must not over-deny exact stamps).
-static void ac4039_2_exact_stamp_allows() {
+static void case2_exact_stamp_allows() {
     std::println("\n--- #4039 AC2: exact existing_stamp_for_node match still allows ---");
     // Face mirrors ac3773_2: dev audit defaults + provenance-bound grant +
     // boundary mid proof — the posture an authorized production caller holds.
@@ -2676,7 +2676,7 @@ static void ac4039_2_exact_stamp_allows() {
 // AC3: true miss — empty slot (and single-tenant Restricted) keeps the
 // #2056 caller-stamp allow; MT true-miss policy is caller-stamp only when
 // the slot is empty.
-static void ac4039_3_true_miss_caller_stamp_allows() {
+static void case3_true_miss_caller_stamp_allows() {
     std::println("\n--- #4039 AC3: true miss (empty slot) caller-stamps and allows ---");
     // MT: caller-stamp allow when the slot is empty (face mirrors ac3773_2).
     reset_all();
@@ -2727,7 +2727,7 @@ static void ac4039_3_true_miss_caller_stamp_allows() {
 // routes into require_effect_for_node_id and denies unset-principal with
 // the column write unchanged (#2385 face; sunk compile:mark-block-dirty!
 // shares this gate — syntax:set-marker is its public gate-bearing probe).
-static void ac4039_4_principal_zero_gate_denies() {
+static void case4_principal_zero_gate_denies() {
     std::println("\n--- #4039 AC4: compile gate denies principal-0 bare NodeId ---");
     reset_all();
     CompilerService cs;
@@ -2760,7 +2760,7 @@ static void ac4039_4_principal_zero_gate_denies() {
 
 // AC5: AURA_SANDBOX=off posture — the Soft/Off gate short-circuit stays:
 // gate returns true, the write proceeds, no occupancy stamp.
-static void ac4039_5_soft_off_gate_unchanged() {
+static void case5_soft_off_gate_unchanged() {
     std::println("\n--- #4039 AC5: Soft/Off gate early-allow stays, no stamp ---");
     reset_all(); // SandboxMode::Off
     CompilerService cs;
@@ -2778,7 +2778,7 @@ static void ac4039_5_soft_off_gate_unchanged() {
 }
 
 // AC6: source-cite + no invent.
-static void ac4039_6_source_cite_and_no_invent() {
+static void case6_source_cite_and_no_invent() {
     std::println("\n--- #4039 AC6: source-cite + no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #4039") != std::string::npos, "4039: collision deny cites issue");
@@ -2810,29 +2810,29 @@ static void ac4039_6_source_cite_and_no_invent() {
 // face like a same-slot collision — never caller-stamp a foreign-owned
 // NodeId while its slot is mid-write. Read path restamp_read_ref denies the
 // same window; the write path previously read the collapse as "claimable".
-static constexpr std::uint32_t kOccSlotMask4051 = 255;
-static constexpr std::uint32_t kOccNodeX4051 = 0x100;
-static constexpr std::uint32_t kOccNodeZ4051 = 0x300; // 0x300 & 255 == 0 — same slot as X
+static constexpr std::uint32_t kOccSlotMask = 255;
+static constexpr std::uint32_t kOccNodeX = 0x100;
+static constexpr std::uint32_t kOccNodeZ = 0x300; // 0x300 & 255 == 0 — same slot as X
 
 static void set_occupancy_seq(std::uint32_t node_id, std::uint32_t seq) {
     auto& ring = aura::core::provenance::g_provenance_tracker().node_occupancy_ring;
-    ring[node_id & kOccSlotMask4051].seq.store(seq, std::memory_order_relaxed);
+    ring[node_id & kOccSlotMask].seq.store(seq, std::memory_order_relaxed);
 }
 
 static std::uint64_t occupant_tenant(std::uint32_t node_id) {
     auto& ring = aura::core::provenance::g_provenance_tracker().node_occupancy_ring;
-    return ring[node_id & kOccSlotMask4051].tenant_id.load(std::memory_order_relaxed);
+    return ring[node_id & kOccSlotMask].tenant_id.load(std::memory_order_relaxed);
 }
 
 static std::uint32_t occupant_node(std::uint32_t node_id) {
     auto& ring = aura::core::provenance::g_provenance_tracker().node_occupancy_ring;
-    return ring[node_id & kOccSlotMask4051].node_id.load(std::memory_order_relaxed);
+    return ring[node_id & kOccSlotMask].node_id.load(std::memory_order_relaxed);
 }
 
 // Issue #4051 AC1: the odd-seq / torn window is Uncertain, not Empty — a
 // NodeId-only Mutate on a foreign-owned node denies (IsolationDeny SE +
 // nodeid_only_entry_prevented bump), keeps the occupant, writes nothing.
-static void ac4051_1_torn_read_denies_before_stamp() {
+static void case1_torn_read_denies_before_stamp() {
     std::println("\n--- #4051 AC1: odd-seq torn read denies (no caller-stamp) ---");
     reset_all();
     // Install under Off. The deny under test is the torn-read NodeId
@@ -2882,9 +2882,10 @@ static void ac4051_1_torn_read_denies_before_stamp() {
     // consult_bare does not take for_node_id, so this call does not stamp.
     // The deny is the capability-denied merr, not a RefError and not a
     // mutation id. The write and occupant checks below stay the contract.
-    const auto face4051 = edsl ? mutate_face(cs, *edsl) : std::string{"<no-value>"};
-    CHECK(face4051 == "capability-denied",
-          std::format("4051 AC1: EDSL mutate fail-closed ({})", face4051));
+    const auto required_effect_mutate_face =
+        edsl ? mutate_face(cs, *edsl) : std::string{"<no-value>"};
+    CHECK(required_effect_mutate_face == "capability-denied",
+          std::format("4051 AC1: EDSL mutate fail-closed ({})", required_effect_mutate_face));
     CHECK(ws->subtree_bump_count() == bumps_before, "4051 AC1: zero workspace write");
     // The occupant is still A — the deny wrote no caller stamp.
     CHECK(occupant_node(live) == live, "4051 AC1: occupant node preserved");
@@ -2896,7 +2897,7 @@ static void ac4051_1_torn_read_denies_before_stamp() {
 // Issue #4051 AC2: the third state must not over-deny. A stable foreign hit
 // still denies through the existing #3415/#3641 on_ref face, and a stable
 // empty slot still allows the first caller stamp (#2056).
-static void ac4051_2_stable_reads_unchanged() {
+static void case2_stable_reads_unchanged() {
     std::println("\n--- #4051 AC2: stable foreign hit denies, stable empty slot allows ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2908,20 +2909,20 @@ static void ac4051_2_stable_reads_unchanged() {
     ev.grant_effect_capability(99, "mut-4051-b2", kEffectMutate, me == 0 ? 1 : me);
     ev.grant_effect_capability(7, "mut-4051-a2", kEffectMutate, me == 0 ? 1 : me);
     ev.set_capability_tenant_id(7);
-    (void)ev.make_stamped_ref(kOccNodeX4051); // A owns X (slot 0)
-    CHECK(aura::core::provenance::occupancy_read_state_for_node(kOccNodeX4051) ==
+    (void)ev.make_stamped_ref(kOccNodeX); // A owns X (slot 0)
+    CHECK(aura::core::provenance::occupancy_read_state_for_node(kOccNodeX) ==
               aura::core::provenance::NodeOccupancyRead::Stable,
           "4051 AC2: stable slot reads Stable");
     ev.set_capability_tenant_id(99);
     const auto seq0 = current_seq();
     const bool ok = ev.require_effect_for_node_id(static_cast<std::uint16_t>(kEffectMutate),
-                                                  "4051-ac2-foreign", kOccNodeX4051);
+                                                  "4051-ac2-foreign", kOccNodeX);
     CHECK(!ok, "4051 AC2: stable foreign hit still denies (on_ref face)");
     CHECK(isolation_denies_since(seq0) >= 1, "4051 AC2: IsolationDeny SE emitted");
-    CHECK(occupant_tenant(kOccNodeX4051) == 7, "4051 AC2: occupant tenant still A after deny");
+    CHECK(occupant_tenant(kOccNodeX) == 7, "4051 AC2: occupant tenant still A after deny");
     // Empty-slot caller stamp still allows — probe the capability path first
     // (mirrors #3641 AC2) so a grant-broken harness degrades to a SKIP.
-    const auto probe = ev.make_stamped_ref(kOccNodeZ4051);
+    const auto probe = ev.make_stamped_ref(kOccNodeZ);
     const bool grant_ok = ev.require_effect_on_ref(static_cast<std::uint16_t>(kEffectMutate),
                                                    "4051-ac2-grantprobe", probe);
     if (!grant_ok) {
@@ -2937,7 +2938,7 @@ static void ac4051_2_stable_reads_unchanged() {
 
 // Issue #4051 AC3: Soft/Off does not consult — zero extra branch, no deny,
 // no counter bump even with an odd-seq slot (the predicate gates on consult).
-static void ac4051_3_soft_off_no_extra_branch() {
+static void case3_soft_off_no_extra_branch() {
     std::println("\n--- #4051 AC3: Soft/Off skips the Uncertain gate ---");
     reset_all(); // SandboxMode::Off
     CompilerService cs;
@@ -2946,23 +2947,23 @@ static void ac4051_3_soft_off_no_extra_branch() {
     const auto me = current_mutation_epoch();
     ev.grant_effect_capability(7, "mut-4051-a3", kEffectMutate, me == 0 ? 1 : me);
     ev.set_capability_tenant_id(7);
-    set_occupancy_seq(kOccNodeX4051, 1); // odd — would deny under consult
+    set_occupancy_seq(kOccNodeX, 1); // odd — would deny under consult
     const auto prev = aura::core::workspace_isolation::g_tenant_isolation_metrics()
                           .nodeid_only_entry_prevented_total.load(std::memory_order_relaxed);
     const bool ok = ev.require_effect_for_node_id(static_cast<std::uint16_t>(kEffectMutate),
-                                                  "4051-ac3-soft", kOccNodeX4051);
+                                                  "4051-ac3-soft", kOccNodeX);
     CHECK(ok, "4051 AC3: Soft NodeId-only allows (no consult, #2056)");
     const auto after = aura::core::workspace_isolation::g_tenant_isolation_metrics()
                            .nodeid_only_entry_prevented_total.load(std::memory_order_relaxed);
     CHECK(after == prev, "4051 AC3: Soft path does not bump nodeid_only_entry_prevented");
     // The predicate itself is unconditional/read-only — usable by any caller.
-    CHECK(aura::core::provenance::occupancy_read_state_for_node(kOccNodeX4051) ==
+    CHECK(aura::core::provenance::occupancy_read_state_for_node(kOccNodeX) ==
               aura::core::provenance::NodeOccupancyRead::Uncertain,
           "4051 AC3: predicate reports the odd window without side effects");
 }
 
 // Issue #4051 AC4: source-cite + no invent.
-static void ac4051_4_source_cite_and_no_invent() {
+static void case4_source_cite_and_no_invent() {
     std::println("\n--- #4051 AC4: source-cite + no invent ---");
     const auto prov = read_file("src/core/provenance_tracker.hh");
     CHECK(prov.find("Issue #4051") != std::string::npos, "4051: header cites the issue");
@@ -2999,12 +3000,12 @@ static void ac4051_4_source_cite_and_no_invent() {
 // test_security_capability_batch.cpp member wiring).
 int run_test_nodeid_collision() {
     std::println("=== Issue #4039: collision borrow is not ownership; principal-0 gate deny ===");
-    ac4039_1_same_tenant_collision_denies();
-    ac4039_2_exact_stamp_allows();
-    ac4039_3_true_miss_caller_stamp_allows();
-    ac4039_4_principal_zero_gate_denies();
-    ac4039_5_soft_off_gate_unchanged();
-    ac4039_6_source_cite_and_no_invent();
+    case1_same_tenant_collision_denies();
+    case2_exact_stamp_allows();
+    case3_true_miss_caller_stamp_allows();
+    case4_principal_zero_gate_denies();
+    case5_soft_off_gate_unchanged();
+    case6_source_cite_and_no_invent();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
@@ -3014,10 +3015,10 @@ int run_test_nodeid_collision() {
 // run_test_require_effect_auto_isolation also includes the same ACs).
 int run_test_occupancy_torn_read() {
     std::println("=== Issue #4051: occupancy seqlock torn read is Uncertain, not Empty ===");
-    ac4051_1_torn_read_denies_before_stamp();
-    ac4051_2_stable_reads_unchanged();
-    ac4051_3_soft_off_no_extra_branch();
-    ac4051_4_source_cite_and_no_invent();
+    case1_torn_read_denies_before_stamp();
+    case2_stable_reads_unchanged();
+    case3_soft_off_no_extra_branch();
+    case4_source_cite_and_no_invent();
     return g_failed ? 1 : 0;
 }
 
@@ -3030,127 +3031,127 @@ int run_test_require_effect_auto_isolation() {
     ac5_existing_prims_gain_isolation();
     ac6_source_and_gate();
     std::println("\n=== Issue #2658: require_effect ref_tenant gate ===");
-    ac2658_1_foreign_ref_tenant_isolation_deny();
-    ac2658_2_matching_ref_tenant_allows();
-    ac2658_3_zero_ref_tenant_unchanged();
-    ac2658_4_production_path_source_cite();
-    ac2658_5_se_mid_unchanged();
-    ac2658_6_source_and_coverage();
+    case1_foreign_ref_tenant_isolation_deny();
+    case2_matching_ref_tenant_allows();
+    case3_zero_ref_tenant_unchanged();
+    case4_production_path_source_cite();
+    case5_se_mid_unchanged();
+    case6_source_and_coverage();
     std::println("\n=== Issue #2689: require_effect_on_ref coverage ===");
-    ac2689_1_inventory_stable_node_ref_paths();
-    ac2689_5_linter_self_test();
-    ac2689_6_source_and_no_design_doc();
+    case1_inventory_stable_node_ref_paths();
+    case5_linter_self_test();
+    case6_source_and_no_design_doc();
     std::println("\n=== Issue #2706: sole public require_effect gate ===");
-    ac2706_1_inventory_require_effect_only();
-    ac2706_2_private_and_linter();
-    ac2706_5_query_surface();
-    ac2706_6_source_cite();
+    case1_inventory_require_effect_only();
+    case2_private_and_linter();
+    case5_query_surface();
+    case6_source_cite();
     std::println("\n=== Issue #2839: NodeId for_node_id residual ===");
-    ac2839_1_node_id_helper_and_inventory();
-    ac2839_1b_for_node_id_allow_then_deny();
-    ac2839_2_for_node_id_restricted_unset_denies();
-    ac2839_6_linter_and_no_invent();
+    case1_node_id_helper_and_inventory();
+    case1b_for_node_id_allow_then_deny();
+    node_id_helper_case2_for_node_id_restricted_unset_denies();
+    node_id_helper_case6_linter_and_no_invent();
     std::println("\n=== Issue #2881: residual NodeId-only workspace coverage ===");
-    ac2881_1_residual_scope_expanded();
-    ac2881_2_residual_exempt_ops_documented();
-    ac2881_3_inventory_constants_wired();
-    ac2881_4_cross_source_cite();
-    ac2881_5_linter_self_test_and_no_invent();
+    case1_residual_scope_expanded();
+    case2_residual_exempt_ops_documented();
+    case3_inventory_constants_wired();
+    case4_cross_source_cite();
+    case5_linter_self_test_and_no_invent();
     std::println("\n=== Issue #3836: shell/command-output require_effect(Exec) ===");
-    ac3836_1_shell_command_output_require_effect();
-    ac3836_2_restricted_no_exec_denies();
-    ac3836_3_soft_off_deny_exec_contract();
-    ac3836_4_exempt_inventory_and_no_invent();
+    case1_shell_command_output_require_effect();
+    case2_restricted_no_exec_denies();
+    case3_soft_off_deny_exec_contract();
+    case4_exempt_inventory_and_no_invent();
     std::println("\n=== Issue #2942: NodeId side-effect mandate ===");
-    ac2942_1_add_mutate_uses_mandated_helpers();
-    ac2942_2_for_node_id_restricted_unset_denies();
-    ac2942_3_on_ref_foreign_tenant_denies();
-    ac2942_4_soft_off_unchanged();
-    ac2942_5_schema_and_lineage();
-    ac2942_6_linter_and_no_invent();
+    case1_add_mutate_uses_mandated_helpers();
+    case2_for_node_id_restricted_unset_denies();
+    case3_on_ref_foreign_tenant_denies();
+    case4_soft_off_unchanged();
+    case5_schema_and_lineage();
+    case6_linter_and_no_invent();
     std::println("\n=== Issue #3526: 3-arg require_effect default ref_tenant=0 ===");
-    ac3526_1_linter_flags_three_arg_probe();
-    ac3526_2_linter_passes_for_node_id_probe_and_production();
-    ac3526_3_three_arg_node_id_restricted_denies();
-    ac3526_4_occupancy_three_arg_denies();
-    ac3526_5_soft_off_three_arg_allows();
-    ac3526_6_source_cite_and_no_invent();
+    case1_linter_flags_three_arg_probe();
+    case2_linter_passes_for_node_id_probe_and_production();
+    case3_three_arg_node_id_restricted_denies();
+    case4_occupancy_three_arg_denies();
+    case5_soft_off_three_arg_allows();
+    occupancy_three_arg_case6_source_cite_and_no_invent();
     std::println("\n=== Issue #3296: require_effect mid SSOT cascade ===");
-    ac3296_1_typed_mid_ssot_first();
-    ac3296_2_steal_clear_join();
-    ac3296_3_soft_off_zero_cost();
-    ac3296_4_audit_join_source_cite();
-    ac3296_5_linter_and_no_invent();
+    case1_typed_mid_ssot_first();
+    case2_steal_clear_join();
+    case3_soft_off_zero_cost();
+    case4_audit_join_source_cite();
+    case5_linter_and_no_invent();
     std::println("\n=== Issue #3365: Restricted + MT unstamped-ref deny ===");
-    ac3365_1_restricted_mt_unstamped_denies();
-    ac3365_2_correct_stamp_allows();
-    ac3365_3_single_tenant_restricted_allows();
-    ac3365_4_soft_off_zero_cost();
-    ac3365_5_strict_unstamped_denies();
-    ac3365_6_source_cite_and_no_invent();
+    case1_restricted_mt_unstamped_denies();
+    case2_correct_stamp_allows();
+    case3_single_tenant_restricted_allows();
+    case4_soft_off_zero_cost();
+    case5_strict_unstamped_denies();
+    correct_stamp_allows_case6_source_cite_and_no_invent();
     std::println("\n=== Issue #3415: occupancy NodeId foreign-stamp isolation ===");
-    ac3415_1_occupancy_foreign_stamp_denies();
-    ac3415_2_on_ref_foreign_still_denies();
-    ac3415_3_same_tenant_stamped_allows();
-    ac3415_4_soft_and_single_tenant_unchanged();
-    ac3415_5_no_grant_denies();
-    ac3415_6_source_cite_and_no_invent();
-    ac3415_7_packed_resolve_keeps_stamp();
+    case1_occupancy_foreign_stamp_denies();
+    case2_on_ref_foreign_still_denies();
+    case3_same_tenant_stamped_allows();
+    case4_soft_and_single_tenant_unchanged();
+    case5_no_grant_denies();
+    same_tenant_stamped_case6_source_cite_and_no_invent();
+    case7_packed_resolve_keeps_stamp();
     std::println("\n=== Issue #3629: occupancy ring — single-slot evict window closed ===");
-    ac3629_1_interleaved_stamp_keeps_occupancy();
-    ac3629_2_chaos_interleaved_nodes();
-    ac3629_3_seqlock_hammer_and_reset();
-    ac3629_4_source_cite_and_no_invent();
+    case1_interleaved_stamp_keeps_occupancy();
+    case2_chaos_interleaved_nodes();
+    case3_seqlock_hammer_and_reset();
+    chaos_interleaved_nodes_case4_source_cite_and_no_invent();
 
     // Issue #3641: occupancy same-slot collision fail-closed.
-    ac3641_1_same_slot_collision_fail_closed();
-    ac3641_2_non_same_slot_still_denies();
-    ac3641_3_no_owner_flip_via_stamp_stable_ref();
-    ac3641_4_soft_off_zero_storage();
-    ac3641_5_deny_audit_join_se_typed();
-    ac3641_6_source_cite_and_no_invent();
+    case1_same_slot_collision_fail_closed();
+    case2_non_same_slot_still_denies();
+    case3_no_owner_flip_via_stamp_stable_ref();
+    case4_soft_off_zero_storage();
+    case5_deny_audit_join_se_typed();
+    deny_audit_join_case6_source_cite_and_no_invent();
     std::println("\n=== Issue #3724: occupancy note only after allow ===");
-    ac3724_1_query_root_deny_does_not_occupy();
-    ac3724_2_owner_not_isolation_denied_after_a_deny();
-    ac3724_3_export_ref_still_occupies();
-    ac3724_4_collision_fail_closed_intact();
-    ac3724_5_soft_source_and_no_invent();
+    case1_query_root_deny_does_not_occupy();
+    case2_owner_not_isolation_denied_after_a_deny();
+    case3_export_ref_still_occupies();
+    case4_collision_fail_closed_intact();
+    case5_soft_source_and_no_invent();
     std::println("\n=== Issue #3630: undeclared multi-tenant autodetect ===");
-    ac3630_1_detection_arms_idempotent();
-    ac3630_2_fences_on_after_autodetect();
-    ac3630_3_no_false_arm_single_principal();
-    ac3630_4_off_and_optout();
-    ac3630_5_source_cite_and_no_invent();
+    case1_detection_arms_idempotent();
+    case2_fences_on_after_autodetect();
+    case3_no_false_arm_single_principal();
+    case4_off_and_optout();
+    case5_source_cite_and_no_invent();
     std::println("\n=== Issue #3640: add_mutate gate single spine (wrap != tenant) ===");
-    ac3640_gate_single_spine_source_cite();
+    gate_single_spine_source_cite();
     std::println("\n=== Issue #3773: on_ref stale gen/COW freshness ===");
-    ac3773_1_restricted_stale_ref_denies_before_effect();
-    ac3773_2_fresh_stamped_ref_still_passes();
-    ac3773_3_soft_off_skips_freshness_gate();
-    ac3773_4_source_cite_and_no_invent();
+    case1_restricted_stale_ref_denies_before_effect();
+    case2_fresh_stamped_ref_still_passes();
+    case3_soft_off_skips_freshness_gate();
+    fresh_stamped_ref_case4_source_cite_and_no_invent();
     std::println("\n=== Issue #4039: collision borrow is not ownership; principal-0 gate deny ===");
-    ac4039_1_same_tenant_collision_denies();
-    ac4039_2_exact_stamp_allows();
-    ac4039_3_true_miss_caller_stamp_allows();
-    ac4039_4_principal_zero_gate_denies();
-    ac4039_5_soft_off_gate_unchanged();
-    ac4039_6_source_cite_and_no_invent();
+    case1_same_tenant_collision_denies();
+    case2_exact_stamp_allows();
+    case3_true_miss_caller_stamp_allows();
+    case4_principal_zero_gate_denies();
+    case5_soft_off_gate_unchanged();
+    case6_source_cite_and_no_invent();
     std::println("\n=== Issue #4051: occupancy seqlock torn read is Uncertain ===\n");
-    ac4051_1_torn_read_denies_before_stamp();
-    ac4051_2_stable_reads_unchanged();
-    ac4051_3_soft_off_no_extra_branch();
-    ac4051_4_source_cite_and_no_invent();
+    case1_torn_read_denies_before_stamp();
+    case2_stable_reads_unchanged();
+    case3_soft_off_no_extra_branch();
+    case4_source_cite_and_no_invent();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
 
 int run_test_occupancy_deny_path() {
     std::println("=== Issue #3724: occupancy note only after allow ===");
-    ac3724_1_query_root_deny_does_not_occupy();
-    ac3724_2_owner_not_isolation_denied_after_a_deny();
-    ac3724_3_export_ref_still_occupies();
-    ac3724_4_collision_fail_closed_intact();
-    ac3724_5_soft_source_and_no_invent();
+    case1_query_root_deny_does_not_occupy();
+    case2_owner_not_isolation_denied_after_a_deny();
+    case3_export_ref_still_occupies();
+    case4_collision_fail_closed_intact();
+    case5_soft_source_and_no_invent();
     return aura::test::g_failed ? 1 : 0;
 }
 
@@ -3158,11 +3159,11 @@ int run_test_occupancy_deny_path() {
 // full run_test_require_effect_auto_isolation also includes the same ACs).
 int run_test_require_effect_on_ref_stale() {
     std::println("=== Issue #3773: on_ref stale gen/COW freshness ===");
-    ac3773_1_restricted_stale_ref_denies_before_effect();
-    ac3773_2_fresh_stamped_ref_still_passes();
-    ac3773_3_soft_off_skips_freshness_gate();
-    ac3773_4_source_cite_and_no_invent();
-    ac3993_source_cite();
+    case1_restricted_stale_ref_denies_before_effect();
+    case2_fresh_stamped_ref_still_passes();
+    case3_soft_off_skips_freshness_gate();
+    fresh_stamped_ref_case4_source_cite_and_no_invent();
+    source_cite();
     return aura::test::g_failed ? 1 : 0;
 }
 
@@ -3180,10 +3181,10 @@ int run_test_require_effect_on_ref_stale() {
 
 namespace {
 
-constexpr std::uint16_t k4642None = aura::compiler::security::kEffectNone;
-constexpr std::uint16_t k4642Read = aura::compiler::security::kEffectRead;
-constexpr std::uint16_t k4642Network = aura::compiler::security::kEffectNetwork;
-constexpr std::uint16_t k4642WriteExec = static_cast<std::uint16_t>(
+constexpr std::uint16_t kNone = aura::compiler::security::kEffectNone;
+constexpr std::uint16_t kRead = aura::compiler::security::kEffectRead;
+constexpr std::uint16_t kNetwork = aura::compiler::security::kEffectNetwork;
+constexpr std::uint16_t kWriteExec = static_cast<std::uint16_t>(
     aura::compiler::security::kEffectWrite | aura::compiler::security::kEffectExec);
 
 // Mint a tenant-stamped string slot (the #4428 owner record = tenant + 1).
@@ -3259,7 +3260,7 @@ static std::size_t count_between(const std::string& src, std::string_view needle
 
 // AC1: the #4428 in-range fence denies a foreign stamp at every one of the
 // six ops and the IsolationDeny rows carry those ops (#4559 helper shape).
-static void ac4642_1_fence_denies_foreign_stamp_at_every_op() {
+static void case1_fence_denies_foreign_stamp_at_every_op() {
     std::println("\n--- #4642 AC1: the in-range fence denies the foreign stamp ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3272,17 +3273,17 @@ static void ac4642_1_fence_denies_foreign_stamp_at_every_op() {
     const auto seq0 = current_seq();
     {
         Evaluator::TenantScope t9(ev, 9);
-        CHECK(!ev.inrange_string_tenant_allows(sidx, k4642None, "eval"),
+        CHECK(!ev.inrange_string_tenant_allows(sidx, kNone, "eval"),
               "AC1: the eval op denies the foreign stamp");
-        CHECK(!ev.inrange_string_tenant_allows(sidx, k4642WriteExec, "git-diff"),
+        CHECK(!ev.inrange_string_tenant_allows(sidx, kWriteExec, "git-diff"),
               "AC1: the git-diff op denies the foreign stamp");
-        CHECK(!ev.inrange_string_tenant_allows(sidx, k4642WriteExec, "git-commit"),
+        CHECK(!ev.inrange_string_tenant_allows(sidx, kWriteExec, "git-commit"),
               "AC1: the git-commit op denies the foreign stamp");
-        CHECK(!ev.inrange_string_tenant_allows(sidx, k4642WriteExec, "git-stage"),
+        CHECK(!ev.inrange_string_tenant_allows(sidx, kWriteExec, "git-stage"),
               "AC1: the git-stage op denies the foreign stamp");
-        CHECK(!ev.inrange_string_tenant_allows(sidx, k4642None, "getenv"),
+        CHECK(!ev.inrange_string_tenant_allows(sidx, kNone, "getenv"),
               "AC1: the getenv op denies the foreign stamp");
-        CHECK(!ev.inrange_string_tenant_allows(sidx, k4642Network, "tcp-connect"),
+        CHECK(!ev.inrange_string_tenant_allows(sidx, kNetwork, "tcp-connect"),
               "AC1: the tcp-connect op denies the foreign stamp");
     }
     CHECK(fence_row(seq0, "eval"), "AC1: an eval IsolationDeny row was emitted");
@@ -3292,7 +3293,7 @@ static void ac4642_1_fence_denies_foreign_stamp_at_every_op() {
 
 // AC2: eval must not parse and must not eval_flat - the top env stays
 // unchanged and the call returns a primitive error.
-static void ac4642_2_eval_denies_foreign_stamp() {
+static void case2_eval_denies_foreign_stamp() {
     std::println("\n--- #4642 AC2: eval does not parse a foreign program ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3324,7 +3325,7 @@ static void ac4642_2_eval_denies_foreign_stamp() {
 
 // AC3: getenv must not call ::getenv on a foreign stamped name - the env
 // value stays unread and the io error shape stays reserved for io-read.
-static void ac4642_3_getenv_denies_foreign_stamp() {
+static void case3_getenv_denies_foreign_stamp() {
     std::println("\n--- #4642 AC3: getenv does not read a foreign env name ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3341,7 +3342,7 @@ static void ac4642_3_getenv_denies_foreign_stamp() {
         // The io-read fence runs first: hand tenant 9 the Read grant so the
         // in-range fence (not the capability gate) is what denies.
         const auto me = current_mutation_epoch();
-        ev.grant_effect_capability(9, "io-read-4642-ac3", k4642Read, me == 0 ? 1 : me);
+        ev.grant_effect_capability(9, "io-read-4642-ac3", kRead, me == 0 ? 1 : me);
         io_read_held = ev.has_capability(aura::compiler::security::kCapIoRead);
         const auto r = (*getenv_prim)({aura::compiler::types::make_string(sidx)});
         CHECK(!aura::compiler::types::is_string(r),
@@ -3358,7 +3359,7 @@ static void ac4642_3_getenv_denies_foreign_stamp() {
 
 // AC4: tcp-connect must not getaddrinfo and must not socket on a foreign
 // stamped host.
-static void ac4642_4_tcp_connect_denies_foreign_stamp() {
+static void case4_tcp_connect_denies_foreign_stamp() {
     std::println("\n--- #4642 AC4: tcp-connect does not resolve a foreign host ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3384,7 +3385,7 @@ static void ac4642_4_tcp_connect_denies_foreign_stamp() {
 
 // AC5: git-diff compares its operand against the constant "staged" - the
 // one-bit oracle on a foreign stamped operand is closed.
-static void ac4642_5_git_diff_oracle_denies_foreign_stamp() {
+static void case5_git_diff_oracle_denies_foreign_stamp() {
     std::println("\n--- #4642 AC5: git-diff does not compare a foreign operand ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3419,7 +3420,7 @@ static void ac4642_5_git_diff_oracle_denies_foreign_stamp() {
 // message / path. The tenant exec jail (#4381) runs before the copy, so on
 // a host without the Landlock jail the jail denies first - both paths are
 // fail-closed and neither reaches git.
-static void ac4642_6_git_commit_and_stage_deny_foreign_stamp() {
+static void case6_git_commit_and_stage_deny_foreign_stamp() {
     std::println("\n--- #4642 AC6: git-commit / git-stage do not fork ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3434,9 +3435,8 @@ static void ac4642_6_git_commit_and_stage_deny_foreign_stamp() {
     ev.set_capability_tenant_id(9);
     {
         const auto me = current_mutation_epoch();
-        ev.grant_effect_capability(9, "git-4642-ac6",
-                                   static_cast<std::uint16_t>(k4642WriteExec | k4642Network),
-                                   me == 0 ? 1 : me);
+        ev.grant_effect_capability(
+            9, "git-4642-ac6", static_cast<std::uint16_t>(kWriteExec | kNetwork), me == 0 ? 1 : me);
     }
     ev.set_effect_sandbox_mode(1); // Restricted
     const auto msg_idx = mint_stamped(ev, 7, "tenant-7 commit message");
@@ -3482,7 +3482,7 @@ static void ac4642_6_git_commit_and_stage_deny_foreign_stamp() {
 // AC7: no over-deny - the owner keeps its own string, a Soft / Off face
 // stays permissive, a single-tenant Restricted face stays permissive and an
 // out-of-range (short stamp array) index stays on the historical allow path.
-static void ac4642_7_owner_and_legacy_faces_stay_allow() {
+static void case7_owner_and_legacy_faces_stay_allow() {
     std::println("\n--- #4642 AC7: owner and legacy faces stay allow ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -3492,19 +3492,19 @@ static void ac4642_7_owner_and_legacy_faces_stay_allow() {
     const auto sidx = mint_stamped(ev, 7, "tenant-7 secret");
     {
         Evaluator::TenantScope t7(ev, 7);
-        CHECK(ev.inrange_string_tenant_allows(sidx, k4642None, "eval"),
+        CHECK(ev.inrange_string_tenant_allows(sidx, kNone, "eval"),
               "AC7: the owner keeps its own stamped string");
     }
     {
         Evaluator::TenantScope t9(ev, 9);
-        CHECK(ev.inrange_string_tenant_allows(sidx + 4096, k4642None, "eval"),
+        CHECK(ev.inrange_string_tenant_allows(sidx + 4096, kNone, "eval"),
               "AC7: a short stamp array (out-of-range slot) stays allow");
     }
     // Soft / Off face: the fence never arms.
     ev.set_effect_sandbox_mode(0);
     {
         Evaluator::TenantScope t9(ev, 9);
-        CHECK(ev.inrange_string_tenant_allows(sidx, k4642None, "eval"),
+        CHECK(ev.inrange_string_tenant_allows(sidx, kNone, "eval"),
               "AC7: Soft / Off stays allow (the fence is not armed)");
     }
     // Single-tenant Restricted: no multi-tenant face, so the fence is off.
@@ -3512,7 +3512,7 @@ static void ac4642_7_owner_and_legacy_faces_stay_allow() {
     ev.set_effect_sandbox_mode(1);
     {
         Evaluator::TenantScope t9(ev, 9);
-        CHECK(ev.inrange_string_tenant_allows(sidx, k4642None, "eval"),
+        CHECK(ev.inrange_string_tenant_allows(sidx, kNone, "eval"),
               "AC7: single-tenant Restricted stays allow (no multi-tenant face)");
     }
     aura::core::provenance::set_multi_tenant_env_active(false);
@@ -3520,7 +3520,7 @@ static void ac4642_7_owner_and_legacy_faces_stay_allow() {
 
 // AC8: source-cite - the fence call precedes the copy at all six sites,
 // no new Effect bit and no second require_effect.
-static void ac4642_8_source_cite_and_no_invent() {
+static void case8_source_cite_and_no_invent() {
     std::println("\n--- #4642 AC8: source-cite + no invent ---");
     const auto io = read_file("src/compiler/evaluator_primitives_io.cpp");
     const auto ev_src = read_file("src/compiler/evaluator_primitives_eval.cpp");
@@ -3571,22 +3571,22 @@ static void ac4642_8_source_cite_and_no_invent() {
 
 int run_test_require_effect_three_arg_default() {
     std::println("=== Issue #3526: 3-arg require_effect default ref_tenant=0 ===");
-    ac3526_1_linter_flags_three_arg_probe();
-    ac3526_2_linter_passes_for_node_id_probe_and_production();
-    ac3526_3_three_arg_node_id_restricted_denies();
-    ac3526_4_occupancy_three_arg_denies();
-    ac3526_5_soft_off_three_arg_allows();
-    ac3526_6_source_cite_and_no_invent();
+    case1_linter_flags_three_arg_probe();
+    case2_linter_passes_for_node_id_probe_and_production();
+    case3_three_arg_node_id_restricted_denies();
+    case4_occupancy_three_arg_denies();
+    case5_soft_off_three_arg_allows();
+    occupancy_three_arg_case6_source_cite_and_no_invent();
     std::println(
         "\n=== Issue #4642: cross-tenant string sinks that skipped the in-range fence ===");
-    ac4642_1_fence_denies_foreign_stamp_at_every_op();
-    ac4642_2_eval_denies_foreign_stamp();
-    ac4642_3_getenv_denies_foreign_stamp();
-    ac4642_4_tcp_connect_denies_foreign_stamp();
-    ac4642_5_git_diff_oracle_denies_foreign_stamp();
-    ac4642_6_git_commit_and_stage_deny_foreign_stamp();
-    ac4642_7_owner_and_legacy_faces_stay_allow();
-    ac4642_8_source_cite_and_no_invent();
+    case1_fence_denies_foreign_stamp_at_every_op();
+    case2_eval_denies_foreign_stamp();
+    case3_getenv_denies_foreign_stamp();
+    case4_tcp_connect_denies_foreign_stamp();
+    case5_git_diff_oracle_denies_foreign_stamp();
+    case6_git_commit_and_stage_deny_foreign_stamp();
+    case7_owner_and_legacy_faces_stay_allow();
+    case8_source_cite_and_no_invent();
     // Leave the shared process face as the batch found it.
     reset_all();
     return aura::test::g_failed ? 1 : 0;

@@ -1293,10 +1293,11 @@ static void case3_recycled_slot_never_rebound() {
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
     open_production_session(cs);
-    CHECK(cs.eval("(set-code \"(define w4106 (lambda (x) 3))\")").has_value(),
+    CHECK(cs.eval("(set-code \"(define query_workspace_text (lambda (x) 3))\")").has_value(),
           "4106 AC3: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4106 AC3: eval");
-    CHECK(cs.eval("(define qr4106w (query :find \"w4106\" :as-query-result #t))").has_value(),
+    CHECK(cs.eval("(define qr4106w (query :find \"query_workspace_text\" :as-query-result #t))")
+              .has_value(),
           "4106 AC3: bind hash");
     CHECK(cs.eval("(define p4106w (query :as-stable-ref qr4106w))").has_value(),
           "4106 AC3: pack v2");

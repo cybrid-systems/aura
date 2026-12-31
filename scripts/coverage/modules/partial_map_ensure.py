@@ -81,7 +81,7 @@ def main() -> int:
     # AC4
     must("Issue #3068", "AC4 dirty", dirty)
     must("prepare_source_to_ir_map_for_partial_", "AC4 dirty prepare", dirty)
-    must("ac3068_relower_recovers_or_full", "AC4 recover suite", rec)
+    must("relower_recovers_or_full", "AC4 recover suite", rec)
     must("inject_source_to_ir_map_drop_instr_loc_for_test", "AC4 recover AC2", rec)
     must("Issue #3068", "AC4 cascade skip", skip)
     must("check_domain_misc", "AC4 build", wired_text)

@@ -99,12 +99,12 @@ def main() -> int:
     # AC2 SSOT
     must("linear_fast_path_ok", "AC2 SSOT", tma)
     must("g_rehydrate_miss_invalidate_gen", "AC2 reuse gen", tma)
-    must("ac3171_1_prod_clear_blocks_elide", "AC2 test", persist)
+    must("case1_prod_clear_blocks_elide", "AC2 test", persist)
     must("3171 AC1: Move/Drop cannot skip", "AC2 elide", persist)
 
     # AC3 Soft
     must("Soft already returned above", "AC3 cite", efm)
-    must("ac3171_2_soft_zero_extra", "AC3 test", persist)
+    must("case2_soft_zero_extra", "AC3 test", persist)
     must("3171 AC2: no gen bump", "AC3 gen", persist)
 
     # AC4 reuse + no new public query
@@ -120,7 +120,7 @@ def main() -> int:
     # AC5 / AC6 tests + wire
     must("hermetic_clear_and_invalidate", "AC5 escape", esc)
     must("restamp_sites_clear", "AC5 steal-clear", steal)
-    must("ac3171_health_schema", "AC5 health", health)
+    must("clear_on_restamp_health_schema", "AC5 health", health)
     must("check_domain_compiler", "AC6 build", wired_text)
     must("check_domain_compiler.py", "AC6 cmd", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3171.cpp").is_file():

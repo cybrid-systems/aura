@@ -149,11 +149,11 @@ def main() -> int:
 
     # -- AC5: test home + no new test file / design doc --
     for fn in (
-        "test_ac4112_1_foreign_occupancy_handoff_denied",
-        "test_ac4112_2_no_wash_on_foreign_same_tenant_ok",
-        "test_ac4112_3_soft_zero_extra_consult",
-        "test_ac4112_4_orch_bare_id_refused_counters_reused",
-        "test_ac4112_5_source_cite",
+        "test_1_foreign_occupancy_handoff_denied",
+        "test_2_no_wash_on_foreign_same_tenant_ok",
+        "apply_dev_audit_test_ac_3_soft_zero_extra_consult",
+        "test_4_orch_bare_id_refused_counters_reused",
+        "test_5_source_cite",
     ):
         if fn not in test_src:
             fails.append(f"AC5: test_query_result_full_provenance.cpp missing {fn}")

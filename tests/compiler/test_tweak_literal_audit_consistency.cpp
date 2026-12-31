@@ -323,9 +323,9 @@ int run_test_tweak_literal_audit_consistency() {
     }
 
     // ── #3601 AC1: lockless batch deny emits joinable MacroHygiene SE ──
-    std::string mid3601;
-    std::string tenant3601;
-    std::string fiber3601;
+    std::string lockless_deny_mutation_id_text;
+    std::string lockless_deny_tenant_text;
+    std::string lockless_deny_fiber_text;
     {
         std::println("\n--- #3601 AC1: lockless tweak deny joins pinned batch mid ---");
         CompilerService cs;
@@ -368,18 +368,18 @@ int run_test_tweak_literal_audit_consistency() {
         for (const auto& r : rows) {
             const auto m = field_u64(r, "mutation_id");
             CHECK(m != 0, "#3601 AC1: row carries nonzero mutation_id");
-            if (mid3601.empty()) {
-                mid3601 = row_field(r, "mutation_id");
-                tenant3601 = row_field(r, "tenant");
-                fiber3601 = row_field(r, "fiber");
+            if (lockless_deny_mutation_id_text.empty()) {
+                lockless_deny_mutation_id_text = row_field(r, "mutation_id");
+                lockless_deny_tenant_text = row_field(r, "tenant");
+                lockless_deny_fiber_text = row_field(r, "fiber");
             }
-            CHECK(row_field(r, "mutation_id") == mid3601,
+            CHECK(row_field(r, "mutation_id") == lockless_deny_mutation_id_text,
                   "#3601 AC1: deny rows share one mid (#3066 join)");
         }
     }
 
     // ── #3601 AC2: query:security-audit joins by mid + stable reason ──
-    if (!mid3601.empty()) {
+    if (!lockless_deny_mutation_id_text.empty()) {
         std::println("\n--- #3601 AC2: mid+reason join face ---");
         // query:security-audit (the Agent surface this AC mirrors) filters
         // the durable rows by mid + reason. The prim itself is not on the
@@ -389,7 +389,7 @@ int run_test_tweak_literal_audit_consistency() {
         // (#2075/#3054).
         std::size_t hits = 0;
         for (const auto& r : new_hygiene_deny_rows(0))
-            if (row_field(r, "mutation_id") == mid3601)
+            if (row_field(r, "mutation_id") == lockless_deny_mutation_id_text)
                 ++hits;
         CHECK(hits >= 1, "#3601 AC2: filter by mid+reason returns the deny row");
     }

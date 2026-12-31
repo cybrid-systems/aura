@@ -162,11 +162,11 @@ def main() -> int:
     for test_path in TEST_DIR.glob("test_*.cpp"):
         test_text = test_path.read_text(encoding="utf-8", errors="replace")
         for ac_fn in (
-            "ac2631_spawn_child_hierarchy",
-            "ac2631_cancel_top_down_propagates",
-            "ac2631_mvp_linter_still_green",
-            "ac2631_query_surface_schema",
-            "ac2631_source_and_readme",
+            "spawn_child_hierarchy",
+            "cancel_top_down_propagates",
+            "mvp_linter_still_green",
+            "query_surface_schema",
+            "source_and_readme",
         ):
             if ac_fn in test_text:
                 found_test = True
@@ -174,7 +174,7 @@ def main() -> int:
         any_ac_hit = False
         for test_path in TEST_DIR.glob("test_*.cpp"):
             test_text = test_path.read_text(encoding="utf-8", errors="replace")
-            if "ac2631_" in test_text:
+            if "cancel_top_down_propagates" in test_text:
                 any_ac_hit = True
                 break
         if not any_ac_hit:
@@ -272,11 +272,11 @@ def self_test() -> int:
 
         good_test = tmp / "test.cpp"
         good_test.write_text(
-            "static void ac2631_spawn_child_hierarchy() {}\n"
-            "static void ac2631_cancel_top_down_propagates() {}\n"
-            "static void ac2631_mvp_linter_still_green() {}\n"
-            "static void ac2631_query_surface_schema() {}\n"
-            "static void ac2631_source_and_readme() {}\n"
+            "static void spawn_child_hierarchy() {}\n"
+            "static void cancel_top_down_propagates() {}\n"
+            "static void mvp_linter_still_green() {}\n"
+            "static void query_surface_schema() {}\n"
+            "static void source_and_readme() {}\n"
             "int main() { return 0; }\n",
             encoding="utf-8",
         )

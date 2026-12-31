@@ -324,7 +324,7 @@ static void ac_source_cite() {
 // AC8: cross-pool clone under force-hygienic re-stamps schema_cache
 // against the target env (cleared to 0) while the source keeps its own.
 // #3340: cloned-node provenance is also zeroed (source preserved).
-static void ac3278_cross_pool_schema_restamp() {
+static void cross_pool_schema_restamp() {
     std::println("\n--- AC8: #3278/#3340 cross-pool schema_cache + provenance re-stamp ---");
     SandboxStrictGuard guard;
     aura_test_set_macro_expand_sandbox_strict(1); // force-hygienic gate
@@ -363,7 +363,7 @@ static void ac3278_cross_pool_schema_restamp() {
 // AC9: same-pool cross-flat under force-hygienic zeros schema_cache +
 // provenance (#3980 — per-flat table keys). Soft (!production,
 // strict=0) keeps the copy: zero-cost contract unchanged.
-static void ac3278_same_pool_and_soft_keep_copy() {
+static void same_pool_and_soft_keep_copy() {
     std::println("\n--- AC9: #3278/#3340/#3980 same-pool production zeros; Soft keeps copy ---");
     SandboxStrictGuard guard;
     aura_test_set_macro_expand_sandbox_strict(1); // force-hygienic ON
@@ -421,7 +421,7 @@ static void ac3278_same_pool_and_soft_keep_copy() {
 // violation counter + clear it (0 = re-infer in target env).
 // #3340: leftover provenance planted after clone is zeroed on re-run
 // (prefer 0 over table transplant; no new counter).
-static void ac3278_drift_fail_closed() {
+static void drift_fail_closed() {
     std::println(
         "\n--- AC10: #3278/#3340 drift fail-closed (OOB schema + leftover provenance) ---");
     SandboxStrictGuard guard;
@@ -445,8 +445,8 @@ static void ac3278_drift_fail_closed() {
     // Simulate a concurrent densify/steal interleave: a non-homologous
     // OOB schema id + leftover provenance index land on the cloned
     // node after the re-stamp.
-    constexpr std::uint32_t kSchemaIdMax3278 = 1u << 24; // #2859 bound
-    target.set_schema_cache(cloned, kSchemaIdMax3278 + 7u);
+    constexpr std::uint32_t kSchemaIdMaxBound = 1u << 24; // #2859 bound
+    target.set_schema_cache(cloned, kSchemaIdMaxBound + 7u);
     target.set_provenance(cloned, 999u);
     const auto v0 = g_hygiene_violation_in_macro_expand_total.load(std::memory_order_relaxed);
     const auto post = aura_test_cross_flat_expand_consistency(
@@ -461,7 +461,7 @@ static void ac3278_drift_fail_closed() {
 }
 
 // AC11: source-cite + linter + no invent.
-static void ac3278_source_cite() {
+static void source_cite() {
     std::println("\n--- AC11: #3278/#3340 source-cite + linter ---");
     auto src = read_file("src/compiler/macro_expansion.cpp");
     CHECK(src.find("Issue #3278") != std::string::npos, "AC11: runtime cites #3278");
@@ -483,9 +483,10 @@ static void ac3278_source_cite() {
     auto lint = read_file("scripts/coverage/modules/cross_flat_schema_homology.py");
     CHECK(!lint.empty(), "AC11: linter present");
     CHECK(lint.find("3278") != std::string::npos, "AC11: linter cites #3278");
-    auto lint3340 = read_file("scripts/coverage/modules/cross_flat_provenance_homology.py");
-    CHECK(!lint3340.empty(), "AC11: #3340 linter present");
-    CHECK(lint3340.find("3340") != std::string::npos, "AC11: linter cites #3340");
+    auto cross_flat_homology_linter =
+        read_file("scripts/coverage/modules/cross_flat_provenance_homology.py");
+    CHECK(!cross_flat_homology_linter.empty(), "AC11: #3340 linter present");
+    CHECK(cross_flat_homology_linter.find("3340") != std::string::npos, "AC11: linter cites #3340");
     auto bp = read_file("build.py");
     CHECK(bp.find("check_domain_observability.py") != std::string::npos,
           "AC11: build.py wires #3278 linter");
@@ -502,7 +503,7 @@ static void ac3278_source_cite() {
 // Filter the target by MacroIntroduced marker, not leftover source
 // body_id provenance. compact_nodes remaps source slots; a copied
 // body_id integer would join the wrong row.
-static void ac3980_same_pool_densify_zeros() {
+static void same_pool_densify_zeros() {
     std::println("\n--- #3980: same-pool cross-flat clone + source densify ---");
     SandboxStrictGuard guard;
     aura_test_set_macro_expand_sandbox_strict(1);
@@ -548,7 +549,7 @@ static void ac3980_same_pool_densify_zeros() {
 
 // Issue #4249: Restricted via sandbox::set_mode alone (no production_defaults,
 // no g_macro_expand_sandbox_strict) still zeros schema/provenance on cross-flat.
-static void ac4249_sandbox_active_homology() {
+static void sandbox_active_homology() {
     std::println(
         "\n--- #4249 AC: Restricted sandbox-active zeros homology (no production_defaults) ---");
     SandboxStrictGuard guard;
@@ -592,7 +593,7 @@ static void ac4249_sandbox_active_homology() {
 // Issue #4293: production still zeros non-homologous provenance and
 // keeps MacroIntroduced. The zero is an observe-only MacroHygiene row
 // (cross-flat-provenance-zeroed), not a transplanted table index.
-static void ac4293_zero_surfaces_reason() {
+static void zero_surfaces_reason() {
     std::println("\n--- #4293: production zero + cross-flat-provenance-zeroed ---");
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
@@ -651,7 +652,7 @@ static void ac4293_zero_surfaces_reason() {
 
 // Issue #4309: cross-flat production zeros schema/provenance on nodes
 // this clone allocated and leaves the substituted caller argument alone.
-static void ac4309_cross_flat_keeps_caller_arg() {
+static void cross_flat_keeps_caller_arg() {
     std::println("\n--- #4309: cross-flat subst does not zero the caller argument ---");
     SandboxStrictGuard guard;
     aura_test_set_macro_expand_sandbox_strict(1);
@@ -710,7 +711,7 @@ static void ac4309_cross_flat_keeps_caller_arg() {
 // node that actually lists the child (the expansion node), and the
 // caller's edge (parent link / marker / provenance / schema /
 // kMacroExpansion) stays as it was after #4309.
-static void ac4649_expand_keeps_caller_edge() {
+static void expand_keeps_caller_edge() {
     std::println("\n--- #4649: the expand keeps the caller's edge (shared subst argument) ---");
     constexpr auto kExp = static_cast<std::uint8_t>(FlatAST::MacroDirtyReason::kMacroExpansion);
     using aura::compiler::macro_exp::expand_inner_macros;
@@ -937,7 +938,7 @@ static void ac4649_expand_keeps_caller_edge() {
 // its reverse chain never climbs to the live root). The helper must rewrite
 // the live slot, leave the caller's own child slot alone, and preserve the
 // caller's reverse edge (#4309 / #4649 contract).
-static void ac4687_live_slot_helper() {
+static void live_slot_helper() {
     std::println("\n--- #4687: live-slot splice rewrites the live slot, not the caller's ---");
     using aura::compiler::macro_exp::splice_expansion_into_live_slot;
     FlatAST flat;
@@ -993,7 +994,7 @@ static void ac4687_live_slot_helper() {
 // wrote wrap's dead slot, cleared (m)'s reverse edge and returned success,
 // leaving (list (m)) under the live root. The fix descends from the live
 // root and writes (list 1).
-static void ac4687_expand_all_pass2_repro() {
+static void expand_all_pass2_repro() {
     std::println("\n--- #4687: production expand_all on the pass-2 repro state ---");
     using aura::compiler::macro_exp::note_hygiene_last_limit_reason_for_fiber;
     using aura::core::capability::Effect;
@@ -1093,7 +1094,7 @@ static void ac4687_expand_all_pass2_repro() {
 // nodes in the parsed flat), so the compiled pipeline expands the shared
 // subst (m) through the evaluation arm; the value must be the one-element
 // list (1), not the unexpanded (list (m)).
-static void ac4687_service_repro() {
+static void service_repro() {
     std::println("\n--- #4687: CompilerService repro (wrap/gen/m) ---");
     using aura::compiler::types::is_error;
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1111,7 +1112,7 @@ static void ac4687_service_repro() {
 // Issue #4687: both success-splice sites route through the shared
 // live-slot helper; the old parent_of + set_child write is gone. The
 // checkpoint / stable-reason surfaces are untouched.
-static void ac4687_source_both_splice_sites() {
+static void source_both_splice_sites() {
     std::println("\n--- #4687: both success-splice sites use the live-slot helper ---");
     const auto mex = read_file("src/compiler/macro_expansion.cpp");
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -1155,20 +1156,20 @@ int run_test_macro_cross_flat_hygiene() {
     ac_source_cite();
     // Issue #3278: cross-FlatAST schema_cache / StringPool homology.
     // Issue #3340: same hook zeros leftover provenance table indices.
-    ac3278_cross_pool_schema_restamp();
-    ac3278_same_pool_and_soft_keep_copy();
-    ac3278_drift_fail_closed();
-    ac3278_source_cite();
-    ac3980_same_pool_densify_zeros();
-    ac4249_sandbox_active_homology();
-    ac4293_zero_surfaces_reason();
-    ac4309_cross_flat_keeps_caller_arg();
-    ac4649_expand_keeps_caller_edge();
+    cross_pool_schema_restamp();
+    same_pool_and_soft_keep_copy();
+    drift_fail_closed();
+    source_cite();
+    same_pool_densify_zeros();
+    sandbox_active_homology();
+    zero_surfaces_reason();
+    cross_flat_keeps_caller_arg();
+    expand_keeps_caller_edge();
     // Issue #4687: expand_all / reexpand splice the live slot.
-    ac4687_live_slot_helper();
-    ac4687_expand_all_pass2_repro();
-    ac4687_service_repro();
-    ac4687_source_both_splice_sites();
+    live_slot_helper();
+    expand_all_pass2_repro();
+    service_repro();
+    source_both_splice_sites();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

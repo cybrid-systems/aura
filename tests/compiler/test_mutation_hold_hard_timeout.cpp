@@ -243,7 +243,7 @@ static void ac6_query_schema() {
 }
 
 // Issue #3118: production cancel force-unlock + depth clear after restore.
-static void ac3118_source_cite() {
+static void source_cite() {
     std::println("\n--- #3118: source-cite force-release after dual restore ---");
     auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -272,7 +272,7 @@ int run_test_mutation_hold_hard_timeout() {
     ac4_scheduler_hook();
     ac5_ordering();
     ac6_query_schema();
-    ac3118_source_cite();
+    source_cite();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

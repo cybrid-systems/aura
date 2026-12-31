@@ -70,10 +70,10 @@ def main() -> int:
     must("aura_abi_strong_tenant_scope_resume_v", "AC3 self-check", rab)
     if "aura_abi_strong_tenant_scope_resume_v() == 0" not in rab:
         fails.append("AC3: marker check missing in runtime_production_abi.cpp")
-    must("ac3275_1_link_gate_source_cite", "AC5 test", test)
-    must("ac3275_2_production_lock_roundtrip", "AC5 test", test)
-    must("ac3275_3_soft_no_abort_path", "AC5 test", test)
-    must("ac3275_4_linter_and_no_invent", "AC5 test", test)
+    must("case1_link_gate_source_cite", "AC5 test", test)
+    must("case2_production_lock_roundtrip", "AC5 test", test)
+    must("case3_soft_no_abort_path", "AC5 test", test)
+    must("case4_linter_and_no_invent", "AC5 test", test)
     must("check_domain_orch", "AC5 wiring", wired_text)
     if _read("tests/compiler/test_issue_3275.cpp"):
         fails.append("AC5: test_issue_3275.cpp present (forbidden #81967)")

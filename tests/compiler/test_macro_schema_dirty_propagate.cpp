@@ -127,14 +127,18 @@ static void ac2_clone_stamps_dirty_and_provenance() {
 // preserve their own assertions.
 static void ac3_sibling_intact() {
     std::println("\n--- AC3: sibling #2019/#2096 tests intact ---");
-    auto sib2019 = read_file("tests/compiler/test_macro_restamp_after_flat.cpp");
-    auto sib2096 = read_file("tests/compiler/test_macro_intro_restamp.cpp");
-    auto sib2098 = read_file("tests/compiler/test_macro_schema_dirty_propagate.cpp");
-    CHECK(!sib2019.empty(), "sibling #2019 test readable");
-    CHECK(!sib2096.empty(), "sibling #2096 test readable");
-    CHECK(sib2019.find("#2019") != std::string::npos, "sibling #2019 doc-cite preserved");
-    CHECK(sib2096.find("#2096") != std::string::npos, "sibling #2096 doc-cite preserved");
-    CHECK(sib2098.find("#2098") != std::string::npos, "self #2098 doc-cite present");
+    auto println_read_file_sib = read_file("tests/compiler/test_macro_restamp_after_flat.cpp");
+    auto println_read_file_sib_secondary = read_file("tests/compiler/test_macro_intro_restamp.cpp");
+    auto println_read_file_sib_extra =
+        read_file("tests/compiler/test_macro_schema_dirty_propagate.cpp");
+    CHECK(!println_read_file_sib.empty(), "sibling #2019 test readable");
+    CHECK(!println_read_file_sib_secondary.empty(), "sibling #2096 test readable");
+    CHECK(println_read_file_sib.find("#2019") != std::string::npos,
+          "sibling #2019 doc-cite preserved");
+    CHECK(println_read_file_sib_secondary.find("#2096") != std::string::npos,
+          "sibling #2096 doc-cite preserved");
+    CHECK(println_read_file_sib_extra.find("#2098") != std::string::npos,
+          "self #2098 doc-cite present");
 }
 
 // AC4: Mutation interaction — clone → set_child bump_generation →
@@ -212,7 +216,7 @@ static NodeId add_held_arg(FlatAST& flat, StringPool& pool, std::string_view nam
 
 // Issue #4309: in-flat subst keeps the caller argument. Clone-allocated
 // nodes stay MacroIntroduced with kMacroExpansion.
-static void ac4309_inflat_subst_keeps_caller() {
+static void inflat_subst_keeps_caller() {
     std::println("\n--- #4309: in-flat subst does not stamp or reparent the caller ---");
     FlatAST flat;
     StringPool pool;
@@ -261,7 +265,7 @@ static void ac4309_inflat_subst_keeps_caller() {
 }
 
 // Issue #4309: dotted-rest spine is MacroIntroduced; remaining args stay User.
-static void ac4309_dotted_rest_spine_owned() {
+static void dotted_rest_spine_owned() {
     std::println("\n--- #4309: dotted-rest spine owned, remaining args stay User ---");
     FlatAST flat;
     StringPool pool;
@@ -325,7 +329,7 @@ static void ac4309_dotted_rest_spine_owned() {
 }
 
 // Issue #4309: allowed propagate stamps a real child, not a shared caller child.
-static void ac4309_propagate_skips_shared_child() {
+static void propagate_skips_shared_child() {
     std::println("\n--- #4309: propagate does not stamp a shared caller child ---");
     FlatAST flat;
     StringPool pool;
@@ -361,9 +365,9 @@ int main() {
     ac3_sibling_intact();
     ac4_mutation_interaction();
     ac5_query_surface();
-    ac4309_inflat_subst_keeps_caller();
-    ac4309_dotted_rest_spine_owned();
-    ac4309_propagate_skips_shared_child();
+    inflat_subst_keeps_caller();
+    dotted_rest_spine_owned();
+    propagate_skips_shared_child();
     if (g_failed)
         return 1;
     std::println("macro schema dirty propagate (#2098): OK ({} passed)", g_passed);

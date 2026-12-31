@@ -233,11 +233,11 @@ def _check_test_extensions(test_src: str) -> list[str]:
             "(AC1-AC5 should be added near other AC sections)"
         )
     for marker in (
-        "ac3296_1_typed_mid_ssot_first",
-        "ac3296_2_steal_clear_join",
-        "ac3296_3_soft_off_zero_cost",
-        "ac3296_4_audit_join_source_cite",
-        "ac3296_5_linter_and_no_invent",
+        "case1_typed_mid_ssot_first",
+        "case2_steal_clear_join",
+        "case3_soft_off_zero_cost",
+        "case4_audit_join_source_cite",
+        "case5_linter_and_no_invent",
     ):
         if marker not in test_src:
             fails.append(f"test_require_effect_auto_isolation.cpp: missing {marker} function")

@@ -118,7 +118,7 @@ def main() -> int:
         prov,
     )
     must("slot.seq.load(std::memory_order_acquire)", "AC1(#3629) seqlock read fence", prov)
-    must("ac3629", "AC1(#3629) auto-isolation suite", test_req)
+    must("case1_interleaved_stamp_keeps_occupancy", "AC1(#3629) auto-isolation suite", test_req)
     sec.find("bool Evaluator::require_effect_for_node_id")
     # Issue #3641: the consult now carries the same-slot collision-borrow
     # block (occupant tenant → foreign deny) before the on_ref call — the
@@ -177,7 +177,7 @@ def main() -> int:
     must("refuse_foreign_owner", "AC4(#3641) refuse wiring", stamp_body)
 
     # AC5/AC6 — existing suites + no invent / no new query key.
-    must("ac3415", "AC6 auto-isolation", test_req)
+    must("case1_occupancy_foreign_stamp_denies", "AC6 auto-isolation", test_req)
     must("Issue #3415", "AC6 auto-isolation", test_req)
     must("ac3415", "AC6 tenant-isolation", test_iso)
     must("Issue #3415", "AC6 tenant-isolation", test_iso)

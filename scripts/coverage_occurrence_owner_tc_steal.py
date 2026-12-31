@@ -119,9 +119,9 @@ def main() -> int:
 
     # ── AC6: runtime ACs dispatched in the existing suite ───────────────
     for fn in (
-        "ac4252_1_owner_tc_cleared_when_tls_null",
-        "ac4252_2_peer_tls_tc_not_cleared",
-        "ac4252_3_soft_no_extra_and_source_cite",
+        "case1_owner_tc_cleared_when_tls_null",
+        "case2_peer_tls_tc_not_cleared",
+        "case3_soft_no_extra_and_source_cite",
     ):
         must(fn, "AC6 AC defined", t)
         must(fn + "();", "AC6 AC dispatched", t)

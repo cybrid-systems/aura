@@ -211,7 +211,7 @@ static int count_sub(std::string_view hay, std::string_view needle) {
     return n;
 }
 
-struct Cli4460 {
+struct TailExportCli {
     int rc = -1;
     std::string out;
     std::string err;
@@ -221,9 +221,9 @@ struct Cli4460 {
 // e2e harnesses spawn. It runs the same one-pass eval, so an error that
 // escapes a top-level user call must be one located diagnostic + rc 1 there
 // too - not the value formatter's <error> on stdout with rc 0.
-static Cli4460 run_load(const std::string& bin, const std::string& src,
-                        const std::string& assignments) {
-    Cli4460 r;
+static TailExportCli run_load(const std::string& bin, const std::string& src,
+                              const std::string& assignments) {
+    TailExportCli r;
     const char* outp = "/tmp/aura-4750-out.txt";
     const char* errp = "/tmp/aura-4750-err.txt";
     std::string cmd = "timeout 15 env -u AURA_SANDBOX -u AURA_PIPELINE_STRICT -u AURA_PATH "
@@ -246,9 +246,9 @@ static Cli4460 run_load(const std::string& bin, const std::string& src,
     return r;
 }
 
-static Cli4460 run_file(const std::string& bin, const std::string& src,
-                        const std::string& assignments) {
-    Cli4460 r;
+static TailExportCli run_file(const std::string& bin, const std::string& src,
+                              const std::string& assignments) {
+    TailExportCli r;
     const char* outp = "/tmp/aura-4460-out.txt";
     const char* errp = "/tmp/aura-4460-err.txt";
     // Options before NAME=VALUE. Soft face, isolated module path.
@@ -274,7 +274,7 @@ static Cli4460 run_file(const std::string& bin, const std::string& src,
 
 // Issue #4460: a failed require is one located error, later forms run, exit 4.
 // cs.eval still returns an error value so #2570 fail-closed stays a value.
-static void ac4460_failed_require_continues() {
+static void failed_require_continues() {
     std::println("\n--- #4460: failed require continues and exits 4 ---");
     CompilerService cs;
     auto api = cs.eval("(require \"nosuchmod-4460-api\" all:)");
@@ -348,7 +348,7 @@ static void ac4460_failed_require_continues() {
 // error value (#2570). Issue #4497: display/write of an uncaught error
 // value names it on stderr and fails the run (vector-ref names the index
 // and length).
-static void ac4465_escaped_primitive_continues() {
+static void escaped_primitive_continues() {
     std::println("\n--- #4465: escaped primitive error is reported once ---");
     CompilerService cs;
     auto swallowed = cs.eval("(define (id x) x) (id (vector-ref (vector 1 2 3) 5))");
@@ -507,9 +507,9 @@ static void ac4465_escaped_primitive_continues() {
 // Issue #4467: a user procedure, lambda, or named let with the wrong
 // number of arguments is an arity diagnostic at the call. Later forms
 // run once. The default face does not return ().
-static Cli4460 run_file_b(const std::string& bin, const std::string& src,
-                          const std::string& assignments) {
-    Cli4460 r;
+static TailExportCli run_file_b(const std::string& bin, const std::string& src,
+                                const std::string& assignments) {
+    TailExportCli r;
     const char* outp = "/tmp/aura-4467-out.txt";
     const char* errp = "/tmp/aura-4467-err.txt";
     std::string cmd = "timeout 15 env -u AURA_SANDBOX -u AURA_PIPELINE_STRICT -u AURA_PATH "
@@ -532,7 +532,7 @@ static Cli4460 run_file_b(const std::string& bin, const std::string& src,
     return r;
 }
 
-static void ac4467_user_call_arity() {
+static void user_call_arity() {
     std::println("\n--- #4467: user call arity is reported at the call ---");
     const char* prev_sb = std::getenv("AURA_SANDBOX");
     const char* prev_st = std::getenv("AURA_PIPELINE_STRICT");
@@ -722,7 +722,7 @@ static void ac4467_user_call_arity() {
 
 // Issue #4471: later file-mode diagnostics use file lines, and a runtime
 // error resumes after the top-level form that was executing.
-static void ac4471_file_lines_and_resume() {
+static void file_lines_and_resume() {
     std::println("\n--- #4471: file lines and resume after the executing form ---");
     const auto main_src = read_file("src/main.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -842,7 +842,7 @@ static void ac4471_file_lines_and_resume() {
 // Issue #4478: a top-level cannot-call must not re-run earlier forms, and a
 // non-procedure apply must raise (not silently return the callee) on both
 // pipeline faces.
-static void ac4478_top_level_cannot_call() {
+static void top_level_cannot_call() {
     std::println("\n--- #4478: top-level cannot-call resume + no silent apply ---");
     const auto bin = aura_binary_a();
     CHECK(!bin.empty(), "4478: aura binary");
@@ -927,7 +927,7 @@ static void ac4478_top_level_cannot_call() {
 }
 
 // Issue #6101 (v0.3.12 I3): Read-only shared ExportTable views + Copy-on-Shadow.
-static void ac6101_export_table_views_and_shadow() {
+static void export_table_views_and_shadow() {
     std::println("\n--- #6101: ExportTable views + Copy-on-Shadow + prefix + timing ---");
     const std::string dir = "/tmp/aura_test_mod6101";
     std::filesystem::remove_all(dir);
@@ -1008,7 +1008,7 @@ static void ac6101_export_table_views_and_shadow() {
 }
 
 // Issue #6117: ExportViewIndex O(1) 扁平导出视图索引 — 语义、卸载回退、并发与 80 模块微基准
-static void ac6117_export_view_index_semantics() {
+static void export_view_index_semantics() {
     std::println("\n--- #6117: ExportViewIndex shadowing / detached / rebind / concurrency ---");
 
     // 1. 直接验证 Env 导出视图的 shadowing 顺序、前缀优先、传递视图与 gc_module detached 回退
@@ -1242,7 +1242,7 @@ static void ac6117_export_view_index_semantics() {
     }
 }
 
-static void ac6117_bench_80_modules() {
+static void bench_80_modules() {
     std::println("\n--- #6117: 80-module ExportView lookup microbenchmark ---");
     using aura::compiler::Env;
     using aura::compiler::ExportEntry;
@@ -1347,7 +1347,7 @@ static void ac6117_bench_80_modules() {
 }
 
 // Issue #6124: ExportViewIndex 卸载重建、增量追加发布、has_mounted_export_view O(1) 与传递视图去重
-static void ac6124_export_view_index_optimizations() {
+static void export_view_index_optimizations() {
     std::println(
         "\n--- #6124: ExportViewIndex detach rebuild / incremental append / require dedup ---");
     using aura::compiler::Env;
@@ -1496,15 +1496,15 @@ int run_test_module_load_tail_export() {
     ac3_nested_require_fail();
     ac4_source_gate();
     ac5_prim_reexport_math();
-    ac4460_failed_require_continues();
-    ac4465_escaped_primitive_continues();
-    ac4467_user_call_arity();
-    ac4471_file_lines_and_resume();
-    ac4478_top_level_cannot_call();
-    ac6101_export_table_views_and_shadow();
-    ac6117_export_view_index_semantics();
-    ac6117_bench_80_modules();
-    ac6124_export_view_index_optimizations();
+    failed_require_continues();
+    escaped_primitive_continues();
+    user_call_arity();
+    file_lines_and_resume();
+    top_level_cannot_call();
+    export_table_views_and_shadow();
+    export_view_index_semantics();
+    bench_80_modules();
+    export_view_index_optimizations();
     std::println("\n=== #2570: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

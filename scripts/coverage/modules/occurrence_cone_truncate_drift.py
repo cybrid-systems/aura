@@ -160,15 +160,15 @@ def main() -> int:
     # AC6: test file coverage — drift-injection unit test present + main() invokes.
     test_text = _read("tests/compiler/test_partial_cone_commit_gate.cpp")
     for ac_fn in (
-        "ac2672_helper_drift_inject_sets_state",
-        "ac2672_source_and_linter",
+        "helper_drift_inject_sets_state",
+        "source_and_linter",
     ):
         if ac_fn not in test_text:
             failures.append(f"AC6: test missing {ac_fn} function")
     if "run_test_partial_cone_commit_gate" in test_text:
         for ac_fn in (
-            "ac2672_helper_drift_inject_sets_state",
-            "ac2672_source_and_linter",
+            "helper_drift_inject_sets_state",
+            "source_and_linter",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: run_test does not call {ac_fn}()")

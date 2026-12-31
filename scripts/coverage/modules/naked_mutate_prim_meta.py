@@ -79,14 +79,14 @@ def main() -> int:
     must("requires_mutation_guard = !guard_exempt", "AC1 add_mutate stamp", mut)
     must("requires_mutation_guard", "AC1 PrimSpec", scaf)
     must("kNakedMutatePrimMetaIssue = 3197", "AC1 stamp", disp)
-    must("ac3197_1_prim_meta_requires_guard", "AC1 test", t)
+    must("case1_prim_meta_requires_guard", "AC1 test", t)
 
     # AC2
     must("mutate_guard_acquire_token", "AC2 token", mut)
     must("note_mutate_guard_acquire_token", "AC2 note", disp)
     must("naked-mutate", "AC2 kind", mut)
     must("mark_outermost_mutation_failed", "AC2 mark-failed", mut)
-    must("ac3197_2_token_and_fail_closed", "AC2 test", t)
+    must("case2_token_and_fail_closed", "AC2 test", t)
 
     # AC3 — every non-exempt add_mutate has acquire or thin wrapper
     names = ADD_MUTATE_RE.findall(mut)
@@ -112,11 +112,11 @@ def main() -> int:
 
     # AC4
     must("naked_mutate_attempt", "AC4 observe", mut)
-    must("ac3197_4_soft_observe", "AC4 test", t)
+    must("case4_soft_observe", "AC4 test", t)
 
     # AC5 / AC6
     must("check_domain_compiler", "AC5 wiring", wired_text)
-    must("ac3197_5_source_and_linter", "AC5 test", t)
+    must("token_and_fail_case5_source_and_linter", "AC5 test", t)
     if "naked-mutate-prim-meta" in mut or "g_3197_" in mut or "g_3197_" in disp:
         fails.append("AC5: new public query key / g_3197_* counter")
 

@@ -293,7 +293,7 @@ void ac_extra_full_rebuild_fallback() {
 
 // Issue #3068: production workspace relower must recover or force-full
 // after inject — not peel on a stale map.
-void ac3068_relower_recovers_or_full() {
+void relower_recovers_or_full() {
     std::println("\n--- #3068: inject desync → public_relower recovers or force-full ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define m (lambda (x) (+ x 3))) (m 1)\")").has_value(),
@@ -352,7 +352,7 @@ void ac3068_relower_recovers_or_full() {
 }
 
 // ── Issue #3985: Phase-5 densify success must not clean-hit pre-densify map ──
-static void ac3985_densify_success_invalidates_map() {
+static void densify_success_invalidates_map() {
     std::println("\n--- #3985: densify success invalidates IR cache map/content latch ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto svc = aura_test::service_module_source();
@@ -450,8 +450,8 @@ int run_test_source_to_ir_desync_recovery() {
     ac3_wireup_soundness();
     ac4_service_inject_recover();
     ac_extra_full_rebuild_fallback();
-    ac3068_relower_recovers_or_full();
-    ac3985_densify_success_invalidates_map();
+    relower_recovers_or_full();
+    densify_success_invalidates_map();
     std::println("\n=== results: {} passed, {} failed ===\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

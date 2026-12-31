@@ -1307,43 +1307,46 @@ int run_test_security_event_wal_replay() {
         reset_all();
         apply_production_audit_defaults();
         ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
-        const auto dir_4520a = fresh_wal_dir("4520-rotate");
-        CHECK(ev.enable_security_event_wal(dir_4520a.string()), "4520 AC2: enable SE WAL");
+        const auto test_unsetenv_fresh_wal_dir_a = fresh_wal_dir("4520-rotate");
+        CHECK(ev.enable_security_event_wal(test_unsetenv_fresh_wal_dir_a.string()),
+              "4520 AC2: enable SE WAL");
         g_security_event_wal().set_rotate_bytes(sizeof(se_wal_ns::SecurityEventWalRecord) * 4);
         for (std::uint64_t i = 0; i < 80; ++i) {
             (void)se_wal_ns::persist_security_event(SecurityEventKind::EffectAllow, 9, 452000 + i,
                                                     1, kEffectMutate, "fill-4520", "fill", false, 3,
                                                     now_ms());
         }
-        CHECK(count_wal_prefix(dir_4520a, "security-event-") <=
+        CHECK(count_wal_prefix(test_unsetenv_fresh_wal_dir_a, "security-event-") <=
                   static_cast<int>(kWalDefaultMaxSegments),
               "4520 AC2: default retention keeps disk SE segments ≤ cap");
         CHECK(snapshot_security_event_wal_stats().segment_prune_total >= 1,
               "4520 AC2: security_event_wal_segment_prune_total bumps by default");
         ev.disable_security_event_wal();
         g_security_event_wal().set_rotate_bytes(se_wal_ns::kDefaultRotateBytes);
-        fs::remove_all(dir_4520a);
+        fs::remove_all(test_unsetenv_fresh_wal_dir_a);
 
         std::println("\n--- #4520 AC3: mutation audit writer default prune (lockstep) ---");
         reset_all();
         apply_production_audit_defaults();
         ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
-        const auto dir_4520b = fresh_wal_dir("4520-mut");
-        CHECK(ev.enable_mutation_audit_wal(dir_4520b.string()), "4520 AC3: enable mutation WAL");
+        const auto test_unsetenv_fresh_wal_dir_b = fresh_wal_dir("4520-mut");
+        CHECK(ev.enable_mutation_audit_wal(test_unsetenv_fresh_wal_dir_b.string()),
+              "4520 AC3: enable mutation WAL");
         g_mutation_audit_wal().set_rotate_bytes(sizeof(AuditWalRecord) * 4);
         for (int i = 0; i < 80; ++i) {
-            AuditWalRecord rec4520{};
-            rec4520.seq = static_cast<std::uint64_t>(i + 1);
-            rec4520.tenant_id = 7;
-            (void)g_mutation_audit_wal().append(rec4520);
+            AuditWalRecord for_auditwalrecord_rec{};
+            for_auditwalrecord_rec.seq = static_cast<std::uint64_t>(i + 1);
+            for_auditwalrecord_rec.tenant_id = 7;
+            (void)g_mutation_audit_wal().append(for_auditwalrecord_rec);
         }
-        CHECK(count_wal_prefix(dir_4520b, "audit-") <= static_cast<int>(kWalDefaultMaxSegments),
+        CHECK(count_wal_prefix(test_unsetenv_fresh_wal_dir_b, "audit-") <=
+                  static_cast<int>(kWalDefaultMaxSegments),
               "4520 AC3: disk audit segments ≤ default cap");
         CHECK(snapshot_audit_wal_stats().segment_prune_total >= 1,
               "4520 AC3: audit_wal_segment_prune_total bumps by default");
         ev.disable_mutation_audit_wal();
         g_mutation_audit_wal().set_rotate_bytes(aura::core::audit_wal::kDefaultRotateBytes);
-        fs::remove_all(dir_4520b);
+        fs::remove_all(test_unsetenv_fresh_wal_dir_b);
 
         std::println("\n--- #4520 AC4: bounded startup replay + upgrade prune ---");
         reset_all();
@@ -1366,13 +1369,14 @@ int run_test_security_event_wal_replay() {
             const std::uint32_t wal_version = se_wal_ns::kSecurityEventWalVersion;
             std::fwrite(&wal_version, sizeof(wal_version), 1, f);
             for (std::uint64_t r = 0; r < kRecsPerSeg; ++r) {
-                se_wal_ns::SecurityEventWalRecord rec4520{};
-                rec4520.seq = static_cast<std::uint64_t>(s) * kRecsPerSeg + r + 1;
-                rec4520.mutation_id = 0x452000000000ull + rec4520.seq;
-                rec4520.kind = static_cast<std::uint8_t>(SecurityEventKind::EffectAllow);
-                std::memcpy(rec4520.op, "legacy-4520", 11);
-                std::memcpy(rec4520.reason, "upgrade", 7);
-                std::fwrite(&rec4520, 1, sizeof(rec4520), f);
+                se_wal_ns::SecurityEventWalRecord for_auditwalrecord_rec{};
+                for_auditwalrecord_rec.seq = static_cast<std::uint64_t>(s) * kRecsPerSeg + r + 1;
+                for_auditwalrecord_rec.mutation_id = 0x452000000000ull + for_auditwalrecord_rec.seq;
+                for_auditwalrecord_rec.kind =
+                    static_cast<std::uint8_t>(SecurityEventKind::EffectAllow);
+                std::memcpy(for_auditwalrecord_rec.op, "legacy-4520", 11);
+                std::memcpy(for_auditwalrecord_rec.reason, "upgrade", 7);
+                std::fwrite(&for_auditwalrecord_rec, 1, sizeof(for_auditwalrecord_rec), f);
             }
             std::fclose(f);
         }
@@ -1418,8 +1422,8 @@ int run_test_security_event_wal_replay() {
         namespace se_wal_ns = aura::core::security_event_wal;
         std::println("\n--- #4660 AC1: >1024 records across segments → truncated=1 ---");
         reset_all();
-        const auto dir_4660a = fresh_wal_dir("4660-trunc-segs");
-        CHECK(ev.enable_security_event_wal(dir_4660a.string()), "4660 AC1: enable SE WAL");
+        const auto dir_a = fresh_wal_dir("4660-trunc-segs");
+        CHECK(ev.enable_security_event_wal(dir_a.string()), "4660 AC1: enable SE WAL");
         // ~256 records per segment → 5 segments for 1280 records; default
         // retention (16 segments) keeps all of them, so the replay cap
         // (1024) stops the scan with the oldest segment still unread.
@@ -1431,11 +1435,11 @@ int run_test_security_event_wal_replay() {
                       "ac1-trunc-deny", /*denied=*/true, /*fiber=*/i + 1, ts_a),
                   std::format("4660 AC1: persist #{}", i));
         }
-        CHECK(count_wal_prefix(dir_4660a, "security-event-") >= 5,
+        CHECK(count_wal_prefix(dir_a, "security-event-") >= 5,
               "4660 AC1: records span multiple segments");
         ev.disable_security_event_wal();
         reset_security_event_ring_for_test();
-        CHECK(ev.enable_security_event_wal(dir_4660a.string()), "4660 AC1: re-enable (replay)");
+        CHECK(ev.enable_security_event_wal(dir_a.string()), "4660 AC1: re-enable (replay)");
         auto& ring_b = g_security_event_ring();
         const auto seq_a = ring_b.seq.load(std::memory_order_relaxed);
         CHECK(seq_a == kSecurityEventRingSize, "4660 AC1: replay capped at ring size");
@@ -1466,12 +1470,12 @@ int run_test_security_event_wal_replay() {
               "4660 AC1: durable path suggested (forensic-source=3)");
         ev.disable_security_event_wal();
         g_security_event_wal().set_rotate_bytes(se_wal_ns::kDefaultRotateBytes);
-        fs::remove_all(dir_4660a);
+        fs::remove_all(dir_a);
         reset_all();
 
         std::println("\n--- #4660 AC2: <1024 records → truncated=0 ---");
-        const auto dir_4660b = fresh_wal_dir("4660-full");
-        CHECK(ev.enable_security_event_wal(dir_4660b.string()), "4660 AC2: enable SE WAL");
+        const auto dir_b = fresh_wal_dir("4660-full");
+        CHECK(ev.enable_security_event_wal(dir_b.string()), "4660 AC2: enable SE WAL");
         for (std::uint64_t i = 0; i < 5; ++i) {
             CHECK(se_wal_ns::persist_security_event(SecurityEventKind::EffectDeny, 7, 4669000 + i,
                                                     21, kEffectMutate, "test:4660", "ac2-full-deny",
@@ -1480,7 +1484,7 @@ int run_test_security_event_wal_replay() {
         }
         ev.disable_security_event_wal();
         reset_security_event_ring_for_test();
-        CHECK(ev.enable_security_event_wal(dir_4660b.string()), "4660 AC2: re-enable (replay)");
+        CHECK(ev.enable_security_event_wal(dir_b.string()), "4660 AC2: re-enable (replay)");
         CHECK(g_security_event_ring().seq.load(std::memory_order_relaxed) == 5,
               "4660 AC2: all 5 records replayed");
         CHECK(snapshot_security_event_wal_stats().replay_truncated == 0,
@@ -1490,32 +1494,34 @@ int run_test_security_event_wal_replay() {
         CHECK(href_wal_stats(cs, "se-replay-window-truncated") == 0,
               "4660 AC2: se-replay-window-truncated=0");
         ev.disable_security_event_wal();
-        fs::remove_all(dir_4660b);
+        fs::remove_all(dir_b);
         reset_all();
 
         std::println("\n--- #4660 AC3: single-segment cap drop → truncated=1 ---");
         // Default rotate (1 MiB) keeps every record in one segment; the cap
         // resize drops the oldest tail inside that segment — the window
         // still did not reach the oldest record on disk.
-        const auto dir_4660c = fresh_wal_dir("4660-trunc-seg0");
-        CHECK(ev.enable_security_event_wal(dir_4660c.string()), "4660 AC3: enable SE WAL");
+        const auto println_fresh_wal_dir_c = fresh_wal_dir("4660-trunc-seg0");
+        CHECK(ev.enable_security_event_wal(println_fresh_wal_dir_c.string()),
+              "4660 AC3: enable SE WAL");
         for (std::uint64_t i = 0; i < kSecurityEventRingSize + 8; ++i) {
             (void)se_wal_ns::persist_security_event(SecurityEventKind::EffectDeny, 7, 4670000 + i,
                                                     21, kEffectMutate, "test:4660",
                                                     "ac3-resize-deny", /*denied=*/true,
                                                     /*fiber=*/i + 1, ts_a);
         }
-        CHECK(count_wal_prefix(dir_4660c, "security-event-") == 1,
+        CHECK(count_wal_prefix(println_fresh_wal_dir_c, "security-event-") == 1,
               "4660 AC3: records stayed in one segment");
         ev.disable_security_event_wal();
         reset_security_event_ring_for_test();
-        CHECK(ev.enable_security_event_wal(dir_4660c.string()), "4660 AC3: re-enable (replay)");
+        CHECK(ev.enable_security_event_wal(println_fresh_wal_dir_c.string()),
+              "4660 AC3: re-enable (replay)");
         CHECK(g_security_event_ring().seq.load(std::memory_order_relaxed) == kSecurityEventRingSize,
               "4660 AC3: replay capped at ring size");
         CHECK(snapshot_security_event_wal_stats().replay_truncated == 1,
               "4660 AC3: snapshot replay_truncated=1 (records dropped by resize)");
         ev.disable_security_event_wal();
-        fs::remove_all(dir_4660c);
+        fs::remove_all(println_fresh_wal_dir_c);
         reset_all();
 
         std::println("\n--- #4660 AC4: Soft / WAL-off → marker 0, no rename ---");

@@ -113,7 +113,7 @@ def main() -> int:
     must("S_ISREG(lst.st_mode)", "AC1 regular", win)
     if "::stat(candidate.c_str(), &st)" in win:
         fails.append("AC1: stat-then-realpath still present")
-    must("ac3266_1_realpath_then_lstat", "AC1 test", test)
+    must("case1_realpath_then_lstat", "AC1 test", test)
 
     lpos = loader.find("Evaluator::load_module_file")
     lwin = _braced_body(loader, lpos) if lpos >= 0 else ""
@@ -125,16 +125,16 @@ def main() -> int:
         fails.append("AC2: validate must precede compact_env_frames_lock_")
     must("Issue #3266", "AC2 cite", lwin)
     must("zero extra", "AC2 refuse no lock", lwin)
-    must("ac3266_2_validate_before_lock", "AC2 test", test)
+    must("case2_validate_before_lock", "AC2 test", test)
 
     must("lock released for file I/O on purpose", "AC3 comment", loader)
     must("module_cache_ is populated before erase", "AC3 cache-before-erase", loader)
-    must("ac3266_3_loading_stack_window_comment", "AC3 test", test)
+    must("case3_loading_stack_window_comment", "AC3 test", test)
 
     must("if (!real)", "AC4 missing skip", win)
-    must("ac3266_4_quiet_refuse_and_load", "AC4 test", test)
+    must("case4_quiet_refuse_and_load", "AC4 test", test)
 
-    must("ac3266_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

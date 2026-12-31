@@ -50,33 +50,33 @@ def main() -> int:
 
     must("Issue #3660", "AC1 cite", dec)
     must("is_live_node", "AC1 occupancy", win)
-    must("test_ac3660_1_unrelated_mutate_keeps_unmodified_match", "AC1 test", t)
+    must("test_1_unrelated_mutate_keeps_unmodified_match", "AC1 test", t)
     if "uint64_t>(m.mutation_id_at_capture) != live_mutation" in win:
         fails.append("AC1: still whole-table mutation-epoch equality")
 
     must("finish_query_epoch", "AC2 QueryEpoch", qws)
     must("query-epoch-stale", "AC2 stale kind", qws)
-    must("test_ac3660_2_query_epoch_in_flight", "AC2 test", t)
+    must("test_2_query_epoch_in_flight", "AC2 test", t)
 
     must("InvalidTenant", "AC3 tenant", win)
     must("InvalidFiber", "AC3 fiber", win)
     must("InvalidCowLayer", "AC3 cow", win)
     must("kQueryResultMatchSchema2Prod", "AC3 reserved", win)
-    must("test_ac3660_3_tenant_fiber_cow_reserved", "AC3 test", t)
+    must("test_3_tenant_fiber_cow_reserved", "AC3 test", t)
 
     stamp = qws.find("stamp_query_result_full_provenance")
     swin = qws[stamp : stamp + 1800] if stamp >= 0 else ""
     must("Issue #3660", "AC4 stamp cite", swin)
     if "static_cast<std::uint32_t>(aura::core::current_mutation_epoch())" in swin:
         fails.append("AC4: stamp still truncates current_mutation_epoch to uint32")
-    must("test_ac3660_4_no_uint32_epoch_stamp", "AC4 test", t)
+    must("test_4_no_uint32_epoch_stamp", "AC4 test", t)
     must("InvalidMutation = 5", "AC4 ABI retained", hh)
 
     empty_at = win.find("if (qr.match_count == 0)")
     gap_at = win.find("nested_authority_gap")
     if empty_at < 0 or (gap_at >= 0 and empty_at > gap_at):
         fails.append("AC5: empty matches must return Fresh before epoch/gap checks")
-    must("test_ac3660_5_soft_empty_fresh_and_linter", "AC5 test", t)
+    must("test_5_soft_empty_fresh_and_linter", "AC5 test", t)
     must("check_domain_observability", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

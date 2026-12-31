@@ -67,7 +67,7 @@ def main() -> int:
     must("serve::g_current_fiber->assigned_tenant_id()", "AC1 parent fallback", spawn)
     must("f->set_assigned_tenant_id(spawn_tenant)", "AC1 stamp on fiber", spawn)
     must("spawn_tenant_required_total", "AC1 additive counter", spawn)
-    must("ac3434_1_production_spawn_stamps_tenant", "AC1 test", test)
+    must("case1_production_spawn_stamps_tenant", "AC1 test", test)
 
     # AC2: resume hook rebind + hard mismatch surface (already built).
     must("aura_fiber_install_tenant_scope_for_resume", "AC2 hook", hook)
@@ -75,17 +75,17 @@ def main() -> int:
     must("TenantScope>(*ev, assigned", "AC2 rebind to assigned", hook)
     must("tenant_scope_mismatch_hard", "AC2 hard mismatch metric", hook)
     must("fiber-principal-mismatch", "AC2 IsolationDeny reason", hook)
-    must("ac3434_2_steal_resume_rebind", "AC2 test", test)
+    must("case2_steal_resume_rebind", "AC2 test", test)
 
     # AC3: session revoke on stolen mid when assigned != 0 (resume hook).
     must("revoke_session_grants_on_steal_or_abort_locked", "AC3 revoke", hook)
     must("has_resume_safety_ticket() && f->session_mid() != 0", "AC3 stolen-mid gate", hook)
-    must("ac3434_3_session_revoke_on_resume", "AC3 test", test)
+    must("case3_session_revoke_on_resume", "AC3 test", test)
 
     # AC4: Soft/Off + assigned=0 resume no-op (zero extra lock).
     must("const auto assigned = f->assigned_tenant_id();", "AC4 assigned read", hook)
     must("if (assigned == 0)", "AC4 no-op", hook)
-    must("ac3434_4_soft_zero_cost", "AC4 test", test)
+    must("case4_soft_zero_cost", "AC4 test", test)
 
     # AC5: Restricted single-tenant (no AURA_MULTI_TENANT) → no deny.
     # #3494: Restricted+MT uses is_sandbox_active() (not is_strict() alone).
@@ -93,11 +93,11 @@ def main() -> int:
     must("aura::core::sandbox::is_sandbox_active()", "AC5 Restricted+Strict gate", spawn)
     must("g_multi_tenant_env_flag()", "AC5 MT flag shared atom (#3494)", _read("src/core/provenance_tracker.hh"))
     must("tenant_required_gate && spawn_tenant == 0", "AC5 deny condition", spawn)
-    must("ac3434_5_restricted_single_tenant_no_deny", "AC5 test", test)
-    must("ac3494_restricted_mt_tenant_required", "AC5 #3494 Restricted+MT deny test", test)
+    must("case5_restricted_single_tenant_no_deny", "AC5 test", test)
+    must("restricted_mt_tenant_required", "AC5 #3494 Restricted+MT deny test", test)
 
     # AC6: extend test_tenant_scope_fiber_mandate; linter wired; no invent.
-    must("ac3434_6_source_and_linter", "AC6 test", test)
+    must("case6_source_and_linter", "AC6 test", test)
     must("check_domain_orch", "AC6 wiring", wired_text)
     must("spec.tenant_id = tenant_id != 0 ? tenant_id : ev.capability_tenant_id()", "AC6 prim wiring", prim)
     if (ROOT / "tests" / "compiler" / "test_issue_3434.cpp").is_file():

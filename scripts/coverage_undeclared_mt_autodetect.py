@@ -135,7 +135,7 @@ def _rows(
     must_not("query:undeclared", "AC6 no new query key", prov)
 
     # AC7 — suite + registration + no invented artifacts.
-    must("ac3630", "AC7 suite rows", test)
+    must("case1_detection_arms_idempotent", "AC7 suite rows", test)
     must("Issue #3630", "AC7 suite cite", test)
     must(LINTER, "AC7 build.py registration", build)
     invented = sorted(str(p.relative_to(ROOT)) for p in ROOT.glob("tests/**/test_issue_3630.cpp"))
@@ -196,7 +196,7 @@ def _self_test() -> int:
     se_ok = "PostureObserve = 6,"
     obs_ok = 'insert_kv("undeclared-multi-tenant-detected-total", 0); insert_kv("undeclared-mt-autodetect-armed", 0);'
     secp_ok = obs_ok
-    test_ok = "// Issue #3630\nstatic void ac3630_1_detection_arms_idempotent() {}"
+    test_ok = "// Issue #3630\nstatic void case1_detection_arms_idempotent() {}"
     build_ok = LINTER
 
     good = _rows(sec_ok, prov_ok, iso_ok, quota_ok, se_ok, obs_ok, secp_ok, test_ok, build_ok)

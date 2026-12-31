@@ -226,7 +226,7 @@ static void ac7_source_and_gate() {
 }
 
 // ── #2839: production hard-face on fiber principal mismatch ──
-static void ac2839_3_hard_mismatch_source_cite() {
+static void case3_hard_mismatch_source_cite() {
     std::println("\n--- #2839 AC3: production hard face on principal mismatch ---");
     const auto em = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto fh = read_file("src/serve/fiber.h");
@@ -252,7 +252,7 @@ static void ac2839_3_hard_mismatch_source_cite() {
           "2839 AC3: query key hard-total");
 }
 
-static void ac2839_4_soft_no_hard_on_off() {
+static void case4_soft_no_hard_on_off() {
     std::println("\n--- #2839 AC4: Soft/Off skips hard face ---");
     const auto em = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     // mode == 0 returns before hard face.
@@ -265,7 +265,7 @@ static void ac2839_4_soft_no_hard_on_off() {
           "2839 AC4: hard face Restricted/Strict mode arm");
 }
 
-static void ac2839_6_linter_wire() {
+static void case6_linter_wire() {
     std::println("\n--- #2839 AC6: linter wire ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_serve") != std::string::npos,
@@ -282,7 +282,7 @@ static void ac2839_6_linter_wire() {
 // the #2839 cross-cite above. Source-cite ships with the constants; the
 // linter (check_domain_serve.py) cross-checks these
 // references plus the inventory counts.
-static void ac2881_residual_coverage_cross_cite() {
+static void residual_coverage_cross_cite() {
     std::println("\n--- #2881: residual coverage cross-cite ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -314,7 +314,7 @@ static void ac2881_residual_coverage_cross_cite() {
 }
 
 // ── #2883 AC1: production hard principal check denies on fiber mismatch ──
-static void ac2883_1_hard_deny_on_mismatch() {
+static void case1_hard_deny_on_mismatch() {
     std::println("\n--- #2883 AC1: hard principal check denies on fiber mismatch ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -356,7 +356,7 @@ static void ac2883_1_hard_deny_on_mismatch() {
 }
 
 // ── #2883 AC2: matching tenant on resume → no mismatch flag ──
-static void ac2883_2_matching_allows() {
+static void case2_matching_allows() {
     std::println("\n--- #2883 AC2: matching principal allows ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -388,7 +388,7 @@ static void ac2883_2_matching_allows() {
 }
 
 // ── #2883 AC3: Soft / Off → metric-only, no deny ──
-static void ac2883_3_off_no_deny() {
+static void case3_off_no_deny() {
     std::println("\n--- #2883 AC3: Off / Soft → no deny ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -414,7 +414,7 @@ static void ac2883_3_off_no_deny() {
 }
 
 // ── #2883 AC4: same-tenant multi-fiber share under Restricted soft ──
-static void ac2883_4_same_tenant_multi_fiber() {
+static void case4_same_tenant_multi_fiber() {
     std::println("\n--- #2883 AC4: same-tenant multi-fiber share soft ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -449,7 +449,7 @@ static void ac2883_4_same_tenant_multi_fiber() {
 }
 
 // ── #2883 AC5: counters queryable + snapshot carries fields ──
-static void ac2883_5_counters_queryable() {
+static void case5_counters_queryable() {
     std::println("\n--- #2883 AC5: counters queryable ---");
     const auto hard_mismatch = aura::serve::Fiber::tenant_scope_mismatch_hard_total();
     const auto hard_deny = aura::serve::Fiber::fiber_principal_mismatch_hard_deny_total();
@@ -463,7 +463,7 @@ static void ac2883_5_counters_queryable() {
 }
 
 // ── #2883 AC6: source-cite + no invent + no docs/design/ ──
-static void ac2883_6_source_and_no_invent() {
+static void case6_source_and_no_invent() {
     std::println("\n--- #2883 AC6: source-cite + no invent + no docs/design/ ---");
     const auto fiber_mut = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto fiber_h = read_file("src/serve/fiber.h");
@@ -518,7 +518,7 @@ static void ac2883_6_source_and_no_invent() {
 }
 
 // ── #2942: mandate require_effect_for_node_id on workspace NodeId paths ──
-static void ac2942_node_id_mandate_cross_cite() {
+static void node_id_mandate_cross_cite() {
     std::println("\n--- #2942: NodeId side-effect mandate cross-cite ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto mutate = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -560,7 +560,7 @@ static void ac2942_node_id_mandate_cross_cite() {
 // required (new fail bit 6), plus the weak bodies themselves abort under
 // the production lock (#2377 pattern) and bump an additive missing counter
 // on the Soft path. Soft / AURA_SANDBOX=off / light-link unchanged.
-static void ac3275_1_link_gate_source_cite() {
+static void case1_link_gate_source_cite() {
     std::println("\n--- #3275 AC1: strong marker + fail bit + weak abort source ---");
     const auto fb = read_file("src/compiler/fiber_bridge.cpp");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -585,7 +585,7 @@ static void ac3275_1_link_gate_source_cite() {
           "3275 AC1: self-check consults the marker");
 }
 
-static void ac3275_2_production_lock_roundtrip() {
+static void case2_production_lock_roundtrip() {
     std::println("\n--- #3275 AC2: production lock round-trip + counter accessors ---");
     const bool saved = aura::serve::steal_snapshot_soft_production_locked();
     aura::serve::set_steal_snapshot_soft_production_locked(true);
@@ -599,7 +599,7 @@ static void ac3275_2_production_lock_roundtrip() {
           "3275 AC2: missing counter accessor round-trip");
 }
 
-static void ac3275_3_soft_no_abort_path() {
+static void case3_soft_no_abort_path() {
     std::println("\n--- #3275 AC3: Soft / off keeps weak no-op (no forced abort) ---");
     const auto fb = read_file("src/compiler/fiber_bridge.cpp");
     // The abort is gated on the production lock — Soft / sandbox=off never
@@ -614,7 +614,7 @@ static void ac3275_3_soft_no_abort_path() {
           "3275 AC3: self-check Soft bypass documented");
 }
 
-static void ac3275_4_linter_and_no_invent() {
+static void case4_linter_and_no_invent() {
     std::println("\n--- #3275 AC4: linter wired + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/tenant_scope_link_gate.py");
@@ -645,7 +645,7 @@ static void ac3275_4_linter_and_no_invent() {
 // under production Restricted+MT / Strict+MT, and keeps Soft/Off +
 // legacy single-tenant zero-cost. Issue #3494: Restricted+MT is in
 // the gate (is_sandbox_active), not only is_strict().
-static void ac3434_1_production_spawn_stamps_tenant() {
+static void case1_production_spawn_stamps_tenant() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     std::println("\n--- #3434 AC1: production spawn stamps assigned_tenant_id ---");
@@ -682,7 +682,7 @@ static void ac3434_1_production_spawn_stamps_tenant() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3434_2_steal_resume_rebind() {
+static void case2_steal_resume_rebind() {
     using aura::serve::Fiber;
     std::println("\n--- #3434 AC2: steal x resume rebinds to assigned tenant ---");
     reset_all();
@@ -709,7 +709,7 @@ static void ac3434_2_steal_resume_rebind() {
           "3434 AC2: IsolationDeny reason present");
 }
 
-static void ac3434_3_session_revoke_on_resume() {
+static void case3_session_revoke_on_resume() {
     std::println("\n--- #3434 AC3: stolen session grants revoked on resume ---");
     const auto hook = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(hook.find("revoke_session_grants_on_steal_or_abort_locked") != std::string::npos,
@@ -720,7 +720,7 @@ static void ac3434_3_session_revoke_on_resume() {
           "3434 AC3: resume hook is the armed entry (now reachable via spawn stamp)");
 }
 
-static void ac3434_4_soft_zero_cost() {
+static void case4_soft_zero_cost() {
     std::println("\n--- #3434 AC4: Soft/Off + assigned=0 resume stays no-op ---");
     reset_all();
     const auto hook = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -747,7 +747,7 @@ static void ac3434_4_soft_zero_cost() {
     (void)aura::orch::join_agent(h, aura::orch::JoinPolicy{.primary_ms = 500, .drain_ms = 50});
 }
 
-static void ac3434_5_restricted_single_tenant_no_deny() {
+static void case5_restricted_single_tenant_no_deny() {
     std::println("\n--- #3434 AC5: Restricted single-tenant legacy REPL no deny ---");
     reset_all();
     const char* prev_sb = std::getenv("AURA_SANDBOX");
@@ -777,7 +777,7 @@ static void ac3434_5_restricted_single_tenant_no_deny() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3494_restricted_mt_tenant_required() {
+static void restricted_mt_tenant_required() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     std::println("\n--- #3494 AC1: Restricted+MT tenant 0 deny + explicit tenant stamps ---");
@@ -850,7 +850,7 @@ static void ac3494_restricted_mt_tenant_required() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3434_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3434 AC6: source-cite + linter + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -884,7 +884,7 @@ static void ac3434_6_source_and_linter() {
     }
 }
 
-static void ac3525_1_inherit_parent_tenant() {
+static void case1_inherit_parent_tenant() {
     std::println("\n--- #3525 AC1: child inherits parent assigned_tenant_id ---");
     auto parent = std::make_unique<aura::serve::Fiber>([] {});
     parent->set_assigned_tenant_id(42);
@@ -896,7 +896,7 @@ static void ac3525_1_inherit_parent_tenant() {
     CHECK(child->has_assigned_tenant(), "#3525 AC1: inherited 42 is a real tenant");
 }
 
-static void ac3525_2_no_parent_unset_sentinel() {
+static void case2_no_parent_unset_sentinel() {
     std::println("\n--- #3525 AC2: no parent → kUnsetTenant ---");
     auto* prev = aura::serve::g_current_fiber;
     aura::serve::g_current_fiber = nullptr;
@@ -907,7 +907,7 @@ static void ac3525_2_no_parent_unset_sentinel() {
     CHECK(!child->has_assigned_tenant(), "#3525 AC2: sentinel is not a real tenant");
 }
 
-static void ac3525_3_unset_baseline_mismatch_restricted() {
+static void case3_unset_baseline_mismatch_restricted() {
     std::println("\n--- #3525 AC3: unset baseline + Restricted ambient → mismatch ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -938,7 +938,7 @@ static void ac3525_3_unset_baseline_mismatch_restricted() {
     CHECK(!ok, "#3525 AC3: require_effect denies under Restricted unset baseline");
 }
 
-static void ac3525_4_off_unset_no_deny() {
+static void case4_off_unset_no_deny() {
     std::println("\n--- #3525 AC4: Off + unset baseline → no deny ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -963,15 +963,15 @@ static void ac3525_4_off_unset_no_deny() {
 }
 
 int run_inherit_body() {
-    ac3525_1_inherit_parent_tenant();
-    ac3525_2_no_parent_unset_sentinel();
-    ac3525_3_unset_baseline_mismatch_restricted();
-    ac3525_4_off_unset_no_deny();
+    case1_inherit_parent_tenant();
+    case2_no_parent_unset_sentinel();
+    case3_unset_baseline_mismatch_restricted();
+    case4_off_unset_no_deny();
     return aura::test::g_failed ? 1 : 0;
 }
 
 // ── #3668 AC3: resume binds quota TLS to the fiber tenant; yield restores ──
-static void ac3668_3_resume_binds_quota_tls() {
+static void case3_resume_binds_quota_tls() {
     std::println("\n--- #3668 AC3: resume binds quota TLS, yield restores ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -1008,7 +1008,7 @@ static void ac3668_3_resume_binds_quota_tls() {
 }
 
 // ── #3668 AC4: Soft/Off resume skips the quota rebind (mode==0 return) ──
-static void ac3668_4_off_resume_no_rebind() {
+static void case4_off_resume_no_rebind() {
     std::println("\n--- #3668 AC4: Off resume does not rebind quota TLS ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -1033,7 +1033,7 @@ static void ac3668_4_off_resume_no_rebind() {
 }
 
 // ── #3670 AC1/AC2/AC3: resume IsolationDeny mid joins SSOT (no phantom 1) ──
-static void ac3670_1_resume_mid_join_no_phantom() {
+static void case1_resume_mid_join_no_phantom() {
     std::println("\n--- #3670 AC1/AC2/AC3: production resume mid == epoch / live join ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -1098,7 +1098,7 @@ static void ac3670_1_resume_mid_join_no_phantom() {
 }
 
 // ── #3670 AC4: Restricted-observe (no production defaults) keeps mid=1 stamp ──
-static void ac3670_4_soft_observe_keeps_stamp() {
+static void case4_soft_observe_keeps_stamp() {
     std::println("\n--- #3670 AC4: observe face keeps legacy mid=1 stamp ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -1126,8 +1126,8 @@ static void ac3670_4_soft_observe_keeps_stamp() {
     }
     CHECK(found, "3670 AC4: IsolationDeny SE in ring");
     // AC5: steal × abort × resume safety-ticket session revoke stays a
-    // commutative no-op — covered by ac3434_3_session_revoke_on_resume +
-    // ac3275_3_soft_no_abort_path above (no mid path touched by #3670).
+    // commutative no-op — covered by case3_session_revoke_on_resume +
+    // case3_soft_no_abort_path above (no mid path touched by #3670).
 }
 
 } // namespace
@@ -1147,44 +1147,44 @@ int run_test_tenant_scope_fiber_mandate() {
     ac6_multi_tenant_stress_no_bleed();
     ac7_source_and_gate();
     std::println("=== Issue #2839: fiber principal hard face residual ===");
-    ac2839_3_hard_mismatch_source_cite();
-    ac2839_4_soft_no_hard_on_off();
-    ac2839_6_linter_wire();
+    case3_hard_mismatch_source_cite();
+    case4_soft_no_hard_on_off();
+    case6_linter_wire();
     std::println("=== Issue #2881: residual NodeId-only workspace coverage ===");
-    ac2881_residual_coverage_cross_cite();
+    residual_coverage_cross_cite();
     std::println("=== Issue #2883: production hard principal check ===");
-    ac2883_1_hard_deny_on_mismatch();
-    ac2883_2_matching_allows();
-    ac2883_3_off_no_deny();
-    ac2883_4_same_tenant_multi_fiber();
-    ac2883_5_counters_queryable();
-    ac2883_6_source_and_no_invent();
+    case1_hard_deny_on_mismatch();
+    case2_matching_allows();
+    case3_off_no_deny();
+    case4_same_tenant_multi_fiber();
+    case5_counters_queryable();
+    case6_source_and_no_invent();
     std::println("=== Issue #2942: NodeId side-effect mandate ===");
-    ac2942_node_id_mandate_cross_cite();
+    node_id_mandate_cross_cite();
     std::println("=== Issue #3275: production link gate for tenant-scope resume ABI ===");
-    ac3275_1_link_gate_source_cite();
-    ac3275_2_production_lock_roundtrip();
-    ac3275_3_soft_no_abort_path();
-    ac3275_4_linter_and_no_invent();
+    case1_link_gate_source_cite();
+    case2_production_lock_roundtrip();
+    case3_soft_no_abort_path();
+    case4_linter_and_no_invent();
     std::println("\n=== Issue #3434: production spawn stamps assigned_tenant_id ===");
-    ac3434_1_production_spawn_stamps_tenant();
-    ac3434_2_steal_resume_rebind();
-    ac3434_3_session_revoke_on_resume();
-    ac3434_4_soft_zero_cost();
-    ac3434_5_restricted_single_tenant_no_deny();
-    ac3494_restricted_mt_tenant_required();
-    ac3434_6_source_and_linter();
+    case1_production_spawn_stamps_tenant();
+    case2_steal_resume_rebind();
+    case3_session_revoke_on_resume();
+    case4_soft_zero_cost();
+    case5_restricted_single_tenant_no_deny();
+    restricted_mt_tenant_required();
+    case6_source_and_linter();
     std::println("\n=== Issue #3525: Fiber ctor inherit + unset baseline ===");
-    ac3525_1_inherit_parent_tenant();
-    ac3525_2_no_parent_unset_sentinel();
-    ac3525_3_unset_baseline_mismatch_restricted();
-    ac3525_4_off_unset_no_deny();
+    case1_inherit_parent_tenant();
+    case2_no_parent_unset_sentinel();
+    case3_unset_baseline_mismatch_restricted();
+    case4_off_unset_no_deny();
     std::println("\n=== Issue #3668: quota TLS rebind on resume ===");
-    ac3668_3_resume_binds_quota_tls();
-    ac3668_4_off_resume_no_rebind();
+    case3_resume_binds_quota_tls();
+    case4_off_resume_no_rebind();
     std::println("\n=== Issue #3670: resume mid join (no phantom 1) ===");
-    ac3670_1_resume_mid_join_no_phantom();
-    ac3670_4_soft_observe_keeps_stamp();
+    case1_resume_mid_join_no_phantom();
+    case4_soft_observe_keeps_stamp();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

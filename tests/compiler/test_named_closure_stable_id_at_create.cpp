@@ -59,9 +59,9 @@ using aura::test::g_passed;
 // Synthetic eval owner pointers for multi-eval ACs (#2670+). Declared early
 // so #2857 cleanup tests (and later suites) can share the same keys.
 // Not constexpr: integer→pointer reinterpret_cast is not a constant expression.
-static void* k2670EvalA = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x1000ULL));
-static void* k2670EvalB = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x2000ULL));
-static void* k2670EvalC = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x3000ULL));
+static void* kEvalA = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x1000ULL));
+static void* kEvalB = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x2000ULL));
+static void* kEvalC = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x3000ULL));
 
 static std::int64_t href(CompilerService& cs, const char* key) {
     auto r = cs.eval(std::format(
@@ -294,7 +294,7 @@ static void ac5_source_and_gate() {
 // filter on aura_aot_invalidate_all_stale_slots_for_eval(eval_ptr) means
 // we only touch slots owned by this dying eval — a concurrent reemit
 // on a different eval cannot observe the slot clear in a torn state.
-static void ac2857_1_dual_eval_destroy_a_reemit_b() {
+static void case1_dual_eval_destroy_a_reemit_b() {
     std::println("\n--- #2857 AC1: dual eval; destroy A while B reemits same Define name ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -302,30 +302,29 @@ static void ac2857_1_dual_eval_destroy_a_reemit_b() {
         return;
     }
     // Reset both map and slots (test isolation helper for #2857).
-    aura_cleanup_aot_state(k2670EvalA);
-    aura_cleanup_aot_state(k2670EvalB);
-    aura_clear_stable_func_id_map_for_eval(k2670EvalA);
-    aura_clear_stable_func_id_map_for_eval(k2670EvalB);
+    aura_cleanup_aot_state(kEvalA);
+    aura_cleanup_aot_state(kEvalB);
+    aura_clear_stable_func_id_map_for_eval(kEvalA);
+    aura_clear_stable_func_id_map_for_eval(kEvalB);
     // Register sid for A.
     const auto sid_a_1 =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "shared_name", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "shared_name", nullptr);
     CHECK(sid_a_1 != 0, "AC1: A registered sid != 0");
     // Cleanup A (the atomic destroy path).
-    aura_cleanup_aot_state(k2670EvalA);
+    aura_cleanup_aot_state(kEvalA);
     // Register sid for B with the same name. B must get a different sid
     // (different owner → different map slot). The atomic cleanup ensures
     // A's slots are zeroed AND the sid map is cleared for A — so B's
     // register does not see a torn pair mid-cleanup.
-    const auto sid_b =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "shared_name", nullptr);
+    const auto sid_b = aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "shared_name", nullptr);
     CHECK(sid_b != 0, "AC1: B registered sid != 0");
     CHECK(sid_b != sid_a_1, "AC1: B's sid != A's sid (owner-namespaced)");
     // B's sid is the only one in the map for "shared_name" after
     // A's cleanup. Source-cite: the atomic cleanup ensures A's
     // map entries are cleared, so a fresh lookup returns B's sid
     // (not A's torn-state stale entry).
-    aura_cleanup_aot_state(k2670EvalB);
-    aura_clear_stable_func_id_map_for_eval(k2670EvalB);
+    aura_cleanup_aot_state(kEvalB);
+    aura_clear_stable_func_id_map_for_eval(kEvalB);
 }
 
 // AC2: concurrent cleanup_aot_state(A) + register_fn_tracked with owner A
@@ -334,7 +333,7 @@ static void ac2857_1_dual_eval_destroy_a_reemit_b() {
 // + the atomic ordering (slots → map → AotState) ensures no live slot
 // owned by the freed eval survives cleanup. #2692 register-time
 // assert catches intentional inject at register time.
-static void ac2857_2_concurrent_cleanup_register_fail_closed() {
+static void case2_concurrent_cleanup_register_fail_closed() {
     std::println("\n--- #2857 AC2: concurrent cleanup + register mid-teardown fail-closed ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
@@ -359,7 +358,7 @@ static void ac2857_2_concurrent_cleanup_register_fail_closed() {
 // AC3: single-eval cleanup → legacy behavior; counters quiet.
 // Source-cite: the existing single-eval path (no concurrent reemit)
 // preserves the original counters + aot_per_eval_state_clears bump.
-static void ac2857_3_single_eval_legacy_behavior() {
+static void case3_single_eval_legacy_behavior() {
     std::println("\n--- #2857 AC3: single-eval cleanup → legacy behavior ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("aura_cleanup_aot_state") != std::string::npos,
@@ -375,7 +374,7 @@ static void ac2857_3_single_eval_legacy_behavior() {
 // path doesn't touch #2692's assert path — it's a destroy path
 // (slot clear + map clear + AotState drop), while #2692 is the
 // register-time owner-vs-slot assert.
-static void ac2857_4_register_time_assert_preserved() {
+static void case4_register_time_assert_preserved() {
     std::println("\n--- #2857 AC4: #2692 register-time assert preserved ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     // The #2692 assert is in the register path (not the destroy path).
@@ -392,7 +391,7 @@ static void ac2857_4_register_time_assert_preserved() {
 
 // AC5: source-cite + linter + extend test_named_closure_stable_id_at_create
 // per #81967; no docs/design/* per #1655.
-static void ac2857_5_source_cite_and_no_design() {
+static void case5_source_cite_and_no_design() {
     std::println("\n--- #2857 AC5: source-cite + no docs/design/* ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
@@ -419,21 +418,21 @@ static void ac2857_5_source_cite_and_no_design() {
     CHECK(hh.find("#2854") != std::string::npos || hh.find("Issue #2854") != std::string::npos,
           "AC5: #2854 same-tx stamp (preserved)");
     // Self-test presence.
-    CHECK(t.find("ac2857_1_dual_eval_destroy_a_reemit_b") != std::string::npos,
+    CHECK(t.find("case1_dual_eval_destroy_a_reemit_b") != std::string::npos,
           "AC5: AC1 self-test present");
-    CHECK(t.find("ac2857_2_concurrent_cleanup_register_fail_closed") != std::string::npos,
+    CHECK(t.find("case2_concurrent_cleanup_register_fail_closed") != std::string::npos,
           "AC5: AC2 self-test present");
-    CHECK(t.find("ac2857_3_single_eval_legacy_behavior") != std::string::npos,
+    CHECK(t.find("case3_single_eval_legacy_behavior") != std::string::npos,
           "AC5: AC3 self-test present");
-    CHECK(t.find("ac2857_4_register_time_assert_preserved") != std::string::npos,
+    CHECK(t.find("case4_register_time_assert_preserved") != std::string::npos,
           "AC5: AC4 self-test present");
-    CHECK(t.find("ac2857_5_source_cite_and_no_design") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case5_source_cite_and_no_design") != std::string::npos, "AC5: AC5 self-test");
     // Prior tests preserved (regression).
-    CHECK(t.find("ac2744_5_source_and_no_design") != std::string::npos,
-          "AC5: #2744 tests preserved");
-    CHECK(t.find("ac2713_6_source_and_linter") != std::string::npos, "AC5: #2713 tests preserved");
-    CHECK(t.find("ac2692_source_and_no_design") != std::string::npos, "AC5: #2692 tests preserved");
-    CHECK(t.find("ac2670_schema_and_source") != std::string::npos, "AC5: #2670 tests preserved");
+    CHECK(t.find("case5_source_and_no_design") != std::string::npos, "AC5: #2744 tests preserved");
+    CHECK(t.find("query_keys_added_case6_source_and_linter") != std::string::npos,
+          "AC5: #2713 tests preserved");
+    CHECK(t.find("source_and_no_design") != std::string::npos, "AC5: #2692 tests preserved");
+    CHECK(t.find("schema_and_source") != std::string::npos, "AC5: #2670 tests preserved");
     // No docs/design/ per #1655 (silent ship — close comment + commit
     // message carry design rationale; no per-issue plan docs).
     const std::string design_path = "docs/design/2857-";
@@ -450,9 +449,9 @@ static void ac2857_5_source_cite_and_no_design() {
 // Evaluator instances sharing a process. Legacy C funcs without _for_eval
 // suffix dispatch via TLS owner (cleared between tests) so default-key
 // behavior stays single-workspace.
-// k2670EvalA/B/C declared near top of anonymous namespace (shared with #2857).
+// kEvalA/B/C declared near top of anonymous namespace (shared with #2857).
 
-static void ac2670_distinct_sids_per_eval() {
+static void distinct_sids_per_eval() {
     std::println("\n--- #2670 AC1: two evals, same Define name → distinct stable_func_ids ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -465,40 +464,40 @@ static void ac2670_distinct_sids_per_eval() {
     // Eval A first sighting → assigns new sid.
     int p_a0 = -1;
     const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_shared_def", &p_a0);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_shared_def", &p_a0);
     CHECK(sid_a != 0 && p_a0 == 0, "AC1: eval A first sighting assigns new sid");
 
     // Eval B first sighting (same name) → DIFFERENT sid (no map collision).
     int p_b0 = -1;
     const auto sid_b =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac2670_shared_def", &p_b0);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac2670_shared_def", &p_b0);
     CHECK(sid_b != 0 && p_b0 == 0, "AC1: eval B first sighting assigns new sid");
     CHECK(sid_b != sid_a, "AC1: eval A and eval B have distinct sids for same name");
 
     // Each eval preserves its own sid on subsequent calls.
     int p_a1 = -1;
     const auto sid_a2 =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_shared_def", &p_a1);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_shared_def", &p_a1);
     CHECK(sid_a2 == sid_a && p_a1 == 1, "AC1: eval A preserves sid on subsequent call");
 
     int p_b1 = -1;
     const auto sid_b2 =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac2670_shared_def", &p_b1);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac2670_shared_def", &p_b1);
     CHECK(sid_b2 == sid_b && p_b1 == 1, "AC1: eval B preserves sid on subsequent call");
 
     // Lookup variants confirm per-eval visibility.
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalA, "ac2670_shared_def") == sid_a,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalA, "ac2670_shared_def") == sid_a,
           "AC1: lookup_for_eval(A) returns A's sid");
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalB, "ac2670_shared_def") == sid_b,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalB, "ac2670_shared_def") == sid_b,
           "AC1: lookup_for_eval(B) returns B's sid");
     // Eval C (third evaluator) sees no entry yet.
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalC, "ac2670_shared_def") == 0,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalC, "ac2670_shared_def") == 0,
           "AC1: lookup_for_eval(C) returns 0 (no entry yet)");
 
     aura_clear_stable_func_id_map();
 }
 
-static void ac2670_single_workspace_unchanged() {
+static void single_workspace_unchanged() {
     std::println("\n--- #2670 AC2: single-workspace (nullptr / default) behavior identical ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -523,13 +522,13 @@ static void ac2670_single_workspace_unchanged() {
 
     // Eval A's sid is isolated from default key (no collision).
     const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_default_def", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_default_def", nullptr);
     CHECK(sid_a != sid_d, "AC2: eval-A and default-key have distinct sids for same name");
 
     aura_clear_stable_func_id_map();
 }
 
-static void ac2670_named_set_name_isolates() {
+static void named_set_name_isolates() {
     std::println("\n--- #2670 AC3: named set_name under eval A does not overwrite eval B ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -545,26 +544,26 @@ static void ac2670_named_set_name_isolates() {
     // default key is used. To simulate eval A owning this closure we
     // pre-seed a sid under eval A and verify eval B's lookup doesn't see it.
     const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_named_A", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_named_A", nullptr);
     CHECK(sid_a != 0, "AC3: eval A sid assigned");
 
     // Eval B lookup for the same name → 0 (no collision, no overwrite).
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalB, "ac2670_named_A") == 0,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalB, "ac2670_named_A") == 0,
           "AC3: eval B lookup for eval A's name returns 0 (no overwrite)");
     // Eval B assigns its own sid (independent).
     const auto sid_b =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac2670_named_A", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac2670_named_A", nullptr);
     CHECK(sid_b != 0 && sid_b != sid_a, "AC3: eval B assigns distinct sid");
 
     // Eval A's sid still intact.
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalA, "ac2670_named_A") == sid_a,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalA, "ac2670_named_A") == sid_a,
           "AC3: eval A's sid preserved after eval B assignment");
 
     aura_free_closure(cid);
     aura_clear_stable_func_id_map();
 }
 
-static void ac2670_clear_for_eval_isolates() {
+static void clear_for_eval_isolates() {
     std::println("\n--- #2670 AC4: clear_for_eval(A) leaves B entries intact ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -575,28 +574,28 @@ static void ac2670_clear_for_eval_isolates() {
 
     // Seed entries under A and B.
     const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_A_only", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_A_only", nullptr);
     const auto sid_b =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac2670_B_only", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac2670_B_only", nullptr);
     const auto sid_b_shared =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac2670_shared_AB", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac2670_shared_AB", nullptr);
     const auto sid_a_shared =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_shared_AB", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_shared_AB", nullptr);
     CHECK(sid_a != 0 && sid_b != 0, "AC4: A and B seeded");
     CHECK(sid_a_shared != sid_b_shared, "AC4: shared name has distinct sids per eval");
     const auto size_before = aura_stable_func_id_map_size();
     CHECK(size_before >= 4, "AC4: map size ≥ 4 after seed");
 
     // Clear only eval A.
-    aura_clear_stable_func_id_map_for_eval(k2670EvalA);
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalA, "ac2670_A_only") == 0,
+    aura_clear_stable_func_id_map_for_eval(kEvalA);
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalA, "ac2670_A_only") == 0,
           "AC4: A's own entry cleared");
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalA, "ac2670_shared_AB") == 0,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalA, "ac2670_shared_AB") == 0,
           "AC4: A's shared entry cleared");
     // B intact.
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalB, "ac2670_B_only") == sid_b,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalB, "ac2670_B_only") == sid_b,
           "AC4: B's own entry intact");
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalB, "ac2670_shared_AB") == sid_b_shared,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalB, "ac2670_shared_AB") == sid_b_shared,
           "AC4: B's shared entry intact");
 
     // Total size reduced by A's entries (2: A_only + shared_AB).
@@ -606,11 +605,11 @@ static void ac2670_clear_for_eval_isolates() {
     // Full clear still works (process teardown / test isolation).
     aura_clear_stable_func_id_map();
     CHECK(aura_stable_func_id_map_size() == 0, "AC4: full clear isolates");
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalB, "ac2670_B_only") == 0,
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalB, "ac2670_B_only") == 0,
           "AC4: full clear wipes B too");
 }
 
-static void ac2670_query_counters_advance() {
+static void query_counters_advance() {
     std::println("\n--- #2670 AC5: query size + preserve/assign counters still advance ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -624,11 +623,11 @@ static void ac2670_query_counters_advance() {
     const auto assigned_0 = metrics.stable_func_id_assigned_total.load(std::memory_order_relaxed);
 
     // First sighting under eval A → assigned++.
-    aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_q_1", nullptr);
+    aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_q_1", nullptr);
     // Same name under eval A → preserved++.
-    aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac2670_q_1", nullptr);
+    aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac2670_q_1", nullptr);
     // Same name under eval B → assigned++ (B has no entry yet).
-    aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac2670_q_1", nullptr);
+    aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac2670_q_1", nullptr);
 
     const auto preserved_1 = metrics.stable_func_id_preserved_total.load(std::memory_order_relaxed);
     const auto assigned_1 = metrics.stable_func_id_assigned_total.load(std::memory_order_relaxed);
@@ -645,7 +644,7 @@ static void ac2670_query_counters_advance() {
     aura_clear_stable_func_id_map();
 }
 
-static void ac2670_schema_and_source() {
+static void schema_and_source() {
     std::println("\n--- #2670 AC6: schema + source-cite + linter ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto bh = read_file("src/compiler/aura_jit_bridge.h");
@@ -691,7 +690,7 @@ static void ac2670_schema_and_source() {
 }
 
 // ── #2692 AC1/AC2: force-inject mismatch → counter bumps ──
-static void ac2692_mismatch_counter_bumps_on_force_inject() {
+static void mismatch_counter_bumps_on_force_inject() {
     std::println("\n--- #2692 AC1/AC2: force-inject mismatch → counter bumps ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -711,7 +710,7 @@ static void ac2692_mismatch_counter_bumps_on_force_inject() {
 }
 
 // ── #2692 AC3: single-eval / nullptr owner TLS → legacy behavior (zero cost) ──
-static void ac2692_single_eval_nullptr_zero_cost() {
+static void single_eval_nullptr_zero_cost() {
     std::println("\n--- #2692 AC3: single-eval nullptr → zero cost ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -735,7 +734,7 @@ static void ac2692_single_eval_nullptr_zero_cost() {
 }
 
 // ── #2692 AC4: #2606 cross-eval candidate skip still works; additive only ──
-static void ac2692_skip_additive_to() {
+static void skip_additive_to() {
     std::println("\n--- #2692 AC4: #2606 skip counter still wired (additive) ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -760,7 +759,7 @@ static void ac2692_skip_additive_to() {
 
 // ── #2692 AC5: query surface + schema-cross-eval-sid-owner-mismatch-wired-compat +
 // signature-cross-eval-sid-owner-mismatch-wired-compat + lineage preserved ──
-static void ac2692_query_surface_wired() {
+static void query_surface_wired() {
     std::println("\n--- #2692 AC5: query surface + schema sentinels ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -788,7 +787,7 @@ static void ac2692_query_surface_wired() {
 }
 
 // ── #2692 AC6: source-cite + no docs/design + linter present + build.py wired ──
-static void ac2692_source_and_no_design() {
+static void source_and_no_design() {
     std::println("\n--- #2692 AC6: source-cite + linter + build wiring ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto obs = read_file("src/compiler/observability_metrics.h");
@@ -834,7 +833,7 @@ static void ac2692_source_and_no_design() {
 // Issue #2713 AC1: >1 live AotState → cross_eval_epoch_bump_total bumps
 // when joint epoch advance happens. Single-eval / process-default
 // short-circuits (covered by AC2).
-static void ac2713_1_cross_eval_bump_under_multi_eval() {
+static void case1_cross_eval_bump_under_multi_eval() {
     std::println("\n--- #2713 AC1: cross-eval epoch bump under multi-eval ---");
     // Reset state.
     const auto bump0 = cross_eval_epoch_bump_total_v_read();
@@ -856,7 +855,7 @@ static void ac2713_1_cross_eval_bump_under_multi_eval() {
 
 // Issue #2713 AC2: single-eval / process-default (map size ≤1) → counter
 // stays 0; zero extra work beyond one relaxed load of the map size.
-static void ac2713_2_single_eval_zero_cost() {
+static void case2_single_eval_zero_cost() {
     std::println("\n--- #2713 AC2: single-eval zero-cost ---");
     // When only process-default (nullptr owner) is in scope,
     // aura_aot_state_map_size() <= 1 → no cross-eval bump.
@@ -878,7 +877,7 @@ static void ac2713_2_single_eval_zero_cost() {
 // Issue #2713 AC3: last_cross_eval_epoch_bump_owner is stamped to the
 // current register owner when the bump fires. process-default owner
 // is nullptr.
-static void ac2713_3_last_owner_stamped() {
+static void case3_last_owner_stamped() {
     std::println("\n--- #2713 AC3: last cross-eval bump owner stamped ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("g_last_cross_eval_epoch_bump_owner.store") != std::string::npos,
@@ -892,7 +891,7 @@ static void ac2713_3_last_owner_stamped() {
 // Issue #2713 AC4: epoch advance itself is unchanged. The
 // observability surface is additive — per the issue AC4 stretch
 // (per-eval epoch domain split is a non-goal for this issue).
-static void ac2713_4_epoch_advance_unchanged() {
+static void case4_epoch_advance_unchanged() {
     std::println("\n--- #2713 AC4: epoch advance unchanged ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     // The cross-eval observability is added AFTER the existing
@@ -911,7 +910,7 @@ static void ac2713_4_epoch_advance_unchanged() {
 }
 
 // Issue #2713 AC5: additive query keys (kebab + camelCase + schema/issue).
-static void ac2713_5_query_keys_added() {
+static void case5_query_keys_added() {
     std::println("\n--- #2713 AC5: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("cross-eval-epoch-bump-total") != std::string::npos,
@@ -935,7 +934,7 @@ static void ac2713_5_query_keys_added() {
 }
 
 // Issue #2713 AC6: source-cite + linter + no docs/design/.
-static void ac2713_6_source_and_linter() {
+static void query_keys_added_case6_source_and_linter() {
     std::println("\n--- #2713 AC6: source-cite + linter + no docs/design/ ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -944,13 +943,14 @@ static void ac2713_6_source_and_linter() {
     const auto build = read_file("build.py");
     CHECK(cpp.find("Issue #2713") != std::string::npos, "AC6: aura_jit_bridge.cpp cites #2713");
     CHECK(q.find("Issue #2713") != std::string::npos, "AC6: obs_eval cites #2713");
-    CHECK(t.find("ac2713_1_cross_eval_bump_under_multi_eval") != std::string::npos,
+    CHECK(t.find("case1_cross_eval_bump_under_multi_eval") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2713_2_single_eval_zero_cost") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2713_3_last_owner_stamped") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2713_4_epoch_advance_unchanged") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2713_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2713_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case2_single_eval_zero_cost") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_last_owner_stamped") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_epoch_advance_unchanged") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("case5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("query_keys_added_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2713") != std::string::npos,
           "AC6: coverage linter present and cites #2713");
     CHECK(build.find("check_domain_misc") != std::string::npos ||
@@ -961,7 +961,7 @@ static void ac2713_6_source_and_linter() {
 }
 
 // ── Issue #2744: multi-eval cross-eval epoch tax action (throttle) ──
-static void ac2744_1_throttle_path_present() {
+static void case1_throttle_path_present() {
     std::println("\n--- #2744 AC1: owner-scoped throttle path ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("g_cross_eval_epoch_action_throttled_total") != std::string::npos,
@@ -974,7 +974,7 @@ static void ac2744_1_throttle_path_present() {
           "AC1: owner-scoped invalidate on throttle");
 }
 
-static void ac2744_2_force_bump_hard_path() {
+static void case2_force_bump_hard_path() {
     std::println("\n--- #2744 AC2: hard path force-bumps global epoch ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto hdr = read_file("src/compiler/aura_jit_bridge.h");
@@ -985,7 +985,7 @@ static void ac2744_2_force_bump_hard_path() {
     CHECK(cpp.find("g_cross_eval_epoch_force_bump") != std::string::npos, "AC2: TLS force flag");
 }
 
-static void ac2744_3_single_eval_unchanged() {
+static void query_and_counters_case3_single_eval_unchanged() {
     std::println("\n--- #2744 AC3: single-eval / map size ≤1 zero extra ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("const bool multi = aura_aot_state_map_size() > 1") != std::string::npos ||
@@ -997,7 +997,7 @@ static void ac2744_3_single_eval_unchanged() {
           "AC3: throttle only multi + armed + !force");
 }
 
-static void ac2744_4_query_and_counters() {
+static void case4_query_and_counters() {
     std::println("\n--- #2744 AC4: additive query + #2713 preserved ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("cross-eval-epoch-action-throttled-total") != std::string::npos,
@@ -1011,16 +1011,17 @@ static void ac2744_4_query_and_counters() {
     CHECK(cross_eval_epoch_action_throttled_total_v_read() >= 0, "AC4: throttled accessor live");
 }
 
-static void ac2744_5_source_and_no_design() {
+static void case5_source_and_no_design() {
     std::println("\n--- #2744 AC5: source-cite + no docs/design/ ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto t = read_file("tests/compiler/test_named_closure_stable_id_at_create.cpp");
     CHECK(cpp.find("Issue #2744") != std::string::npos, "AC5: bridge cites #2744");
-    CHECK(t.find("ac2744_1_throttle_path_present") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2744_2_force_bump_hard_path") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2744_3_single_eval_unchanged") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2744_4_query_and_counters") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2744_5_source_and_no_design") != std::string::npos, "AC5: self-test");
+    CHECK(t.find("case1_throttle_path_present") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_force_bump_hard_path") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("query_and_counters_case3_single_eval_unchanged") != std::string::npos,
+          "AC5: AC3 test");
+    CHECK(t.find("case4_query_and_counters") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case5_source_and_no_design") != std::string::npos, "AC5: self-test");
     CHECK(!std::filesystem::exists("docs/design/cross_eval_epoch_tax_2744.md"),
           "AC5: no docs/design/2744 per #1655");
 }
@@ -1030,7 +1031,7 @@ static void ac2744_5_source_and_no_design() {
 // multi-eval prefers owner-scoped invalidate (no peer force-stale of
 // g_aot_table_epoch). Hard invalidate notes force-bump first.
 
-static void ac2841_1_dual_eval_cascade_owner_scoped() {
+static void case1_dual_eval_cascade_owner_scoped() {
     std::println("\n--- #2841 AC1: dual-eval production cascade owner-scoped ---");
     // Source-cite: cascade stamps owner TLS + throttle prefers owner-scoped
     // invalidate without advancing g_aot_table_epoch (AC1 contract).
@@ -1082,7 +1083,7 @@ static void ac2841_1_dual_eval_cascade_owner_scoped() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac2841_2_hard_force_advances_joint_epoch() {
+static void case2_hard_force_advances_joint_epoch() {
     std::println("\n--- #2841 AC2: hard force-bump still advances joint epoch ---");
     // Source-cite: force-bump API still available (reload fall-back / Soft
     // hard path). #2951 may skip force-bump under production multi-eval
@@ -1122,7 +1123,7 @@ static void ac2841_2_hard_force_advances_joint_epoch() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac2841_3_single_eval_unchanged() {
+static void case3_single_eval_unchanged() {
     std::println("\n--- #2841 AC3: single-eval / map size ≤1 unchanged ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("const bool multi = aura_aot_state_map_size() > 1") != std::string::npos ||
@@ -1133,7 +1134,7 @@ static void ac2841_3_single_eval_unchanged() {
           "AC3: throttle only multi + armed + !force");
 }
 
-static void ac2841_4_soft_opt_in_production_default() {
+static void case4_soft_opt_in_production_default() {
     std::println("\n--- #2841 AC4: Soft opt-in preserved; production default owner-scoped ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto svc = aura_test::service_module_source();
@@ -1148,7 +1149,7 @@ static void ac2841_4_soft_opt_in_production_default() {
           "AC4: service.ixx cites #2841");
 }
 
-static void ac2841_5_query_additive() {
+static void query_additive_case5_query_additive() {
     std::println("\n--- #2841 AC5: additive query; preserve 2713/2744 ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat") !=
@@ -1167,7 +1168,7 @@ static void ac2841_5_query_additive() {
           "AC5: schema-reemit-cross-eval-filter-wired-compat preserved");
 }
 
-static void ac2841_6_source_and_linter() {
+static void query_additive_case6_source_and_linter() {
     std::println("\n--- #2841 AC6: source-cite + linter + no docs/design/ ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto t = read_file("tests/compiler/test_named_closure_stable_id_at_create.cpp");
@@ -1175,12 +1176,12 @@ static void ac2841_6_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/cross_eval_cascade_owner_scoped.py");
     CHECK(cpp.find("Issue #2841") != std::string::npos || cpp.find("#2841") != std::string::npos,
           "AC6: bridge cites #2841");
-    CHECK(t.find("ac2841_1_dual_eval_cascade_owner_scoped") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2841_2_hard_force_advances_joint_epoch") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2841_3_single_eval_unchanged") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2841_4_soft_opt_in_production_default") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2841_5_query_additive") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2841_6_source_and_linter") != std::string::npos, "AC6: self-test");
+    CHECK(t.find("case1_dual_eval_cascade_owner_scoped") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_hard_force_advances_joint_epoch") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_single_eval_unchanged") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_soft_opt_in_production_default") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("query_additive_case5_query_additive") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("query_additive_case6_source_and_linter") != std::string::npos, "AC6: self-test");
     CHECK(!lint.empty() && (lint.find("Issue #2841") != std::string::npos ||
                             lint.find("#2841") != std::string::npos),
           "AC6: coverage linter present");
@@ -1197,7 +1198,7 @@ static void ac2841_6_source_and_linter() {
 // AC5 schema-cross-eval-hard-owner-scoped-wired-compat + hard-owner-scoped / hard-global-bump keys
 // AC6 source-cite + linter
 
-static void ac2951_1_hard_owner_scoped_no_joint_advance() {
+static void case1_hard_owner_scoped_no_joint_advance() {
     std::println("\n--- #2951 AC1: dual-eval hard owner-scoped does not advance joint epoch ---");
     // Source-cite always: hard owner-scoped notes + counter + invalidate path.
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1246,7 +1247,7 @@ static void ac2951_1_hard_owner_scoped_no_joint_advance() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac2951_2_soft_force_joint() {
+static void case2_soft_force_joint() {
     std::println("\n--- #2951 AC2: Soft / force path still advances joint epoch ---");
     ::aura::config::test_setenv("AURA_CROSS_EVAL_HARD_OWNER_SCOPED", "0", 1);
     CHECK(aura_aot_cross_eval_hard_owner_scoped_armed() == 0,
@@ -1271,7 +1272,7 @@ static void ac2951_2_soft_force_joint() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac2951_3_force_still_available() {
+static void case3_force_still_available() {
     std::println("\n--- #2951 AC3: force-bump path still available for process-wide ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -1285,7 +1286,7 @@ static void ac2951_3_force_still_available() {
           "2951 AC3: hard global bump counter");
 }
 
-static void ac2951_4_same_eval_joint_preserved() {
+static void case4_same_eval_joint_preserved() {
     std::println("\n--- #2951 AC4: same-eval joint / owner asserts preserved ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("aura_aot_state_map_size() > 1") != std::string::npos,
@@ -1297,7 +1298,7 @@ static void ac2951_4_same_eval_joint_preserved() {
           "2951 AC4: joint notify_epoch_bump on global path");
 }
 
-static void ac2951_5_query_additive() {
+static void case5_query_additive() {
     std::println(
         "\n--- #2951 AC5: additive schema-cross-eval-hard-owner-scoped-wired-compat keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -1320,7 +1321,7 @@ static void ac2951_5_query_additive() {
           "2951 AC5: schema-cross-eval-epoch-bump-wired-compat preserved");
 }
 
-static void ac2951_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2951 AC6: source-cite + linter ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -1335,7 +1336,7 @@ static void ac2951_6_source_and_linter() {
           "2951 AC6: service_dirty cites #2951");
     CHECK(hdr.find("aura_aot_note_cross_eval_hard_owner_scoped") != std::string::npos,
           "2951 AC6: header declares hard owner-scoped API");
-    CHECK(t.find("ac2951_1_hard_owner_scoped_no_joint_advance") != std::string::npos,
+    CHECK(t.find("case1_hard_owner_scoped_no_joint_advance") != std::string::npos,
           "2951 AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("\"issue\": 2951") != std::string::npos, "2951 AC6: linter");
     CHECK(build.find("check_cross_eval_hard_owner_scoped_2951") != std::string::npos,
@@ -1345,7 +1346,7 @@ static void ac2951_6_source_and_linter() {
 }
 
 // ── Issue #3070: owner-scoped peer soft-stale (no global epoch force) ──
-static void ac3070_1_peer_soft_stale_no_epoch_force() {
+static void case1_peer_soft_stale_no_epoch_force() {
     std::println("\n--- #3070 AC3: peer soft-stale; epoch unchanged ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("Issue #3070") != std::string::npos, "3070: bridge cite");
@@ -1380,7 +1381,7 @@ static void ac3070_1_peer_soft_stale_no_epoch_force() {
     CHECK(aura_aot_slot_is_soft_stale(kFidA) == 0, "3070 AC3: owner slot not marked");
 }
 
-static void ac3070_2_register_clears_soft_stale() {
+static void case2_register_clears_soft_stale() {
     std::println("\n--- #3070: register/reemit clears soft-stale ---");
     void* eval_b = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0xB3070ULL));
     constexpr std::int64_t kFidB = 71;
@@ -1398,7 +1399,7 @@ static void ac3070_2_register_clears_soft_stale() {
 // not silently reemit (peer-visible / unstamped force_jit). Soft /
 // single-eval unchanged. Service cascade still sets ReemitEvalOwnerGuard.
 
-static void ac3025_1_prod_multi_no_owner_rejects() {
+static void case1_prod_multi_no_owner_rejects() {
     std::println("\n--- #3025 AC1: production multi-eval C-ABI reemit without owner → 0 ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("Issue #3025") != std::string::npos, "3025 AC1: bridge cites #3025");
@@ -1435,7 +1436,7 @@ static void ac3025_1_prod_multi_no_owner_rejects() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac3025_2_soft_single_unchanged() {
+static void case2_soft_single_unchanged() {
     std::println("\n--- #3025 AC2: Soft / single-eval C-ABI reemit unchanged ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("Soft / Off / single-eval") != std::string::npos,
@@ -1452,7 +1453,7 @@ static void ac3025_2_soft_single_unchanged() {
     prod.store(prev, std::memory_order_relaxed);
 }
 
-static void ac3025_3_service_cascade_unchanged() {
+static void case3_service_cascade_unchanged() {
     std::println("\n--- #3025 AC3: service cascade still sets ReemitEvalOwnerGuard ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     CHECK(dirty.find("ReemitEvalOwnerGuard") != std::string::npos,
@@ -1465,7 +1466,7 @@ static void ac3025_3_service_cascade_unchanged() {
           "3025 AC3: cascade still calls C ABI");
 }
 
-static void ac3025_4_query_additive() {
+static void case4_query_additive() {
     std::println(
         "\n--- #3025 AC4: additive schema-reemit-owner-missing-reject-wired-compat keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -1487,7 +1488,7 @@ static void ac3025_4_query_additive() {
           "3025 AC4: schema-reemit-owner-missing-reject-wired-compat queryable or soft miss");
 }
 
-static void ac3025_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3025 AC5: source-cite + linter ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto hdr = read_file("src/compiler/aura_jit_bridge.h");
@@ -1501,9 +1502,8 @@ static void ac3025_5_source_and_linter() {
           "3025 AC5: header declares v_read");
     CHECK(stub.find("reemit_owner_missing_reject_total_v_read") != std::string::npos,
           "3025 AC5: weak stub");
-    CHECK(t.find("ac3025_1_prod_multi_no_owner_rejects") != std::string::npos,
-          "3025 AC5: AC1 test");
-    CHECK(rec.find("ac3025_reload_fail_stamps_proof") != std::string::npos,
+    CHECK(t.find("case1_prod_multi_no_owner_rejects") != std::string::npos, "3025 AC5: AC1 test");
+    CHECK(rec.find("reload_fail_stamps_proof") != std::string::npos,
           "3025 AC5: reload fail stamp test");
     CHECK(!lint.empty() && lint.find("Issue #3025") != std::string::npos, "3025 AC5: linter");
     CHECK(build.find("check_domain_jit") != std::string::npos, "3025 AC5: build.py wires linter");
@@ -1514,7 +1514,7 @@ static void ac3025_5_source_and_linter() {
 }
 
 // Issue #3549: per-eval stable_func_id pool recycle on owner-scoped clear.
-static void ac3549_1_recycle_after_owner_clear() {
+static void case1_recycle_after_owner_clear() {
     std::println("\n--- #3549 AC1: clear A then B recycles A's sid (not N+1) ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -1525,21 +1525,19 @@ static void ac3549_1_recycle_after_owner_clear() {
     apply_production_audit_defaults();
     aura_clear_stable_func_id_map();
     const auto rec0 = stable_func_id_pool_recycle_total_v_read();
-    const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac3549_foo", nullptr);
+    const auto sid_a = aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac3549_foo", nullptr);
     CHECK(sid_a != 0, "3549 AC1: eval A assigns");
-    aura_clear_stable_func_id_map_for_eval(k2670EvalA);
-    CHECK(aura_lookup_stable_func_id_for_eval(k2670EvalA, "ac3549_foo") == 0,
+    aura_clear_stable_func_id_map_for_eval(kEvalA);
+    CHECK(aura_lookup_stable_func_id_for_eval(kEvalA, "ac3549_foo") == 0,
           "3549 AC1: A map cleared");
-    const auto sid_b =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac3549_foo", nullptr);
+    const auto sid_b = aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac3549_foo", nullptr);
     CHECK(sid_b == sid_a, "3549 AC1: B recycles A's retired sid");
     CHECK(stable_func_id_pool_recycle_total_v_read() > rec0, "3549 AC1: recycle total bumped");
     apply_dev_audit_defaults();
     aura_clear_stable_func_id_map();
 }
 
-static void ac3549_2_epoch_differentiates_recycle() {
+static void case2_epoch_differentiates_recycle() {
     std::println("\n--- #3549 AC2: mangle epoch bump → recycled sid is a probe miss ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -1550,12 +1548,12 @@ static void ac3549_2_epoch_differentiates_recycle() {
     apply_production_audit_defaults();
     aura_clear_stable_func_id_map();
     const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac3549_epoch", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac3549_epoch", nullptr);
     CHECK(sid_a != 0, "3549 AC2: A assigns");
-    aura_clear_stable_func_id_map_for_eval(k2670EvalA);
+    aura_clear_stable_func_id_map_for_eval(kEvalA);
     aura_aot_bump_func_table_epoch();
     const auto sid_b =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalB, "ac3549_epoch", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalB, "ac3549_epoch", nullptr);
     CHECK(sid_b == sid_a, "3549 AC2: recycle still pops retired sid");
     CHECK(aura_aot_probe_fn_ptr(static_cast<std::int64_t>(sid_b)) == 0,
           "3549 AC2: probe miss (generation-behind / empty) → relower");
@@ -1563,7 +1561,7 @@ static void ac3549_2_epoch_differentiates_recycle() {
     aura_clear_stable_func_id_map();
 }
 
-static void ac3549_3_soft_no_recycle() {
+static void case3_soft_no_recycle() {
     std::println("\n--- #3549 AC5: Soft/Off clear does not retire (zero extra pool) ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -1575,18 +1573,17 @@ static void ac3549_3_soft_no_recycle() {
     g_typed_mutation_audit_counters.production_defaults_active.store(0, std::memory_order_relaxed);
     aura_clear_stable_func_id_map();
     const auto rec0 = stable_func_id_pool_recycle_total_v_read();
-    const auto sid_a =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac3549_soft", nullptr);
+    const auto sid_a = aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac3549_soft", nullptr);
     CHECK(sid_a != 0, "3549 AC5: Soft assign");
-    aura_clear_stable_func_id_map_for_eval(k2670EvalA);
+    aura_clear_stable_func_id_map_for_eval(kEvalA);
     const auto sid_a2 =
-        aura_get_or_preserve_stable_func_id_for_eval(k2670EvalA, "ac3549_soft", nullptr);
+        aura_get_or_preserve_stable_func_id_for_eval(kEvalA, "ac3549_soft", nullptr);
     CHECK(sid_a2 != 0 && sid_a2 != sid_a, "3549 AC5: Soft does not recycle (fetch_add)");
     CHECK(stable_func_id_pool_recycle_total_v_read() == rec0, "3549 AC5: recycle total unchanged");
     aura_clear_stable_func_id_map();
 }
 
-static void ac3549_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3549 AC4/AC5: source-cite + no invent / no new query ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto hdr = read_file("src/compiler/aura_jit_bridge.h");
@@ -1604,7 +1601,7 @@ static void ac3549_4_source_cite_no_invent() {
     CHECK(hdr.find("stable_func_id_pool_recycle_total_v_read") != std::string::npos,
           "3549 AC2: v_read declared");
     CHECK(cpp.find("schema-3549") == std::string::npos, "3549 AC5: no new query key");
-    CHECK(t.find("ac3549_1_recycle_after_owner_clear") != std::string::npos, "3549 AC5: folded");
+    CHECK(t.find("case1_recycle_after_owner_clear") != std::string::npos, "3549 AC5: folded");
     CHECK(read_file("tests/compiler/test_issue_3549.cpp").empty(), "3549 AC5: no invent");
     CHECK(read_file("tests/issues/test_issue_3549.cpp").empty(), "3549 AC5: no tests/issues");
     CHECK(read_file("scripts/check_stable_func_id_pool_recycle.py").empty(),
@@ -1622,7 +1619,7 @@ static void ac3549_4_source_cite_no_invent() {
 extern "C" void aura_test_set_closure_stable_func_id(std::int64_t closure_id,
                                                      std::uint32_t sid) noexcept;
 extern "C" std::uint32_t aura_lookup_stable_func_id(const char* name);
-static void ac4330_1_recycled_sid_refuses_peer_remap() {
+static void case1_recycled_sid_refuses_peer_remap() {
     std::println("\n--- #4330 AC1: recycled sid refuses peer remap; live binding still remaps ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort)");
@@ -1672,7 +1669,7 @@ static void ac4330_1_recycled_sid_refuses_peer_remap() {
 extern "C" std::uint64_t aura_lookup_stable_func_id_epoch(const char* name);
 extern "C" void aura_aot_bump_func_table_epoch(void);
 extern "C" void aura_aot_note_cross_eval_epoch_force_bump(void);
-static void ac4337_1_same_name_recycle_epoch_mismatch_refuses_remap() {
+static void case1_same_name_recycle_epoch_mismatch_refuses_remap() {
     std::println("\n--- #4337 AC1: same-name recycle refuses on epoch mismatch ---");
     // Source-cite FIRST — these run even under the light-link stub.
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1739,17 +1736,17 @@ int run_test_named_closure_stable_id_at_create() {
     ac3_anonymous_must_deopt();
     ac4_map_preserve_assign_clear();
     ac5_source_and_gate();
-    ac2670_distinct_sids_per_eval();
-    ac2670_single_workspace_unchanged();
-    ac2670_named_set_name_isolates();
-    ac2670_clear_for_eval_isolates();
-    ac2670_query_counters_advance();
-    ac2670_schema_and_source();
-    ac2692_mismatch_counter_bumps_on_force_inject();
-    ac2692_single_eval_nullptr_zero_cost();
-    ac2692_skip_additive_to();
-    ac2692_query_surface_wired();
-    ac2692_source_and_no_design();
+    distinct_sids_per_eval();
+    single_workspace_unchanged();
+    named_set_name_isolates();
+    clear_for_eval_isolates();
+    query_counters_advance();
+    schema_and_source();
+    mismatch_counter_bumps_on_force_inject();
+    single_eval_nullptr_zero_cost();
+    skip_additive_to();
+    query_surface_wired();
+    source_and_no_design();
     // Issue #2713: cross-eval epoch tax observability (#2670/#2606
     // asymmetry). Joint bridge / AOT table epoch remains process-global
     // by design — the observability surface lets Agents see / throttle
@@ -1757,60 +1754,60 @@ int run_test_named_closure_stable_id_at_create() {
     // at aura_aot_bump_func_table_epoch(). Single-eval / process-default
     // (map size ≤1) short-circuits to zero work. #2670 / #2692 /
     // #2606 / #2046 surfaces preserved.
-    ac2713_1_cross_eval_bump_under_multi_eval();
-    ac2713_2_single_eval_zero_cost();
-    ac2713_3_last_owner_stamped();
-    ac2713_4_epoch_advance_unchanged();
-    ac2713_5_query_keys_added();
-    ac2713_6_source_and_linter();
+    case1_cross_eval_bump_under_multi_eval();
+    case2_single_eval_zero_cost();
+    case3_last_owner_stamped();
+    case4_epoch_advance_unchanged();
+    case5_query_keys_added();
+    query_keys_added_case6_source_and_linter();
     // Issue #2744: multi-eval cross-eval epoch tax action (throttle).
-    ac2744_1_throttle_path_present();
-    ac2744_2_force_bump_hard_path();
-    ac2744_3_single_eval_unchanged();
-    ac2744_4_query_and_counters();
-    ac2744_5_source_and_no_design();
+    case1_throttle_path_present();
+    case2_force_bump_hard_path();
+    query_and_counters_case3_single_eval_unchanged();
+    case4_query_and_counters();
+    case5_source_and_no_design();
     // Issue #2841: production multi-eval cascade default owner-scoped.
     std::println("\n=== Issue #2841: multi-eval cascade owner-scoped epoch default ===");
-    ac2841_1_dual_eval_cascade_owner_scoped();
-    ac2841_2_hard_force_advances_joint_epoch();
-    ac2841_3_single_eval_unchanged();
-    ac2841_4_soft_opt_in_production_default();
-    ac2841_5_query_additive();
-    ac2841_6_source_and_linter();
+    case1_dual_eval_cascade_owner_scoped();
+    case2_hard_force_advances_joint_epoch();
+    case3_single_eval_unchanged();
+    case4_soft_opt_in_production_default();
+    query_additive_case5_query_additive();
+    query_additive_case6_source_and_linter();
     // Issue #2951: multi-eval hard invalidate owner-scoped option.
     std::println("\n=== Issue #2951: multi-eval hard invalidate owner-scoped ===");
-    ac2951_1_hard_owner_scoped_no_joint_advance();
-    ac2951_2_soft_force_joint();
-    ac2951_3_force_still_available();
-    ac2951_4_same_eval_joint_preserved();
-    ac2951_5_query_additive();
-    ac2951_6_source_and_linter();
+    case1_hard_owner_scoped_no_joint_advance();
+    case2_soft_force_joint();
+    case3_force_still_available();
+    case4_same_eval_joint_preserved();
+    case5_query_additive();
+    case6_source_and_linter();
     // Issue #3070: owner-scoped peer soft-stale (no global epoch force).
     std::println("\n=== Issue #3070: owner-scoped peer soft-stale ===");
-    ac3070_1_peer_soft_stale_no_epoch_force();
-    ac3070_2_register_clears_soft_stale();
+    case1_peer_soft_stale_no_epoch_force();
+    case2_register_clears_soft_stale();
     // Issue #3025: production C-ABI reemit requires owner under multi-eval.
     std::println("\n=== Issue #3025: production C-ABI reemit owner required ===");
-    ac3025_1_prod_multi_no_owner_rejects();
-    ac3025_2_soft_single_unchanged();
-    ac3025_3_service_cascade_unchanged();
-    ac3025_4_query_additive();
-    ac3025_5_source_and_linter();
+    case1_prod_multi_no_owner_rejects();
+    case2_soft_single_unchanged();
+    case3_service_cascade_unchanged();
+    case4_query_additive();
+    case5_source_and_linter();
     // Issue #2857: atomic eval cleanup (single ordered transaction).
     std::println("\n=== Issue #2857: atomic eval cleanup (single ordered transaction) ===");
-    ac2857_1_dual_eval_destroy_a_reemit_b();
-    ac2857_2_concurrent_cleanup_register_fail_closed();
-    ac2857_3_single_eval_legacy_behavior();
-    ac2857_4_register_time_assert_preserved();
-    ac2857_5_source_cite_and_no_design();
+    case1_dual_eval_destroy_a_reemit_b();
+    case2_concurrent_cleanup_register_fail_closed();
+    case3_single_eval_legacy_behavior();
+    case4_register_time_assert_preserved();
+    case5_source_cite_and_no_design();
     std::println("\n=== Issue #3549: per-eval stable_func_id pool recycle ===");
-    ac3549_1_recycle_after_owner_clear();
-    ac3549_2_epoch_differentiates_recycle();
-    ac3549_3_soft_no_recycle();
-    ac3549_4_source_cite_no_invent();
+    case1_recycle_after_owner_clear();
+    case2_epoch_differentiates_recycle();
+    case3_soft_no_recycle();
+    case4_source_cite_no_invent();
     std::println("\n=== Issue #4330: recycled sid refuses peer remap ===");
-    ac4330_1_recycled_sid_refuses_peer_remap();
-    ac4337_1_same_name_recycle_epoch_mismatch_refuses_remap();
+    case1_recycled_sid_refuses_peer_remap();
+    case1_same_name_recycle_epoch_mismatch_refuses_remap();
     std::println(
         "\n=== #2550 + #2670 + #2692 + #2713 + #2744 + #2841 + #2857 + #3025 + #3549: {} passed, "
         "{} failed ===",

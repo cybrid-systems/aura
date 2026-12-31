@@ -215,7 +215,7 @@ static void ac5_query_schema_and_docs() {
 // before the body ran; when trigger_lazy_cow refuses (read-only layer) the
 // caller observes a deny, so the Guard must take the FAILED exit — not a
 // committed success row for a mutate that never happened.
-static void ac4335_cow_refused_deny_exit() {
+static void cow_refused_deny_exit() {
     std::println("\n--- #4335: cow-refused exits the boundary as deny ---");
     // Source-cite: wrapper belt marks the Guard failed; the two body-side
     // sites clear the shared outermost flag (wrapper_guard is not in scope
@@ -261,7 +261,7 @@ static void ac4335_cow_refused_deny_exit() {
 
 int run_test_outermost_exit_order() {
     ac1_no_residual_gc_defer();
-    ac4335_cow_refused_deny_exit();
+    cow_refused_deny_exit();
     ac2_depth_held_until_unlock_source();
     ac3_reemit_after_probes_source_and_metrics();
     ac4_nested_no_double_complete();

@@ -44,7 +44,7 @@ int g_failed = 0;
         }                                                                                          \
     } while (0)
 
-void ac3627_default_and_reset() {
+void default_and_reset() {
     std::printf("\n--- 3627 AC0: static default + reset_for_test stay Allow ---\n");
     CHECK(tree_walker_fallback_policy() == TreeWalkerFallbackPolicy::Allow,
           "static atomic default Allow before any apply");
@@ -53,7 +53,7 @@ void ac3627_default_and_reset() {
           "reset_for_test still Allow (unit Soft path unchanged)");
 }
 
-void ac3627_pack_env_unset() {
+void pack_env_unset() {
     std::printf("\n--- 3627 AC1: pack + env unset -> Forbidden, never TakeWalker ---\n");
     (void)::aura::config::test_unsetenv("AURA_PIPELINE_STRICT");
     (void)::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -67,7 +67,7 @@ void ac3627_pack_env_unset() {
           "happy path -> ContinueIr (policy load only, no extra branch)");
 }
 
-void ac3627_pack_ignores_dev_flag() {
+void pack_ignores_dev_flag() {
     std::printf("\n--- 3627 AC2: pack ignores dev_sandbox_off entirely ---\n");
     (void)::aura::config::test_unsetenv("AURA_PIPELINE_STRICT");
     apply_pipeline_strict_defaults(/*dev_sandbox_off=*/false);
@@ -78,7 +78,7 @@ void ac3627_pack_ignores_dev_flag() {
           "pack + dev_off=true -> Forbidden (sandbox knob does not unlock)");
 }
 
-void ac3627_operator_wins() {
+void operator_wins() {
     std::printf("\n--- 3627 AC3: AURA_PIPELINE_STRICT operator override wins in pack ---\n");
     (void)::aura::config::test_setenv("AURA_PIPELINE_STRICT", "allow", 1);
     apply_pipeline_strict_defaults(/*dev_sandbox_off=*/true);
@@ -113,7 +113,7 @@ static std::string read_file(const char* path) {
     return {};
 }
 
-void ac3666_pack_hot_check_compile_armed() {
+void pack_hot_check_compile_armed() {
     std::printf("\n--- #3666 AC1: pack CHECK is compile-true Harden, no cache load ---\n");
     CHECK(aura::core::cpp26::kHotContractProductionPackIssue == 3666, "3666 pack stamp");
     CHECK(aura::core::cpp26::kHotContractProductionPackCompileArmed,
@@ -143,7 +143,7 @@ void ac3666_pack_hot_check_compile_armed() {
           "3666 AC1: as_int call site unchanged");
 }
 
-void ac3702_pack_happy_no_record() {
+void pack_happy_no_record() {
     std::printf("\n--- #3702 AC1: pack CONTRACT happy path has no sampled RECORD ---\n");
     CHECK(aura::core::cpp26::kHotContractPackHappyNoRecordIssue == 3702, "3702 stamp");
     auto hh = read_file("src/core/cpp26_contract_stats.h");
@@ -201,7 +201,7 @@ static std::size_t count_hot_unbox_macros(std::string_view win) {
     return n;
 }
 
-void ac3770_one_contract_per_unbox() {
+void one_contract_per_unbox() {
     std::printf("\n--- #3770 AC1: as_int / as_bool / as_string one hot contract ---\n");
     auto val = read_file("src/compiler/value.ixx");
     CHECK(val.find("Issue #3770") != std::string::npos, "3770 AC1: cite");
@@ -256,7 +256,7 @@ static std::size_t count_substr(std::string_view s, std::string_view needle) {
     return n;
 }
 
-void ac4007_pack_deletes_aos_factory() {
+void pack_deletes_aos_factory() {
     std::printf("\n--- #4007: pack deletes AoS named factory; residual call sites 0 ---\n");
     auto opt = read_file("src/compiler/optimization_passes.ixx");
     CHECK(opt.find("kProductionSoaFactoryIssue = 4007") != std::string::npos, "4007: stamp");
@@ -290,7 +290,7 @@ void ac4007_pack_deletes_aos_factory() {
     CHECK(read_file("docs/design/4007-soa-factory.md").empty(), "4007: no docs/design");
 }
 
-void ac4167_pack_face_default() {
+void pack_face_default() {
     std::printf("\n--- #4167: production CMake face defaults to AURA_PRODUCTION_PACK ---\n");
     // AC1: under the face default the pack binary is compile-armed —
     // armed() is a constant true with no env / production_defaults arming.
@@ -370,7 +370,7 @@ static std::string aura_binary() {
 }
 
 // Issue #4457: a file that defines a procedure runs each top-level form once.
-static void ac4457_cli_procedure_once() {
+static void cli_procedure_once() {
     std::printf("\n--- #4457: procedure file prints once on every face ---\n");
     const auto bin = aura_binary();
     CHECK(!bin.empty(), "4457: aura binary");
@@ -412,16 +412,16 @@ static void ac4457_cli_procedure_once() {
 
 int main() {
     std::printf("=== Issue #3627: pack-binary binding (AURA_PRODUCTION_PACK fixture) ===\n");
-    ac3627_default_and_reset();
-    ac3627_pack_env_unset();
-    ac3627_pack_ignores_dev_flag();
-    ac3627_operator_wins();
-    ac3666_pack_hot_check_compile_armed();
-    ac3702_pack_happy_no_record();
-    ac3770_one_contract_per_unbox();
-    ac4007_pack_deletes_aos_factory();
-    ac4167_pack_face_default();
-    ac4457_cli_procedure_once();
+    default_and_reset();
+    pack_env_unset();
+    pack_ignores_dev_flag();
+    operator_wins();
+    pack_hot_check_compile_armed();
+    pack_happy_no_record();
+    one_contract_per_unbox();
+    pack_deletes_aos_factory();
+    pack_face_default();
+    cli_procedure_once();
     std::printf("\n=== Results: %d passed, %d failed ===\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

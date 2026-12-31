@@ -1172,11 +1172,12 @@ int run_test_security_audit_unify() {
         (void)trail_find_by_mutation_id(1, te_h);
 
         aura::compiler::typed_audit::clear_invariant_deny_se_tls();
-        aura::compiler::typed_audit::InvariantAuditResult r3319;
-        r3319.type_ok = false;
+        aura::compiler::typed_audit::InvariantAuditResult clear_invariant_deny_aura_compiler_r;
+        clear_invariant_deny_aura_compiler_r.type_ok = false;
         const auto seq1b = g_security_event_ring().seq.load(std::memory_order_relaxed);
         aura::compiler::typed_audit::record_invariant_audit_result(
-            5, "structural", r3319, /*before=*/1, /*after=*/2, /*node=*/0, /*fiber=*/5,
+            5, "structural", clear_invariant_deny_aura_compiler_r, /*before=*/1, /*after=*/2,
+            /*node=*/0, /*fiber=*/5,
             /*tenant=*/7);
         const auto seq1c = g_security_event_ring().seq.load(std::memory_order_relaxed);
         CHECK(seq1c > seq1b, "3319 AC1: invariant fail still emits SE under Sampled+prod");

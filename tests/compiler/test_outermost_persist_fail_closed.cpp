@@ -336,7 +336,7 @@ static std::string add_mutate_window(const std::string& full) {
 
 // Issue #4310: production persist-reject and outermost abort put type
 // columns and the solve_delta high-water back. Soft does not copy.
-static void ac4310_abort_restores_type_columns_and_cs() {
+static void abort_restores_type_columns_and_cs() {
     std::println("\n--- #4310: abort restores type columns and CS high-water ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto ast = read_file("src/core/ast.ixx");
@@ -495,7 +495,7 @@ static void ac4310_abort_restores_type_columns_and_cs() {
 // solve_delta_cs_ writes must still go back on abort (FlatAST undo
 // journal + lazy CS high-water from ensure_typechecker), and the face
 // must not read SOLVED until the next infer.
-struct Lw4540Pre {
+struct LwPre {
     aura::ast::NodeId lit = aura::ast::NULL_NODE;
     aura::ast::NodeId call = aura::ast::NULL_NODE;
     std::uint32_t type0 = 0, call_type0 = 0, gen_col0 = 0, bind0 = 0, schema0 = 0;
@@ -505,8 +505,8 @@ struct Lw4540Pre {
                 size0 = 0;
 };
 
-static Lw4540Pre lw4540_capture(aura::ast::FlatAST& ws, TypeChecker& tc) {
-    Lw4540Pre p;
+static LwPre lw_capture(aura::ast::FlatAST& ws, TypeChecker& tc) {
+    LwPre p;
     p.lit = find_literal_int(ws, 1);
     p.call = find_first_tag(ws, aura::ast::NodeTag::Call);
     if (p.call != aura::ast::NULL_NODE)
@@ -532,8 +532,8 @@ static Lw4540Pre lw4540_capture(aura::ast::FlatAST& ws, TypeChecker& tc) {
 
 // What InferenceEngine::infer_flat + solve_delta do before a TypeError:
 // stamp types, clear dirty, grow the long-lived CS.
-static void lw4540_failed_infer_writes(Evaluator& ev, aura::ast::FlatAST& ws, TypeChecker& tc,
-                                       const Lw4540Pre& p) {
+static void lw_failed_infer_writes(Evaluator& ev, aura::ast::FlatAST& ws, TypeChecker& tc,
+                                   const LwPre& p) {
     ws.set_type(p.lit, 0x4540);
     ws.set_schema_cache(p.lit, 0x4540);
     ws.set_type_with_binding_gen(p.lit, 0x4540, 0x4540, 0x4540);
@@ -551,8 +551,8 @@ static void lw4540_failed_infer_writes(Evaluator& ev, aura::ast::FlatAST& ws, Ty
     ev.note_infer_solve_solved(true);
 }
 
-static void lw4540_check_restored(const char* arm, aura::ast::FlatAST& ws, TypeChecker& tc,
-                                  Evaluator& ev, const Lw4540Pre& p) {
+static void lw_check_restored(const char* arm, aura::ast::FlatAST& ws, TypeChecker& tc,
+                              Evaluator& ev, const LwPre& p) {
     auto tag = [&](const char* what) { return std::format("4540 {}: {}", arm, what); };
     CHECK(ws.type_id(p.lit) == p.type0, tag("literal type restored").c_str());
     CHECK(ws.type_id(p.call) == p.call_type0, tag("call type restored").c_str());
@@ -576,19 +576,19 @@ static void lw4540_check_restored(const char* arm, aura::ast::FlatAST& ws, TypeC
     CHECK(ws.type_face_journal_size() == 0, tag("journal dropped").c_str());
 }
 
-static bool lw4540_seed(CompilerService& cs) {
+static bool lw_seed(CompilerService& cs) {
     return cs.eval("(+ 1 1)").has_value() &&
            cs.eval("(set-code \"(define f (+ 1 2))\")").has_value() &&
            cs.eval("(eval-current)").has_value() && cs.eval("(typecheck-current)").has_value();
 }
 
-static void ac4540_render_hotpath_abort_restores_type_face() {
+static void render_hotpath_abort_restores_type_face() {
     std::println("\n--- #4540: render-hotpath lightweight abort restores type face ---");
     reset_for_test();
     apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    CHECK(lw4540_seed(cs), "4540 render: seed");
+    CHECK(lw_seed(cs), "4540 render: seed");
     auto* ws = ev.workspace_flat();
     auto* tc0 = static_cast<TypeChecker*>(ev.ensure_typechecker());
     CHECK(ws && tc0, "4540 render: workspace + persistent checker");
@@ -597,7 +597,7 @@ static void ac4540_render_hotpath_abort_restores_type_face() {
         reset_for_test();
         return;
     }
-    const auto pre = lw4540_capture(*ws, *tc0);
+    const auto pre = lw_capture(*ws, *tc0);
     CHECK(pre.lit != aura::ast::NULL_NODE && pre.call != aura::ast::NULL_NODE,
           "4540 render: literal + call");
     const auto rb0 = ws->type_face_journal_rollback_total();
@@ -610,24 +610,24 @@ static void ac4540_render_hotpath_abort_restores_type_face() {
         auto* tc = static_cast<TypeChecker*>(ev.ensure_typechecker());
         CHECK(tc == tc0, "4540 render: infer gets the same persistent checker");
         if (tc)
-            lw4540_failed_infer_writes(ev, *ws, *tc, pre);
+            lw_failed_infer_writes(ev, *ws, *tc, pre);
         CHECK(ws->type_face_journal_size() >= 6, "4540 render: writes journaled");
         ok = false;
     }
     ev.exit_render_hotpath();
     CHECK(ws->type_face_journal_rollback_total() > rb0, "4540 render: journal replayed");
-    lw4540_check_restored("render", *ws, *tc0, ev, pre);
+    lw_check_restored("render", *ws, *tc0, ev, pre);
     apply_dev_audit_defaults();
     reset_for_test();
 }
 
-static void ac4540_region_abort_restores_type_face() {
+static void region_abort_restores_type_face() {
     std::println("\n--- #4540: region lightweight abort restores type face ---");
     reset_for_test();
     apply_production_audit_defaults();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    CHECK(lw4540_seed(cs), "4540 region: seed");
+    CHECK(lw_seed(cs), "4540 region: seed");
     ev.set_workspace_region_concurrency_enabled(true);
     ev.set_concurrent_mutation_policy(Evaluator::ConcurrentMutationPolicy::ScopedParallel);
     auto* ws = ev.workspace_flat();
@@ -638,7 +638,7 @@ static void ac4540_region_abort_restores_type_face() {
         reset_for_test();
         return;
     }
-    const auto pre = lw4540_capture(*ws, *tc0);
+    const auto pre = lw_capture(*ws, *tc0);
     bool ok = true;
     {
         const auto key = Evaluator::workspace_region_key_from_name("define-f-4540");
@@ -651,11 +651,11 @@ static void ac4540_region_abort_restores_type_face() {
             auto* tc = static_cast<TypeChecker*>(ev.ensure_typechecker());
             CHECK(tc == tc0, "4540 region: same persistent checker");
             if (tc)
-                lw4540_failed_infer_writes(ev, *ws, *tc, pre);
+                lw_failed_infer_writes(ev, *ws, *tc, pre);
             ok = false;
         }
     }
-    lw4540_check_restored("region", *ws, *tc0, ev, pre);
+    lw_check_restored("region", *ws, *tc0, ev, pre);
     ev.set_concurrent_mutation_policy(Evaluator::ConcurrentMutationPolicy::SingleWriter);
     apply_dev_audit_defaults();
     reset_for_test();
@@ -663,14 +663,14 @@ static void ac4540_region_abort_restores_type_face() {
 
 // Success keeps the writes, nested inner success keeps its entries for the
 // outer abort, and Soft never arms the journal.
-static void ac4540_success_nested_and_soft() {
+static void success_nested_and_soft() {
     std::println("\n--- #4540: lightweight success / nested / Soft ---");
     reset_for_test();
     apply_production_audit_defaults();
     {
         CompilerService cs;
         auto& ev = cs.evaluator();
-        CHECK(lw4540_seed(cs), "4540 success: seed");
+        CHECK(lw_seed(cs), "4540 success: seed");
         auto* ws = ev.workspace_flat();
         const auto lit = ws ? find_literal_int(*ws, 1) : aura::ast::NULL_NODE;
         if (ws && lit != aura::ast::NULL_NODE) {
@@ -721,7 +721,7 @@ static void ac4540_success_nested_and_soft() {
     {
         CompilerService cs;
         auto& ev = cs.evaluator();
-        CHECK(lw4540_seed(cs), "4540 soft: seed");
+        CHECK(lw_seed(cs), "4540 soft: seed");
         auto* ws = ev.workspace_flat();
         const auto lit = ws ? find_literal_int(*ws, 1) : aura::ast::NULL_NODE;
         if (ws && lit != aura::ast::NULL_NODE) {
@@ -742,7 +742,7 @@ static void ac4540_success_nested_and_soft() {
 
 // Real path: a typed rebind inside the render hot path whose post-mutate
 // infer fails. Every pre-existing node keeps its enter type id.
-static void ac4540_render_rebind_type_error() {
+static void render_rebind_type_error() {
     std::println("\n--- #4540: render-hotpath rebind with failing infer ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -791,7 +791,7 @@ static void ac4540_render_rebind_type_error() {
     reset_for_test();
 }
 
-static void ac4540_source_cites() {
+static void LwPre_source_cites() {
     std::println("\n--- #4540: source cites ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto tcs = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -813,7 +813,7 @@ static void ac4540_source_cites() {
 
 // Overhead probe (printed, not gated): one lightweight production boundary
 // with a typed rebind, and the extra copy the fix adds per boundary.
-static void ac4540_overhead_probe() {
+static void overhead_probe() {
     std::println("\n--- #4540: lightweight overhead probe ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -929,7 +929,7 @@ static std::vector<aura::ast::NodeId> cone_outside_nodes(aura::ast::FlatAST& fla
 // Grow the type cone by two fresh nodes inside the boundary: one is the
 // "coerced" node (the per-boundary tracker holds it, like
 // apply_coercion_map does), one is a plain cone entry the rewind drops.
-static void ac4666_grow_cone(aura::ast::FlatAST& flat, std::vector<aura::ast::NodeId>& outside) {
+static void grow_cone(aura::ast::FlatAST& flat, std::vector<aura::ast::NodeId>& outside) {
     outside = cone_outside_nodes(flat, 2);
     if (outside.size() < 2) {
         // Fallback: fresh nodes created inside the boundary (their ids
@@ -947,7 +947,7 @@ static void ac4666_grow_cone(aura::ast::FlatAST& flat, std::vector<aura::ast::No
 
 // Plant the commit TypeChecker + occurrence goals so the persist helper
 // has live goals to compare against (#4105 test hook).
-static bool ac4666_plant_commit_goals(Evaluator& ev) {
+static bool plant_commit_goals(Evaluator& ev) {
     const std::array<std::uint32_t, 1> preds{4666u};
     const auto planted = ev.plant_commit_occurrence_preds_for_test(preds);
     return planted > 0 && ev.commit_type_checker_handle() != nullptr;
@@ -959,7 +959,7 @@ static bool ac4666_plant_commit_goals(Evaluator& ev) {
 // decision face is invalidated and the coercion commit_readiness face
 // is cleared). Before the fix the cone kept the rejected mutation's
 // entries -- a half-rolled-back coercion state.
-static void ac4666_reject_rewinds_type_cone() {
+static void reject_rewinds_type_cone() {
     std::println("\n--- #4666 AC1: persist reject rewinds the #3102 type cone ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -977,7 +977,7 @@ static void ac4666_reject_rewinds_type_cone() {
     auto* ev = &cs.evaluator();
     auto* ws = ev->workspace_flat();
     CHECK(ws != nullptr, "4666 AC1: workspace");
-    CHECK(ac4666_plant_commit_goals(*ev), "4666 AC1: commit type checker + goals planted");
+    CHECK(plant_commit_goals(*ev), "4666 AC1: commit type checker + goals planted");
     if (!ws || !ev->commit_type_checker_handle())
         return;
 
@@ -990,7 +990,7 @@ static void ac4666_reject_rewinds_type_cone() {
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
         std::vector<aura::ast::NodeId> outside;
-        ac4666_grow_cone(*ws, outside);
+        grow_cone(*ws, outside);
         const auto cone_in = aura::compiler::dirty::last_type_cone_ast().size();
         CHECK(cone_in == cone0 + 2, "4666 AC1: the type cone grew inside the boundary");
         CHECK(aura::compiler::coerced_nodes_tracker_size() == 1,
@@ -1021,7 +1021,7 @@ static void ac4666_reject_rewinds_type_cone() {
 // Issue #4666 AC2: a node the rejected mutation coerced is force-dirtied
 // back into the type cone, so the next mutation re-derives it from live
 // type instead of riding the rejected coercion.
-static void ac4666_coerced_node_rederives_from_live_type() {
+static void coerced_node_rederives_from_live_type() {
     std::println("\n--- #4666 AC2: the coerced node re-derives from live type ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1036,7 +1036,7 @@ static void ac4666_coerced_node_rederives_from_live_type() {
     auto* ev = &cs.evaluator();
     auto* ws = ev->workspace_flat();
     CHECK(ws != nullptr, "4666 AC2: workspace");
-    CHECK(ac4666_plant_commit_goals(*ev), "4666 AC2: commit type checker + goals planted");
+    CHECK(plant_commit_goals(*ev), "4666 AC2: commit type checker + goals planted");
     if (!ws || !ev->commit_type_checker_handle())
         return;
 
@@ -1044,7 +1044,7 @@ static void ac4666_coerced_node_rederives_from_live_type() {
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
         std::vector<aura::ast::NodeId> outside;
-        ac4666_grow_cone(*ws, outside);
+        grow_cone(*ws, outside);
         const auto coerced_node = outside[0];
         ev->stage_expected_occurrence_snapshot_fp(0x4666'BEEF'0002ULL);
         aura_outermost_success_persist_occurrence(ev, 4666);
@@ -1062,7 +1062,7 @@ static void ac4666_coerced_node_rederives_from_live_type() {
 // Issue #4666 AC3: the abort path is unchanged -- the abort restore still
 // rewinds the cone (the helper is a sibling of that path, not a
 // replacement for it).
-static void ac4666_abort_path_still_rewinds() {
+static void abort_path_still_rewinds() {
     std::println("\n--- #4666 AC3: the abort path still rewinds the cone ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1087,7 +1087,7 @@ static void ac4666_abort_path_still_rewinds() {
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
         std::vector<aura::ast::NodeId> outside;
-        ac4666_grow_cone(*ws, outside);
+        grow_cone(*ws, outside);
         CHECK(aura::compiler::dirty::last_type_cone_ast().size() == cone0 + 2,
               "4666 AC3: the type cone grew inside the boundary");
         CHECK(aura::compiler::coerced_nodes_tracker_size() == 1,
@@ -1108,7 +1108,7 @@ static void ac4666_abort_path_still_rewinds() {
 
 // Issue #4666 AC4: Soft / Off unchanged -- the rewind stays production /
 // Full gated exactly like #3102 (Soft observes, never truncates).
-static void ac4666_soft_unchanged() {
+static void soft_unchanged() {
     std::println("\n--- #4666 AC4: Soft / Off unchanged ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -1125,7 +1125,7 @@ static void ac4666_soft_unchanged() {
     auto* ev = &cs.evaluator();
     auto* ws = ev->workspace_flat();
     CHECK(ws != nullptr, "4666 AC4: workspace");
-    CHECK(ac4666_plant_commit_goals(*ev), "4666 AC4: commit type checker + goals planted");
+    CHECK(plant_commit_goals(*ev), "4666 AC4: commit type checker + goals planted");
     if (!ws || !ev->commit_type_checker_handle())
         return;
 
@@ -1134,7 +1134,7 @@ static void ac4666_soft_unchanged() {
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
         std::vector<aura::ast::NodeId> outside;
-        ac4666_grow_cone(*ws, outside);
+        grow_cone(*ws, outside);
         const auto cone_in = aura::compiler::dirty::last_type_cone_ast().size();
         ev->stage_expected_occurrence_snapshot_fp(0x4666'BEEF'0003ULL);
         aura_outermost_success_persist_occurrence(ev, 4666);
@@ -1151,7 +1151,7 @@ static void ac4666_soft_unchanged() {
 // Issue #4666 source cites: the helper carries the #3102 sequence, every
 // fail-closed reject exit calls it before the restore, and the #3102
 // abort sites are untouched.
-static void ac4666_source_cites() {
+static void grow_cone_source_cites() {
     std::println("\n--- #4666 AC-src: helper + reject-exit wiring ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fn_pos = emb.find("extern \"C\" void aura_outermost_success_persist_occurrence(");
@@ -1246,7 +1246,7 @@ static void ac4666_source_cites() {
 // global and keeps stale ids from earlier suites, so a node picked by id
 // can already sit in it -- the force-dirty step would then be a no-op and
 // the AC would not measure anything.
-static aura::ast::NodeId ac4672_node_outside_cone(aura::ast::FlatAST& flat) {
+static aura::ast::NodeId node_outside_cone(aura::ast::FlatAST& flat) {
     const auto& cone = aura::compiler::dirty::last_type_cone_ast();
     for (aura::ast::NodeId id = 1; id < flat.size(); ++id) {
         if (!flat.is_live_node(id))
@@ -1267,7 +1267,7 @@ static aura::ast::NodeId ac4672_node_outside_cone(aura::ast::FlatAST& flat) {
 // inside the window force-dirties that node -- the forced-dirty counter
 // advances and the node is back in the type cone, so the next incremental
 // typecheck re-derives it from live type.
-static void ac4672_outermost_abort_force_dirties_coerced_nodes() {
+static void outermost_abort_force_dirties_coerced_nodes() {
     std::println("\n--- #4672 AC1: the outermost abort force-dirties the coerced nodes ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1295,7 +1295,7 @@ static void ac4672_outermost_abort_force_dirties_coerced_nodes() {
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
         cone_in = aura::compiler::dirty::last_type_cone_ast().size();
-        coerced_node = ac4672_node_outside_cone(*ws);
+        coerced_node = node_outside_cone(*ws);
         CHECK(coerced_node != aura::ast::NULL_NODE, "4672 AC1: a live node outside the type cone");
         aura::compiler::coerced_nodes_tracker_push(coerced_node);
         CHECK(aura::compiler::coerced_nodes_tracker_size() == 1,
@@ -1322,7 +1322,7 @@ static void ac4672_outermost_abort_force_dirties_coerced_nodes() {
 // Issue #4672 AC2: the abort rewind consumes a vector captured BEFORE
 // coerced_nodes_tracker_exit_boundary() drains the tracker. The checks are
 // window-scoped (find + ordered positions), not substring-only.
-static void ac4672_capture_precedes_the_exit_call() {
+static void capture_precedes_the_exit_call() {
     std::println("\n--- #4672 AC2: the capture precedes the tracker drain ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(!emb.empty(), "4672 AC2: the boundary source is readable");
@@ -1392,7 +1392,7 @@ static void ac4672_capture_precedes_the_exit_call() {
 
 // Issue #4672 AC3: the success path is unchanged -- the tracker is still
 // discarded (no forced-dirty, no counter bump).
-static void ac4672_success_path_still_discards_the_tracker() {
+static void success_path_still_discards_the_tracker() {
     std::println("\n--- #4672 AC3: the success path still discards the tracker ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1414,7 +1414,7 @@ static void ac4672_success_path_still_discards_the_tracker() {
     bool ok = true;
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
-        const auto node = ac4672_node_outside_cone(*ws);
+        const auto node = node_outside_cone(*ws);
         aura::compiler::coerced_nodes_tracker_push(node);
         CHECK(aura::compiler::coerced_nodes_tracker_size() == 1,
               "4672 AC3: the coerced node sits in the per-boundary tracker");
@@ -1430,7 +1430,7 @@ static void ac4672_success_path_still_discards_the_tracker() {
 
 // Issue #4672 AC4: Soft / Off stays observe-only -- no forced-dirty, no
 // production counter bump, the observe counter moves instead.
-static void ac4672_soft_stays_observe_only() {
+static void soft_stays_observe_only() {
     std::println("\n--- #4672 AC4: Soft / Off stays observe-only ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -1456,7 +1456,7 @@ static void ac4672_soft_stays_observe_only() {
     bool ok = true;
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
-        const auto node = ac4672_node_outside_cone(*ws);
+        const auto node = node_outside_cone(*ws);
         aura::compiler::coerced_nodes_tracker_push(node);
         CHECK(aura::compiler::coerced_nodes_tracker_size() == 1,
               "4672 AC4: the coerced node sits in the per-boundary tracker");
@@ -1475,7 +1475,7 @@ static void ac4672_soft_stays_observe_only() {
 // Issue #4672 AC5: the #4666 reject path still force-dirties the coerced
 // node, and the reject path + the abort path do not double-take: the
 // counter advances exactly once.
-static void ac4672_reject_path_does_not_double_take() {
+static void reject_path_does_not_double_take() {
     std::println("\n--- #4672 AC5: the reject path and the abort path do not double-take ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1491,7 +1491,7 @@ static void ac4672_reject_path_does_not_double_take() {
     auto* ev = &cs.evaluator();
     auto* ws = ev->workspace_flat();
     CHECK(ws != nullptr, "4672 AC5: workspace");
-    CHECK(ac4666_plant_commit_goals(*ev), "4672 AC5: commit type checker + goals planted");
+    CHECK(plant_commit_goals(*ev), "4672 AC5: commit type checker + goals planted");
     if (!ws || !ev->commit_type_checker_handle())
         return;
 
@@ -1499,7 +1499,7 @@ static void ac4672_reject_path_does_not_double_take() {
     bool ok = true;
     {
         Evaluator::MutationBoundaryGuard g(*ev, &ok);
-        const auto node = ac4672_node_outside_cone(*ws);
+        const auto node = node_outside_cone(*ws);
         aura::compiler::coerced_nodes_tracker_push(node);
         // Force the fail-closed persist reject: the #4666 rewind runs and
         // takes the coerced-node tracker.
@@ -1526,7 +1526,7 @@ static void ac4672_reject_path_does_not_double_take() {
 // The deny now consumes the audit verdict; the empty workspace stays the
 // vacuous success (post_mutation_reflect_validate returns false for
 // !ws/size==0) and the #3614 linear gate is untouched.
-static void ac4685_source_cites() {
+static void source_cites() {
     std::println("\n--- #4685 AC1: pre-persist keeps the invariant audit verdict ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto gate = emb.find("Issue #3653: Production/Full outermost");
@@ -1554,7 +1554,7 @@ static void ac4685_source_cites() {
           "4685 AC1: no design doc");
 }
 
-static std::size_t ac4685_macro_introduced_count(aura::ast::FlatAST& ws) {
+static std::size_t macro_introduced_count(aura::ast::FlatAST& ws) {
     std::size_t n = 0;
     for (aura::ast::NodeId id = 0; id < ws.size(); ++id) {
         if (ws.is_macro_introduced(id))
@@ -1563,7 +1563,7 @@ static std::size_t ac4685_macro_introduced_count(aura::ast::FlatAST& ws) {
     return n;
 }
 
-static void ac4685_nonempty_vacuous_provenance_denies() {
+static void nonempty_vacuous_provenance_denies() {
     std::println("\n--- #4685 AC2: non-empty vacuous provenance deny ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1581,7 +1581,7 @@ static void ac4685_nonempty_vacuous_provenance_denies() {
         reset_for_test();
         return;
     }
-    const auto macro_nodes = ac4685_macro_introduced_count(*ws);
+    const auto macro_nodes = macro_introduced_count(*ws);
     std::println("  4685 AC2: macro-introduced nodes {}", macro_nodes);
     CHECK(macro_nodes > 0, "4685 AC2: macro provenance surface present");
     const auto dirty_up0 = ws->mark_dirty_upward_call_count();
@@ -1606,7 +1606,7 @@ static void ac4685_nonempty_vacuous_provenance_denies() {
     reset_for_test();
 }
 
-static void ac4685_empty_workspace_stays_success() {
+static void empty_workspace_stays_success() {
     std::println("\n--- #4685 AC3: empty workspace is vacuous, never a #4685 failure ---");
     // Vacuous contract: no workspace, no dirty/log → Guard success. The
     // #4685 arm is production/Full-only and is gated on live_ws, so an empty
@@ -2219,20 +2219,22 @@ int run_test_outermost_persist_fail_closed() {
         const auto cid = clo && is_closure(*clo) ? as_closure_id(*clo) : 0;
         CHECK(cs.evaluator().apply_closure(cid, {}).has_value(),
               "3688 soak: apply_closure before reject");
-        auto& ev4421 = cs.evaluator();
+        auto& persist_fail_closed_evaluator = cs.evaluator();
         // Legacy defmacro re-enters eval_data_as_code (private). Quote the
         // forms so the template is data: (f4421) and (define (g4421) 9).
-        aura::ast::NodeId mcall4421 = aura::ast::NULL_NODE;
-        aura::ast::NodeId dcall4421 = aura::ast::NULL_NODE;
+        aura::ast::NodeId mcall = aura::ast::NULL_NODE;
+        aura::ast::NodeId dcall = aura::ast::NULL_NODE;
         if (ws && pool && clo && is_closure(*clo)) {
-            ev4421.top_env().bind("f4421", *clo);
+            persist_fail_closed_evaluator.top_env().bind("f4421", *clo);
             auto quoted_call = ws->add_quote(ws->add_call(ws->add_variable(pool->intern("f4421")),
                                                           std::span<const aura::ast::NodeId>{}));
             auto msym = pool->intern("m4421");
             auto mdef = ws->add_macrodef(msym, {}, quoted_call);
-            CHECK(ev4421.eval_flat(*ws, *pool, mdef, ev4421.top_env()).has_value(),
+            CHECK(persist_fail_closed_evaluator
+                      .eval_flat(*ws, *pool, mdef, persist_fail_closed_evaluator.top_env())
+                      .has_value(),
                   "4421: call macro registered");
-            mcall4421 = ws->add_call(ws->add_variable(msym), std::span<const aura::ast::NodeId>{});
+            mcall = ws->add_call(ws->add_variable(msym), std::span<const aura::ast::NodeId>{});
 
             auto dvar = ws->add_variable(pool->intern("define"));
             auto gcall = ws->add_call(ws->add_variable(pool->intern("g4421")),
@@ -2241,12 +2243,15 @@ int run_test_outermost_persist_fail_closed() {
             auto quoted_def = ws->add_quote(ws->add_call(dvar, def_args));
             auto dsym = pool->intern("d4421");
             auto ddef = ws->add_macrodef(dsym, {}, quoted_def);
-            CHECK(ev4421.eval_flat(*ws, *pool, ddef, ev4421.top_env()).has_value(),
+            CHECK(persist_fail_closed_evaluator
+                      .eval_flat(*ws, *pool, ddef, persist_fail_closed_evaluator.top_env())
+                      .has_value(),
                   "4421: define macro registered");
-            dcall4421 = ws->add_call(ws->add_variable(dsym), std::span<const aura::ast::NodeId>{});
+            dcall = ws->add_call(ws->add_variable(dsym), std::span<const aura::ast::NodeId>{});
         }
-        if (mcall4421 != aura::ast::NULL_NODE) {
-            auto named_ok = ev4421.eval_flat(*ws, *pool, mcall4421, ev4421.top_env());
+        if (mcall != aura::ast::NULL_NODE) {
+            auto named_ok = persist_fail_closed_evaluator.eval_flat(
+                *ws, *pool, mcall, persist_fail_closed_evaluator.top_env());
             CHECK(named_ok && is_int(*named_ok) && as_int(*named_ok) == 42,
                   "4421: named re-entry eval_flats the body when readiness allows");
         }
@@ -2268,8 +2273,9 @@ int run_test_outermost_persist_fail_closed() {
             if (!er)
                 CHECK(er.error().message.find("commit-readiness-refused") != std::string::npos,
                       "3688 AC2: same TypeError as IR execute");
-            if (mcall4421 != aura::ast::NULL_NODE) {
-                auto named_no = ev4421.eval_flat(*ws, *pool, mcall4421, ev4421.top_env());
+            if (mcall != aura::ast::NULL_NODE) {
+                auto named_no = persist_fail_closed_evaluator.eval_flat(
+                    *ws, *pool, mcall, persist_fail_closed_evaluator.top_env());
                 CHECK(!named_no.has_value(), "4421: named re-entry refuses");
                 if (!named_no)
                     CHECK(named_no.error().message.find("commit-readiness-refused") !=
@@ -2278,16 +2284,17 @@ int run_test_outermost_persist_fail_closed() {
                 CHECK(!(named_no && is_int(*named_no) && as_int(*named_no) == 42),
                       "4421: named re-entry does not run the body");
             }
-            if (ws && dcall4421 != aura::ast::NULL_NODE) {
+            if (ws && dcall != aura::ast::NULL_NODE) {
                 const auto nodes_before = ws->size();
-                auto def_no = ev4421.eval_flat(*ws, *pool, dcall4421, ev4421.top_env());
+                auto def_no = persist_fail_closed_evaluator.eval_flat(
+                    *ws, *pool, dcall, persist_fail_closed_evaluator.top_env());
                 CHECK(!def_no.has_value(), "4421: shorthand define refuses");
                 if (!def_no)
                     CHECK(def_no.error().message.find("commit-readiness-refused") !=
                               std::string::npos,
                           "4421: shorthand define is commit-readiness-refused");
                 CHECK(ws->size() == nodes_before, "4421: shorthand define does not add_lambda");
-                CHECK(!ev4421.top_env().lookup("g4421").has_value(),
+                CHECK(!persist_fail_closed_evaluator.top_env().lookup("g4421").has_value(),
                       "4421: shorthand define does not bind");
             }
             CHECK(jit_execute_commit_readiness_blocked(),
@@ -2312,11 +2319,12 @@ int run_test_outermost_persist_fail_closed() {
               "3758 AC3: Soft execute catalog not blocked");
         CHECK(cs.public_try_jit_execute_counting_scalar_for_test() == 1,
               "3758 AC3: Soft try_jit_execute still invokes ScalarFn");
-        if (dcall4421 != aura::ast::NULL_NODE) {
-            auto def_ok = ev4421.eval_flat(*ws, *pool, dcall4421, ev4421.top_env());
+        if (dcall != aura::ast::NULL_NODE) {
+            auto def_ok = persist_fail_closed_evaluator.eval_flat(
+                *ws, *pool, dcall, persist_fail_closed_evaluator.top_env());
             CHECK(def_ok && is_closure(*def_ok),
                   "4421: Soft shorthand define still binds a closure");
-            CHECK(ev4421.top_env().lookup("g4421").has_value(),
+            CHECK(persist_fail_closed_evaluator.top_env().lookup("g4421").has_value(),
                   "4421: Soft shorthand define binds the name");
         }
         reset_for_test();
@@ -2411,13 +2419,14 @@ int run_test_outermost_persist_fail_closed() {
         g_ev_arm_pending = &cs.evaluator();
         auto* prev_yield = aura::messaging::g_fiber_yield_mutation_boundary;
         aura::messaging::g_fiber_yield_mutation_boundary = &arm_linear_pending;
-        auto r3697 = cs.eval("(mutate :tweak-literal qc3697 7 :index 0)");
+        auto tweak_literal_mutate_result = cs.eval("(mutate :tweak-literal qc3697 7 :index 0)");
         aura::messaging::g_fiber_yield_mutation_boundary = prev_yield;
         g_ev_arm_pending = nullptr;
-        CHECK(r3697.has_value(), "3697 AC1: mutate returns");
-        CHECK(r3697 && is_pair(*r3697),
+        CHECK(tweak_literal_mutate_result.has_value(), "3697 AC1: mutate returns");
+        CHECK(tweak_literal_mutate_result && is_pair(*tweak_literal_mutate_result),
               "3697 AC1: production persist-reject is mev pair, not body's int");
-        CHECK(!(r3697 && is_int(*r3697)), "3697 AC1: not the tweak result int");
+        CHECK(!(tweak_literal_mutate_result && is_int(*tweak_literal_mutate_result)),
+              "3697 AC1: not the tweak result int");
         CHECK(cs.evaluator().last_boundary_rollback_stats().children_column_restored,
               "3697 AC2: dual-topology restored");
         auto* ws = cs.evaluator().workspace_flat();
@@ -2599,33 +2608,33 @@ int run_test_outermost_persist_fail_closed() {
         reset_for_test();
     }
 
-    ac4310_abort_restores_type_columns_and_cs();
-    ac4540_render_hotpath_abort_restores_type_face();
-    ac4540_region_abort_restores_type_face();
-    ac4540_success_nested_and_soft();
-    ac4540_render_rebind_type_error();
-    ac4540_source_cites();
-    ac4540_overhead_probe();
+    abort_restores_type_columns_and_cs();
+    render_hotpath_abort_restores_type_face();
+    region_abort_restores_type_face();
+    success_nested_and_soft();
+    render_rebind_type_error();
+    LwPre_source_cites();
+    overhead_probe();
 
     // Issue #4666: persist-reject early exits run the #3102 coercion /
     // type-cone rewind (half-rolled-back coercion state).
-    ac4666_reject_rewinds_type_cone();
-    ac4666_coerced_node_rederives_from_live_type();
-    ac4666_abort_path_still_rewinds();
-    ac4666_soft_unchanged();
-    ac4666_source_cites();
+    reject_rewinds_type_cone();
+    coerced_node_rederives_from_live_type();
+    abort_path_still_rewinds();
+    soft_unchanged();
+    grow_cone_source_cites();
 
     // Issue #4672: the outermost abort must force-dirty the coerced nodes
     // (the tracker is captured before the exit call drains it).
-    ac4672_outermost_abort_force_dirties_coerced_nodes();
-    ac4672_capture_precedes_the_exit_call();
-    ac4672_success_path_still_discards_the_tracker();
-    ac4672_soft_stays_observe_only();
-    ac4672_reject_path_does_not_double_take();
+    outermost_abort_force_dirties_coerced_nodes();
+    capture_precedes_the_exit_call();
+    success_path_still_discards_the_tracker();
+    soft_stays_observe_only();
+    reject_path_does_not_double_take();
 
-    ac4685_source_cites();
-    ac4685_nonempty_vacuous_provenance_denies();
-    ac4685_empty_workspace_stays_success();
+    source_cites();
+    nonempty_vacuous_provenance_denies();
+    empty_workspace_stays_success();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

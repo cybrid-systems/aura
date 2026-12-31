@@ -37,9 +37,9 @@ import aura.core.ast;
 
 namespace {
 
-static void ac2646_outside_cone_invalidate_source_cite();
-static void ac2672_helper_drift_inject_sets_state();
-static void ac2672_source_and_linter();
+static void outside_cone_invalidate_source_cite();
+static void helper_drift_inject_sets_state();
+static void source_and_linter();
 
 using aura::compiler::CompilerService;
 using aura::compiler::TypeChecker;
@@ -269,7 +269,7 @@ static void ac6_high_fanout_gate() {
 }
 
 // ── Issue #2703 AC1: production hard-face via new force_reason code 10 ──
-static void ac2703_1_production_hard_face() {
+static void query_keys_added_case1_production_hard_face() {
     std::println("\n--- #2703 AC1: production hard-face (code 10) ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -290,7 +290,7 @@ static void ac2703_1_production_hard_face() {
 }
 
 // ── Issue #2703 AC2: Soft observe-only ──
-static void ac2703_2_soft_observe_only() {
+static void query_keys_added_case2_soft_observe_only() {
     std::println("\n--- #2703 AC2: Soft observe-only ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("g_cone_outside_goal_drop_soft_total") != std::string::npos,
@@ -300,7 +300,7 @@ static void ac2703_2_soft_observe_only() {
 }
 
 // ── Issue #2703 AC3: empty drop set → zero cost (no counter bump) ──
-static void ac2703_3_empty_drop_zero_cost() {
+static void case3_empty_drop_zero_cost() {
     std::println("\n--- #2703 AC3: empty drop set → zero cost ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("g_cone_outside_goal_drop_total") != std::string::npos,
@@ -309,7 +309,7 @@ static void ac2703_3_empty_drop_zero_cost() {
 }
 
 // ── Issue #2703 AC4: query keys + sentinel + additive surface ──
-static void ac2703_4_query_keys_added() {
+static void query_keys_added_case4_query_keys_added() {
     std::println("\n--- #2703 AC4: query keys + additive ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("query:cone-outside-goal-drop") != std::string::npos ||
@@ -330,7 +330,7 @@ static void ac2703_4_query_keys_added() {
 }
 
 // ── Issue #2703 AC5: source-cite + linter ──
-static void ac2703_5_source_and_linter() {
+static void query_keys_added_case5_source_and_linter() {
     std::println("\n--- #2703 AC5: source-cite + linter ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -341,18 +341,23 @@ static void ac2703_5_source_and_linter() {
     CHECK(tma.find("Issue #2703") != std::string::npos, "AC5: tma cites #2703");
     CHECK(q.find("signature-goal-drop-wired-compat") != std::string::npos,
           "AC5: q signature-goal-drop-wired-compat");
-    CHECK(t.find("ac2703_1_production_hard_face") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2703_2_soft_observe_only") != std::string::npos, "AC5: AC2 test present");
-    CHECK(t.find("ac2703_3_empty_drop_zero_cost") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2703_4_query_keys_added") != std::string::npos, "AC5: AC4 test present");
-    CHECK(t.find("ac2703_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
-    CHECK(t.find("ac2703_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
+    CHECK(t.find("query_keys_added_case1_production_hard_face") != std::string::npos,
+          "AC5: AC1 test present");
+    CHECK(t.find("query_keys_added_case2_soft_observe_only") != std::string::npos,
+          "AC5: AC2 test present");
+    CHECK(t.find("case3_empty_drop_zero_cost") != std::string::npos, "AC5: AC3 test present");
+    CHECK(t.find("query_keys_added_case4_query_keys_added") != std::string::npos,
+          "AC5: AC4 test present");
+    CHECK(t.find("query_keys_added_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
+    CHECK(t.find("query_keys_added_case6_no_docs_design") != std::string::npos,
+          "AC5: AC6 test present");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2703") != std::string::npos, "AC5: linter covers #2703");
 }
 
 // ── Issue #2703 AC6: no docs/design/ per #1655 ──
-static void ac2703_6_no_docs_design() {
+static void query_keys_added_case6_no_docs_design() {
     std::println("\n--- #2703 AC6: no docs/design/2703-* per #1655 ---");
     const std::string design_path = "docs/design/2703-";
     CHECK(read_file((design_path + "cone-outside-goal-drop.md").c_str()).empty(),
@@ -360,7 +365,7 @@ static void ac2703_6_no_docs_design() {
 }
 
 // ── Issue #2704 AC1: production hard-face via new force_reason code 11 ──
-static void ac2704_1_production_hard_face() {
+static void case1_production_hard_face() {
     std::println("\n--- #2704 AC1: production hard-face (code 11) ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -382,7 +387,7 @@ static void ac2704_1_production_hard_face() {
 }
 
 // ── Issue #2704 AC2: Soft observe-only ──
-static void ac2704_2_soft_observe_only() {
+static void query_keys_added_case2_soft_observe_only_secondary() {
     std::println("\n--- #2704 AC2: Soft observe-only ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("g_occurrence_empty_after_fence_soft_total") != std::string::npos,
@@ -390,7 +395,7 @@ static void ac2704_2_soft_observe_only() {
 }
 
 // ── Issue #2704 AC3: same epoch → zero cost (no fence → no bump) ──
-static void ac2704_3_same_epoch_zero_cost() {
+static void case3_same_epoch_zero_cost() {
     std::println("\n--- #2704 AC3: same epoch → zero cost ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("g_occurrence_empty_after_fence_total") != std::string::npos,
@@ -399,7 +404,7 @@ static void ac2704_3_same_epoch_zero_cost() {
 }
 
 // ── Issue #2704 AC4: query keys + sentinel + additive surface ──
-static void ac2704_4_query_keys_added() {
+static void case4_query_keys_added() {
     std::println("\n--- #2704 AC4: query keys + additive ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("query:occurrence-empty-after-fence") != std::string::npos ||
@@ -420,7 +425,7 @@ static void ac2704_4_query_keys_added() {
 }
 
 // ── Issue #2704 AC5: source-cite + linter ──
-static void ac2704_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #2704 AC5: source-cite + linter ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -431,18 +436,19 @@ static void ac2704_5_source_and_linter() {
     CHECK(tma.find("Issue #2704") != std::string::npos, "AC5: tma cites #2704");
     CHECK(q.find("signature-after-fence-wired-compat") != std::string::npos,
           "AC5: q signature-after-fence-wired-compat");
-    CHECK(t.find("ac2704_1_production_hard_face") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2704_2_soft_observe_only") != std::string::npos, "AC5: AC2 test present");
-    CHECK(t.find("ac2704_3_same_epoch_zero_cost") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2704_4_query_keys_added") != std::string::npos, "AC5: AC4 test present");
-    CHECK(t.find("ac2704_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
-    CHECK(t.find("ac2704_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
+    CHECK(t.find("case1_production_hard_face") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("query_keys_added_case2_soft_observe_only_secondary") != std::string::npos,
+          "AC5: AC2 test present");
+    CHECK(t.find("case3_same_epoch_zero_cost") != std::string::npos, "AC5: AC3 test present");
+    CHECK(t.find("case4_query_keys_added") != std::string::npos, "AC5: AC4 test present");
+    CHECK(t.find("case5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2704") != std::string::npos, "AC5: linter covers #2704");
 }
 
 // ── Issue #2704 AC6: no docs/design/ per #1655 ──
-static void ac2704_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- #2704 AC6: no docs/design/2704-* per #1655 ---");
     const std::string design_path = "docs/design/2704-";
     CHECK(read_file((design_path + "occurrence-empty-after-fence.md").c_str()).empty(),
@@ -450,7 +456,7 @@ static void ac2704_6_no_docs_design() {
 }
 
 // ── Issue #2716 AC1: production + face hit → commit hard-rejects ──
-static void ac2716_1_production_hard_reject_on_face_hit() {
+static void case1_production_hard_reject_on_face_hit() {
     std::println("\n--- #2716 AC1: production + face hit → commit hard-rejects ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     // The active branch in commit_readiness (step 6) checks the
@@ -478,7 +484,7 @@ static void ac2716_1_production_hard_reject_on_face_hit() {
 }
 
 // ── Issue #2716 AC2: Soft / baseline=0 → counter-only, no reject ──
-static void ac2716_2_soft_counter_only() {
+static void case2_soft_counter_only() {
     std::println("\n--- #2716 AC2: Soft / baseline=0 → counter-only ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     // The active branch is gated on occurrence_face_hard which is
@@ -499,7 +505,7 @@ static void ac2716_2_soft_counter_only() {
 }
 
 // ── Issue #2716 AC3: quiet path zero extra cost ──
-static void ac2716_3_quiet_path_zero_cost() {
+static void case3_quiet_path_zero_cost() {
     std::println("\n--- #2716 AC3: quiet path zero extra cost ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     // Per AC3: quiet path (no face hit) costs 2 atomics on prod/Full
@@ -516,7 +522,7 @@ static void ac2716_3_quiet_path_zero_cost() {
 }
 
 // ── Issue #2716 AC4: additive only — #2703/#2704/#2621/#2458/#2608 preserved ──
-static void ac2716_4_additive_no_regression() {
+static void case4_additive_no_regression() {
     std::println("\n--- #2716 AC4: additive only (no regression) ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     // #2703 / #2704 / #2621 / #2458 / #2608 surfaces preserved.
@@ -536,7 +542,7 @@ static void ac2716_4_additive_no_regression() {
 }
 
 // ── Issue #2716 AC5: query keys + schema/issue sentinels ──
-static void ac2716_5_query_keys_added() {
+static void case5_query_keys_added() {
     std::println("\n--- #2716 AC5: additive query keys ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(::aura::test::aura_cxx_string_has(q, "occurrence-hard-face-full-solve-recover-total"),
@@ -559,7 +565,7 @@ static void ac2716_5_query_keys_added() {
 }
 
 // ── Issue #2716 AC6: source-cite + linter + no docs/design/ ──
-static void ac2716_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2716 AC6: source-cite + linter + no docs/design/ ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -568,13 +574,13 @@ static void ac2716_6_source_and_linter() {
     const auto build = read_file("build.py");
     CHECK(tma.find("Issue #2716") != std::string::npos, "AC6: tma cites #2716");
     CHECK(q.find("Issue #2716") != std::string::npos, "AC6: query cites #2716");
-    CHECK(t.find("ac2716_1_production_hard_reject_on_face_hit") != std::string::npos,
+    CHECK(t.find("case1_production_hard_reject_on_face_hit") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2716_2_soft_counter_only") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2716_3_quiet_path_zero_cost") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2716_4_additive_no_regression") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2716_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2716_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case2_soft_counter_only") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_quiet_path_zero_cost") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_additive_no_regression") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("case5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2716") != std::string::npos,
           "AC6: coverage linter present and cites #2716");
     CHECK(build.find("check_domain_misc") != std::string::npos ||
@@ -592,7 +598,7 @@ static void ac2716_6_source_and_linter() {
 // bound to the commit TypeChecker via the Evaluator TLS handle — same
 // shape as #3379's live_policy fill bridge. Source-cite CHECKs reflect
 // the new wiring.
-static void ac2750_1_recover_hook_in_commit_readiness() {
+static void case1_recover_hook_in_commit_readiness() {
     std::println("\n--- #2750 AC1: recover hook in commit_readiness ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     // #3380: recover ABI is invoked from commit_readiness via the C ABI
@@ -612,7 +618,7 @@ static void ac2750_1_recover_hook_in_commit_readiness() {
           "AC1: cites #3380 (live TC binding)");
 }
 
-static void ac2750_2_typechecker_wires_recover() {
+static void case2_typechecker_wires_recover() {
     std::println("\n--- #2750 AC2: TypeChecker wires full-solve recover ---");
     const auto tc = read_file("src/compiler/type_checker.ixx");
     CHECK(tc.find("try_occurrence_hard_face_full_solve_recover") != std::string::npos,
@@ -623,7 +629,7 @@ static void ac2750_2_typechecker_wires_recover() {
     CHECK(tc.find("SolveResult::SOLVED") != std::string::npos, "AC2: full solve SOLVED check");
 }
 
-static void ac2750_3_query_keys() {
+static void case3_query_keys() {
     std::println("\n--- #2750 AC3: query keys additive ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(::aura::test::aura_cxx_string_has(q, "occurrence-hard-face-recover-success-total"),
@@ -635,19 +641,19 @@ static void ac2750_3_query_keys() {
           "AC3: schema-recover-wired-compat preserved");
 }
 
-static void ac2750_4_source_and_no_design() {
+static void case4_source_and_no_design() {
     std::println("\n--- #2750 AC4: source-cite + no docs/design/ ---");
     const auto t = read_file("tests/compiler/test_partial_cone_commit_gate.cpp");
-    CHECK(t.find("ac2750_1_recover_hook_in_commit_readiness") != std::string::npos, "AC4: AC1");
-    CHECK(t.find("ac2750_2_typechecker_wires_recover") != std::string::npos, "AC4: AC2");
-    CHECK(t.find("ac2750_3_query_keys") != std::string::npos, "AC4: AC3");
-    CHECK(t.find("ac2750_4_source_and_no_design") != std::string::npos, "AC4: self-test");
+    CHECK(t.find("case1_recover_hook_in_commit_readiness") != std::string::npos, "AC4: AC1");
+    CHECK(t.find("case2_typechecker_wires_recover") != std::string::npos, "AC4: AC2");
+    CHECK(t.find("case3_query_keys") != std::string::npos, "AC4: AC3");
+    CHECK(t.find("case4_source_and_no_design") != std::string::npos, "AC4: self-test");
     CHECK(read_file("docs/design/2750-occurrence-recover.md").empty(),
           "AC4: no docs/design/2750-* per #1655");
 }
 
 // ── Issue #2909: force recover/reject on cone truncate + outside drop ──
-static void ac2909_1_production_force_recover_or_reject() {
+static void case1_production_force_recover_or_reject() {
     std::println("\n--- #2909 AC1: production + truncate + outside drop → recover or reject ---");
     CHECK(kConeTruncateForceClosureIssue == 2909, "AC1: issue stamp");
     reset_f();
@@ -698,7 +704,7 @@ static void ac2909_1_production_force_recover_or_reject() {
     reset_f();
 }
 
-static void ac2909_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #2909 AC2: Soft + truncate + outside → observe only ---");
     reset_f();
     clear_cone_outside_goal_drop_for_test();
@@ -726,7 +732,7 @@ static void ac2909_2_soft_observe_only() {
     reset_f();
 }
 
-static void ac2909_3_quiet_zero_cost() {
+static void case3_quiet_zero_cost() {
     std::println("\n--- #2909 AC3: quiet / no-truncate → zero cost ---");
     reset_f();
     clear_cone_outside_goal_drop_for_test();
@@ -755,7 +761,7 @@ static void ac2909_3_quiet_zero_cost() {
     reset_f();
 }
 
-static void ac2909_4_schema_and_publish_wire() {
+static void case4_schema_and_publish_wire() {
     std::println("\n--- #2909 AC4: schema + publish wire + lineage preserved ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -783,20 +789,20 @@ static void ac2909_4_schema_and_publish_wire() {
           "AC4: #2703 face preserved");
 }
 
-static void ac2909_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #2909 AC5: source-cite extend suite ---");
     const auto t = read_file("tests/compiler/test_partial_cone_commit_gate.cpp");
     const auto tc = read_file("src/compiler/type_checker.ixx");
-    CHECK(t.find("ac2909_1_production_force_recover_or_reject") != std::string::npos,
+    CHECK(t.find("case1_production_force_recover_or_reject") != std::string::npos,
           "AC5: AC1 present");
-    CHECK(t.find("ac2909_2_soft_observe_only") != std::string::npos, "AC5: AC2 present");
-    CHECK(t.find("ac2909_3_quiet_zero_cost") != std::string::npos, "AC5: AC3 present");
+    CHECK(t.find("case2_soft_observe_only") != std::string::npos, "AC5: AC2 present");
+    CHECK(t.find("case3_quiet_zero_cost") != std::string::npos, "AC5: AC3 present");
     CHECK(tc.find("#2909") != std::string::npos, "AC5: TypeChecker cites #2909");
     CHECK(tc.find("try_goal_priority_reverify_before_full") != std::string::npos,
           "AC5: recover reuses goal-priority reverify");
 }
 
-static void ac2909_6_linter_and_no_design() {
+static void case6_linter_and_no_design() {
     std::println("\n--- #2909 AC6: decision table + linter + no design doc ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto build = read_file("build.py");
@@ -814,7 +820,7 @@ static void ac2909_6_linter_and_no_design() {
 }
 
 // ── Issue #2962: recover must be SOLVED; hard-reject half-green ──
-static void ac2962_1_recover_non_solved_hard_reject() {
+static void case1_recover_non_solved_hard_reject() {
     std::println("\n--- #2962 AC1: recover true + CONFLICT → hard-reject ---");
     CHECK(typed_audit::kConeOutsideGoalDropRecoverRejectIssue == 2962, "AC1: issue stamp");
     reset_f();
@@ -854,7 +860,7 @@ static void ac2962_1_recover_non_solved_hard_reject() {
     reset_f();
 }
 
-static void ac2962_2_recover_ok_counters() {
+static void case2_recover_ok_counters() {
     std::println("\n--- #2962 AC2: recover SOLVED bumps recover-ok total ---");
     reset_f();
     clear_cone_outside_goal_drop_for_test();
@@ -882,7 +888,7 @@ static void ac2962_2_recover_ok_counters() {
     reset_f();
 }
 
-static void ac2962_3_soft_quiet() {
+static void case3_soft_quiet() {
     std::println("\n--- #2962 AC3: Soft/quiet zero hard-reject ---");
     reset_f();
     clear_cone_outside_goal_drop_for_test();
@@ -917,7 +923,7 @@ static void ac2962_3_soft_quiet() {
     reset_f();
 }
 
-static void ac2962_4_schema_and_source() {
+static void case4_schema_and_source() {
     std::println("\n--- #2962 AC4: schema + source-cite ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto tc = read_file("src/compiler/type_checker.ixx");
@@ -944,7 +950,7 @@ static void ac2962_4_schema_and_source() {
           "AC4: schema-cone-truncate-force-closure preserved");
 }
 
-static void ac2962_5_linter_no_design() {
+static void case5_linter_no_design() {
     std::println("\n--- #2962 AC5: linter + no design + suite extend ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
@@ -952,7 +958,7 @@ static void ac2962_5_linter_no_design() {
     CHECK(build.find("check_cone_outside_goal_drop_recover_reject_2962") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2962") != std::string::npos, "AC5: linter present");
-    CHECK(t.find("ac2962_1_recover_non_solved_hard_reject") != std::string::npos,
+    CHECK(t.find("case1_recover_non_solved_hard_reject") != std::string::npos,
           "AC5: AC1 test present");
     CHECK(read_file("docs/design/2962-cone-outside-recover-reject.md").empty(),
           "AC5: no docs/design/2962-*");
@@ -963,15 +969,15 @@ static void ac2962_5_linter_no_design() {
 
 // File-scope forward decls for #2694 helpers defined after run_test (pre-existing
 // layout). Must be outside anonymous namespace to match definitions below.
-static void ac2694_1_silent_dep_escalate_fires();
-static void ac2694_2_no_silent_dep_no_escalate();
-static void ac2694_3_production_full_unchanged();
-static void ac2694_4_empty_no_extra_work();
-static void ac2694_5_query_keys_added();
-static void ac2694_6_source_and_linter();
+static void case1_silent_dep_escalate_fires();
+static void case2_no_silent_dep_no_escalate();
+static void case3_production_full_unchanged();
+static void case4_empty_no_extra_work();
+static void query_keys_added_case5_query_keys_added();
+static void query_keys_added_case6_source_and_linter();
 
 // ── Issue #3623: refined_drift recover #3108 SOLVED re-gate ──
-static void ac3623_set_mock_recover(bool on) {
+static void set_mock_recover(bool on) {
     // Issue #3623 residual: drive the production TLS-override chain instead
     // of a strong in-TU mock (the mock shadowed the real def for the whole
     // batch binary and starved the #2909/#2962/#2911 overrides).
@@ -982,24 +988,24 @@ static void ac3623_set_mock_recover(bool on) {
         aura_typed_audit_test_install_recover_override(nullptr, nullptr);
 }
 
-static void ac3623_1_recover_solved_allows() {
+static void case1_recover_solved_allows() {
     std::println("\n--- #3623 AC2: refined_drift recover SOLVED → allow ---");
     apply_production_audit_defaults();
-    ac3623_set_mock_recover(true);
+    set_mock_recover(true);
     CommitReadinessInput in;
     in.refined_consistency_hard = true;
     in.refined_consistency_drift = true;
     in.solve_status = 0; // SOLVED
     const auto cr = commit_readiness(in);
     CHECK(cr.would_allow_commit, "AC2: recover SOLVED allows commit");
-    ac3623_set_mock_recover(false);
+    set_mock_recover(false);
     apply_dev_audit_defaults();
 }
 
-static void ac3623_2_recover_fail_rejects() {
+static void case2_recover_fail_rejects() {
     std::println("\n--- #3623: refined_drift recover fail → reject (#2911) ---");
     apply_production_audit_defaults();
-    ac3623_set_mock_recover(false);
+    set_mock_recover(false);
     CommitReadinessInput in;
     in.refined_consistency_hard = true;
     in.refined_consistency_drift = true;
@@ -1011,10 +1017,10 @@ static void ac3623_2_recover_fail_rejects() {
     apply_dev_audit_defaults();
 }
 
-static void ac3623_3_conflict_snapshot_fail_closed() {
+static void case3_conflict_snapshot_fail_closed() {
     std::println("\n--- #3623 AC1: override recover true + CONFLICT snapshot → fail-closed ---");
     apply_production_audit_defaults();
-    ac3623_set_mock_recover(true);
+    set_mock_recover(true);
     CommitReadinessInput in;
     in.refined_consistency_hard = true;
     in.refined_consistency_drift = true;
@@ -1026,21 +1032,21 @@ static void ac3623_3_conflict_snapshot_fail_closed() {
     // refined recover never stamps allow under a non-SOLVED snapshot.
     CHECK(cr.force_reason == "refined_drift" || cr.force_reason == "solve",
           "AC1: fail-closed reason");
-    ac3623_set_mock_recover(false);
+    set_mock_recover(false);
     apply_dev_audit_defaults();
 }
 
-static void ac3623_4_soft_observe_allow() {
+static void case4_soft_observe_allow() {
     std::println("\n--- #3623 AC3: Soft observe + allow unchanged ---");
     apply_dev_audit_defaults();
-    ac3623_set_mock_recover(true);
+    set_mock_recover(true);
     CommitReadinessInput in;
     in.refined_consistency_hard = false;
     in.refined_consistency_drift = true;
     in.solve_status = 0;
     const auto cr = commit_readiness(in);
     CHECK(cr.would_allow_commit, "AC3: Soft observe allows");
-    ac3623_set_mock_recover(false);
+    set_mock_recover(false);
 }
 
 // ── Issue #3686: Production/Full post-mutate unions every MutationRecord
@@ -1065,7 +1071,7 @@ static aura::ast::NodeId find_literal_int_a(aura::ast::FlatAST& flat, std::int64
 // override), and assert the legitimate recover is allowed. Pre-fix, the #3108
 // re-gate read the stale snapshot and hard-rejected (false reject); post-fix
 // the recover-side SOLVED stamp + post-recover re-sample see the truth.
-static void ac4170_1_live_recover_solved_allows() {
+static void case1_live_recover_solved_allows() {
     std::println("\n--- #4170 AC1: live commit TC recover SOLVED → allow (stale snapshot "
                  "re-sampled) ---");
     apply_production_audit_defaults();
@@ -1120,7 +1126,7 @@ static void ac4170_1_live_recover_solved_allows() {
 // CONFLICT — with a live commit TC bound (SOLVED default status). A naive
 // live re-sample would hand the re-gate 0 and flip this to allow; the
 // sentinel must keep the #3108 snapshot while the override owns the seam.
-static void ac4170_2_override_true_conflict_still_fails_closed() {
+static void case2_override_true_conflict_still_fails_closed() {
     std::println("\n--- #4170 AC2: override recover true + live TC + CONFLICT snapshot → "
                  "fail-closed ---");
     apply_production_audit_defaults();
@@ -1163,7 +1169,7 @@ static void ac4170_2_override_true_conflict_still_fails_closed() {
     apply_dev_audit_defaults();
 }
 
-static void ac4170_3_source_and_seams() {
+static void case3_source_and_seams() {
     std::println("\n--- #4170 AC3: source-cite stamp + re-sample seams ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
@@ -1193,7 +1199,7 @@ static void ac4170_3_source_and_seams() {
           "AC3: no test_issue_4170.cpp (#81934)");
 }
 
-static void ac3686_source_and_gate() {
+static void source_and_gate() {
     std::println("\n--- #3686 AC2/AC3/AC4/AC5: source-cite union + Soft/Off + cap + no query ---");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -1225,7 +1231,7 @@ static void ac3686_source_and_gate() {
     CHECK(read_file("docs/design/3686-post-mutate-union.md").empty(), "3686: no docs/design/");
 }
 
-static void ac3686_soak_two_defines() {
+static void soak_two_defines() {
     std::println("\n--- #3686 AC1: Production/Full atomic-batch two Defines both re-inferred ---");
     const auto prev = get_strategy();
     set_strategy(AuditStrategy::Full);
@@ -1275,7 +1281,7 @@ static void ac3686_soak_two_defines() {
     set_strategy(prev);
 }
 
-static void ac3686_soft_log_back_only() {
+static void soft_log_back_only() {
     std::println("\n--- #3686 AC3: Soft/Off still log.back() only ---");
     apply_dev_audit_defaults();
     CHECK(!production_hard_face_active(), "3686 AC3: Soft hard-face off");
@@ -1295,7 +1301,7 @@ static void ac3686_soft_log_back_only() {
 // truncate hard face. Fix: stage a snapshot before the clear; every #3108
 // forcing site rolls it back on the live commit TC so the CS stays
 // consistently latched. ──
-static void ac4174_1_rollback_restores_truncation() {
+static void case1_rollback_restores_truncation() {
     std::println("\n--- #4174 AC1: recover-true rollback restores latched truncation ---");
     CHECK(typed_audit::kOccurrenceRecoverTruncationRollbackIssue == 4174, "AC1: issue stamp");
     reset_f();
@@ -1321,7 +1327,7 @@ static void ac4174_1_rollback_restores_truncation() {
     reset_f();
 }
 
-static void ac4174_2_live_accept_solved_stamp() {
+static void case2_live_accept_solved_stamp() {
     std::println(
         "\n--- #4174 AC2: live recover-true accepted — SOLVED stamp supersedes stale CONFLICT ---");
     reset_f();
@@ -1364,7 +1370,7 @@ static void ac4174_2_live_accept_solved_stamp() {
     reset_f();
 }
 
-static void ac4174_3_accept_keeps_clear() {
+static void case3_accept_keeps_clear() {
     std::println("\n--- #4174 AC3: accepted recover keeps the clear (no rollback) ---");
     reset_f();
     apply_production_audit_defaults();
@@ -1398,7 +1404,7 @@ static void ac4174_3_accept_keeps_clear() {
     reset_f();
 }
 
-static void ac4174_4_hermetic_forced_reject_no_bump() {
+static void case4_hermetic_forced_reject_no_bump() {
     std::println("\n--- #4174 AC4: hermetic forced-false is rollback-safe (no live TC) ---");
     reset_f();
     apply_production_audit_defaults();
@@ -1431,7 +1437,7 @@ static void ac4174_4_hermetic_forced_reject_no_bump() {
     reset_f();
 }
 
-static void ac4174_5_source_cite_and_linter() {
+static void case5_source_cite_and_linter() {
     std::println("\n--- #4174 AC5: source-cite staging order + all forcing sites + wiring ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
@@ -1488,29 +1494,29 @@ int run_test_partial_cone_commit_gate() {
     ac4_empty_and_fanout();
     ac5_schema_source();
     ac6_high_fanout_gate();
-    // ac2646_outside_cone_invalidate_source_cite(); // not defined (pre-existing)
+    // outside_cone_invalidate_source_cite(); // not defined (pre-existing)
     std::println(
         "\n=== Issue #2694: Soft truncated cone silent dep escalate (post-#2646/#2672) ===");
-    ac2694_1_silent_dep_escalate_fires();
-    ac2694_2_no_silent_dep_no_escalate();
-    ac2694_3_production_full_unchanged();
-    ac2694_4_empty_no_extra_work();
-    ac2694_5_query_keys_added();
-    ac2694_6_source_and_linter();
+    case1_silent_dep_escalate_fires();
+    case2_no_silent_dep_no_escalate();
+    case3_production_full_unchanged();
+    case4_empty_no_extra_work();
+    query_keys_added_case5_query_keys_added();
+    query_keys_added_case6_source_and_linter();
     std::println("\n=== Issue #2703: cone-outside-goal-drop production hard-face ===");
-    ac2703_1_production_hard_face();
-    ac2703_2_soft_observe_only();
-    ac2703_3_empty_drop_zero_cost();
-    ac2703_4_query_keys_added();
-    ac2703_5_source_and_linter();
-    ac2703_6_no_docs_design();
+    query_keys_added_case1_production_hard_face();
+    query_keys_added_case2_soft_observe_only();
+    case3_empty_drop_zero_cost();
+    query_keys_added_case4_query_keys_added();
+    query_keys_added_case5_source_and_linter();
+    query_keys_added_case6_no_docs_design();
     std::println("\n=== Issue #2704: occurrence-empty-after-fence production hard-face ===");
-    ac2704_1_production_hard_face();
-    ac2704_2_soft_observe_only();
-    ac2704_3_same_epoch_zero_cost();
-    ac2704_4_query_keys_added();
-    ac2704_5_source_and_linter();
-    ac2704_6_no_docs_design();
+    case1_production_hard_face();
+    query_keys_added_case2_soft_observe_only_secondary();
+    case3_same_epoch_zero_cost();
+    case4_query_keys_added();
+    case5_source_and_linter();
+    case6_no_docs_design();
     // Issue #2716: wire occurrence hard-faces into active commit path
     // (close #2703 / #2704 residual). Production / Full + face hit
     // (cone_outside_goal_drop counter > 0 OR occurrence_empty_after_fence
@@ -1518,18 +1524,18 @@ int run_test_partial_cone_commit_gate() {
     // force_reasons. Soft / baseline=0 → counter-only (no reject, no
     // full-solve). #2703 / #2704 / #2621 / #2458 / #2608 surfaces
     // preserved.
-    ac2716_1_production_hard_reject_on_face_hit();
-    ac2716_2_soft_counter_only();
+    case1_production_hard_reject_on_face_hit();
+    case2_soft_counter_only();
     // Issue #3623: refined_drift recover #3108 SOLVED re-gate — the face
     // recovered in #2911 without the override-recover re-gate wired on
     // cone/empty; ac3623_* pin the fail-closed symmetry.
-    ac3623_1_recover_solved_allows();
-    ac3623_2_recover_fail_rejects();
-    ac3623_3_conflict_snapshot_fail_closed();
-    ac3623_4_soft_observe_allow();
-    ac4170_1_live_recover_solved_allows();
-    ac4170_2_override_true_conflict_still_fails_closed();
-    ac4170_3_source_and_seams();
+    case1_recover_solved_allows();
+    case2_recover_fail_rejects();
+    case3_conflict_snapshot_fail_closed();
+    case4_soft_observe_allow();
+    case1_live_recover_solved_allows();
+    case2_override_true_conflict_still_fails_closed();
+    case3_source_and_seams();
     {
         std::println("\n--- #3440: persist-reject restore does not invent a cone/query face ---");
         const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1543,41 +1549,41 @@ int run_test_partial_cone_commit_gate() {
         CHECK(emb.find("abort_restore_dual_topology") != std::string::npos,
               "3440: reuses abort_restore_dual_topology (no second restore)");
     }
-    ac2716_3_quiet_path_zero_cost();
-    ac2716_4_additive_no_regression();
-    ac2716_5_query_keys_added();
-    ac2716_6_source_and_linter();
-    ac2750_1_recover_hook_in_commit_readiness();
-    ac2750_2_typechecker_wires_recover();
-    ac2750_3_query_keys();
-    ac2750_4_source_and_no_design();
+    case3_quiet_path_zero_cost();
+    case4_additive_no_regression();
+    case5_query_keys_added();
+    case6_source_and_linter();
+    case1_recover_hook_in_commit_readiness();
+    case2_typechecker_wires_recover();
+    case3_query_keys();
+    case4_source_and_no_design();
     // Issue #2909: force recover/reject on cone truncate + outside-If drop.
     std::println("\n=== Issue #2909: cone truncate force-closure ===");
-    ac2909_1_production_force_recover_or_reject();
-    ac2909_2_soft_observe_only();
-    ac2909_3_quiet_zero_cost();
-    ac2909_4_schema_and_publish_wire();
-    ac2909_5_source_cite();
-    ac2909_6_linter_and_no_design();
+    case1_production_force_recover_or_reject();
+    case2_soft_observe_only();
+    case3_quiet_zero_cost();
+    case4_schema_and_publish_wire();
+    case5_source_cite();
+    case6_linter_and_no_design();
     // Issue #2962: residual — recover must be SOLVED; hard-reject otherwise.
     std::println("\n=== Issue #2962: cone-outside-goal-drop recover SOLVED gate ===");
-    ac2962_1_recover_non_solved_hard_reject();
-    ac2962_2_recover_ok_counters();
-    ac2962_3_soft_quiet();
-    ac2962_4_schema_and_source();
-    ac2962_5_linter_no_design();
+    case1_recover_non_solved_hard_reject();
+    case2_recover_ok_counters();
+    case3_soft_quiet();
+    case4_schema_and_source();
+    case5_linter_no_design();
     // Issue #4174: recover-true truncation clear must not survive a forced
     // recovered=false (#3108 re-gate face) — half-clean CS close.
     std::println("\n=== Issue #4174: recover truncation-clear rollback ===");
-    ac4174_1_rollback_restores_truncation();
-    ac4174_2_live_accept_solved_stamp();
-    ac4174_3_accept_keeps_clear();
-    ac4174_4_hermetic_forced_reject_no_bump();
-    ac4174_5_source_cite_and_linter();
+    case1_rollback_restores_truncation();
+    case2_live_accept_solved_stamp();
+    case3_accept_keeps_clear();
+    case4_hermetic_forced_reject_no_bump();
+    case5_source_cite_and_linter();
     std::println("\n=== Issue #3686: post-mutate union Guard mutation log ===");
-    ac3686_source_and_gate();
-    ac3686_soak_two_defines();
-    ac3686_soft_log_back_only();
+    source_and_gate();
+    soak_two_defines();
+    soft_log_back_only();
     std::println("\n=== #2621..#3686: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
@@ -1603,7 +1609,7 @@ int run_test_partial_cone_commit_gate() {
 //   AC5 Additive schema + linter + build.py wire (verified via source-cite)
 //   AC6 Unit test fixture deferred — full soak requires drift-injection helper
 
-static void ac2646_outside_cone_invalidate_source_cite() {
+static void outside_cone_invalidate_source_cite() {
     std::println("\n--- #2646 AC3+AC4+AC5: source-cite + counters + wiring ---");
     auto impl = read_file("src/compiler/type_checker_impl.cpp");
     auto obs = read_file("src/compiler/observability_metrics.h");
@@ -1674,7 +1680,7 @@ static void ac2646_outside_cone_invalidate_source_cite() {
 // resets state via publish_partial_cone_truncate(false, 0, 0) before
 // the inject so the test is independent of prior-truncate leakage
 // from the production codepath.
-static void ac2672_helper_drift_inject_sets_state() {
+static void helper_drift_inject_sets_state() {
     std::println("\n--- #2672 AC6: drift-inject helper sets per-engine + atomic state ---");
     // Reset to clean (clear any prior partial-cone-truncate state).
     typed_audit::publish_partial_cone_truncate(/*truncated=*/false, /*dropped=*/0, /*fanout=*/0);
@@ -1718,7 +1724,7 @@ static void ac2672_helper_drift_inject_sets_state() {
 // (ac1_soft_observe_allow + ac2_production_deny) which drive the
 // commit_readiness gate end-to-end. The drift-injection unit test
 // above (#2672 AC6) verifies the helper itself.
-static void ac2672_source_and_linter() {
+static void source_and_linter() {
     std::println("\n--- #2672 AC1+AC2+AC4+AC5: source-cite + linter + build.py ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto eval_ixx = read_file("src/compiler/evaluator.ixx");
@@ -1783,7 +1789,7 @@ static void ac2672_source_and_linter() {
 
 // ── Issue #2694 AC1: Soft + cone truncate + silent type_dep edge to live
 //   OccurrenceGoal → escalate counter bumps; last count stored. ──
-static void ac2694_1_silent_dep_escalate_fires() {
+static void case1_silent_dep_escalate_fires() {
     std::println("\n--- #2694 AC1: Soft + silent dep → escalate counter ---");
     CHECK(kSoftTruncatedSilentDepIssue == 2694, "AC1: issue stamp");
     reset_f();
@@ -1808,7 +1814,7 @@ static void ac2694_1_silent_dep_escalate_fires() {
 }
 
 // ── Issue #2694 AC2: Soft + truncate but no silent dep → no escalate ──
-static void ac2694_2_no_silent_dep_no_escalate() {
+static void case2_no_silent_dep_no_escalate() {
     std::println("\n--- #2694 AC2: Soft + truncate, no silent dep → no escalate ---");
     reset_f();
     apply_dev_audit_defaults();
@@ -1827,7 +1833,7 @@ static void ac2694_2_no_silent_dep_no_escalate() {
 }
 
 // ── Issue #2694 AC3: production / Full path unchanged (already hard) ──
-static void ac2694_3_production_full_unchanged() {
+static void case3_production_full_unchanged() {
     std::println("\n--- #2694 AC3: production / Full unchanged ---");
     reset_f();
     apply_production_audit_defaults(); // production defaults
@@ -1851,7 +1857,7 @@ static void ac2694_3_production_full_unchanged() {
 }
 
 // ── Issue #2694 AC4: empty dirty / no truncate → zero extra work ──
-static void ac2694_4_empty_no_extra_work() {
+static void case4_empty_no_extra_work() {
     std::println("\n--- #2694 AC4: empty / no truncate → zero extra work ---");
     reset_f();
     const auto esc0 = soft_truncated_silent_dep_escalate_total_v_read();
@@ -1869,7 +1875,7 @@ static void ac2694_4_empty_no_extra_work() {
 }
 
 // ── Issue #2694 AC5: additive schema + source-cite + extend test per #81967 ──
-static void ac2694_5_query_keys_added() {
+static void query_keys_added_case5_query_keys_added() {
     std::println("\n--- #2694 AC5: additive query keys + schema sentinel ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("soft-truncated-silent-dep-escalate-total") != std::string::npos,
@@ -1906,7 +1912,7 @@ static void ac2694_5_query_keys_added() {
 }
 
 // ── Issue #2694 AC6: source-cite + no docs/design/ per #1655 ──
-static void ac2694_6_source_and_linter() {
+static void query_keys_added_case6_source_and_linter() {
     std::println("\n--- #2694 AC6: source-cite + no docs/design/ ---");
     const auto hdr = read_file("src/compiler/typed_mutation_audit.h");
     const auto svc = read_file("src/compiler/type_checker_impl.cpp");
@@ -1928,15 +1934,14 @@ static void ac2694_6_source_and_linter() {
     CHECK(svc.find("publish_soft_truncated_silent_dep_escalate") != std::string::npos,
           "AC6: post-truncate hook wires escalate");
     CHECK(q.find("Issue #2694") != std::string::npos, "AC6: query cites #2694");
-    CHECK(t.find("ac2694_1_silent_dep_escalate_fires") != std::string::npos,
-          "AC6: AC1 test present");
-    CHECK(t.find("ac2694_2_no_silent_dep_no_escalate") != std::string::npos,
-          "AC6: AC2 test present");
-    CHECK(t.find("ac2694_3_production_full_unchanged") != std::string::npos,
-          "AC6: AC3 test present");
-    CHECK(t.find("ac2694_4_empty_no_extra_work") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2694_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2694_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_silent_dep_escalate_fires") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_no_silent_dep_no_escalate") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_production_full_unchanged") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_empty_no_extra_work") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("query_keys_added_case5_query_keys_added") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("query_keys_added_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
     // No docs/design/ per #1655 — confirm absence on disk.
     const std::string design_path = "docs/design/2694-";
     CHECK(read_file((design_path + "silent-dep-escalate.md").c_str()).empty(),

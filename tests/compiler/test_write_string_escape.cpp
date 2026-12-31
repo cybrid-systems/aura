@@ -153,29 +153,29 @@ static void ac4_tw_matches_jit() {
 
 // Issue #4468: vectors print elements. Floats use the shortest spelling
 // that reads back as the same double, in display, write, and number->string.
-static const char* k4468Repro = "(define v (vector 1 2 3))\n"
-                                "(display v) (newline)\n"
-                                "(write v) (newline)\n"
-                                "(display (list 1 v)) (newline)\n"
-                                "(display (make-vector 2 0.5)) (newline)\n"
-                                "(define x 0.1234567891)\n"
-                                "(display x) (newline)\n"
-                                "(write x) (newline)\n"
-                                "(display (number->string x)) (newline)\n"
-                                "(display 123456789.25) (newline)\n"
-                                "(display (list 0.0001220703125 2.5)) (newline)\n";
+static const char* kRepro = "(define v (vector 1 2 3))\n"
+                            "(display v) (newline)\n"
+                            "(write v) (newline)\n"
+                            "(display (list 1 v)) (newline)\n"
+                            "(display (make-vector 2 0.5)) (newline)\n"
+                            "(define x 0.1234567891)\n"
+                            "(display x) (newline)\n"
+                            "(write x) (newline)\n"
+                            "(display (number->string x)) (newline)\n"
+                            "(display 123456789.25) (newline)\n"
+                            "(display (list 0.0001220703125 2.5)) (newline)\n";
 
-static const char* k4468Expected = "#(1 2 3)\n"
-                                   "#(1 2 3)\n"
-                                   "(1 #(1 2 3))\n"
-                                   "#(0.5 0.5)\n"
-                                   "0.1234567891\n"
-                                   "0.1234567891\n"
-                                   "0.1234567891\n"
-                                   "123456789.25\n"
-                                   "(0.0001220703125 2.5)\n";
+static const char* kExpected = "#(1 2 3)\n"
+                               "#(1 2 3)\n"
+                               "(1 #(1 2 3))\n"
+                               "#(0.5 0.5)\n"
+                               "0.1234567891\n"
+                               "0.1234567891\n"
+                               "0.1234567891\n"
+                               "123456789.25\n"
+                               "(0.0001220703125 2.5)\n";
 
-struct Cli4468 {
+struct WriteStringCli {
     int rc = -1;
     std::string out;
     std::string err;
@@ -205,9 +205,9 @@ static std::string aura_binary_c() {
     return {};
 }
 
-static Cli4468 run_file_c(const std::string& bin, const std::string& src,
-                          const std::string& assignments) {
-    Cli4468 r;
+static WriteStringCli run_file_c(const std::string& bin, const std::string& src,
+                                 const std::string& assignments) {
+    WriteStringCli r;
     const char* outp = "/tmp/aura-4468-out.txt";
     const char* errp = "/tmp/aura-4468-err.txt";
     std::string cmd = "timeout 15 env -u AURA_SANDBOX -u AURA_PIPELINE_STRICT -u AURA_PATH " +
@@ -234,7 +234,7 @@ static std::string heap_string(CompilerService& cs, const aura::compiler::types:
     return std::string(heap[idx]);
 }
 
-static void ac4468_vector_and_float_print() {
+static void vector_and_float_print() {
     std::println("\n--- #4468: vector elements and round-trip floats ---");
     const char* prev_sb = std::getenv("AURA_SANDBOX");
     const char* prev_st = std::getenv("AURA_PIPELINE_STRICT");
@@ -277,10 +277,10 @@ static void ac4468_vector_and_float_print() {
         face(strict);
         const std::string tag = std::string("4468 ") + strict;
         CompilerService cs;
-        const std::string printed = with_stdout_capture([&] { (void)cs.eval(k4468Repro); });
-        if (printed != k4468Expected)
+        const std::string printed = with_stdout_capture([&] { (void)cs.eval(kRepro); });
+        if (printed != kExpected)
             std::println(stderr, "{} repro [{}]", tag, printed);
-        CHECK(printed == k4468Expected, (tag + " repro").c_str());
+        CHECK(printed == kExpected, (tag + " repro").c_str());
 
         const std::string from_proc = with_stdout_capture([&] {
             (void)cs.eval("(define (show) (display (vector 1 2 3)) (newline) "
@@ -338,23 +338,23 @@ static void ac4468_vector_and_float_print() {
     const char* path = "/tmp/aura-4468-repro.aura";
     {
         std::ofstream f(path);
-        f << k4468Repro;
+        f << kRepro;
     }
     const char* file_faces[] = {"AURA_SANDBOX=off AURA_PIPELINE_STRICT=0", "", "AURA_SANDBOX=off",
                                 "AURA_SANDBOX=off AURA_PIPELINE_STRICT=force-soa"};
     const char* file_tags[] = {"soft", "default", "sandbox", "soa"};
     for (int i = 0; i < 4; ++i) {
         auto run = run_file_c(bin, path, file_faces[i]);
-        if (run.rc != 0 || run.out != k4468Expected || run.out.find("<vector") != std::string::npos)
+        if (run.rc != 0 || run.out != kExpected || run.out.find("<vector") != std::string::npos)
             std::println(stderr, "4468 {} rc {} out [{}] err [{}]", file_tags[i], run.rc, run.out,
                          run.err);
         CHECK(run.rc == 0, std::string("4468 file ") + file_tags[i]);
-        CHECK(run.out == k4468Expected, std::string("4468 file out ") + file_tags[i]);
+        CHECK(run.out == kExpected, std::string("4468 file out ") + file_tags[i]);
     }
 }
 
 // Issue #4472: code-point indexes, scalar char?, and radix.
-static void ac4472_codepoints_and_radix() {
+static void codepoints_and_radix() {
     std::println("\n--- #4472: code points, char?, radix ---");
     const char* prev_sb = std::getenv("AURA_SANDBOX");
     const char* prev_st = std::getenv("AURA_PIPELINE_STRICT");
@@ -539,8 +539,8 @@ int run_test_write_string_escape() {
     ac2_write_backslash();
     ac3_display_raw();
     ac4_tw_matches_jit();
-    ac4468_vector_and_float_print();
-    ac4472_codepoints_and_radix();
+    vector_and_float_print();
+    codepoints_and_radix();
     ac5_source_gate();
     std::println("\n=== #2574: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

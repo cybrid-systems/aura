@@ -53,9 +53,9 @@ def main() -> int:
     must("Issue #3784", "AC3 bridge cite", br)
     must("aura_aot_soft_stale_peer_slots_for_name", "AC3 #3750 retained", br)
 
-    must("ac3784_1", "AC4 test", test)
-    must("ac3784_2", "AC4 test", test)
-    must("ac3784_3", "AC4 test", test)
+    must("case1_empty_name_consults_func_id_soft_stale", "AC4 test", test)
+    must("case2_named_path_retained", "AC4 test", test)
+    must("case3_soft_off_and_no_invent", "AC4 test", test)
     must("check_domain_misc", "AC4 build wire", wired_text)
     # Sequence positions were a property of the deleted cmd_lint chain
     # (#5246); the checks below are gated by run_checks.py discovery.

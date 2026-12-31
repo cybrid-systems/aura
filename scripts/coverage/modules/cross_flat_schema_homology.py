@@ -93,10 +93,10 @@ def main() -> int:
         "target.set_schema_cache(new_id, source.schema_cache(body_id))" in macro,
         "G6: #390 schema_cache copy site intact (feeds homology check)",
     )
-    must("ac3278_cross_pool_schema_restamp" in test, "G7a: test AC8 present")
-    must("ac3278_same_pool_and_soft_keep_copy" in test, "G7b: test AC9 present")
-    must("ac3278_drift_fail_closed" in test, "G7c: test AC10 present")
-    must("ac3278_source_cite" in test, "G7d: test AC11 present")
+    must("cross_pool_schema_restamp" in test, "G7a: test AC8 present")
+    must("same_pool_and_soft_keep_copy" in test, "G7b: test AC9 present")
+    must("drift_fail_closed" in test, "G7c: test AC10 present")
+    must("source_cite" in test, "G7d: test AC11 present")
     must(
         "check_domain_observability.py" in wired_text,
         "G8: run_checks.py gates linter",

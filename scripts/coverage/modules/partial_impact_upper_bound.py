@@ -20,7 +20,7 @@ Contract (one row per AC):
        early-return (zero extra work on quiet windows)
   AC5  existing #2560 / #2246 / #3034 sibling ACs preserved
   AC6  tests/compiler/test_partial_cone_cap.cpp extended with
-       ac3189_partial_impact_upper_bound_unified source-cite ACs;
+       partial_impact_upper_bound_unified source-cite ACs;
        linter gated by run_checks.py after #3188; no docs/design/3189-*
        (#1655); no tests/issues/test_issue_3189.cpp (#81934)
   AC7  (reserved for self-test / future runtime AC)
@@ -262,13 +262,13 @@ def main() -> int:
     )
 
     # ── AC6: test extension + build.py wire-in + no docs/design/ + no tests/issues/ ──
-    ac6_test_extended = "ac3189_partial_impact_upper_bound_unified" in test
+    ac6_test_extended = "partial_impact_upper_bound_unified" in test
     ac6_ac1 = "ac3189 AC1:" in test
     ac6_ac2 = "ac3189 AC2:" in test
     ac6_ac3 = "ac3189 AC3:" in test
     ac6_ac4 = "ac3189 AC4:" in test
     ac6_ac5 = "ac3189 AC5:" in test
-    ac6_main_call = "ac3189_partial_impact_upper_bound_unified();" in test
+    ac6_main_call = "partial_impact_upper_bound_unified();" in test
     ac6_wired = "check_domain_misc" in wired_text
     ac6_wired_after_check = "check_domain_compiler" in wired_text if ac6_wired else False
     no_design = True
@@ -305,7 +305,7 @@ def main() -> int:
     if not ac6_ac5:
         fails.append("AC6: ac3189 AC5 source-cite AC missing in test_partial_cone_cap.cpp")
     if not ac6_main_call:
-        fails.append("AC6: ac3189_partial_impact_upper_bound_unified() must be called from run_test_partial_cone_cap()")
+        fails.append("AC6: partial_impact_upper_bound_unified() must be called from run_test_partial_cone_cap()")
     if not ac6_wired:
         fails.append("AC6: linter not gated by run_checks.py")
     if not ac6_wired_after_check:

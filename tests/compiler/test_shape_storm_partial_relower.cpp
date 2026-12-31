@@ -228,7 +228,7 @@ static void ac4_lineage_and_source() {
     reset_partial_relower_threshold_for_test();
 }
 
-static void ac3070_hysteresis_and_forced_thr() {
+static void hysteresis_and_forced_thr() {
     std::println("\n--- #3070: storm-exit hysteresis + forced-thr under storm ---");
     reset_partial_relower_threshold_for_test();
     clear_storm();
@@ -279,7 +279,7 @@ static void ac3070_hysteresis_and_forced_thr() {
 //        stays partial — live in test_dead_coercion_dirty_cone)
 //   AC3: Both/Global still force full (existing gate)
 //   AC5: storm exit still clears partial_relower_threshold_forced
-static void ac3986_shape_flip_empty_persist_forces_full() {
+static void shape_flip_empty_persist_forces_full() {
     std::println("\n--- #3986: Shape-flip + empty persist → production full ---");
     reset_partial_relower_threshold_for_test();
     clear_storm();
@@ -450,7 +450,7 @@ static void ac3986_shape_flip_empty_persist_forces_full() {
 //        #3618 same-define attribution stays the final proof).
 //   AC4: Soft keeps Shape widen with a stale persist (zero persist
 //        consult); reset_for_test re-zeroes the epochs (isolation).
-static void ac4157_shape_flip_stale_persist_fails_closed() {
+static void shape_flip_stale_persist_fails_closed() {
     std::println("\n--- #4157: Shape-flip stale persist fails closed ---");
     reset_partial_relower_threshold_for_test();
     clear_storm();
@@ -598,7 +598,7 @@ static void ac4157_shape_flip_stale_persist_fails_closed() {
 //   AC3: the cache entry resolves via the FnKey → name side index (O(1) in
 //        the FnKey; structural pin in check_domain_compiler.py) and
 //        the flipped define still evaluates after the flip.
-static void ac4091_shape_flip_dirty_cone() {
+static void shape_flip_dirty_cone() {
     std::println("\n--- #4091: shape flip → result-block cone ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "4091: warm");
@@ -684,7 +684,7 @@ static void ac4091_shape_flip_dirty_cone() {
 //        is pinned structurally by check_domain_compiler (the
 //        #4091 O(1) discipline; no eval record path can drive a colliding
 //        or define-named key at runtime).
-static void ac4108_stable_sync_side_index() {
+static void stable_sync_side_index() {
     std::println("\n--- #4108: stable sync → side index + entry result blocks ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "4108: warm");
@@ -746,7 +746,7 @@ static void ac4108_stable_sync_side_index() {
     // Semantics survive the stable-sync flow.
     const auto r = cs.eval_ir("(f 1)");
     CHECK(r && is_int(*r) && as_int(*r) == 1, "#4108: f still evaluates after stable syncs");
-} // ac4108_stable_sync_side_index
+} // stable_sync_side_index
 
 // ── Issue #4510: production shape deopt → owner-scoped native demotion ──
 //   AC1: under production defaults the hook does NOT publish a process
@@ -762,18 +762,18 @@ static void ac4108_stable_sync_side_index() {
 //   AC5: the arena-compact arm does not return before the native drop
 //        (driven through public_on_arena_compact_notify, scope 3).
 //   AC6: Soft keeps the historical dual-epoch bump (zero-cost path intact).
-static int64_t ac4510_F_fn(int64_t* locals, uint32_t argc) {
+static int64_t production_shape_deopt_F_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 451001;
 }
-static int64_t ac4510_G_fn(int64_t* locals, uint32_t argc) {
+static int64_t production_shape_deopt_G_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 451002;
 }
 
-static void ac4510_production_shape_deopt_owner_scoped() {
+static void production_shape_deopt_owner_scoped() {
     std::println("\n--- #4510: production shape deopt → owner-scoped demotion ---");
     apply_production_audit_defaults();
     // Issue #4510: production require_effect fails closed a session-less
@@ -828,9 +828,9 @@ static void ac4510_production_shape_deopt_owner_scoped() {
         // masks so the reachability probe runs in the pristine face.
         constexpr int64_t kF = 451100;
         constexpr int64_t kG = 451200;
-        aura_register_fn(kF, ac4510_F_fn, 1, 0, 0);
+        aura_register_fn(kF, production_shape_deopt_F_fn, 1, 0, 0);
         aura_note_ir_func_define(kF, "f4510");
-        aura_register_fn(kG, ac4510_G_fn, 1, 0, 0);
+        aura_register_fn(kG, production_shape_deopt_G_fn, 1, 0, 0);
         aura_note_ir_func_define(kG, "g4510");
         const auto cid_f = aura_alloc_closure(kF);
         const auto cid_g = aura_alloc_closure(kG);
@@ -933,7 +933,7 @@ static void ac4510_production_shape_deopt_owner_scoped() {
         // (#3455), so it only reaches defines whose IR row is block-dirty
         // and would make this arm-level AC depend on cone state (CI red).
         if (f_cached) {
-            aura_register_fn(kF, ac4510_F_fn, 1, 0, 0);
+            aura_register_fn(kF, production_shape_deopt_F_fn, 1, 0, 0);
             aura_note_ir_func_define(kF, "f4510");
             CHECK(aura_jit_fn_ptr_for_test(kF) != 0,
                   "4510: F ScalarFn re-installed for compact arm");
@@ -984,7 +984,7 @@ static void ac4510_production_shape_deopt_owner_scoped() {
     CHECK(ixx.find("Issue #4510") != std::string::npos, "#4510: service.ixx cites the issue");
     CHECK(ixx.find("public_on_arena_compact_notify") != std::string::npos,
           "#4510: arena-compact arm test entry present");
-} // ac4510_production_shape_deopt_owner_scoped
+} // production_shape_deopt_owner_scoped
 
 // ── Issue #4578: production shape deopt drops name and name# rows ──
 //   ArenaCompact demote left jit_cache_ in place. last_seen_epoch_ still
@@ -992,18 +992,18 @@ static void ac4510_production_shape_deopt_owner_scoped() {
 //   the dropped ScalarFn. The production arms bundle-erase before demote.
 //   Soft ArenaCompact still prefers mark-dirty and keeps the dual-epoch bump.
 //   No process C-bridge / table / defuse / mutation bump.
-static int64_t ac4578_F_fn(int64_t* locals, uint32_t argc) {
+static int64_t F_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 457801;
 }
-static int64_t ac4578_G_fn(int64_t* locals, uint32_t argc) {
+static int64_t G_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 457802;
 }
 
-static void ac4578_shape_deopt_erases_jit_bundle() {
+static void shape_deopt_erases_jit_bundle() {
     std::println("\n--- #4578: shape deopt erases jit_cache_ bundle rows ---");
     apply_production_audit_defaults();
     // Issue #4578/#4510: same session-less set-code deny guard — keep the
@@ -1023,9 +1023,9 @@ static void ac4578_shape_deopt_erases_jit_bundle() {
 
         constexpr int64_t kF = 457810;
         constexpr int64_t kG = 457820;
-        aura_register_fn(kF, ac4578_F_fn, 1, 0, 0);
+        aura_register_fn(kF, F_fn, 1, 0, 0);
         aura_note_ir_func_define(kF, "f4578");
-        aura_register_fn(kG, ac4578_G_fn, 1, 0, 0);
+        aura_register_fn(kG, G_fn, 1, 0, 0);
         aura_note_ir_func_define(kG, "g4578");
         const auto cid_f = aura_alloc_closure(kF);
         CHECK(cid_f >= 0, "4578: live F closure allocated");
@@ -1065,7 +1065,7 @@ static void ac4578_shape_deopt_erases_jit_bundle() {
         // ArenaCompact arm. Re-seed after the explicit erase, then fire
         // scope 3. Rows must be gone again and the ScalarFn must not
         // come back through the cache.
-        aura_register_fn(kF, ac4578_F_fn, 1, 0, 0);
+        aura_register_fn(kF, F_fn, 1, 0, 0);
         aura_note_ir_func_define(kF, "f4578");
         cs.public_jit_cache_insert_dummy_for_test("f4578");
         cs.public_jit_cache_insert_dummy_for_test("f4578#0");
@@ -1140,7 +1140,7 @@ static void ac4578_shape_deopt_erases_jit_bundle() {
     }
     CHECK(read_file("tests/compiler/test_issue_4578.cpp").empty(), "4578: no test_issue_4578.cpp");
     CHECK(ixx.find("query:4578") == std::string::npos, "4578: no query key");
-} // ac4578_shape_deopt_erases_jit_bundle
+} // shape_deopt_erases_jit_bundle
 
 } // namespace
 
@@ -1150,16 +1150,16 @@ int run_test_shape_storm_partial_relower() {
     ac2_global_only_no_partial_prefer();
     ac3_query_schema_b();
     ac4_lineage_and_source();
-    ac3070_hysteresis_and_forced_thr();
+    hysteresis_and_forced_thr();
     // Issue #4510: run before the #3986 live-peel so the owner-scoped
     // demotion contract executes even where that pre-existing block
     // fails closed (see #3986 cache-define gate in restricted envs).
-    ac4510_production_shape_deopt_owner_scoped();
-    ac4578_shape_deopt_erases_jit_bundle();
-    ac3986_shape_flip_empty_persist_forces_full();
-    ac4157_shape_flip_stale_persist_fails_closed();
-    ac4091_shape_flip_dirty_cone();
-    ac4108_stable_sync_side_index();
+    production_shape_deopt_owner_scoped();
+    shape_deopt_erases_jit_bundle();
+    shape_flip_empty_persist_forces_full();
+    shape_flip_stale_persist_fails_closed();
+    shape_flip_dirty_cone();
+    stable_sync_side_index();
 
     std::println("\n=== test_shape_storm_partial_relower: {} passed, {} failed ===", g_passed,
                  g_failed);

@@ -525,7 +525,7 @@ static void ac8_solver_snapshot() {
 //   threshold accessor +
 //        solve_delta modification + query keys + Issue #2318 cite.
 
-static void ac2318_streak_counter() {
+static void streak_counter() {
     std::println("\n--- #2318 AC1: streak counter wiring ---");
     const auto tc = read_file("src/compiler/type_checker.ixx");
     const auto obm = read_file("src/compiler/observability_metrics.h");
@@ -549,7 +549,7 @@ static void ac2318_streak_counter() {
           "AC1: delta_truncate_anti_starve_wired sentinel");
 }
 
-static void ac2318_force_full_solve() {
+static void force_full_solve() {
     std::println("\n--- #2318 AC2: force full solve at threshold ---");
     const auto tc = read_file("src/compiler/type_checker.ixx");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
@@ -573,7 +573,7 @@ static void ac2318_force_full_solve() {
           "AC2: solve_delta manages truncate_streak_");
 }
 
-static void ac2318_alt_truncate_clean() {
+static void alt_truncate_clean() {
     std::println("\n--- #2318 AC3: zero cost happy path + alt truncate/clean ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     // AC3: no truncate → no extra full solve; only relaxed load/store
@@ -585,7 +585,7 @@ static void ac2318_alt_truncate_clean() {
     CHECK(else_count != std::string::npos, "AC3: streak reset present");
 }
 
-static void ac2318_query_keys() {
+static void query_keys() {
     std::println("\n--- #2318 AC4: query keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm eval");
@@ -611,7 +611,7 @@ static void ac2318_query_keys() {
           "AC4: schema-delta-timeout-hard-gate-wired-compat retained (no #2277 schema break)");
 }
 
-static void ac2318_source_cite_rows() {
+static void source_cite_rows() {
     std::println("\n--- #2318 AC5: source-cite rows ---");
     const auto tc = read_file("src/compiler/type_checker.ixx");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
@@ -636,7 +636,7 @@ static void ac2318_source_cite_rows() {
 
 // ── Issue #2900: SolverBudget Agent-controlled delta TIMEOUT policy ──
 
-static void ac2900_1_soft_allow_timeout_export() {
+static void case1_soft_allow_timeout_export() {
     std::println("\n--- #2900 AC1: Soft + allow_timeout_commit + TIMEOUT → export ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -686,7 +686,7 @@ static void ac2900_1_soft_allow_timeout_export() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2900_2_production_still_escalates() {
+static void case2_production_still_escalates() {
     std::println("\n--- #2900 AC2: production + budget → still escalate ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -728,7 +728,7 @@ static void ac2900_2_production_still_escalates() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2900_3_default_budget_unchanged() {
+static void case3_default_budget_unchanged() {
     std::println("\n--- #2900 AC3: default/null budget → current behavior ---");
     using aura::compiler::kSolverBudgetDefault;
     using aura::compiler::SolverBudget;
@@ -760,7 +760,7 @@ static void ac2900_3_default_budget_unchanged() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2900_4_additive_query() {
+static void case4_additive_query() {
     std::println("\n--- #2900 AC4: additive query + #2277 preserved ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2900 AC4: warm");
@@ -779,7 +779,7 @@ static void ac2900_4_additive_query() {
     CHECK(aura::compiler::kSolverBudgetIssue == 2900, "2900 AC4: issue constant");
 }
 
-static void ac2900_5_source_cite() {
+static void additive_query_case5_source_cite() {
     std::println("\n--- #2900 AC5: source-cite + no docs/design ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -803,10 +803,10 @@ static void ac2900_5_source_cite() {
           "2900 AC5: query schema-solver-budget-wired-compat");
     CHECK(q.find("schema-delta-timeout-hard-gate-wired-compat") != std::string::npos,
           "2900 AC5: schema-delta-timeout-hard-gate-wired-compat retained");
-    CHECK(t.find("ac2900_1_soft_allow_timeout_export") != std::string::npos, "2900 AC5: AC1 test");
-    CHECK(t.find("ac2900_2_production_still_escalates") != std::string::npos, "2900 AC5: AC2 test");
-    CHECK(t.find("ac2900_3_default_budget_unchanged") != std::string::npos, "2900 AC5: AC3 test");
-    CHECK(t.find("ac2900_4_additive_query") != std::string::npos, "2900 AC5: AC4 test");
+    CHECK(t.find("case1_soft_allow_timeout_export") != std::string::npos, "2900 AC5: AC1 test");
+    CHECK(t.find("case2_production_still_escalates") != std::string::npos, "2900 AC5: AC2 test");
+    CHECK(t.find("case3_default_budget_unchanged") != std::string::npos, "2900 AC5: AC3 test");
+    CHECK(t.find("case4_additive_query") != std::string::npos, "2900 AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2900") != std::string::npos, "2900 AC5: linter");
     CHECK(build.find("check_solver_budget_2900") != std::string::npos, "2900 AC5: build.py gate");
     CHECK(read_file("docs/design/2900-solver-budget.md").empty(),
@@ -821,7 +821,7 @@ static void ac2900_5_source_cite() {
 // only residual → full-solve escalate. Soft quiet zero cost. Never ship
 // TIMEOUT / half-solved under production.
 
-static void ac2963_1_production_repair_resolves() {
+static void case1_production_repair_resolves() {
     std::println("\n--- #2963 AC1: production + dirty TIMEOUT → repair SOLVED ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -876,7 +876,7 @@ static void ac2963_1_production_repair_resolves() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2963_2_soft_quiet_zero_cost() {
+static void case2_soft_quiet_zero_cost() {
     std::println("\n--- #2963 AC2: Soft quiet — no forced repair ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -916,7 +916,7 @@ static void ac2963_2_soft_quiet_zero_cost() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2963_3_quiet_no_timeout_zero() {
+static void case3_quiet_no_timeout_zero() {
     std::println("\n--- #2963 AC3/AC4: quiet SOLVED — zero repair cost ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -961,7 +961,7 @@ static void ac2963_3_quiet_no_timeout_zero() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2963_4_additive_schema() {
+static void case4_additive_schema() {
     std::println("\n--- #2963 AC3: additive schema + #2900/#2277 preserved ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2963 AC3: warm");
@@ -981,7 +981,7 @@ static void ac2963_4_additive_schema() {
     CHECK(aura::compiler::kSolverBudgetInstanceRepairIssue == 2963, "2963 AC3: issue constant");
 }
 
-static void ac2963_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #2963 AC5: source-cite + no docs/design ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -1006,7 +1006,7 @@ static void ac2963_5_source_cite() {
     CHECK(q.find("schema-delta-instance-repair-wired-compat") != std::string::npos,
           "2963 AC5: query schema-delta-instance-repair-wired-compat");
     CHECK(q.find("delta-instance-repair-total") != std::string::npos, "2963 AC5: query keys");
-    CHECK(t.find("ac2963_1_production_repair_resolves") != std::string::npos, "2963 AC5: AC1 test");
+    CHECK(t.find("case1_production_repair_resolves") != std::string::npos, "2963 AC5: AC1 test");
     CHECK(!lint.empty() && lint.find("2963") != std::string::npos, "2963 AC5: linter");
     CHECK(build.find("check_instance_repair_before_full_2963") != std::string::npos,
           "2963 AC5: build.py gate");
@@ -1016,7 +1016,7 @@ static void ac2963_5_source_cite() {
           "2963 AC5: no new test file per #81967");
 }
 
-static void ac2963_6_large_cs_small_dirty_repair_hit() {
+static void case6_large_cs_small_dirty_repair_hit() {
     std::println("\n--- #2963 AC6: large CS + small dirty → repair hit, no full regress ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1085,7 +1085,7 @@ static void ac2963_6_large_cs_small_dirty_repair_hit() {
 //   production / Full + residual → escalate or reject
 //   clean local                  → zero cost
 
-static void ac2913_1_production_escalate() {
+static void case1_production_escalate() {
     std::println("\n--- #2913 AC1: production + residual → escalate ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1120,7 +1120,7 @@ static void ac2913_1_production_escalate() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2913_2_soft_observe_and_quiet() {
+static void case2_soft_observe_and_quiet() {
     std::println("\n--- #2913 AC2: Soft residual observe; quiet zero cost ---");
     using aura::compiler::typed_audit::AuditStrategy;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1175,7 +1175,7 @@ static void ac2913_2_soft_observe_and_quiet() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2913_3_commit_readiness_after_escalate() {
+static void case3_commit_readiness_after_escalate() {
     std::println("\n--- #2913 AC3: after escalate → production_escalated + SOLVED ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1194,7 +1194,7 @@ static void ac2913_3_commit_readiness_after_escalate() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2913_4_additive_schema() {
+static void additive_schema_case4_additive_schema() {
     std::println("\n--- #2913 AC4: additive schema + preserve prior keys ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "2913 AC4: warm");
@@ -1215,7 +1215,7 @@ static void ac2913_4_additive_schema() {
           "2913 AC4: schema-solver-budget-wired-compat preserved");
 }
 
-static void ac2913_5_source_cite() {
+static void additive_schema_case5_source_cite() {
     std::println("\n--- #2913 AC5: source-cite + suite extend ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -1240,8 +1240,8 @@ static void ac2913_5_source_cite() {
           "2913 AC5: query schema");
     CHECK(q.find("solve-delta-locality-escalate-total") != std::string::npos,
           "2913 AC5: escalate query key");
-    CHECK(t.find("ac2913_1_production_escalate") != std::string::npos, "2913 AC5: AC1 test");
-    CHECK(t.find("ac2913_2_soft_observe_and_quiet") != std::string::npos, "2913 AC5: AC2 test");
+    CHECK(t.find("case1_production_escalate") != std::string::npos, "2913 AC5: AC1 test");
+    CHECK(t.find("case2_soft_observe_and_quiet") != std::string::npos, "2913 AC5: AC2 test");
     CHECK(!lint.empty() && lint.find("2913") != std::string::npos, "2913 AC5: linter");
     CHECK(build.find("check_solve_delta_locality_slo_2913") != std::string::npos,
           "2913 AC5: build.py");
@@ -1251,7 +1251,7 @@ static void ac2913_5_source_cite() {
           "2913 AC5: no new test file per #81967");
 }
 
-static void ac2913_6_wired_in_solve_delta() {
+static void case6_wired_in_solve_delta() {
     std::println("\n--- #2913 AC6: solve_delta wrapper calls locality SLO ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("escalate_locality_slo_if_production(result") != std::string::npos ||
@@ -1263,7 +1263,7 @@ static void ac2913_6_wired_in_solve_delta() {
 
 // ── Issue #2994: Agent locality residual budget ──
 
-static void ac2994_1_default_budget_escalate() {
+static void case1_default_budget_escalate() {
     std::println("\n--- #2994 AC1: default budget 0 → #2913 escalate ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1295,7 +1295,7 @@ static void ac2994_1_default_budget_escalate() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2994_2_budget_allow_pending_handoff() {
+static void case2_budget_allow_pending_handoff() {
     std::println("\n--- #2994 AC2: residual ≤ budget → SOLVED + pending handoff ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1351,7 +1351,7 @@ static void ac2994_2_budget_allow_pending_handoff() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2994_3_budget_over_escalate() {
+static void case3_budget_over_escalate() {
     std::println("\n--- #2994 AC3: residual > budget → full escalate ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1385,7 +1385,7 @@ static void ac2994_3_budget_over_escalate() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2994_4_soft_no_budget_counters() {
+static void case4_soft_no_budget_counters() {
     std::println("\n--- #2994 AC4: Soft residual never full-solves ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::AuditStrategy;
@@ -1429,7 +1429,7 @@ static void ac2994_4_soft_no_budget_counters() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2994_5_quiet_zero_cost() {
+static void case5_quiet_zero_cost() {
     std::println("\n--- #2994 AC5: residual 0 → no new atomics ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1461,7 +1461,7 @@ static void ac2994_5_quiet_zero_cost() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac2994_6_is_default_and_schema() {
+static void case6_is_default_and_schema() {
     std::println("\n--- #2994 AC6: is_default + schema-delta-locality-budget-wired-compat ---");
     CHECK(kSolverBudgetDefault.is_default(), "2994 AC6: kSolverBudgetDefault");
     CHECK(aura::compiler::kSolverBudgetLocalityIssue == 2994, "2994 AC6: issue constant");
@@ -1483,7 +1483,7 @@ static void ac2994_6_is_default_and_schema() {
           "2994 AC6: schema-solve-delta-locality-slo-wired-compat preserved");
 }
 
-static void ac2994_7_source_cite() {
+static void case7_source_cite() {
     std::println("\n--- #2994 AC7: source-cite ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -1497,7 +1497,7 @@ static void ac2994_7_source_cite() {
     CHECK(impl.find("handoff_locality_residual_to_pending") != std::string::npos,
           "2994 AC7: handoff");
     CHECK(impl.find("delta_locality_budget_allow_total") != std::string::npos, "2994 AC7: allow");
-    CHECK(t.find("ac2994_1_default_budget_escalate") != std::string::npos, "2994 AC7: AC1");
+    CHECK(t.find("case1_default_budget_escalate") != std::string::npos, "2994 AC7: AC1");
     CHECK(t.find("force_locality_pruned_for_test") != std::string::npos, "2994 AC7: inject");
     CHECK(!lint.empty(), "2994 AC7: linter");
     CHECK(build.find("check_solve_delta_locality_budget_2994") != std::string::npos,
@@ -1515,7 +1515,7 @@ static void ac2994_7_source_cite() {
 // AC4 schema-delta-timeout-fail-closed-wired-compat + #2277 lineage
 // AC5 source-cite + linter; no invent / no design
 
-static void ac3003_1_production_solve_delta_fail_closed() {
+static void case1_production_solve_delta_fail_closed() {
     std::println("\n--- #3003 AC1: production TIMEOUT → escalate / reject ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1550,7 +1550,7 @@ static void ac3003_1_production_solve_delta_fail_closed() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3003_2_soft_timeout_observe() {
+static void case2_soft_timeout_observe() {
     std::println("\n--- #3003 AC2: Soft TIMEOUT observe-only ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1584,7 +1584,7 @@ static void ac3003_2_soft_timeout_observe() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3003_3_no_stash_no_authority() {
+static void case3_no_stash_no_authority() {
     std::println("\n--- #3003 AC3: type-export authority + no live stash ---");
     // Issue #3624: the TC accessor now consults the pending residual face,
     // so the default-authoritative contract requires a clean face state
@@ -1606,7 +1606,7 @@ static void ac3003_3_no_stash_no_authority() {
           "3003 AC3: Evaluator authority flag");
 }
 
-static void ac3003_4_schema_and_lineage() {
+static void case4_schema_and_lineage() {
     std::println(
         "\n--- #3003 AC4: schema-delta-timeout-fail-closed-wired-compat + #2277 lineage ---");
     CompilerService svc;
@@ -1624,7 +1624,7 @@ static void ac3003_4_schema_and_lineage() {
           "3003 AC4: schema-solve-delta-locality-slo-wired-compat preserved");
 }
 
-static void ac3003_5_source_and_linter() {
+static void production_solve_delta_case5_source_and_linter() {
     std::println("\n--- #3003 AC5: source-cite + linter ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -1642,8 +1642,7 @@ static void ac3003_5_source_and_linter() {
           "3003 AC5: infer_flat no write on production fail");
     CHECK(aud.find("delta_timeout_fail_closed_total") != std::string::npos, "3003 AC5: audit");
     CHECK(ev.find("type_export_authoritative") != std::string::npos, "3003 AC5: Evaluator flag");
-    CHECK(t.find("ac3003_1_production_solve_delta_fail_closed") != std::string::npos,
-          "3003 AC5: AC1");
+    CHECK(t.find("case1_production_solve_delta_fail_closed") != std::string::npos, "3003 AC5: AC1");
     CHECK(!lint.empty() && lint.find("3003") != std::string::npos, "3003 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3003 AC5: build.py");
     CHECK(read_file("docs/design/3003-solve-delta-timeout-fail-closed.md").empty(),
@@ -1666,7 +1665,7 @@ static void ac3003_5_source_and_linter() {
 //        --strict + --self-test PASS; build.py wires cmd_solve_delta_partial_
 //        cleared_3168.
 
-static void ac3169_1_production_clear_partial_and_reject() {
+static void case1_production_clear_partial_and_reject() {
     std::println("\n--- #3169 AC1: Production TIMEOUT / CONFLICT → clear + hard reject ---");
     // Source-cite: clear helper decl + impl + wire sites.
     const auto ixx = read_file("src/compiler/type_checker.ixx");
@@ -1703,7 +1702,7 @@ static void ac3169_1_production_clear_partial_and_reject() {
     }
 }
 
-static void ac3169_2_soft_zero_extra() {
+static void case2_soft_zero_extra() {
     std::println("\n--- #3169 AC2: Soft / Off / unit-test default → zero behavioural change ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     // Clear helper early-returns on !production_defaults_active() (AC2).
@@ -1733,7 +1732,7 @@ static void ac3169_2_soft_zero_extra() {
     }
 }
 
-static void ac3169_3_quiet_zero_extra() {
+static void case3_quiet_zero_extra() {
     std::println("\n--- #3169 AC3: Quiet (clean / no dirty / no TIMEOUT) → zero extra ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     // escalate_if_production early-returns on prior != TIMEOUT (line ~2720).
@@ -1748,7 +1747,7 @@ static void ac3169_3_quiet_zero_extra() {
     }
 }
 
-static void ac3169_4_additive_counter_only() {
+static void case4_additive_counter_only() {
     std::println("\n--- #3169 AC4: Additive observability only — counter + struct-end ---");
     const auto obs = read_file("src/compiler/observability_metrics.h");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -1772,7 +1771,7 @@ static void ac3169_4_additive_counter_only() {
           "3169 AC4: #2963 instance_repair_resolved_total preserved");
 }
 
-static void ac3169_5_existing_preserved() {
+static void case5_existing_preserved() {
     std::println("\n--- #3169 AC5: #3003 / #2963 / #2913 paths preserved ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     // #3003 / #2277 escalation pipeline preserved.
@@ -1801,7 +1800,7 @@ static void ac3169_5_existing_preserved() {
 // Lockless batch (atomic_batch_active) flows through composite_txn_commit
 // body, which already has the same drain — #3190 AC4 verifies the coverage.
 
-static void ac3190_1_outermost_drain_production() {
+static void case1_outermost_drain_production() {
     std::println("\n--- #3190 AC1: production drain at outermost success stamp ---");
     using aura::compiler::typed_audit::commit_readiness;
     using aura::compiler::typed_audit::CommitReadinessInput;
@@ -1882,7 +1881,7 @@ static void ac3190_1_outermost_drain_production() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3190_2_outermost_drain_soft() {
+static void case2_outermost_drain_soft() {
     std::println("\n--- #3190 AC2: Soft observe-only at outermost success stamp ---");
     using aura::compiler::typed_audit::AuditStrategy;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1923,7 +1922,7 @@ static void ac3190_2_outermost_drain_soft() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3190_3_quiet_zero_cost() {
+static void outermost_drain_soft_case3_quiet_zero_cost() {
     std::println("\n--- #3190 AC3: quiet no residual → zero extra at outermost stamp ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     using aura::compiler::typed_audit::pending_full_solve_residual_escalate_total_v_read;
@@ -1953,7 +1952,7 @@ static void ac3190_3_quiet_zero_cost() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3190_4_lockless_batch_covered() {
+static void case4_lockless_batch_covered() {
     std::println("\n--- #3190 AC4: lockless multi-mutate batch covered ---");
     // composite_txn_commit is the sole entry for both nested_boundary AND
     // atomic_batch_active (lockless multi-mutate batch). The drain sibling
@@ -1986,7 +1985,7 @@ static void ac3190_4_lockless_batch_covered() {
           "3190 AC4: drain covers locality residual face");
 }
 
-static void ac3190_5_existing_surfaces_preserved() {
+static void outermost_drain_soft_case5_existing_surfaces_preserved() {
     std::println("\n--- #3190 AC5: existing #2913/#2994/#3031/#3169 surfaces preserved ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3190 AC5: warm");
@@ -2006,12 +2005,13 @@ static void ac3190_5_existing_surfaces_preserved() {
     // reuse #3003 fail-closed schema + source-cite the clear helper.
     CHECK(href(svc, "schema-delta-timeout-fail-closed-wired-compat") == 3003,
           "3190 AC5: schema-delta-timeout-fail-closed-wired-compat fail-closed preserved");
-    const auto impl3169 = read_file("src/compiler/type_checker_impl.cpp");
-    CHECK(impl3169.find("clear_partial_goals_and_unresolved") != std::string::npos,
+    const auto solve_delta_type_checker_source = read_file("src/compiler/type_checker_impl.cpp");
+    CHECK(solve_delta_type_checker_source.find("clear_partial_goals_and_unresolved") !=
+              std::string::npos,
           "3190 AC5: #3169 clear_partial helper preserved");
 }
 
-static void ac3190_6_source_and_linter() {
+static void outermost_drain_soft_case6_source_and_linter() {
     std::println("\n--- #3190 AC6: source-cite + linter + build.py ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -2039,11 +2039,13 @@ static void ac3190_6_source_and_linter() {
               ev.find("/*force_reason=*/16") != std::string::npos,
           "3190 AC6: force_reason 16 at outermost success stamp");
     // Test file has the new AC functions.
-    CHECK(t.find("ac3190_1_outermost_drain_production") != std::string::npos, "3190 AC6: AC1");
-    CHECK(t.find("ac3190_2_outermost_drain_soft") != std::string::npos, "3190 AC6: AC2");
-    CHECK(t.find("ac3190_3_quiet_zero_cost") != std::string::npos, "3190 AC6: AC3");
-    CHECK(t.find("ac3190_4_lockless_batch_covered") != std::string::npos, "3190 AC6: AC4");
-    CHECK(t.find("ac3190_5_existing_surfaces_preserved") != std::string::npos, "3190 AC6: AC5");
+    CHECK(t.find("case1_outermost_drain_production") != std::string::npos, "3190 AC6: AC1");
+    CHECK(t.find("case2_outermost_drain_soft") != std::string::npos, "3190 AC6: AC2");
+    CHECK(t.find("outermost_drain_soft_case3_quiet_zero_cost") != std::string::npos,
+          "3190 AC6: AC3");
+    CHECK(t.find("case4_lockless_batch_covered") != std::string::npos, "3190 AC6: AC4");
+    CHECK(t.find("outermost_drain_soft_case5_existing_surfaces_preserved") != std::string::npos,
+          "3190 AC6: AC5");
     // Linter exists.
     CHECK(!lint.empty() && lint.find("3190") != std::string::npos, "3190 AC6: linter");
     // Linter wired into build.py.
@@ -2057,7 +2059,7 @@ static void ac3190_6_source_and_linter() {
           "3190 AC6: no tests/issues/test_issue_3190");
 }
 
-static void ac3169_6_source_and_linter() {
+static void existing_preserved_case6_source_and_linter() {
     std::println("\n--- #3169 AC6: source-cite linter + build.py wiring ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/solve_delta_partial_cleared.py");
@@ -2074,7 +2076,7 @@ static void ac3169_6_source_and_linter() {
 // without constraint_dirty_ lockstep. Next empty solve_delta vacuous-SOLVED
 // while unsolved EQUALs sat in constraints_. Soft helper still no-ops.
 // Live occurrence goals still force #2647 reverify. No new query key.
-static void ac3757_1_production_clear_no_vacuous_solved() {
+static void case1_production_clear_no_vacuous_solved() {
     std::println("\n--- #3757 AC1: production TIMEOUT clear; next delta not vacuous SOLVED ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2125,7 +2127,7 @@ static void ac3757_1_production_clear_no_vacuous_solved() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3757_2_live_goals_still_force_reverify() {
+static void case2_live_goals_still_force_reverify() {
     std::println("\n--- #3757 AC2: live occurrence goals still force reverify (#2647) ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2189,7 +2191,7 @@ static void ac3757_2_live_goals_still_force_reverify() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3757_3_soft_helper_noops() {
+static void case3_soft_helper_noops() {
     std::println("\n--- #3757 AC3: Soft helper still no-ops ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2237,7 +2239,7 @@ static void ac3757_3_soft_helper_noops() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3757_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3757 AC4: source-cite + no invent / no new query key ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -2262,7 +2264,7 @@ static void ac3757_4_source_cite_no_invent() {
     CHECK(impl.find("Issue #2647: empty dirty worklist is NOT proof of SOLVED") !=
               std::string::npos,
           "3757 AC4: #2647 live-goal reverify path retained");
-    CHECK(t.find("ac3757_1_production_clear_no_vacuous_solved") != std::string::npos,
+    CHECK(t.find("case1_production_clear_no_vacuous_solved") != std::string::npos,
           "3757 AC4: AC1 in this suite");
     CHECK(read_file("tests/compiler/test_issue_3757.cpp").empty(),
           "3757 AC4: no invent test_issue_3757.cpp");
@@ -2284,7 +2286,7 @@ static void ac3757_4_source_cite_no_invent() {
 // AC3 Production path unchanged (#3169 hard clear + reject).
 // AC4 Soft locality observe (#2994) out of scope — TIMEOUT/CONFLICT export only.
 // AC5 Extend this suite; no test_issue_3331.cpp; no docs/design/3331-*.
-static void ac3331_1_soft_timeout_quarantines_roots() {
+static void case1_soft_timeout_quarantines_roots() {
     std::println("\n--- #3331 AC1: Soft allow TIMEOUT quarantines roots; next empty SOLVED ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2362,7 +2364,7 @@ static void ac3331_1_soft_timeout_quarantines_roots() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3331_2_timeout_unresolved_not_authoritative() {
+static void case2_timeout_unresolved_not_authoritative() {
     std::println("\n--- #3331 AC2: TIMEOUT + unresolved; not query:type authority ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2398,7 +2400,7 @@ static void ac3331_2_timeout_unresolved_not_authoritative() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3331_3_production_unchanged() {
+static void case3_production_unchanged() {
     std::println("\n--- #3331 AC3: Production hard clear unchanged ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2442,7 +2444,7 @@ static void ac3331_3_production_unchanged() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3331_4_locality_observe_out_of_scope() {
+static void case4_locality_observe_out_of_scope() {
     std::println("\n--- #3331 AC4: Soft locality observe (#2994) not quarantined ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto loc_pos = impl.find("ConstraintSystem::escalate_locality_slo_if_production");
@@ -2458,7 +2460,7 @@ static void ac3331_4_locality_observe_out_of_scope() {
           "3331 AC4: #2994 budget-allow surface preserved");
 }
 
-static void ac3331_5_source_and_linter() {
+static void production_unchanged_case5_source_and_linter() {
     std::println("\n--- #3331 AC5: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -2496,7 +2498,7 @@ static void ac3331_5_source_and_linter() {
         CHECK(helper_block.find("let_poly_dirty_roots_.clear()") != std::string::npos,
               "3331 AC5: let-poly");
     }
-    CHECK(t.find("ac3331_1_soft_timeout_quarantines_roots") != std::string::npos, "3331 AC5: AC1");
+    CHECK(t.find("case1_soft_timeout_quarantines_roots") != std::string::npos, "3331 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3331") != std::string::npos, "3331 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3331 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3331.cpp").empty(),
@@ -2510,7 +2512,7 @@ static void ac3331_5_source_and_linter() {
 // live OccurrenceGoals could still be Agent-visible. Refuse the export
 // face (existing Soft refuse counter) and discard provisional goals.
 // Soft commit for iteration stays; Production fail-closed unchanged.
-static void ac3360_1_soft_timeout_empty_goals_not_authoritative() {
+static void case1_soft_timeout_empty_goals_not_authoritative() {
     std::println("\n--- #3360 AC1: Soft TIMEOUT → empty goals + not query:type authority ---");
     using aura::compiler::kSoftTimeoutExportRefuseIssue;
     using aura::compiler::typed_audit::g_type_export_soft_refuse_observe_total;
@@ -2559,7 +2561,7 @@ static void ac3360_1_soft_timeout_empty_goals_not_authoritative() {
     (void)svc.eval("(typecheck-current)");
     svc.evaluator().copy_infer_type_export_authority(false);
     CHECK(!svc.evaluator().type_export_is_authoritative(),
-          "ac3360_1_soft_timeout_empty_goals_not_authoritative: export refused");
+          "case1_soft_timeout_empty_goals_not_authoritative: export refused");
     auto git = svc.eval("(get-inferred-type 0)");
     CHECK(git.has_value(), "3360 AC1: get-inferred-type returned");
     auto qto = svc.eval("(query-type-of \"f\")");
@@ -2570,7 +2572,7 @@ static void ac3360_1_soft_timeout_empty_goals_not_authoritative() {
     reset_type_export_soft_refuse_for_test();
 }
 
-static void ac3360_2_production_unchanged() {
+static void case2_production_unchanged() {
     std::println("\n--- #3360 AC2: Production TIMEOUT fail-closed unchanged ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("delta_timeout_fail_closed_total") != std::string::npos,
@@ -2588,7 +2590,7 @@ static void ac3360_2_production_unchanged() {
     }
 }
 
-static void ac3360_3_soft_commit_iteration_ok() {
+static void case3_soft_commit_iteration_ok() {
     std::println("\n--- #3360 AC3: Soft commit for iteration stays; only export refused ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("return SolveResult::TIMEOUT; // AC1: not SOLVED") != std::string::npos,
@@ -2601,7 +2603,7 @@ static void ac3360_3_soft_commit_iteration_ok() {
           "3360 AC3: reuse Soft refuse counter");
 }
 
-static void ac3360_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3360 AC4: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -2613,7 +2615,7 @@ static void ac3360_4_source_and_linter() {
     CHECK(impl.find("Issue #3360") != std::string::npos, "3360 AC4: impl cite");
     CHECK(aud.find("g_type_export_soft_refuse_observe_total") != std::string::npos,
           "3360 AC4: reuse refuse counter");
-    CHECK(t.find("ac3360_1_soft_timeout_empty_goals_not_authoritative") != std::string::npos,
+    CHECK(t.find("case1_soft_timeout_empty_goals_not_authoritative") != std::string::npos,
           "3360 AC4: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3360") != std::string::npos, "3360 AC4: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3360 AC4: build.py");
@@ -2630,7 +2632,7 @@ static void ac3360_4_source_and_linter() {
 // AC5 schema-pending-full-solve-residual keys
 // AC6 source-cite + linter; no invent / no design
 
-static void ac3031_1_production_drain_escalate_reject() {
+static void case1_production_drain_escalate_reject() {
     std::println("\n--- #3031 AC1: production drain escalate / reject ---");
     using aura::compiler::typed_audit::commit_readiness;
     using aura::compiler::typed_audit::CommitReadinessInput;
@@ -2702,7 +2704,7 @@ static void ac3031_1_production_drain_escalate_reject() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3031_2_soft_observe_allow() {
+static void case2_soft_observe_allow() {
     std::println("\n--- #3031 AC2: Soft residual observe allow ---");
     using aura::compiler::typed_audit::AuditStrategy;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -2741,7 +2743,7 @@ static void ac3031_2_soft_observe_allow() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3031_3_quiet_zero_cost() {
+static void commit_readiness_hermetic_case3_quiet_zero_cost() {
     std::println("\n--- #3031 AC3: quiet no residual → zero extra ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     using aura::compiler::typed_audit::pending_full_solve_residual_escalate_total_v_read;
@@ -2769,7 +2771,7 @@ static void ac3031_3_quiet_zero_cost() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3031_4_commit_readiness_hermetic() {
+static void case4_commit_readiness_hermetic() {
     std::println("\n--- #3031 AC4: commit_readiness hermetic code 16 ---");
     using aura::compiler::typed_audit::commit_readiness;
     using aura::compiler::typed_audit::commit_readiness_reason_code;
@@ -2806,7 +2808,7 @@ static void ac3031_4_commit_readiness_hermetic() {
     CHECK(r.force_reason == "ok", "3031 AC4: quiet ok");
 }
 
-static void ac3031_5_schema() {
+static void case5_schema() {
     std::println("\n--- #3031 AC5: schema-pending-full-solve-residual + residual keys ---");
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3031 AC5: warm");
@@ -2825,7 +2827,7 @@ static void ac3031_5_schema() {
           "3031 AC5: schema-solve-delta-locality-slo-wired-compat preserved");
 }
 
-static void ac3031_6_source_and_linter() {
+static void commit_readiness_hermetic_case6_source_and_linter() {
     std::println("\n--- #3031 AC6: source-cite + linter ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -2850,8 +2852,7 @@ static void ac3031_6_source_and_linter() {
               ev.find("force_reason=*/16u") != std::string::npos ||
               ev.find("/*force_reason=*/16") != std::string::npos,
           "3031 AC6: reject proof force_reason 16");
-    CHECK(t.find("ac3031_1_production_drain_escalate_reject") != std::string::npos,
-          "3031 AC6: AC1");
+    CHECK(t.find("case1_production_drain_escalate_reject") != std::string::npos, "3031 AC6: AC1");
     CHECK(!lint.empty() && lint.find("3031") != std::string::npos, "3031 AC6: linter");
     CHECK(build.find("check_pending_full_solve_residual_3031") != std::string::npos,
           "3031 AC6: build.py");
@@ -2862,7 +2863,7 @@ static void ac3031_6_source_and_linter() {
 }
 
 // ── Issue #3081: Soft allow_timeout_commit TIMEOUT is not query:type authority ──
-static void ac3081_1_soft_timeout_clears_authority() {
+static void case1_soft_timeout_clears_authority() {
     std::println("\n--- #3081 AC1: Soft + allow_timeout_commit + TIMEOUT → not authoritative ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2900,7 +2901,7 @@ static void ac3081_1_soft_timeout_clears_authority() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3081_2_query_type_not_authoritative() {
+static void case2_query_type_not_authoritative() {
     std::println("\n--- #3081 AC2: query-type-of / get-inferred-type not-authoritative ---");
     apply_dev_audit_defaults();
     CompilerService svc;
@@ -2922,7 +2923,7 @@ static void ac3081_2_query_type_not_authoritative() {
           "3081 AC2: query surface gates on type_export_authoritative");
 }
 
-static void ac3081_3_production_unchanged() {
+static void solved_zero_cost_case3_production_unchanged() {
     std::println("\n--- #3081 AC3: production fail-closed unchanged ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("Issue #3081") != std::string::npos, "3081 AC3: infer_flat cites #3081");
@@ -2932,7 +2933,7 @@ static void ac3081_3_production_unchanged() {
           "3081 AC3: #2277 reject retained");
 }
 
-static void ac3081_4_solved_zero_cost() {
+static void case4_solved_zero_cost() {
     std::println("\n--- #3081 AC4: SOLVED path does not clear authority ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2952,7 +2953,7 @@ static void ac3081_4_solved_zero_cost() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3081_5_source_and_linter() {
+static void solved_zero_cost_case5_source_and_linter() {
     std::println("\n--- #3081 AC5: source-cite + linter ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -2969,7 +2970,7 @@ static void ac3081_5_source_and_linter() {
     CHECK(ev.find("type_export_authoritative") != std::string::npos, "3081 AC5: Evaluator flag");
     CHECK(prim.find("not-authoritative") != std::string::npos, "3081 AC5: query surface");
     CHECK(prim.find("Issue #3081") != std::string::npos, "3081 AC5: typecheck copies flag");
-    CHECK(t.find("ac3081_1_soft_timeout_clears_authority") != std::string::npos, "3081 AC5: AC1");
+    CHECK(t.find("case1_soft_timeout_clears_authority") != std::string::npos, "3081 AC5: AC1");
     CHECK(!lint.empty() && lint.find("\"issue\": 3081") != std::string::npos, "3081 AC5: linter");
     CHECK(build.find("check_soft_timeout_export_non_authoritative_3081") != std::string::npos,
           "3081 AC5: build.py");
@@ -2979,7 +2980,7 @@ static void ac3081_5_source_and_linter() {
 }
 
 // ── Issue #3203: Soft TIMEOUT/CONFLICT must never grant query:type authority ──
-static void ac3203_1_grant_cannot_override_timeout() {
+static void case1_grant_cannot_override_timeout() {
     std::println("\n--- #3203 AC1: Soft TIMEOUT + persist grant still not-authoritative ---");
     apply_dev_audit_defaults();
     CompilerService svc;
@@ -2991,7 +2992,7 @@ static void ac3203_1_grant_cannot_override_timeout() {
     svc.evaluator().copy_infer_type_export_authority(false);
     svc.evaluator().grant_type_export_authority();
     CHECK(!svc.evaluator().type_export_authoritative(),
-          "ac3203_1_grant_cannot_override_timeout: grant cannot stamp over TIMEOUT");
+          "case1_grant_cannot_override_timeout: grant cannot stamp over TIMEOUT");
     CHECK(!svc.evaluator().type_export_is_authoritative(),
           "ac3203_1: type_export_is_authoritative false");
     auto git = svc.eval("(get-inferred-type 0)");
@@ -3002,12 +3003,12 @@ static void ac3203_1_grant_cannot_override_timeout() {
     CHECK(prim.find("not-authoritative") != std::string::npos, "3203 AC1: query surface");
 }
 
-static void ac3203_2_production_timeout_unchanged() {
+static void solved_still_grants_case2_production_timeout_unchanged() {
     std::println("\n--- #3203 AC2: Production TIMEOUT fail-closed unchanged ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
     CHECK(impl.find("delta_timeout_fail_closed_total") != std::string::npos,
-          "ac3203_2_production_timeout_unchanged: #3003 fail-closed retained");
+          "solved_still_grants_case2_production_timeout_unchanged: #3003 fail-closed retained");
     CHECK(impl.find("delta_timeout_reject_total") != std::string::npos,
           "3203 AC2: #2277 reject retained");
     CHECK(tc.find("production_defaults_active()") != std::string::npos &&
@@ -3015,7 +3016,7 @@ static void ac3203_2_production_timeout_unchanged() {
           "3203 AC2: production still clears authority");
 }
 
-static void ac3203_3_solved_still_grants() {
+static void case3_solved_still_grants() {
     std::println("\n--- #3203 AC3: outermost SOLVED still grants ---");
     apply_dev_audit_defaults();
     CompilerService svc;
@@ -3026,15 +3027,15 @@ static void ac3203_3_solved_still_grants() {
     svc.evaluator().copy_infer_type_export_authority(true);
     svc.evaluator().grant_type_export_authority();
     CHECK(svc.evaluator().type_export_is_authoritative(),
-          "ac3203_3_solved_still_grants: SOLVED grant remains authoritative");
+          "case3_solved_still_grants: SOLVED grant remains authoritative");
 }
 
-static void ac3203_4_quiet_solved_zero_cost() {
+static void case4_quiet_solved_zero_cost() {
     std::println("\n--- #3203 AC4: quiet SOLVED skips production_defaults ---");
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     CHECK(ev.find("if (!last_type_solve_solved_)") != std::string::npos,
-          "ac3203_4_quiet_solved_zero_cost: solve-solved check first");
+          "case4_quiet_solved_zero_cost: solve-solved check first");
     CHECK(ixx.find("if (last_delta_solve_status_ != SolveResult::SOLVED)") != std::string::npos,
           "3203 AC4: TC helper compares solve first");
     // Helper bodies must not load production_defaults (quiet SOLVED).
@@ -3047,7 +3048,7 @@ static void ac3203_4_quiet_solved_zero_cost() {
           "3203 AC4: no production_defaults load on quiet path");
 }
 
-static void ac3203_5_source_and_linter() {
+static void solved_still_grants_case5_source_and_linter() {
     std::println("\n--- #3203 AC5: source-cite + linter ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -3057,14 +3058,14 @@ static void ac3203_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/soft_timeout_export_uniform_gate.py");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kSoftTimeoutExportUniformGateIssue = 3203") != std::string::npos,
-          "ac3203_5_source_and_linter: stamp");
+          "solved_still_grants_case5_source_and_linter: stamp");
     CHECK(ev.find("type_export_is_authoritative") != std::string::npos,
           "3203 AC5: Evaluator helper");
     CHECK(ixx.find("type_export_is_authoritative") != std::string::npos, "3203 AC5: TC helper");
     CHECK(impl.find("last_occurrence_vars_.clear()") != std::string::npos,
           "3203 AC5: occurrence TypeIds cleared on non-authoritative");
     CHECK(mb.find("Issue #3203") != std::string::npos, "3203 AC5: persist grant cites #3203");
-    CHECK(t.find("ac3203_1_grant_cannot_override_timeout") != std::string::npos, "3203 AC5: AC1");
+    CHECK(t.find("case1_grant_cannot_override_timeout") != std::string::npos, "3203 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3203") != std::string::npos, "3203 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3203 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3203.cpp").empty(), "3203 AC5: no invent");
@@ -3073,7 +3074,7 @@ static void ac3203_5_source_and_linter() {
 }
 
 // ── Issue #3237: query:type gates on Full audit + no residual dirty/TIMEOUT ──
-static void ac3237_1_production_residual_not_authoritative() {
+static void case1_production_residual_not_authoritative() {
     std::println("\n--- #3237 AC1: Production residual → not-authoritative, no green ---");
     using aura::compiler::kTypeExportFullAuditGateIssue;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -3099,7 +3100,7 @@ static void ac3237_1_production_residual_not_authoritative() {
     const auto allow0 = last_proof_would_allow_commit_v_read();
     note_pending_full_solve_residual(1, /*hard=*/true);
     CHECK(!svc.evaluator().type_export_is_authoritative(),
-          "ac3237_1_production_residual_not_authoritative: residual face refuses");
+          "case1_production_residual_not_authoritative: residual face refuses");
     svc.evaluator().grant_type_export_authority();
     CHECK(!svc.evaluator().type_export_is_authoritative(),
           "3237 AC1: grant cannot override residual face");
@@ -3127,7 +3128,7 @@ static void ac3237_1_production_residual_not_authoritative() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3237_2_soft_quiet() {
+static void case2_soft_quiet() {
     std::println("\n--- #3237 AC2: Soft unchanged; quiet residual-clear ---");
     using aura::compiler::typed_audit::note_pending_full_solve_residual;
     using aura::compiler::typed_audit::reset_pending_full_solve_residual_for_test;
@@ -3136,8 +3137,7 @@ static void ac3237_2_soft_quiet() {
     reset_pending_full_solve_residual_for_test();
     CHECK(type_export_residual_faces_clear(), "3237 AC2: quiet empty face");
     note_pending_full_solve_residual(3, /*hard=*/false);
-    CHECK(type_export_residual_faces_clear(),
-          "ac3237_2_soft_quiet: Soft observe does not latch face");
+    CHECK(type_export_residual_faces_clear(), "case2_soft_quiet: Soft observe does not latch face");
 
     CompilerService svc;
     CHECK(svc.eval("(+ 1 1)").has_value(), "3237 AC2: warm");
@@ -3162,7 +3162,7 @@ static void ac3237_2_soft_quiet() {
     reset_pending_full_solve_residual_for_test();
 }
 
-static void ac3237_3_lineage() {
+static void case3_lineage() {
     std::println("\n--- #3237 AC3: lineage #3004/#3031/#3203/#3225 ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto ev = read_file("src/compiler/evaluator.ixx");
@@ -3175,12 +3175,12 @@ static void ac3237_3_lineage() {
     CHECK(mb.find("Issue #3225") != std::string::npos, "3237 AC3: #3225 seqlock retained");
 }
 
-static void ac3237_4_source_linter() {
+static void lineage_case4_source_linter() {
     std::println("\n--- #3237 AC4: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto build = read_file("build.py");
     CHECK(ixx.find("kTypeExportFullAuditGateIssue = 3237") != std::string::npos,
-          "ac3237_4_source_linter: stamp");
+          "lineage_case4_source_linter: stamp");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3237 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3237.cpp").empty(), "3237 AC4: no invent");
     CHECK(read_file("docs/design/3237-type-export-full-audit.md").empty(),
@@ -3195,7 +3195,7 @@ static void ac3237_4_source_linter() {
 // must clear that grant BEFORE TypeLinearCommitProof; grant/query resample
 // the face under the #3225 persist seqlock. Soft: face never latches.
 
-static void ac3316_1_production_densify_residual_after_drain() {
+static void case1_production_densify_residual_after_drain() {
     std::println(
         "\n--- #3316 AC1: Production densify residual after drain → not-authoritative ---");
     using aura::compiler::typed_audit::bump_occurrence_persist_seq_for_test;
@@ -3226,7 +3226,7 @@ static void ac3316_1_production_densify_residual_after_drain() {
     // Concurrent densify residual latch AFTER drain SOLVED.
     note_pending_full_solve_residual(1, /*hard=*/true);
     CHECK(!svc.evaluator().type_export_is_authoritative(),
-          "ac3316_1_production_densify_residual_after_drain: residual refuses");
+          "case1_production_densify_residual_after_drain: residual refuses");
     CHECK(!type_export_residual_faces_stable(), "3316 AC1: seqlock-stable sees face");
     svc.evaluator().grant_type_export_authority();
     CHECK(!svc.evaluator().type_export_is_authoritative(),
@@ -3279,7 +3279,7 @@ static void ac3316_1_production_densify_residual_after_drain() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3316_2_soft_unchanged() {
+static void case2_soft_unchanged() {
     std::println("\n--- #3316 AC2: Soft unchanged (face never latches) ---");
     using aura::compiler::typed_audit::note_pending_full_solve_residual;
     using aura::compiler::typed_audit::reset_occurrence_persist_seq_for_test;
@@ -3293,7 +3293,7 @@ static void ac3316_2_soft_unchanged() {
     CHECK(type_export_residual_faces_stable(), "3316 AC2: quiet seqlock-stable");
     note_pending_full_solve_residual(3, /*hard=*/false);
     CHECK(type_export_residual_faces_clear(),
-          "ac3316_2_soft_unchanged: Soft observe does not latch face");
+          "case2_soft_unchanged: Soft observe does not latch face");
     CHECK(type_export_residual_faces_stable(), "3316 AC2: Soft observe stays stable");
 
     CompilerService svc;
@@ -3320,7 +3320,7 @@ static void ac3316_2_soft_unchanged() {
     reset_occurrence_persist_seq_for_test();
 }
 
-static void ac3316_3_no_new_schema() {
+static void case3_no_new_schema() {
     std::println("\n--- #3316 AC3: no new query key; reuse force_reason 16 ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -3329,7 +3329,7 @@ static void ac3316_3_no_new_schema() {
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(q.find("schema-3316") == std::string::npos, "3316 AC3: no schema-3316");
     CHECK(ev.find("g_3316_") == std::string::npos && aud.find("g_3316_") == std::string::npos,
-          "ac3316_3_no_new_schema: no g_3316_* counter");
+          "case3_no_new_schema: no g_3316_* counter");
     CHECK(mb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               mb.find("/*force_reason=*/16") != std::string::npos,
           "3316 AC3: reused force_reason 16");
@@ -3343,7 +3343,7 @@ static void ac3316_3_no_new_schema() {
           "3316 AC3: #3225 seqlock retained");
 }
 
-static void ac3316_4_source_linter() {
+static void case4_source_linter() {
     std::println("\n--- #3316 AC4: source-cite + extend #3237 linter + no invent ---");
     const auto lint = read_file("scripts/coverage/modules/type_export_full_audit_gate.py");
     const auto build = read_file("build.py");
@@ -3351,11 +3351,11 @@ static void ac3316_4_source_linter() {
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(!lint.empty() && lint.find("Issue #3316") != std::string::npos,
-          "ac3316_4_source_linter: 3237 linter extended");
+          "case4_source_linter: 3237 linter extended");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3316 AC4: 3237 linter still wired");
     CHECK(build.find("Issue #3316") != std::string::npos, "3316 AC4: build.py cites #3316");
-    CHECK(t.find("ac3316_1_production_densify_residual_after_drain") != std::string::npos,
+    CHECK(t.find("case1_production_densify_residual_after_drain") != std::string::npos,
           "3316 AC4: AC1 in suite");
     CHECK(ev.find("Issue #3316") != std::string::npos, "3316 AC4: Evaluator cites #3316");
     CHECK(aud.find("Issue #3316") != std::string::npos, "3316 AC4: audit cites #3316");
@@ -3375,7 +3375,7 @@ static void ac3316_4_source_linter() {
 // on TIMEOUT/CONFLICT/nested-inflight, re-armed only by the outermost
 // grant helper. Quiet SOLVED outermost stays zero extra cost.
 
-static void ac3294_1_soft_recovered_solved_refuses() {
+static void case1_soft_recovered_solved_refuses() {
     std::println("\n--- #3294 AC1: Soft TIMEOUT → local SOLVED still refuses ---");
     using aura::compiler::typed_audit::g_type_export_soft_refuse_observe_total;
     using aura::compiler::typed_audit::reset_type_export_soft_refuse_for_test;
@@ -3393,7 +3393,7 @@ static void ac3294_1_soft_recovered_solved_refuses() {
     // TypeId until an outermost success persist re-arms the face.
     svc.evaluator().copy_infer_type_export_authority(true);
     CHECK(!svc.evaluator().type_export_is_authoritative(),
-          "ac3294_1_soft_recovered_solved_refuses: local SOLVED cannot re-open");
+          "case1_soft_recovered_solved_refuses: local SOLVED cannot re-open");
     CHECK(g_type_export_soft_refuse_observe_total.load(std::memory_order_relaxed) >= 1,
           "3294 AC1: Soft observe counter bumped");
     // Agent-visible export surfaces stay non-authoritative (no live TypeId).
@@ -3407,7 +3407,7 @@ static void ac3294_1_soft_recovered_solved_refuses() {
     reset_type_export_soft_refuse_for_test();
 }
 
-static void ac3294_2_production_timeout_unchanged() {
+static void case2_production_timeout_unchanged() {
     std::println("\n--- #3294 AC2: Production TIMEOUT path unchanged ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -3420,7 +3420,7 @@ static void ac3294_2_production_timeout_unchanged() {
           "3294 AC2: production still clears authority");
 }
 
-static void ac3294_3_outermost_grant_rearms() {
+static void case3_outermost_grant_rearms() {
     std::println("\n--- #3294 AC3: outermost success persist re-arms authority ---");
     apply_dev_audit_defaults();
     CompilerService svc;
@@ -3436,12 +3436,12 @@ static void ac3294_3_outermost_grant_rearms() {
     // ...outermost success persist grant re-arms durable authority.
     svc.evaluator().grant_type_export_authority();
     CHECK(svc.evaluator().type_export_is_authoritative(),
-          "ac3294_3_outermost_grant_rearms: outermost SOLVED grant re-opens");
+          "case3_outermost_grant_rearms: outermost SOLVED grant re-opens");
     auto qto = svc.eval("(query-type-of \"f\")");
     CHECK(qto.has_value(), "3294 AC3: query-type-of returned after grant");
 }
 
-static void ac3294_4_quiet_solved_zero_extra() {
+static void case4_quiet_solved_zero_extra() {
     std::println("\n--- #3294 AC4: quiet SOLVED zero extra; observe-only counter ---");
     using aura::compiler::typed_audit::g_type_export_soft_refuse_observe_total;
     using aura::compiler::typed_audit::reset_type_export_soft_refuse_for_test;
@@ -3456,7 +3456,7 @@ static void ac3294_4_quiet_solved_zero_extra() {
     svc.evaluator().copy_infer_type_export_authority(true);
     CHECK(svc.evaluator().type_export_is_authoritative(), "3294 AC4: quiet SOLVED grants");
     CHECK(g_type_export_soft_refuse_observe_total.load(std::memory_order_relaxed) == 0,
-          "ac3294_4_quiet_solved_zero_extra: zero extra on quiet SOLVED");
+          "case4_quiet_solved_zero_extra: zero extra on quiet SOLVED");
     // Source-cite: observe-only counter, no hard reject path.
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(aud.find("g_type_export_soft_refuse_observe_total") != std::string::npos,
@@ -3466,7 +3466,7 @@ static void ac3294_4_quiet_solved_zero_extra() {
     reset_type_export_soft_refuse_for_test();
 }
 
-static void ac3294_5_source_and_linter() {
+static void outermost_grant_rearms_case5_source_and_linter() {
     std::println("\n--- #3294 AC5: source-cite + linter + no invent ---");
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
@@ -3481,7 +3481,7 @@ static void ac3294_5_source_and_linter() {
     CHECK(aud.find("g_type_export_soft_refuse_observe_total") != std::string::npos,
           "3294 AC5: observe counter");
     CHECK(prim.find("Issue #3294") != std::string::npos, "3294 AC5: annotate gate cites #3294");
-    CHECK(t.find("ac3294_1_soft_recovered_solved_refuses") != std::string::npos,
+    CHECK(t.find("case1_soft_recovered_solved_refuses") != std::string::npos,
           "3294 AC5: AC1 in suite");
     CHECK(!lint.empty() && lint.find("Issue #3294") != std::string::npos,
           "3294 AC5: linter present");
@@ -3504,9 +3504,9 @@ static void ac3294_5_source_and_linter() {
 // gated on tc.last_type_export_authoritative — see commit e519dfd90 /
 // 02594ac0f). The else-branch of copy_infer (infer=false) is the right
 // channel for TIMEOUT/CONFLICT face-clearing, exercised directly by AC1
-// (ac3294_1_soft_recovered_solved_refuses) via an explicit
+// (case1_soft_recovered_solved_refuses) via an explicit
 // copy_infer(false) call.
-static void ac3294_4b_trivial_typecheck_preserves_face() {
+static void case4b_trivial_typecheck_preserves_face() {
     std::println("\n--- #3294 AC4b: trivial typecheck does not flip face ---");
     using aura::compiler::typed_audit::g_type_export_soft_refuse_observe_total;
     using aura::compiler::typed_audit::reset_type_export_soft_refuse_for_test;
@@ -3520,7 +3520,7 @@ static void ac3294_4b_trivial_typecheck_preserves_face() {
     // After the trivial typecheck-current call, soft_refuse counter must
     // still be zero (no copy_infer(false) bump inside the typecheck body).
     CHECK(g_type_export_soft_refuse_observe_total.load(std::memory_order_relaxed) == 0,
-          "ac3294_4b_trivial_typecheck_preserves_face: zero extra after trivial typecheck");
+          "case4b_trivial_typecheck_preserves_face: zero extra after trivial typecheck");
     // Final grant via copy_infer(true) must succeed (face preserved
     // through trivial typecheck; AC4 would have failed here before fix).
     svc.evaluator().copy_infer_type_export_authority(true);
@@ -3539,7 +3539,7 @@ static void ac3294_4b_trivial_typecheck_preserves_face() {
 // path unchanged (the recovered->false flip already hard-rejects via the
 // existing face reject sites — #3108 just adds observability).
 
-static void ac3108_1_recover_regate_wired() {
+static void case1_recover_regate_wired() {
     std::println("\n--- #3108 AC1: post-recover re-gate wired ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(h.find("kOccurrenceRecoverNotSolvedIssue = 3108") != std::string::npos,
@@ -3558,7 +3558,7 @@ static void ac3108_1_recover_regate_wired() {
     CHECK(pos2 != std::string::npos, "3108 AC1: second bump site (block 2)");
 }
 
-static void ac3108_2_production_rejects_via_existing_path() {
+static void case2_production_rejects_via_existing_path() {
     std::println("\n--- #3108 AC2: Production reject path unchanged ---");
     // The recovered->false flip already routes through existing face
     // reject sites (g_occurrence_hard_face_recover_fail_total, etc.).
@@ -3573,7 +3573,7 @@ static void ac3108_2_production_rejects_via_existing_path() {
           "3108 AC2: refined reject counter preserved");
 }
 
-static void ac3108_3_soft_observe_only() {
+static void case3_soft_observe_only() {
     std::println("\n--- #3108 AC3: Soft observe-only ---");
     // Soft path should not bump the new counter when recover succeeds
     // (the re-gate only fires when recover returns true under non-SOLVED,
@@ -3592,7 +3592,7 @@ static void ac3108_3_soft_observe_only() {
           "3108 AC3: #3081 Soft TIMEOUT authority clear preserved");
 }
 
-static void ac3108_4_additive_counter_only() {
+static void recover_regate_wired_case4_additive_counter_only() {
     std::println("\n--- #3108 AC4: additive counter only ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(h.find("kOccurrenceRecoverNotSolvedIssue = 3108") != std::string::npos,
@@ -3606,7 +3606,7 @@ static void ac3108_4_additive_counter_only() {
     // branch, which is only entered when a recover hook returns true.
 }
 
-static void ac3108_5_source_and_linter() {
+static void recover_regate_wired_case5_source_and_linter() {
     std::println("\n--- #3108 AC5: source-cite + linter + no invent ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(h.find("kOccurrenceRecoverNotSolvedIssue = 3108") != std::string::npos,
@@ -3636,17 +3636,17 @@ static void ac3108_5_source_and_linter() {
 // AC5 IR/JIT still consults live commit_readiness
 // AC6 source-cite + linter; no test_issue_3253 / docs/design
 
-struct ProdScope3253 {
-    ProdScope3253() { aura::compiler::typed_audit::apply_production_audit_defaults(); }
-    ~ProdScope3253() { aura::compiler::typed_audit::apply_dev_audit_defaults(); }
+struct ProdScope {
+    ProdScope() { aura::compiler::typed_audit::apply_production_audit_defaults(); }
+    ~ProdScope() { aura::compiler::typed_audit::apply_dev_audit_defaults(); }
 };
 
-static void ac3253_1_production_repair_solved_injected_dirty_rejects() {
+static void case1_production_repair_solved_injected_dirty_rejects() {
     std::println("\n--- #3253 AC1: production repair SOLVED + injected dirty rejects ---");
     using aura::compiler::typed_audit::pending_full_solve_residual_face_hit;
     using aura::compiler::typed_audit::pending_full_solve_residual_reject_total_v_read;
     using aura::compiler::typed_audit::reset_pending_full_solve_residual_for_test;
-    ProdScope3253 prod;
+    ProdScope prod;
     reset_pending_full_solve_residual_for_test();
 
     TypeRegistry reg;
@@ -3678,12 +3678,12 @@ static void ac3253_1_production_repair_solved_injected_dirty_rejects() {
     reset_pending_full_solve_residual_for_test();
 }
 
-static void ac3253_2_stamp_gate_dirty_residual() {
+static void case2_stamp_gate_dirty_residual() {
     std::println("\n--- #3253 AC2: dirty residual stamp gate (force_reason 16) ---");
     using aura::compiler::typed_audit::commit_readiness;
     using aura::compiler::typed_audit::CommitReadinessInput;
     using aura::compiler::typed_audit::reset_pending_full_solve_residual_for_test;
-    ProdScope3253 prod;
+    ProdScope prod;
     reset_pending_full_solve_residual_for_test();
 
     TypeRegistry reg;
@@ -3725,9 +3725,9 @@ static void ac3253_2_stamp_gate_dirty_residual() {
     reset_pending_full_solve_residual_for_test();
 }
 
-static void ac3253_3_densify_remount_reindex() {
+static void case3_densify_remount_reindex() {
     std::println("\n--- #3253 AC3: remount-incomplete INSTANCE reindexed ---");
-    ProdScope3253 prod;
+    ProdScope prod;
     TypeRegistry reg;
     ConstraintSystem cs(reg);
     auto v = cs.fresh_var();
@@ -3755,7 +3755,7 @@ static void ac3253_3_densify_remount_reindex() {
     CHECK(cs.var_constraint_indexed_for_test(rep, 0), "3253 AC3: INSTANCE reindexed");
 }
 
-static void ac3253_4_soft_zero_extra() {
+static void case4_soft_zero_extra() {
     std::println("\n--- #3253 AC4: Soft skip reindex / extra escalate ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -3809,7 +3809,7 @@ static void ac3253_4_soft_zero_extra() {
     reset_pending_full_solve_residual_for_test();
 }
 
-static void ac3253_5_ir_jit_commit_readiness() {
+static void case5_ir_jit_commit_readiness() {
     std::println("\n--- #3253 AC5: IR/JIT still consults live commit_readiness ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(aud.find("ir_typed_entry_commit_readiness_ok") != std::string::npos,
@@ -3820,7 +3820,7 @@ static void ac3253_5_ir_jit_commit_readiness() {
           "3253 AC5: live commit_readiness");
 }
 
-static void ac3253_6_source_and_linter() {
+static void ProdScope_case6_source_and_linter() {
     std::println("\n--- #3253 AC6: source-cite + linter ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -3838,7 +3838,7 @@ static void ac3253_6_source_and_linter() {
     CHECK(q.find("repair-solved-residual-wired") != std::string::npos, "3253 AC6: wired");
     CHECK(q.find("schema-pending-full-solve-residual") != std::string::npos,
           "3253 AC6: #3031 preserved");
-    CHECK(t.find("ac3253_1_production_repair_solved_injected_dirty_rejects") != std::string::npos,
+    CHECK(t.find("case1_production_repair_solved_injected_dirty_rejects") != std::string::npos,
           "3253 AC6: AC1 test");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3253 AC6: build.py");
     CHECK(read_file("tests/compiler/test_issue_3253.cpp").empty(), "3253 AC6: no invent");
@@ -3857,9 +3857,9 @@ static void ac3253_6_source_and_linter() {
 // AC4 Full-without-prod: hard-face retains miss (prod||Full)
 // AC5 source-cite + linter; no test_issue_3820 / docs/design
 
-static void ac3820_1_prod_miss_retains_pending() {
+static void case1_prod_miss_retains_pending() {
     std::println("\n--- #3820 AC1: Prod pending map-miss survives offer ---");
-    ProdScope3253 prod;
+    ProdScope prod;
     TypeRegistry reg;
     ConstraintSystem cs(reg);
     auto v = cs.fresh_var();
@@ -3887,7 +3887,7 @@ static void ac3820_1_prod_miss_retains_pending() {
     CHECK(cs.pending_full_solve_roots_size() >= 1, "3820 AC1: pending miss retained under Prod");
 }
 
-static void ac3820_2_soft_hit_clears_observe_unchanged() {
+static void case2_soft_hit_clears_observe_unchanged() {
     std::println("\n--- #3820 AC2: Soft clear-after-offer + observe unchanged on hit ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::pending_full_solve_residual_face_hit;
@@ -3938,9 +3938,9 @@ static void ac3820_2_soft_hit_clears_observe_unchanged() {
     CHECK(cs.pending_full_solve_roots_size() == 0, "3820 AC2: Soft miss still clears");
 }
 
-static void ac3820_3_soak_remount_next_delta() {
+static void case3_soak_remount_next_delta() {
     std::println("\n--- #3820 soak: densify remount × pending × next solve_delta ---");
-    ProdScope3253 prod;
+    ProdScope prod;
     TypeRegistry reg;
     ConstraintSystem cs(reg);
     auto v = cs.fresh_var();
@@ -3974,7 +3974,7 @@ static void ac3820_3_soak_remount_next_delta() {
           "3820 soak: next solve_delta does not silently drop pending");
 }
 
-static void ac3820_4_full_without_prod_retains() {
+static void case4_full_without_prod_retains() {
     std::println("\n--- #3820 AC4: Full-without-prod retains miss ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::AuditStrategy;
@@ -4007,13 +4007,13 @@ static void ac3820_4_full_without_prod_retains() {
     set_strategy(save);
 }
 
-static void ac3820_5_source_and_linter() {
+static void soak_remount_next_case5_source_and_linter() {
     std::println("\n--- #3820 AC5: source cite + no invent ---");
     // Static presence locked by check_domain_misc.py
     CHECK(true, "3820 AC5: linter owns source contract");
 }
 
-static void ac3307_1_production_budget_allow_hard_latch() {
+static void case1_production_budget_allow_hard_latch() {
     std::println("\n--- #3307 AC1: production budget-allow hard-latches pending residual face ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto budget_pos = impl.find(
@@ -4038,7 +4038,7 @@ static void ac3307_1_production_budget_allow_hard_latch() {
           "3307 AC1: still returns SOLVED (prior) — handoff face is the gate");
 }
 
-static void ac3307_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #3307 AC2: Soft path stays observe-only (no hard latch) ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto soft_pos = impl.find("if (!hard) {");
@@ -4056,7 +4056,7 @@ static void ac3307_2_soft_observe_only() {
           "3307 AC2: Soft path still returns SOLVED (prior) without hard latch");
 }
 
-static void ac3307_3_quiet_zero_cost() {
+static void case3_quiet_zero_cost() {
     std::println("\n--- #3307 AC3: quiet residual==0 → no face latch, no extra atomics ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     // Anchor at the DEFINITION, not the first call site (the call at the
@@ -4080,7 +4080,7 @@ static void ac3307_3_quiet_zero_cost() {
     }
 }
 
-static void ac3307_4_drain_clears_face() {
+static void case4_drain_clears_face() {
     std::println(
         "\n--- #3307 AC4: drain_pending_full_solve_before_commit clears face on SOLVED ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -4095,7 +4095,7 @@ static void ac3307_4_drain_clears_face() {
           "3307 AC4: drain clears face via note_pending_full_solve_residual(0, true)");
 }
 
-static void ac3307_5_existing_surfaces_preserved() {
+static void case5_existing_surfaces_preserved() {
     std::println("\n--- #3307 AC5: existing surfaces (commit_readiness / drain) preserved ---");
     const auto ixx = read_file("src/compiler/typed_mutation_audit.h");
     // Anchor at the DEFINITION (a forward declaration precedes it by
@@ -4114,7 +4114,7 @@ static void ac3307_5_existing_surfaces_preserved() {
           "3307 AC5: existing pending_full_solve_residual_face atomics reused (no second model)");
 }
 
-static void ac3307_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3307 AC6: no docs/design/3307-*; no test_issue_3307.cpp ---");
     const auto docs = std::string("docs/design/");
     if (std::filesystem::exists(docs)) {
@@ -4138,7 +4138,7 @@ static void ac3307_6_source_and_linter() {
           "3307 AC6: source-cite linter script present");
 }
 
-static void ac3511_instance_repair_clean_reverify() {
+static void instance_repair_clean_reverify() {
     std::println("\n--- #3511: instance-repair reverify clean; truncated TIMEOUT ---");
     CHECK(kInstanceRepairCleanReverifyIssue == 3511, "3511 stamp");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -4165,7 +4165,7 @@ static void ac3511_instance_repair_clean_reverify() {
 // until drain SOLVED (#3307/#3237 residual — #3307 latched the IR face and
 // #3237's face consult lived on the Evaluator only; TC-level export/query
 // still exported refined TypeIds mid-batch).
-static void ac3624_1_budget_allow_denies_tc_export() {
+static void case1_budget_allow_denies_tc_export() {
     std::println(
         "\n--- #3624 AC1: budget-allow SOLVED → TC export authority false + vars empty ---");
     using aura::compiler::SolverBudget;
@@ -4199,7 +4199,7 @@ static void ac3624_1_budget_allow_denies_tc_export() {
     aura::compiler::TypeChecker tc(reg);
     CHECK(tc.last_delta_solve_status() == SolveResult::SOLVED, "3624 AC1: TC default SOLVED");
     CHECK(!tc.type_export_is_authoritative(),
-          "ac3624_1_budget_allow_denies_tc_export: SOLVED+pending refuses TC export authority");
+          "case1_budget_allow_denies_tc_export: SOLVED+pending refuses TC export authority");
     CHECK(!tc.last_type_export_authoritative(), "3624 AC1: flag path refuses too");
     CHECK(tc.last_occurrence_vars().empty(), "3624 AC1: no live occurrence vars mid-batch");
 
@@ -4208,7 +4208,7 @@ static void ac3624_1_budget_allow_denies_tc_export() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3624_2_drain_solved_restores_tc_export() {
+static void case2_drain_solved_restores_tc_export() {
     std::println("\n--- #3624 AC2: drain SOLVED restores TC export authority ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -4242,14 +4242,14 @@ static void ac3624_2_drain_solved_restores_tc_export() {
     CHECK(drain == SolveResult::SOLVED, "3624 AC2: drain SOLVED via existing restore point");
     CHECK(cs.pending_full_solve_roots_size() == 0, "3624 AC2: pending drained");
     CHECK(tc.type_export_is_authoritative(),
-          "ac3624_2_drain_solved_restores_tc_export: authority returns after drain SOLVED");
+          "case2_drain_solved_restores_tc_export: authority returns after drain SOLVED");
 
     reset_pending_full_solve_residual_for_test();
     g_typed_mutation_audit_counters.production_defaults_active.store(save,
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3624_3_drain_nonsolved_stays_denied() {
+static void case3_drain_nonsolved_stays_denied() {
     std::println("\n--- #3624 AC3: drain non-SOLVED keeps export authority dropped (#3190) ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_pending_full_solve_residual_reject_total;
@@ -4296,14 +4296,14 @@ static void ac3624_3_drain_nonsolved_stays_denied() {
           "3624 AC3: #3190 reject counter bumped");
     aura::compiler::TypeChecker tc(reg);
     CHECK(!tc.type_export_is_authoritative(),
-          "ac3624_3_drain_nonsolved_stays_denied: no grant on drain non-SOLVED");
+          "case3_drain_nonsolved_stays_denied: no grant on drain non-SOLVED");
 
     reset_pending_full_solve_residual_for_test();
     g_typed_mutation_audit_counters.production_defaults_active.store(save,
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3624_4_soft_observe_unchanged() {
+static void case4_soft_observe_unchanged() {
     std::println("\n--- #3624 AC4: Soft observe+allow SOLVED unchanged, no extra latch ---");
     using aura::compiler::SolverBudget;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -4337,14 +4337,14 @@ static void ac3624_4_soft_observe_unchanged() {
 
     aura::compiler::TypeChecker tc(reg);
     CHECK(tc.type_export_is_authoritative(),
-          "ac3624_4_soft_observe_unchanged: Soft SOLVED stays authoritative (no extra latch)");
+          "case4_soft_observe_unchanged: Soft SOLVED stays authoritative (no extra latch)");
 
     reset_pending_full_solve_residual_for_test();
     g_typed_mutation_audit_counters.production_defaults_active.store(save,
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3624_5_source_and_linter() {
+static void drain_nonsolved_stays_case5_source_and_linter() {
     std::println("\n--- #3624 AC5: source-cite + linter ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -4358,9 +4358,9 @@ static void ac3624_5_source_and_linter() {
           "3624 AC5: #3316 stable resample mirrored");
     CHECK(impl.find("note_pending_full_solve_residual(0, true)") != std::string::npos,
           "3624 AC5: drain SOLVED restore retained");
-    CHECK(t.find("ac3307_1_production_budget_allow_hard_latch") != std::string::npos,
+    CHECK(t.find("case1_production_budget_allow_hard_latch") != std::string::npos,
           "3624 AC5: #3307 face tests still latch");
-    CHECK(t.find("ac3624_1_budget_allow_denies_tc_export") != std::string::npos, "3624 AC5: AC1");
+    CHECK(t.find("case1_budget_allow_denies_tc_export") != std::string::npos, "3624 AC5: AC1");
     CHECK(!lint.empty() && lint.find("3624") != std::string::npos, "3624 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3624 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3624.cpp").empty(), "3624 AC5: no invent");
@@ -4368,7 +4368,7 @@ static void ac3624_5_source_and_linter() {
           "3624 AC5: no docs/design");
 }
 
-static void ac4009_hard_face_dynamic_ground_fail_closed() {
+static void hard_face_dynamic_ground_fail_closed() {
     std::println("\n--- #4009: production_hard_face fail-closes Dynamic ~ ground ---");
     using aura::compiler::GradualPermissiveness;
     using aura::compiler::kProductionHardFaceDynamicUnifyIssue;
@@ -4443,10 +4443,10 @@ static void ac4009_hard_face_dynamic_ground_fail_closed() {
 // AC4 source-cite: miss arm documented, 3820dbg removed, probe hook present
 // AC5 linter wired; no test_issue_4251 / docs/design
 
-static void ac4251_1_prod_miss_not_silent_solved() {
+static void case1_prod_miss_not_silent_solved() {
     std::println("\n--- #4251 AC1: Prod dep-closure miss latches fail-closed ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
-    ProdScope3253 prod;
+    ProdScope prod;
     TypeRegistry reg;
     ConstraintSystem cs(reg);
     auto v = cs.fresh_var();
@@ -4477,7 +4477,7 @@ static void ac4251_1_prod_miss_not_silent_solved() {
     CHECK(cs.pending_full_solve_roots_size() >= 1, "4251 AC1: missed rep stays residual pending");
 }
 
-static void ac4251_2_soft_miss_observe_only() {
+static void case2_soft_miss_observe_only() {
     std::println("\n--- #4251 AC2: Soft miss stays zero-cost observe ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     apply_dev_audit_defaults();
@@ -4508,9 +4508,9 @@ static void ac4251_2_soft_miss_observe_only() {
           "4251 AC2: Soft no extra full escalate");
 }
 
-static void ac4251_3_uf_merge_retargets_pending() {
+static void case3_uf_merge_retargets_pending() {
     std::println("\n--- #4251 AC3: UF merge retargets pending seed r2→r1 ---");
-    ProdScope3253 prod;
+    ProdScope prod;
     TypeRegistry reg;
     ConstraintSystem cs(reg);
     auto u = cs.fresh_var();
@@ -4541,7 +4541,7 @@ static void ac4251_3_uf_merge_retargets_pending() {
     CHECK(cs.pending_full_solve_roots_size() == 1, "4251 AC3: exactly one pending seed");
 }
 
-static void ac4251_4_source_cite_and_debug_removed() {
+static void case4_source_cite_and_debug_removed() {
     std::println("\n--- #4251 AC4: source-cite + 3820dbg removed ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("Issue #4251") != std::string::npos, "4251 AC4: impl cite");
@@ -4560,7 +4560,7 @@ static void ac4251_4_source_cite_and_debug_removed() {
 // consistent_subtype, so (-> String Int) ~ (-> Int Int) fails closed
 // in production. Soft stays true. Int↔Float stays the numeric coercion.
 // Dynamic <: Dynamic stays true (reflexive). var~Dynamic still binds.
-static void ac4317_unequal_grounds_in_consistent_subtype() {
+static void unequal_grounds_in_consistent_subtype() {
     std::println("\n--- #4317: consistent_subtype rejects unequal grounds ---");
     using aura::compiler::GradualPermissiveness;
     using aura::compiler::typed_audit::AuditStrategy;
@@ -4570,7 +4570,7 @@ static void ac4317_unequal_grounds_in_consistent_subtype() {
     using aura::compiler::typed_audit::set_strategy;
 
     {
-        ProdScope3253 prod;
+        ProdScope prod;
         TypeRegistry reg;
         ConstraintSystem cs(reg);
         cs.set_unify_gradual_mode(GradualPermissiveness::Strict);
@@ -4591,7 +4591,7 @@ static void ac4317_unequal_grounds_in_consistent_subtype() {
         CHECK(cs.consistent_unify(int_int, str_int), "4317 AC1: soft reverse true");
     }
     {
-        ProdScope3253 prod;
+        ProdScope prod;
         TypeRegistry reg;
         ConstraintSystem cs(reg);
         cs.set_unify_gradual_mode(GradualPermissiveness::Strict);
@@ -4652,7 +4652,7 @@ static void ac4317_unequal_grounds_in_consistent_subtype() {
         apply_dev_audit_defaults();
     }
     {
-        ProdScope3253 prod;
+        ProdScope prod;
         TypeRegistry reg;
         DiagnosticCollector diag;
         InferenceEngine ie(reg, diag);
@@ -4684,7 +4684,7 @@ static void ac4317_unequal_grounds_in_consistent_subtype() {
 // Issue #4409: same-tag VARIANT / LINEAR / RECORD (and the other
 // structural grounds) are not consistent just because tag_of matches.
 // Scalars and FORALL stay off type_equals. Soft stays true.
-static void ac4409_same_tag_structural_grounds() {
+static void same_tag_structural_grounds() {
     std::println("\n--- #4409: same-tag structural grounds are not a free pass ---");
     using aura::compiler::GradualPermissiveness;
     using aura::core::ModuleType;
@@ -4714,7 +4714,7 @@ static void ac4409_same_tag_structural_grounds() {
     };
 
     {
-        ProdScope3253 prod;
+        ProdScope prod;
         TypeRegistry reg;
         ConstraintSystem cs(reg);
         cs.set_unify_gradual_mode(GradualPermissiveness::Strict);
@@ -4822,7 +4822,7 @@ static void ac4409_same_tag_structural_grounds() {
     apply_dev_audit_defaults();
 }
 
-static void ac4251_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #4251 AC5: linter wired; no invent ---");
     const auto lint = read_file("scripts/coverage_dep_closure_miss.py");
     const auto build = read_file("build.py");
@@ -4849,162 +4849,162 @@ int run_test_solve_delta_unresolved_export() {
     ac8_solver_snapshot();
     // Issue #2318: anti-starvation streak gate (consecutive truncated
     // delta solves → force one full solve). AC1-AC5 wiring.
-    ac2318_streak_counter();
-    ac2318_force_full_solve();
-    ac2318_alt_truncate_clean();
-    ac2318_query_keys();
-    ac2318_source_cite_rows();
+    streak_counter();
+    force_full_solve();
+    alt_truncate_clean();
+    query_keys();
+    source_cite_rows();
     std::println("\n=== Issue #2900: SolverBudget Agent TIMEOUT policy ===");
-    ac2900_1_soft_allow_timeout_export();
-    ac2900_2_production_still_escalates();
-    ac2900_3_default_budget_unchanged();
-    ac2900_4_additive_query();
-    ac2900_5_source_cite();
+    case1_soft_allow_timeout_export();
+    case2_production_still_escalates();
+    case3_default_budget_unchanged();
+    case4_additive_query();
+    additive_query_case5_source_cite();
     std::println("\n=== Issue #2963: instance-repair before full-solve ===");
-    ac2963_1_production_repair_resolves();
-    ac2963_2_soft_quiet_zero_cost();
-    ac2963_3_quiet_no_timeout_zero();
-    ac2963_4_additive_schema();
-    ac2963_5_source_cite();
-    ac2963_6_large_cs_small_dirty_repair_hit();
+    case1_production_repair_resolves();
+    case2_soft_quiet_zero_cost();
+    case3_quiet_no_timeout_zero();
+    case4_additive_schema();
+    case5_source_cite();
+    case6_large_cs_small_dirty_repair_hit();
     std::println("\n=== Issue #2913: solve_delta locality SLO ===");
-    ac2913_1_production_escalate();
-    ac2913_2_soft_observe_and_quiet();
-    ac2913_3_commit_readiness_after_escalate();
-    ac2913_4_additive_schema();
-    ac2913_5_source_cite();
-    ac2913_6_wired_in_solve_delta();
+    case1_production_escalate();
+    case2_soft_observe_and_quiet();
+    case3_commit_readiness_after_escalate();
+    additive_schema_case4_additive_schema();
+    additive_schema_case5_source_cite();
+    case6_wired_in_solve_delta();
     std::println("\n=== Issue #2994: locality residual budget ===");
-    ac2994_1_default_budget_escalate();
-    ac2994_2_budget_allow_pending_handoff();
-    ac2994_3_budget_over_escalate();
-    ac2994_4_soft_no_budget_counters();
-    ac2994_5_quiet_zero_cost();
-    ac2994_6_is_default_and_schema();
-    ac2994_7_source_cite();
+    case1_default_budget_escalate();
+    case2_budget_allow_pending_handoff();
+    case3_budget_over_escalate();
+    case4_soft_no_budget_counters();
+    case5_quiet_zero_cost();
+    case6_is_default_and_schema();
+    case7_source_cite();
     std::println("\n=== Issue #3003: Production solve_delta fail-closed ===");
-    ac3003_1_production_solve_delta_fail_closed();
-    ac3003_2_soft_timeout_observe();
-    ac3003_3_no_stash_no_authority();
-    ac3003_4_schema_and_lineage();
-    ac3003_5_source_and_linter();
+    case1_production_solve_delta_fail_closed();
+    case2_soft_timeout_observe();
+    case3_no_stash_no_authority();
+    case4_schema_and_lineage();
+    production_solve_delta_case5_source_and_linter();
     std::println("\n=== Issue #3031: pending_full_solve residual before commit ===");
-    ac3031_1_production_drain_escalate_reject();
-    ac3031_2_soft_observe_allow();
-    ac3031_3_quiet_zero_cost();
-    ac3031_4_commit_readiness_hermetic();
-    ac3031_5_schema();
-    ac3031_6_source_and_linter();
+    case1_production_drain_escalate_reject();
+    case2_soft_observe_allow();
+    commit_readiness_hermetic_case3_quiet_zero_cost();
+    case4_commit_readiness_hermetic();
+    case5_schema();
+    commit_readiness_hermetic_case6_source_and_linter();
     std::println("\n=== Issue #3081: Soft TIMEOUT export is not query:type authority ===");
-    ac3081_1_soft_timeout_clears_authority();
-    ac3081_2_query_type_not_authoritative();
-    ac3081_3_production_unchanged();
-    ac3081_4_solved_zero_cost();
-    ac3081_5_source_and_linter();
+    case1_soft_timeout_clears_authority();
+    case2_query_type_not_authoritative();
+    solved_zero_cost_case3_production_unchanged();
+    case4_solved_zero_cost();
+    solved_zero_cost_case5_source_and_linter();
     std::println("\n=== Issue #3203: Soft TIMEOUT never grants query:type authority ===");
-    ac3203_1_grant_cannot_override_timeout();
-    ac3203_2_production_timeout_unchanged();
-    ac3203_3_solved_still_grants();
-    ac3203_4_quiet_solved_zero_cost();
-    ac3203_5_source_and_linter();
+    case1_grant_cannot_override_timeout();
+    solved_still_grants_case2_production_timeout_unchanged();
+    case3_solved_still_grants();
+    case4_quiet_solved_zero_cost();
+    solved_still_grants_case5_source_and_linter();
     std::println("\n=== Issue #3237: query:type Full-audit residual gate ===");
-    ac3237_1_production_residual_not_authoritative();
-    ac3237_2_soft_quiet();
-    ac3237_3_lineage();
-    ac3237_4_source_linter();
+    case1_production_residual_not_authoritative();
+    case2_soft_quiet();
+    case3_lineage();
+    lineage_case4_source_linter();
     std::println("\n=== Issue #3316: query:type authority race after densify residual ===");
-    ac3316_1_production_densify_residual_after_drain();
-    ac3316_2_soft_unchanged();
-    ac3316_3_no_new_schema();
-    ac3316_4_source_linter();
+    case1_production_densify_residual_after_drain();
+    case2_soft_unchanged();
+    case3_no_new_schema();
+    case4_source_linter();
     std::println("\n=== Issue #3294: outermost success face gates durable export ===");
-    ac3294_1_soft_recovered_solved_refuses();
-    ac3294_2_production_timeout_unchanged();
-    ac3294_3_outermost_grant_rearms();
-    ac3294_4_quiet_solved_zero_extra();
-    ac3294_5_source_and_linter();
-    ac3294_4b_trivial_typecheck_preserves_face();
+    case1_soft_recovered_solved_refuses();
+    case2_production_timeout_unchanged();
+    case3_outermost_grant_rearms();
+    case4_quiet_solved_zero_extra();
+    outermost_grant_rearms_case5_source_and_linter();
+    case4b_trivial_typecheck_preserves_face();
     std::println("\n=== Issue #3108: commit_readiness recover re-gate ===");
-    ac3108_1_recover_regate_wired();
-    ac3108_2_production_rejects_via_existing_path();
-    ac3108_3_soft_observe_only();
-    ac3108_4_additive_counter_only();
-    ac3108_5_source_and_linter();
+    case1_recover_regate_wired();
+    case2_production_rejects_via_existing_path();
+    case3_soft_observe_only();
+    recover_regate_wired_case4_additive_counter_only();
+    recover_regate_wired_case5_source_and_linter();
     // ── Issue #3190: outermost-success TypeLinearCommitProof drain before stamp ──
     std::println("\n=== Issue #3190: outermost drain before stamp (anti SOLVED-with-dirty) ===");
-    ac3190_1_outermost_drain_production();
-    ac3190_2_outermost_drain_soft();
-    ac3190_3_quiet_zero_cost();
-    ac3190_4_lockless_batch_covered();
-    ac3190_5_existing_surfaces_preserved();
-    ac3190_6_source_and_linter();
+    case1_outermost_drain_production();
+    case2_outermost_drain_soft();
+    outermost_drain_soft_case3_quiet_zero_cost();
+    case4_lockless_batch_covered();
+    outermost_drain_soft_case5_existing_surfaces_preserved();
+    outermost_drain_soft_case6_source_and_linter();
     std::println("\n=== Issue #3253: repair SOLVED residual drain (anti half-green) ===");
-    ac3253_1_production_repair_solved_injected_dirty_rejects();
-    ac3253_2_stamp_gate_dirty_residual();
-    ac3253_3_densify_remount_reindex();
-    ac3253_4_soft_zero_extra();
-    ac3253_5_ir_jit_commit_readiness();
-    ac3253_6_source_and_linter();
+    case1_production_repair_solved_injected_dirty_rejects();
+    case2_stamp_gate_dirty_residual();
+    case3_densify_remount_reindex();
+    case4_soft_zero_extra();
+    case5_ir_jit_commit_readiness();
+    ProdScope_case6_source_and_linter();
     std::println("\n=== Issue #3820: pending offer retains map-miss under Prod/Full ===");
-    ac3820_1_prod_miss_retains_pending();
-    ac3820_2_soft_hit_clears_observe_unchanged();
-    ac3820_3_soak_remount_next_delta();
-    ac3820_4_full_without_prod_retains();
-    ac3820_5_source_and_linter();
+    case1_prod_miss_retains_pending();
+    case2_soft_hit_clears_observe_unchanged();
+    case3_soak_remount_next_delta();
+    case4_full_without_prod_retains();
+    soak_remount_next_case5_source_and_linter();
     std::println("\n=== Issue #3169: production solve_delta fail-closed + clear partial ===");
-    ac3169_1_production_clear_partial_and_reject();
-    ac3169_2_soft_zero_extra();
-    ac3169_3_quiet_zero_extra();
-    ac3169_4_additive_counter_only();
-    ac3169_5_existing_preserved();
-    ac3169_6_source_and_linter();
+    case1_production_clear_partial_and_reject();
+    case2_soft_zero_extra();
+    case3_quiet_zero_extra();
+    case4_additive_counter_only();
+    case5_existing_preserved();
+    existing_preserved_case6_source_and_linter();
     std::println("\n=== Issue #3757: partial-clear lockstep dirty + leftover re-unify ===");
-    ac3757_1_production_clear_no_vacuous_solved();
-    ac3757_2_live_goals_still_force_reverify();
-    ac3757_3_soft_helper_noops();
-    ac3757_4_source_cite_no_invent();
+    case1_production_clear_no_vacuous_solved();
+    case2_live_goals_still_force_reverify();
+    case3_soft_helper_noops();
+    case4_source_cite_no_invent();
     std::println("\n=== Issue #3331: Soft TIMEOUT allow_timeout_commit quarantines residual ===");
-    ac3331_1_soft_timeout_quarantines_roots();
-    ac3331_2_timeout_unresolved_not_authoritative();
-    ac3331_3_production_unchanged();
-    ac3331_4_locality_observe_out_of_scope();
-    ac3331_5_source_and_linter();
+    case1_soft_timeout_quarantines_roots();
+    case2_timeout_unresolved_not_authoritative();
+    case3_production_unchanged();
+    case4_locality_observe_out_of_scope();
+    production_unchanged_case5_source_and_linter();
     std::println("\n=== Issue #3360: Soft TIMEOUT never becomes query:type authority ===");
-    ac3360_1_soft_timeout_empty_goals_not_authoritative();
-    ac3360_2_production_unchanged();
-    ac3360_3_soft_commit_iteration_ok();
-    ac3360_4_source_and_linter();
+    case1_soft_timeout_empty_goals_not_authoritative();
+    case2_production_unchanged();
+    case3_soft_commit_iteration_ok();
+    case4_source_and_linter();
     // ── Issue #3307: budget-allow must hard-latch pending residual face
     // (anti SOLVED-with-dirty mid-window after #3190/#3031/#2994)
     std::println("\n=== Issue #3307: budget-allow hard-latch pending residual face ===");
-    ac3307_1_production_budget_allow_hard_latch();
-    ac3307_2_soft_observe_only();
-    ac3307_3_quiet_zero_cost();
-    ac3307_4_drain_clears_face();
-    ac3307_5_existing_surfaces_preserved();
-    ac3307_6_source_and_linter();
+    case1_production_budget_allow_hard_latch();
+    case2_soft_observe_only();
+    case3_quiet_zero_cost();
+    case4_drain_clears_face();
+    case5_existing_surfaces_preserved();
+    case6_source_and_linter();
     // ── Issue #3624: budget-allow SOLVED must drop TypeChecker export
     // authority until drain SOLVED (#3307/#3237 residual)
     std::println("\n=== Issue #3624: budget-allow drops TC export authority until drain ===");
-    ac3624_1_budget_allow_denies_tc_export();
-    ac3624_2_drain_solved_restores_tc_export();
-    ac3624_3_drain_nonsolved_stays_denied();
-    ac3624_4_soft_observe_unchanged();
-    ac3624_5_source_and_linter();
+    case1_budget_allow_denies_tc_export();
+    case2_drain_solved_restores_tc_export();
+    case3_drain_nonsolved_stays_denied();
+    case4_soft_observe_unchanged();
+    drain_nonsolved_stays_case5_source_and_linter();
     std::println("\n=== Issue #4009: Dynamic ~ ground fail-closes on production_hard_face ===");
-    ac4009_hard_face_dynamic_ground_fail_closed();
+    hard_face_dynamic_ground_fail_closed();
     std::println("\n=== Issue #3511: instance-repair clean reverify ===");
-    ac3511_instance_repair_clean_reverify();
+    instance_repair_clean_reverify();
     std::println("\n=== Issue #4251: dep-closure reverse-map miss is not a truncate ===");
-    ac4251_1_prod_miss_not_silent_solved();
-    ac4251_2_soft_miss_observe_only();
-    ac4251_3_uf_merge_retargets_pending();
-    ac4251_4_source_cite_and_debug_removed();
-    ac4251_5_source_and_linter();
+    case1_prod_miss_not_silent_solved();
+    case2_soft_miss_observe_only();
+    case3_uf_merge_retargets_pending();
+    case4_source_cite_and_debug_removed();
+    case5_source_and_linter();
     std::println("\n=== Issue #4317: consistent_subtype unequal grounds ===");
-    ac4317_unequal_grounds_in_consistent_subtype();
+    unequal_grounds_in_consistent_subtype();
     std::println("\n=== Issue #4409: same-tag structural grounds ===");
-    ac4409_same_tag_structural_grounds();
+    same_tag_structural_grounds();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

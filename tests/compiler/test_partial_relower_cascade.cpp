@@ -400,7 +400,7 @@ void ac9_concurrent_rearm_soak() {
               "4375: refuse kind is InvalidClosure (fail-closed, not stale)");
 }
 
-static void ac3550_1_precompute_before_partial() {
+static void case1_precompute_before_partial() {
     std::println("\n--- #3550 AC1: mutate A with callee B → precompute marks B ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -427,7 +427,7 @@ static void ac3550_1_precompute_before_partial() {
     apply_dev_audit_defaults();
 }
 
-static void ac3550_2_estimate_callee_count() {
+static void case2_estimate_callee_count() {
     std::println("\n--- #3550 AC2: estimate_relower_blocks sums callee_count ---");
     CHECK(estimate_relower_blocks(3, 8, 0) == 3, "3550 AC2: callee_count=0 unchanged");
     CHECK(estimate_relower_blocks(3, 8, 2) == 5, "3550 AC2: 3+2 < thr");
@@ -436,7 +436,7 @@ static void ac3550_2_estimate_callee_count() {
     CHECK(estimate_relower_blocks(0, 8, 2) == 2, "3550 AC2: dirty=0 still counts callees");
 }
 
-static void ac3550_3_soft_observe_only() {
+static void case3_soft_observe_only() {
     std::println("\n--- #3550 AC4: Soft observe only, no precompute ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -459,7 +459,7 @@ static void ac3550_3_soft_observe_only() {
           "3550 AC4: Soft observe via existing atomic family");
 }
 
-static void ac3550_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3550 AC5: source-cite + no invent / no new query ---");
     const auto svc = aura_test::service_module_source();
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -478,7 +478,7 @@ static void ac3550_4_source_cite_no_invent() {
               std::string::npos,
           "3550 AC5: observe");
     CHECK(svc.find("schema-3550") == std::string::npos, "3550 AC5: no new query key");
-    CHECK(t.find("ac3550_1_precompute_before_partial") != std::string::npos, "3550 AC5: folded");
+    CHECK(t.find("case1_precompute_before_partial") != std::string::npos, "3550 AC5: folded");
     CHECK(read_file("tests/compiler/test_issue_3550.cpp").empty(), "3550 AC5: no invent");
     CHECK(read_file("tests/issues/test_issue_3550.cpp").empty(), "3550 AC5: no tests/issues");
     CHECK(read_file("scripts/check_partial_relower_callee_cascade.py").empty(),
@@ -503,7 +503,7 @@ static std::string hub_fixture_src() {
 
 // Issue #3584: hub (≥8 callees) + 1-block edit must partial, not force
 // full from define-count mixed into estimate_relower_blocks.
-static void ac3584_1_hub_partial_peel() {
+static void case1_hub_partial_peel() {
     std::println("\n--- #3584 AC1: hub ≥8 callees + 1-block edit → partial ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -566,7 +566,7 @@ static void ac3584_1_hub_partial_peel() {
     apply_dev_audit_defaults();
 }
 
-static void ac3584_2_soundness_oracle() {
+static void case2_soundness_oracle() {
     std::println("\n--- #3584 AC2: #2113 soundness oracle green on hub fixture ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -600,7 +600,7 @@ static void ac3584_2_soundness_oracle() {
     apply_dev_audit_defaults();
 }
 
-static void ac3584_3_soft_no_invent() {
+static void case3_soft_no_invent() {
     std::println("\n--- #3584 AC3: Soft/Off zero-cost; no new query key ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -631,7 +631,7 @@ static void ac3584_3_soft_no_invent() {
     const auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     CHECK(obs.find("g_3584_") == std::string::npos, "3584 AC3: no g_3584_* in metrics");
     CHECK(pure.find("g_3584_") == std::string::npos, "3584 AC3: no g_3584_* in pure");
-    CHECK(t.find("ac3584_1_hub_partial_peel") != std::string::npos, "3584 AC3: hub soak present");
+    CHECK(t.find("case1_hub_partial_peel") != std::string::npos, "3584 AC3: hub soak present");
     CHECK(!file_exists_cwd_h("tests/compiler/test_issue_3584.cpp"),
           "3584 AC3: no test_issue_3584.cpp");
     CHECK(!file_exists_cwd_h("docs/design/3584-estimate-relower-units.md"),
@@ -649,7 +649,7 @@ static void ac3584_3_soft_no_invent() {
 //   AC5: this suite + dep_graph_partial_relower_threshold; no invent / docs /
 //        query:incremental-relower-stats rewrite.
 
-static void ac3656_1_empty_calls_node_fn_forces_full() {
+static void case1_empty_calls_node_fn_forces_full() {
     std::println(
         "\n--- #3656 AC1: empty calls + node fn edges → caller not clean-Call partial ---");
     using namespace aura::compiler::typed_audit;
@@ -679,7 +679,7 @@ static void ac3656_1_empty_calls_node_fn_forces_full() {
     apply_dev_audit_defaults();
 }
 
-static void ac3656_2_hub_not_define_count_full() {
+static void case2_hub_not_define_count_full() {
     std::println(
         "\n--- #3656 AC2: #3584 hub 1-block + clean callees still not define-count full ---");
     CHECK(estimate_relower_blocks(1, 8) == 1, "3656 AC2: 1-block stays partial at thr=8");
@@ -698,7 +698,7 @@ static void ac3656_2_hub_not_define_count_full() {
           "3656 AC2: peel does not mix define count into thr");
 }
 
-static void ac3656_3_map_empty_unknown_full() {
+static void case3_map_empty_unknown_full() {
     std::println("\n--- #3656 AC3: map empty still unknown impact → full (#3310) ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     CHECK(dirty.find("eit->second.source_to_ir_map.empty()") != std::string::npos,
@@ -715,7 +715,7 @@ static void ac3656_3_map_empty_unknown_full() {
           "3691: invalidate cascade uses _prod");
 }
 
-static void ac3656_4_soft_zero_extra() {
+static void case4_soft_zero_extra() {
     std::println("\n--- #3656 AC4: Soft precompute still 0 extra dirty ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -733,7 +733,7 @@ static void ac3656_4_soft_zero_extra() {
           "3656 AC4: Soft does not bump precompute total");
 }
 
-static void ac3656_5_source_cite_no_invent() {
+static void case5_source_cite_no_invent() {
     std::println("\n--- #3656 AC5: source-cite + no invent / no query rewrite ---");
     const auto svc = aura_test::service_module_source();
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -760,7 +760,7 @@ static void ac3656_5_source_cite_no_invent() {
 }
 
 // ── Issue #3760: empty source_to_ir_map is unknown cone, not skip ──
-static void ac3760_1_empty_map_unknown_full() {
+static void case1_empty_map_unknown_full() {
     std::println("\n--- #3760 AC1: abort-cleared / empty map → unknown cone, not skip ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -793,7 +793,7 @@ static void ac3760_1_empty_map_unknown_full() {
     apply_dev_audit_defaults();
 }
 
-static void ac3760_2_nonempty_empty_calls_unknown() {
+static void case2_nonempty_empty_calls_unknown() {
     std::println("\n--- #3760 AC2: #3656 nonempty-map empty-calls still unknown ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     const auto helper =
@@ -808,7 +808,7 @@ static void ac3760_2_nonempty_empty_calls_unknown() {
     CHECK(win.find("Issue #3760") != std::string::npos, "3760 AC2: empty-map cite");
 }
 
-static void ac3760_3_soft_empty_map_zero() {
+static void case3_soft_empty_map_zero() {
     std::println("\n--- #3760 AC3: Soft empty map may return 0 ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -915,12 +915,12 @@ extern "C" std::uint64_t aura_get_aot_live_env_frame_version(void);
 extern "C" std::int64_t aura_closure_call(std::int64_t closure_id, std::int64_t* args,
                                           std::int64_t argc);
 
-static std::atomic<int> g_ac4083_hits{0};
-static std::int64_t ac4083_scalar(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    g_ac4083_hits.fetch_add(1, std::memory_order_relaxed);
+static std::atomic<int> g_ac_hits{0};
+static std::int64_t scalar(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    g_ac_hits.fetch_add(1, std::memory_order_relaxed);
     return 41;
 }
-static std::int64_t ac4083_keep(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+static std::int64_t scalar_keep(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
     return 7;
 }
 
@@ -928,7 +928,7 @@ static std::int64_t ac4083_keep(std::int64_t* /*locals*/, std::uint32_t /*argc*/
 // ScalarFn callable. The success arm erases jit_cache_ under jit_cache_mtx_
 // and drops the installed native beside partial_recompile. #2476 still
 // forbids a second invalidate(name) inside partial_recompile.
-static void ac4083_drop_native_after_partial_relower() {
+static void drop_native_after_partial_relower() {
     std::println("\n--- #4083: drop jit cache and closure native after partial relower ---");
     const auto svc = aura_test::service_module_source();
     const auto cite = svc.find("Issue #4083: partial_recompile only removes");
@@ -968,11 +968,11 @@ static void ac4083_drop_native_after_partial_relower() {
     CHECK(read_file("tests/compiler/test_issue_4083.cpp").empty(), "4083: no test_issue file");
     CHECK(read_file("docs/design/4083-partial-relower-native.md").empty(), "4083: no docs/design");
 
-    g_ac4083_hits.store(0, std::memory_order_relaxed);
-    aura_register_fn_named("ac4083f", 500, ac4083_scalar, 4, 1, 0);
-    aura_register_fn_named("ac4083f#0", 501, ac4083_scalar, 4, 1, 0);
-    aura_register_fn_named("ac4083keep", 502, ac4083_keep, 4, 0, 0);
-    aura_register_fn_named("ac4083fextra", 503, ac4083_keep, 4, 0, 0);
+    g_ac_hits.store(0, std::memory_order_relaxed);
+    aura_register_fn_named("ac4083f", 500, scalar, 4, 1, 0);
+    aura_register_fn_named("ac4083f#0", 501, scalar, 4, 1, 0);
+    aura_register_fn_named("ac4083keep", 502, scalar_keep, 4, 0, 0);
+    aura_register_fn_named("ac4083fextra", 503, scalar_keep, 4, 0, 0);
     CHECK(aura_lookup_fn_by_name("ac4083f", nullptr, nullptr, nullptr) != 0,
           "4083: named fn installed");
     CHECK(aura_lookup_fn_by_name("ac4083f#0", nullptr, nullptr, nullptr) != 0,
@@ -987,7 +987,7 @@ static void ac4083_drop_native_after_partial_relower() {
     const auto slow = aura_closure_call(cid, args, 1);
     const auto fast = aura_closure_call(cid, args, 1);
     CHECK(slow == 41 && fast == 41, "4083: pre-drop closure runs the ScalarFn (slow then cache)");
-    CHECK(g_ac4083_hits.load(std::memory_order_relaxed) == 2, "4083: two pre-drop native calls");
+    CHECK(g_ac_hits.load(std::memory_order_relaxed) == 2, "4083: two pre-drop native calls");
 
     aura_drop_jit_fn_native_for_define("ac4083f");
     CHECK(aura_lookup_fn_by_name("ac4083f", nullptr, nullptr, nullptr) == 0,
@@ -998,10 +998,10 @@ static void ac4083_drop_native_after_partial_relower() {
           "4083: unrelated define stays");
     CHECK(aura_lookup_fn_by_name("ac4083fextra", nullptr, nullptr, nullptr) != 0,
           "4083: prefix without hash stays");
-    const auto hits_after = g_ac4083_hits.load(std::memory_order_relaxed);
+    const auto hits_after = g_ac_hits.load(std::memory_order_relaxed);
     const auto after = aura_closure_call(cid, args, 1);
     CHECK(after == 0, "4083: post-drop closure does not return the old native result");
-    CHECK(g_ac4083_hits.load(std::memory_order_relaxed) == hits_after,
+    CHECK(g_ac_hits.load(std::memory_order_relaxed) == hits_after,
           "4083: post-drop closure does not execute the pre-relower ScalarFn");
     aura_free_closure(cid);
 }
@@ -1021,18 +1021,18 @@ extern "C" std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id);
 extern "C" int aura_closure_get_must_deopt(std::int64_t closure_id);
 extern "C" int aura_production_defaults_active_probe(void) noexcept;
 
-static std::int64_t ac4577_F_fn(std::int64_t* locals, std::uint32_t argc) {
+static std::int64_t F_fn(std::int64_t* locals, std::uint32_t argc) {
     (void)locals;
     (void)argc;
     return 457701;
 }
-static std::int64_t ac4577_G_fn(std::int64_t* locals, std::uint32_t argc) {
+static std::int64_t G_fn(std::int64_t* locals, std::uint32_t argc) {
     (void)locals;
     (void)argc;
     return 457702;
 }
 
-static void ac4577_mark_all_drops_jit_bundle() {
+static void mark_all_drops_jit_bundle() {
     std::println("\n--- #4577: mark_all drops jit bundle rows and the old ScalarFn ---");
     apply_production_audit_defaults();
     {
@@ -1047,9 +1047,9 @@ static void ac4577_mark_all_drops_jit_bundle() {
 
         constexpr std::int64_t kF = 457710;
         constexpr std::int64_t kG = 457720;
-        aura_register_fn(kF, ac4577_F_fn, 1, 0, 0);
+        aura_register_fn(kF, F_fn, 1, 0, 0);
         aura_note_ir_func_define(kF, "f4577");
-        aura_register_fn(kG, ac4577_G_fn, 1, 0, 0);
+        aura_register_fn(kG, G_fn, 1, 0, 0);
         aura_note_ir_func_define(kG, "g4577");
         const auto cid = aura_alloc_closure(kF);
         CHECK(cid >= 0, "4577: live closure allocated");
@@ -1163,27 +1163,27 @@ int run_test_partial_relower_cascade() {
     ac7_impact_cross_check();
     ac8_underestimate_forces_full();
     ac9_concurrent_rearm_soak();
-    ac3550_1_precompute_before_partial();
-    ac3550_2_estimate_callee_count();
-    ac3550_3_soft_observe_only();
-    ac3550_4_source_cite_no_invent();
-    ac3584_1_hub_partial_peel();
-    ac3584_2_soundness_oracle();
-    ac3584_3_soft_no_invent();
-    ac3656_1_empty_calls_node_fn_forces_full();
-    ac3656_2_hub_not_define_count_full();
-    ac3656_3_map_empty_unknown_full();
-    ac3656_4_soft_zero_extra();
-    ac3656_5_source_cite_no_invent();
-    ac3760_1_empty_map_unknown_full();
-    ac3760_2_nonempty_empty_calls_unknown();
-    ac3760_3_soft_empty_map_zero();
+    case1_precompute_before_partial();
+    case2_estimate_callee_count();
+    case3_soft_observe_only();
+    case4_source_cite_no_invent();
+    case1_hub_partial_peel();
+    case2_soundness_oracle();
+    case3_soft_no_invent();
+    case1_empty_calls_node_fn_forces_full();
+    case2_hub_not_define_count_full();
+    case3_map_empty_unknown_full();
+    case4_soft_zero_extra();
+    case5_source_cite_no_invent();
+    case1_empty_map_unknown_full();
+    case2_nonempty_empty_calls_unknown();
+    case3_soft_empty_map_zero();
     case1_cold_miss_bumps();
     case2_skip_does_not_bump();
     case3_fail_closed_full_unchanged();
     case4_no_invent();
-    ac4083_drop_native_after_partial_relower();
-    ac4577_mark_all_drops_jit_bundle();
+    drop_native_after_partial_relower();
+    mark_all_drops_jit_bundle();
     if (g_failed)
         return 1;
     std::println("partial re-lower cascade (#2041/#3550/#3584/#3656/#3892/#4083): OK ({} passed)",

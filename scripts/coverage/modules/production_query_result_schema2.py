@@ -82,8 +82,8 @@ def main() -> int:
         "G4: stamp helper + fail-closed errors present",
     )
     must(
-        "test_ac3286_production_bare_list_auto_upgraded" in test
-        and "test_ac3286_soft_bare_list_unchanged" in test
+        "test_production_bare_list_auto_upgraded" in test
+        and "test_soft_bare_list_unchanged" in test
         and "Issue #3286" in src,
         "G5: test ACs in #3103/#3137/#3231 suite home cite #3286",
     )

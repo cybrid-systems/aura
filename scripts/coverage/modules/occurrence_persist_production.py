@@ -55,11 +55,11 @@ def main() -> int:
     must("production_defaults_active", "AC1", impl)
     must("AuditStrategy::Full", "AC1", impl)
     must("aura_outermost_success_persist_occurrence", "AC1", mb)
-    must("ac2910_1_production_always_persist", "AC1", t)
+    must("case1_production_always_persist", "AC1", t)
 
     # AC2
     must("Soft + goals", "AC2", impl)
-    must("ac2910_2_soft_zero_cost", "AC2", t)
+    must("case2_soft_zero_cost", "AC2", t)
 
     # AC3 — densify order: fence before densify_goal_truth
     fence = mb.find("note_type_freshness_after_steal_or_densify()")
@@ -68,11 +68,11 @@ def main() -> int:
         fails.append("AC3: densify fence must appear before densify_goal_truth freeze")
     must("#2910", "AC3", mb)
     must("rehydrate_occurrence_from_persist", "AC3", efm)
-    must("ac2910_3_stamp_after_rehydrate_order", "AC3", t)
+    must("case3_stamp_after_rehydrate_order", "AC3", t)
 
     # AC4
     must("rehydrate_occurrence_from_persist", "AC4", ixx)
-    must("ac2910_4_goal_truth_after_rehydrate", "AC4", t)
+    must("case4_goal_truth_after_rehydrate", "AC4", t)
 
     # AC5
     must("schema-always-on-success-compat", "AC5", q)
@@ -85,7 +85,7 @@ def main() -> int:
 
     # AC6
     must("decision table", "AC6", impl)
-    must("ac2910_6_linter_and_decision_table", "AC6", t)
+    must("case6_linter_and_decision_table", "AC6", t)
 
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

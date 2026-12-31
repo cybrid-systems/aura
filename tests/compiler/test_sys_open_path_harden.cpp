@@ -159,7 +159,7 @@ static void ac6_gate() {
 }
 
 // Issue #3174: sys-* demoted off core boot; std/process installs them.
-static void ac3174_std_process_surface() {
+static void std_process_surface() {
     std::println("\n--- #3174: sys-open not on core boot; std/process installs ---");
     CompilerService cs;
     // An unbound name raises on the diagnostics face; either shape proves
@@ -196,7 +196,7 @@ int run_test_sys_open_path_harden() {
     ac4_flags_ignored_source();
     ac5_shared_helper();
     ac6_gate();
-    ac3174_std_process_surface();
+    std_process_surface();
     std::println("\n=== #2487 summary: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

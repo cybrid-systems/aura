@@ -63,30 +63,30 @@ def main() -> int:
     must("Issue #3085", "AC1 hooks cite", hooks)
     must("Issue #3085", "AC1 lowering", low)
     must("aura_linear_fast_path_depth_or_densify_block", "AC1 lowering helper", low)
-    must("ac3085_1_densify_miss_blocks_elision", "AC1 test", persist)
+    must("case1_densify_miss_blocks_elision", "AC1 test", persist)
     must("3085 AC1: lowering helper blocks after miss", "AC1 soak", persist)
 
     must("linear_fast_path_ok", "AC2 SSOT", tma)
-    must("ac3085_2_green_rebind_restores", "AC2 test", persist)
+    must("case2_green_rebind_restores", "AC2 test", persist)
     must("3085 AC2: green rebind restores ok", "AC2 restore", persist)
 
     must("clear_type_linear_commit_proof_on_abort", "AC3 abort", tma)
     must("clear_type_linear_commit_proof_on_abort", "AC3 dtor", mb)
-    must("ac3085_3_abort_clear_unchanged", "AC3 test", persist)
+    must("case3_abort_clear_unchanged", "AC3 test", persist)
     if "clear_type_linear_commit_proof_on_abort" in hooks and hooks.count(
         "clear_type_linear_commit_proof_on_abort"
     ) > mb.count("clear_type_linear_commit_proof_on_abort"):
         fails.append("AC3: extra abort-clear (must reuse existing helper)")
 
     must("if (inv == 0)", "AC4 early-out", tma)
-    must("ac3085_4_soft_zero_extra", "AC4 test", persist)
+    must("case4_soft_zero_extra", "AC4 test", persist)
     must("3085 AC4: no gen bump", "AC4 gen", persist)
 
     must_key("schema-linear-fast-path-rehydrate-gen-elision", "AC5 schema", q)
     must_key("linear-fast-path-rehydrate-gen-elision-wired", "AC5 wired", q)
     must("schema-rehydrate-miss-invalidate", "AC5 lineage 3032", q)
     must("schema-steal-densify-success-invalidate", "AC5 lineage 3063", q)
-    must("ac3085_5_schema_and_linter", "AC5 test", persist)
+    must("case5_schema_and_linter", "AC5 test", persist)
     must("hermetic_lowering_block", "AC5 escape", esc)
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("Issue #3085", "AC5 gate header", gate)

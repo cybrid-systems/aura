@@ -172,7 +172,7 @@ static std::string merr_kind_d(CompilerService& cs, const aura::compiler::types:
     return std::string(heap[sidx]);
 }
 
-static void ac3753_empty_rest_reexpand_stamped() {
+static void empty_rest_reexpand_stamped() {
     std::println("\n--- #3753 AC1: reexpand_call empty rest is stamped (list) ---");
     CompilerService cs;
     CHECK(
@@ -274,7 +274,7 @@ static void ac4_rest_spine_macro_introduced_parity() {
 }
 
 // Issue #3468: helper stamps spine only — remaining caller args stay User.
-static void ac3468_spine_only_no_remaining_walk() {
+static void spine_only_no_remaining_walk() {
     std::println("\n--- #3468: stamp spine only, not remaining args ---");
     auto mxcpp = read_file("src/compiler/macro_expansion.cpp");
     CHECK(!mxcpp.empty(), "macro_expansion.cpp readable");
@@ -323,7 +323,7 @@ static void ac5_marker_set_total_parity() {
 }
 
 // Issue #3817: source cites rest_spine_ckpt + production truncate on NULL clone.
-static void ac3817_source_rest_spine_ckpt() {
+static void source_rest_spine_ckpt() {
     std::println("\n--- #3817 AC1: rest_spine_ckpt + truncate on NULL clone ---");
     auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
     auto mx = read_file("src/compiler/macro_expansion.cpp");
@@ -343,7 +343,7 @@ static void ac3817_source_rest_spine_ckpt() {
 }
 
 // Soft/Off: truncate gated — historical half-write when sandbox inactive.
-static void ac3817_soft_off_gate() {
+static void soft_off_gate() {
     std::println("\n--- #3817 AC3: Soft/Off contract unchanged ---");
     auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
     auto win_pos = eef.find("Issue #3817: production rewind pre-clone");
@@ -358,7 +358,7 @@ static void ac3817_soft_off_gate() {
 
 // Soak: rest stamp × gensym ceiling deny → truncate leaves no MacroIntroduced
 // rest list orphan; stable reason hygiene-gensym-ceiling; mutate face clean.
-static void ac3817_soak_rest_ceiling_no_orphan() {
+static void soak_rest_ceiling_no_orphan() {
     std::println("\n--- #3817 soak: rest × ceiling deny × no orphan spine ---");
     using aura::core::capability::Effect;
     using aura::core::capability::g_capability_registry;
@@ -424,7 +424,7 @@ static void ac3817_soak_rest_ceiling_no_orphan() {
 }
 
 // Soft/Off: without truncate, stamped rest may remain (historical half-write).
-static void ac3817_off_half_write() {
+static void off_half_write() {
     std::println("\n--- #3817 AC3b: Off keeps historical half-write ---");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::ast::ASTArena arena;
@@ -460,14 +460,14 @@ int main() {
     ac1_helper_exposed_cross_tu();
     ac2_eval_flat_dotted_rest_call();
     ac3_reexpand_call_pair_spine_call();
-    ac3753_empty_rest_reexpand_stamped();
+    empty_rest_reexpand_stamped();
     ac4_rest_spine_macro_introduced_parity();
     ac5_marker_set_total_parity();
-    ac3468_spine_only_no_remaining_walk();
-    ac3817_source_rest_spine_ckpt();
-    ac3817_soft_off_gate();
-    ac3817_soak_rest_ceiling_no_orphan();
-    ac3817_off_half_write();
+    spine_only_no_remaining_walk();
+    source_rest_spine_ckpt();
+    soft_off_gate();
+    soak_rest_ceiling_no_orphan();
+    off_half_write();
     if (g_failed)
         return 1;
     std::println("eval_flat rest-param-hygiene (#3153/#3817): OK ({} passed)", g_passed);

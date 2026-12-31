@@ -162,26 +162,28 @@ static void ac5_production_consult_reflects_strategy() {
     apply_dev_audit_defaults();
 }
 
-static void ac3691_quote_lambda_impact_uses_prod_helper() {
+static void quote_lambda_impact_uses_prod_helper() {
     std::println("\n--- #3691: quote/lambda + invalidate cascade use impact_checked_prod ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     const auto sixx = aura_test::service_module_source();
     CHECK(dirty.find("Issue #3691") != std::string::npos, "3691: dirty cites #3691");
     CHECK(dirty.find("should_partial_relower_impact_checked_prod") != std::string::npos,
           "3691 AC1: quote/lambda + cascade use _prod");
-    const auto n3691 = dirty.find("Issue #3691: use the");
-    const auto n3691_win = n3691 == std::string::npos ? std::string{} : dirty.substr(n3691, 2200);
-    CHECK(n3691_win.find("should_partial_relower_impact_checked_prod") != std::string::npos,
+    const auto relower_impact_cite_pos = dirty.find("Issue #3691: use the");
+    const auto n_win = relower_impact_cite_pos == std::string::npos
+                           ? std::string{}
+                           : dirty.substr(relower_impact_cite_pos, 2200);
+    CHECK(n_win.find("should_partial_relower_impact_checked_prod") != std::string::npos,
           "3691 AC1: invalidate_bridge_with_impact uses _prod");
-    CHECK(n3691_win.find("mark_all_blocks_dirty()") != std::string::npos,
+    CHECK(n_win.find("mark_all_blocks_dirty()") != std::string::npos,
           "3691 AC1: production fail-closed marks all blocks");
     // Match call sites (trailing '(' / '()'), not the comment that names
     // apply_impact_scope_dirty before the mark_all statement.
-    const auto mark = n3691_win.find("mark_all_blocks_dirty()");
-    const auto apply = n3691_win.find("apply_impact_scope_dirty(");
+    const auto mark = n_win.find("mark_all_blocks_dirty()");
+    const auto apply = n_win.find("apply_impact_scope_dirty(");
     CHECK(mark != std::string::npos && apply != std::string::npos && mark < apply,
           "3691 AC1: mark_all before subset apply (no subset peel after fail-closed)");
-    CHECK(n3691_win.find("production_consult") != std::string::npos,
+    CHECK(n_win.find("production_consult") != std::string::npos,
           "3691 AC3: Soft/Off consult is production_consult");
     CHECK(dirty.find("should_partial_relower_impact_checked_prod(dirty_n, impact_ub") !=
               std::string::npos,
@@ -234,7 +236,7 @@ static void ac3691_quote_lambda_impact_uses_prod_helper() {
 // Issue #4422: production cache_define_prefer_partial and the sweep's
 // impact-refused else branch must not commit a per-fn peel. Soft ub==0
 // still enters the partial relower.
-static void ac4422_unknown_impact_skips_per_fn_commit() {
+static void unknown_impact_skips_per_fn_commit() {
     std::println("\n--- #4422: prefer-partial and sweep consult impact ---");
     const auto svc = aura_test::service_module_source();
     const auto pref = svc.find("EvalResult cache_define_prefer_partial(");
@@ -356,8 +358,8 @@ int run_test_b() {
     ac3_production_sentinel_minus_one();
     ac4_clean_window_zero_cost();
     ac5_production_consult_reflects_strategy();
-    ac3691_quote_lambda_impact_uses_prod_helper();
-    ac4422_unknown_impact_skips_per_fn_commit();
+    quote_lambda_impact_uses_prod_helper();
+    unknown_impact_skips_per_fn_commit();
 
     std::print("[test_issue_3310] passed={} failed={}\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

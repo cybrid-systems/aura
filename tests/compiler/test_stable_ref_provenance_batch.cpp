@@ -123,7 +123,7 @@ static bool setup_parent(CompilerService& cs) {
 
 // ── #738 ACs (file 1: cow_subworkspace_concurrent_ai) ──
 
-static void ac738_1_boundary_hash() {
+static void case1_boundary_hash() {
     std::println("\n--- AC1: query:stable-ref-boundary-stats-hash (#738 AC1) ---");
     CompilerService cs;
     CHECK(setup_parent(cs), "parent workspace setup");
@@ -134,7 +134,7 @@ static void ac738_1_boundary_hash() {
     CHECK(boundary_hash(cs, "pinned-across-boundaries") >= 0, "pinned-across-boundaries present");
 }
 
-static void ac738_2_auto_pins() {
+static void case2_auto_pins() {
     std::println("\n--- AC2: query:stable-ref auto-pins on capture (#738 AC2) ---");
     CompilerService cs;
     CHECK(setup_parent(cs), "parent workspace setup");
@@ -144,7 +144,7 @@ static void ac738_2_auto_pins() {
     CHECK(pins_after > pins_before, "boundary pin counter grew after query:stable-ref");
 }
 
-static void ac738_3_cow_propagates() {
+static void case3_cow_propagates() {
     std::println("\n--- AC3: workspace COW clone propagates boundary pins (#738 AC3) ---");
     CompilerService cs;
     CHECK(setup_parent(cs), "parent workspace setup");
@@ -160,7 +160,7 @@ static void ac738_3_cow_propagates() {
     (void)cs.eval("(workspace :switch 0)");
 }
 
-static void ac738_4_cross_cow() {
+static void case4_cross_cow() {
     std::println("\n--- AC4: cross_cow under mutate validate loop (#738 AC4) ---");
     CompilerService cs;
     auto* ws = cs.evaluator().workspace_flat();
@@ -172,7 +172,7 @@ static void ac738_4_cross_cow() {
     CHECK(cc1 > cc0, "cross_cow_invalidations grew on stale validate");
 }
 
-static void ac738_5_multi_round() {
+static void case5_multi_round() {
     std::println("\n--- AC5: parent capture → child COW multi-round loop (#738 AC5) ---");
     CompilerService cs;
     CHECK(setup_parent(cs), "loop setup");
@@ -191,7 +191,7 @@ static void ac738_5_multi_round() {
           "multi-round loop accumulated boundary pins");
 }
 
-static void ac738_6_enhanced_regression() {
+static void case6_enhanced_regression() {
     std::println("\n--- AC6: query:stable-ref-stats-hash enhanced fields (#738 AC6) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:stable-ref-stats-hash\")");
@@ -209,7 +209,7 @@ static void ac738_6_enhanced_regression() {
 
 // ── #1564 ACs (file 2: full_provenance_enforcement) ──
 
-static void ac1564_1_schema() {
+static void wrap_fence_case1_schema() {
     std::println(
         "\n--- AC7: query:stable-ref-provenance-stats schema 1630 (#1564 AC6/#1630 AC1) ---");
     reset_provenance_enforcement_for_test();
@@ -222,7 +222,7 @@ static void ac1564_1_schema() {
     CHECK(href(cs, "auto-refresh-policy") == 1, "default AutoRefreshOnBoundary");
 }
 
-static void ac1564_2_ensure_live() {
+static void case2_ensure_live() {
     std::println("\n--- AC8: ensure_valid_or_refresh on live ref (#1564 AC1-2) ---");
     reset_provenance_enforcement_for_test();
     CompilerService cs;
@@ -236,7 +236,7 @@ static void ac1564_2_ensure_live() {
     CHECK(href(cs, "ensure-valid-success") >= 1, "query mirrors ensure success");
 }
 
-static void ac1564_3_refresh_after_gen_bump() {
+static void case3_refresh_after_gen_bump() {
     std::println(
         "\n--- AC9: refresh after generation bump (stale gen, live node) (#1564 AC1 cont.) ---");
     reset_provenance_enforcement_for_test();
@@ -257,7 +257,7 @@ static void ac1564_3_refresh_after_gen_bump() {
           "auto-refresh counter advanced");
 }
 
-static void ac1564_4_wrap_fence() {
+static void case4_wrap_fence() {
     std::println("\n--- AC10: wrap_epoch fence hard fail (#1564 epoch fence) ---");
     reset_provenance_enforcement_for_test();
     CompilerService cs;
@@ -273,7 +273,7 @@ static void ac1564_4_wrap_fence() {
           "epoch fence or ensure fail recorded");
 }
 
-static void ac1564_5_fail_on_stale() {
+static void case5_fail_on_stale() {
     std::println("\n--- AC17: FailOnStale policy rejects gen-stale ref (#1564 FailOnStale) ---");
     reset_provenance_enforcement_for_test();
     CompilerService cs;
@@ -287,7 +287,7 @@ static void ac1564_5_fail_on_stale() {
     cs.evaluator().set_stable_ref_auto_refresh_policy(true);
 }
 
-static void ac1564_6_auto_restamp_hot_path() {
+static void case6_auto_restamp_hot_path() {
     std::println("\n--- AC18: auto_restamp_pinned path bumps hot_path_auto_refresh (#1564 "
                  "auto_restamp) ---");
     reset_provenance_enforcement_for_test();
@@ -309,7 +309,7 @@ static void ac1564_6_auto_restamp_hot_path() {
 
 // ── #1630 ACs (file 3: provenance_mandate) ──
 
-static void ac1630_1_schema() {
+static void case1_schema() {
     std::println(
         "\n--- AC7 cont.: #1630 schema + provenance_tracker phase/issue constants (#1630 AC1) ---");
     CompilerService cs;
@@ -326,7 +326,7 @@ static void ac1630_1_schema() {
     CHECK(aura::core::provenance::kProvenanceTrackerIssue == 1630, "tracker issue 1630");
 }
 
-static void ac1630_2_fiber_mismatch_fail() {
+static void case2_fiber_mismatch_fail() {
     std::println(
         "\n--- AC11: unpinned cross-fiber ensure fails + fiber_mismatch_prevented (#1630 AC2) ---");
     reset_provenance_enforcement_for_test();
@@ -351,7 +351,7 @@ static void ac1630_2_fiber_mismatch_fail() {
     Evaluator::set_current_fiber(nullptr);
 }
 
-static void ac1630_3_pinned_fiber_restamp() {
+static void case3_pinned_fiber_restamp() {
     std::println(
         "\n--- AC12: boundary_pinned cross-fiber ensure restamps fiber_id (#1630 AC3) ---");
     reset_provenance_enforcement_for_test();
@@ -377,7 +377,7 @@ static void ac1630_3_pinned_fiber_restamp() {
     Evaluator::set_current_fiber(nullptr);
 }
 
-static void ac1630_4_restamp_steal_gc() {
+static void case4_restamp_steal_gc() {
     std::println("\n--- AC13: restamp_pinned / steal / GC paths bump cross_cow + auto_restamp "
                  "(#1630 AC4) ---");
     reset_provenance_enforcement_for_test();
@@ -421,7 +421,7 @@ static void ac1630_4_restamp_steal_gc() {
     Evaluator::set_current_fiber(nullptr);
 }
 
-static void ac1630_5_stress() {
+static void case5_stress() {
     std::println(
         "\n--- AC14: 1000-iter mutate + query + restamp + ensure stress (#1630 AC5/#1564 AC5) ---");
     reset_provenance_enforcement_for_test();
@@ -489,7 +489,7 @@ static void ac1630_5_stress() {
     CHECK(fail_rate < 0.15, std::format("fail rate {:.2f} < 0.15", fail_rate));
 }
 
-static void ac3198_export_ref_fail_closed() {
+static void export_ref_fail_closed() {
     std::println("\n--- #3198: production export_ref fail-closed on restamp-lag ---");
     // Issue #3230 / #3487: export_ref still consults restamp_over_budget_torn
     // before make_ref_layout / stamp-green. Latch==1 keeps the hard face
@@ -531,7 +531,7 @@ static void ac3198_export_ref_fail_closed() {
     clear_restamp_budget_nodes_override_for_test();
 }
 
-static void ac1630_6_lineage() {
+static void case6_lineage() {
     std::println("\n--- AC15: #1564 lineage ensure/refresh/epoch fence (#1630 AC6) ---");
     reset_provenance_enforcement_for_test();
     CompilerService cs;
@@ -556,25 +556,25 @@ static void ac1630_6_lineage() {
 int main() {
     std::println("=== test_stable_ref 3-merge: #738 (cow_subworkspace) + #1564 (full_provenance) + "
                  "#1630 (mandate) ===\n");
-    ac738_1_boundary_hash();
-    ac738_2_auto_pins();
-    ac738_3_cow_propagates();
-    ac738_4_cross_cow();
-    ac738_5_multi_round();
-    ac738_6_enhanced_regression();
-    ac1564_1_schema();
-    ac1564_2_ensure_live();
-    ac1564_3_refresh_after_gen_bump();
-    ac1564_4_wrap_fence();
-    ac1564_5_fail_on_stale();
-    ac1564_6_auto_restamp_hot_path();
-    ac1630_1_schema();
-    ac1630_2_fiber_mismatch_fail();
-    ac1630_3_pinned_fiber_restamp();
-    ac1630_4_restamp_steal_gc();
-    ac1630_5_stress();
-    ac1630_6_lineage();
-    ac3198_export_ref_fail_closed();
+    case1_boundary_hash();
+    case2_auto_pins();
+    case3_cow_propagates();
+    case4_cross_cow();
+    case5_multi_round();
+    case6_enhanced_regression();
+    wrap_fence_case1_schema();
+    case2_ensure_live();
+    case3_refresh_after_gen_bump();
+    case4_wrap_fence();
+    case5_fail_on_stale();
+    case6_auto_restamp_hot_path();
+    case1_schema();
+    case2_fiber_mismatch_fail();
+    case3_pinned_fiber_restamp();
+    case4_restamp_steal_gc();
+    case5_stress();
+    case6_lineage();
+    export_ref_fail_closed();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

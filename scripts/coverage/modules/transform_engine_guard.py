@@ -48,7 +48,7 @@ def main() -> int:
     must("Evaluator* ev = nullptr", "AC1 optional ev", qixx)
     must("mutate_dispatch_try_acquire", "AC1 wrap", impl)
     must("if (ev)", "AC1 ev gate", impl)
-    must("ac3352_1_in_process_guard", "AC1 test", test)
+    must("case1_in_process_guard", "AC1 test", test)
 
     must("query_and_fix(engine, argv[2], argv[3])", "AC2 CLI query-and-fix", main_cpp)
     must("fixer.run_all()", "AC2 CLI auto-fix", main_cpp)
@@ -56,10 +56,10 @@ def main() -> int:
         fails.append("AC2: CLI --query-and-fix must not pass Evaluator")
     must("Do not hand this mutated tree to a live", "AC2 no-handoff cite", main_cpp)
     must("Do not pass this mutated FlatAST into a live Evaluator", "AC2 auto-fix no-handoff", main_cpp)
-    must("ac3352_2_cli_offline", "AC2 test", test)
+    must("case2_cli_offline", "AC2 test", test)
 
     must("if (ev)", "AC3 ev-null skip", impl)
-    must("ac3352_3_soft_no_ev_zero_extra", "AC3 test", test)
+    must("case3_soft_no_ev_zero_extra", "AC3 test", test)
     if "schema-3352" in impl or "schema-3352" in qixx:
         fails.append("AC3: new schema-3352 query key")
     if "g_3352_" in impl or "g_3352_" in qixx:
@@ -73,7 +73,7 @@ def main() -> int:
     impl_src_b = wired_text.find("check_domain_misc.py")
     if impl_src < 0 or impl_src_b < 0 or impl_src_b < impl_src:
         fails.append("AC4: #3352 linter must run after #3074")
-    must("ac3352_4_run_all_once_and_linter", "AC4 test", test)
+    must("case4_run_all_once_and_linter", "AC4 test", test)
     must("/*ev=*/nullptr", "AC4 run_all inner nullptr", impl)
     if (ROOT / "tests" / "issues" / "test_issue_3352.cpp").is_file():
         fails.append("AC4: forbidden tests/issues/test_issue_3352.cpp")

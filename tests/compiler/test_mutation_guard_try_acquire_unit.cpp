@@ -186,7 +186,7 @@ static void ac5_gate_docs() {
           "build.py cites #2124");
 }
 
-static void ac3074_1_structural_routes_dispatch() {
+static void case1_structural_routes_dispatch() {
     std::println("\n--- #3074 AC1: structural mutate:* acquire via mutate_dispatch ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto hh = read_file("src/compiler/mutate_dispatch.hh");
@@ -199,7 +199,7 @@ static void ac3074_1_structural_routes_dispatch() {
     CHECK(mut.find("mutate:move-node") != std::string::npos, "AC1: move-node");
 }
 
-static void ac3074_2_guard_exempt_preserved() {
+static void case2_guard_exempt_preserved() {
     std::println("\n--- #3074 AC2: GUARD_EXEMPT metadata prims stay exempt ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("GUARD_EXEMPT:") != std::string::npos, "AC2: GUARD_EXEMPT comments");
@@ -208,7 +208,7 @@ static void ac3074_2_guard_exempt_preserved() {
           "AC2: guard_exempt flag");
 }
 
-static void ac3074_3_metrics_live() {
+static void case3_metrics_live() {
     std::println("\n--- #3074 AC3: MutateDispatchMetrics live (not simulate) ---");
     const auto hh = read_file("src/compiler/mutate_dispatch.hh");
     CHECK(hh.find("simulate applied") == std::string::npos, "AC3: no simulate applied");
@@ -218,12 +218,12 @@ static void ac3074_3_metrics_live() {
     CHECK(hh.find("MutateDispatchResult::Applied") != std::string::npos, "AC3: applied path");
 }
 
-static void ac3074_5_source_and_linter() {
+static void guard_exempt_preserved_case5_source_and_linter() {
     std::println("\n--- #3074 AC5/AC6: linter + no invent + no docs/design ---");
     const auto t = read_file("tests/compiler/test_mutation_guard_try_acquire_unit.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/mutate_dispatch_sole_guard.py");
-    CHECK(t.find("ac3074_1_structural_routes_dispatch") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case1_structural_routes_dispatch") != std::string::npos, "AC5: AC1 test");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("3074") != std::string::npos, "AC5: linter present");
     CHECK(read_file("tests/compiler/test_issue_3074.cpp").empty(),
@@ -232,7 +232,7 @@ static void ac3074_5_source_and_linter() {
           "AC6: no docs/design/3074-* per #1655");
 }
 
-static void ac2986_1_every_mutate_wrapped_or_exempt() {
+static void case1_every_mutate_wrapped_or_exempt() {
     std::println("\n--- #2986 AC1: every production mutate:* wrapped or GUARD_EXEMPT ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto hh = read_file("src/compiler/evaluator.ixx");
@@ -245,7 +245,7 @@ static void ac2986_1_every_mutate_wrapped_or_exempt() {
     CHECK(rc == 0, "2986 AC1: existing #2124 --strict still 0");
 }
 
-static void ac2986_2_linter_catches_naked() {
+static void case2_linter_catches_naked() {
     std::println("\n--- #2986 AC2: linter catches naked add(\"mutate:__test_naked_2986\") ---");
     // Deliberately-naked test prim — production never registers this.
     // The coverage linter must fail if this line appears in src/:
@@ -267,7 +267,7 @@ static void ac2986_2_linter_catches_naked() {
     CHECK(rc == 0, "2986 AC2: check_domain_compiler.py exits 0");
 }
 
-static void ac2986_3_metrics_and_fail_closed() {
+static void case3_metrics_and_fail_closed() {
     std::println("\n--- #2986 AC3: metrics remain + production fail-closed path ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto metrics = read_file("src/compiler/observability_metrics.h");
@@ -307,7 +307,7 @@ static void ac2986_3_metrics_and_fail_closed() {
           "2986 AC3: mutate-guard-enforced queryable");
 }
 
-static void ac2986_4_exempt_policy_setters() {
+static void case4_exempt_policy_setters() {
     std::println("\n--- #2986 AC4: metadata/policy setters remain exempt ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("mutate:set-agent-fingerprint") != std::string::npos, "2986 AC4: fingerprint");
@@ -327,7 +327,7 @@ static void ac2986_4_exempt_policy_setters() {
     CHECK(fail == 0, "2986 AC4: exempt setters do not fail-closed");
 }
 
-static void ac2986_5_zero_happy_overhead() {
+static void case5_zero_happy_overhead() {
     std::println("\n--- #2986 AC5: zero extra stores on happy Guard path ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("wraps_after == wraps_before") != std::string::npos,
@@ -340,19 +340,19 @@ static void ac2986_5_zero_happy_overhead() {
     CHECK(build.find("check_domain_compiler") != std::string::npos, "2986 AC5: linter wired");
 }
 
-static void ac2986_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2986 AC6: source-cite + no design/invent ---");
     const auto lint = read_file("scripts/coverage/modules/mutate_guard_coverage.py");
     const auto t = read_file("tests/compiler/test_mutation_guard_try_acquire_unit.cpp");
     CHECK(!lint.empty() && lint.find("2986") != std::string::npos, "2986 AC6: linter");
-    CHECK(t.find("ac2986_1_every_mutate_wrapped_or_exempt") != std::string::npos,
+    CHECK(t.find("case1_every_mutate_wrapped_or_exempt") != std::string::npos,
           "2986 AC6: AC1 test");
     CHECK(read_file("docs/design/2986-mutate-guard-coverage.md").empty(),
           "2986 AC6: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_2986.cpp").empty(), "2986 AC6: no invent test");
 }
 
-static void ac3197_1_prim_meta_requires_guard() {
+static void case1_prim_meta_requires_guard() {
     std::println("\n--- #3197 AC1: PrimMeta.requires_mutation_guard stamped ---");
     CompilerService cs;
     auto& prims = cs.evaluator().primitives();
@@ -374,7 +374,7 @@ static void ac3197_1_prim_meta_requires_guard() {
           "3197 AC1: the wrapper still takes the acquire token");
 }
 
-static void ac3197_2_token_and_fail_closed() {
+static void case2_token_and_fail_closed() {
     std::println("\n--- #3197 AC2: acquire token + production fail-closed cited ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto disp = read_file("src/compiler/mutate_dispatch.hh");
@@ -389,7 +389,7 @@ static void ac3197_2_token_and_fail_closed() {
     CHECK(mut.find("mark_outermost_mutation_failed") != std::string::npos, "3197 AC2: mark-failed");
 }
 
-static void ac3197_4_soft_observe() {
+static void case4_soft_observe() {
     std::println("\n--- #3197 AC4: Soft observe path preserved ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("naked_mutate_attempt") != std::string::npos, "3197 AC4: attempt counter");
@@ -397,7 +397,7 @@ static void ac3197_4_soft_observe() {
           "3197 AC4: production gate still on fail-closed only");
 }
 
-static void ac3197_5_source_and_linter() {
+static void token_and_fail_case5_source_and_linter() {
     std::println("\n--- #3197 AC5: source-cite + linter + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/naked_mutate_prim_meta.py");
@@ -410,7 +410,7 @@ static void ac3197_5_source_and_linter() {
     CHECK(read_file("tests/issues/test_issue_3197.cpp").empty(), "3197 AC5: no invent issues/");
 }
 
-static void ac3352_1_in_process_guard() {
+static void case1_in_process_guard() {
     std::println("\n--- #3352 AC1: Transform/AutoFix under Evaluator acquires Guard ---");
     const auto impl = read_file("src/compiler/query_impl.cpp");
     const auto qixx = read_file("src/compiler/query.ixx");
@@ -442,7 +442,7 @@ static void ac3352_1_in_process_guard() {
     CHECK(t1 >= t0 + 1, "AC1: Guard acquired (try_acquire_total moved)");
 }
 
-static void ac3352_2_cli_offline() {
+static void case2_cli_offline() {
     std::println("\n--- #3352 AC2: CLI throwaway FlatAST stays offline ---");
     const auto main = read_file("src/main.cpp");
     CHECK(main.find("--query-and-fix") != std::string::npos, "AC2: CLI flag");
@@ -472,7 +472,7 @@ static void ac3352_2_cli_offline() {
     CHECK(result.patch_count > 0, "AC2: offline patches");
 }
 
-static void ac3352_3_soft_no_ev_zero_extra() {
+static void case3_soft_no_ev_zero_extra() {
     std::println("\n--- #3352 AC3: no Evaluator → zero extra vs today ---");
     const auto impl = read_file("src/compiler/query_impl.cpp");
     CHECK(impl.find("if (ev)") != std::string::npos, "AC3: ev-null skips Guard");
@@ -500,7 +500,7 @@ static void ac3352_3_soft_no_ev_zero_extra() {
     CHECK(t1 == t0, "AC3: no Guard acquire without Evaluator");
 }
 
-static void ac3352_4_run_all_once_and_linter() {
+static void case4_run_all_once_and_linter() {
     std::println("\n--- #3352 AC4: run_all acquires once + linter after #3074 ---");
     const auto impl = read_file("src/compiler/query_impl.cpp");
     CHECK(impl.find("query_and_fix(engine, rule.query, rule.replacement, /*ev=*/nullptr)") !=
@@ -510,9 +510,12 @@ static void ac3352_4_run_all_once_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/transform_engine_guard.py");
     CHECK(!lint.empty() && lint.find("3352") != std::string::npos, "AC4: linter present");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC4: build.py wires linter");
-    const auto i3074 = build.find("check_mutate_dispatch_sole_guard_3074.py");
-    const auto i3352 = build.find("check_transform_engine_guard_3352.py");
-    CHECK(i3074 != std::string::npos && i3352 != std::string::npos && i3352 > i3074,
+    const auto mutate_dispatch_sole_guard_pos =
+        build.find("check_mutate_dispatch_sole_guard_3074.py");
+    const auto transform_engine_guard_pos = build.find("check_transform_engine_guard_3352.py");
+    CHECK(mutate_dispatch_sole_guard_pos != std::string::npos &&
+              transform_engine_guard_pos != std::string::npos &&
+              transform_engine_guard_pos > mutate_dispatch_sole_guard_pos,
           "AC4: #3352 linter after #3074");
     CHECK(read_file("docs/design/3352-transform-engine-guard.md").empty(), "AC4: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3352.cpp").empty(), "AC4: no invent");
@@ -628,7 +631,7 @@ static std::string wrapper_body(const std::string& mut) {
     return lam == std::string::npos ? std::string{} : brace_block_after(mut, lam);
 }
 
-static void ac3423_1_acquire_before_fn() {
+static void case1_acquire_before_fn() {
     std::println("\n--- #3423 AC1: add_mutate acquire textually before fn(a) ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto disp = read_file("src/compiler/mutate_dispatch.hh");
@@ -646,7 +649,7 @@ static void ac3423_1_acquire_before_fn() {
           "3450: wrapper RO fence before acquire");
 }
 
-static void ac3423_2_production_rebind_and_reject_kind() {
+static void case2_production_rebind_and_reject_kind() {
     std::println("\n--- #3423 AC2: structural mutate still writes under wrapper Guard ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -670,7 +673,7 @@ static void ac3423_2_production_rebind_and_reject_kind() {
           "AC2 guard-reject precedes fn(a) (no write on acquire fail)");
 }
 
-static void ac3423_3_exempt_no_extra_acquire() {
+static void case3_exempt_no_extra_acquire() {
     std::println("\n--- #3423 AC3: GUARD_EXEMPT metadata prims skip wrapper acquire ---");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -684,7 +687,7 @@ static void ac3423_3_exempt_no_extra_acquire() {
           "AC3 exempt does not fail-closed");
 }
 
-static void ac3423_4_belt_and_nested() {
+static void case4_belt_and_nested() {
     std::println("\n--- #3423 AC4: #2986/#3197 belt + nested fail cite ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -695,15 +698,18 @@ static void ac3423_4_belt_and_nested() {
           "AC4 nested fail flips outermost");
 }
 
-static void ac3423_5_source_and_linter() {
+static void belt_and_nested_case5_source_and_linter() {
     std::println("\n--- #3423 AC5: linter after #3352 + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/add_mutate_acquire_before_body.py");
     CHECK(!lint.empty() && lint.find("3423") != std::string::npos, "AC5 linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5 build.py");
-    const auto i3352 = build.find("check_transform_engine_guard_3352");
-    const auto i3423 = build.find("check_add_mutate_acquire_before_body_3423");
-    CHECK(i3352 != std::string::npos && i3423 != std::string::npos && i3423 > i3352,
+    const auto transform_engine_guard_pos = build.find("check_transform_engine_guard_3352");
+    const auto mutate_acquire_before_body_pos =
+        build.find("check_add_mutate_acquire_before_body_3423");
+    CHECK(transform_engine_guard_pos != std::string::npos &&
+              mutate_acquire_before_body_pos != std::string::npos &&
+              mutate_acquire_before_body_pos > transform_engine_guard_pos,
           "AC5 linter after #3352");
     CHECK(read_file("docs/design/3423-add-mutate-acquire-before-body.md").empty(),
           "AC5 no docs/design");
@@ -711,7 +717,7 @@ static void ac3423_5_source_and_linter() {
     CHECK(read_file("tests/issues/test_issue_3423.cpp").empty(), "AC5 no invent issues/");
 }
 
-static void ac3452_1_raw_add_exempt_only() {
+static void case1_raw_add_exempt_only() {
     std::println("\n--- #3452 AC1: raw add(\"mutate: is MetadataGuardExempt only ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto lint = read_file("scripts/coverage/modules/mutate_dispatch_sole_guard.py");
@@ -723,7 +729,7 @@ static void ac3452_1_raw_add_exempt_only() {
     CHECK(lint.find("MetadataGuardExempt") != std::string::npos, "3452 AC1: 3074 extra");
 }
 
-static void ac3452_2_structural_add_mutate() {
+static void case2_structural_add_mutate() {
     std::println("\n--- #3452 AC2: structural list still add_mutate ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     // Whitespace-stripped match: #4392 lengthened the atomic-batch capture
@@ -747,7 +753,7 @@ static void ac3452_2_structural_add_mutate() {
           "3452 AC2: rename-symbol");
 }
 
-static void ac3452_3_exempt_skip_acquire() {
+static void case3_exempt_skip_acquire() {
     std::println("\n--- #3452 AC3: EXEMPT metadata still skips acquire ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("/*guard_exempt=*/true") != std::string::npos, "3452 AC3: exempt flag");
@@ -766,7 +772,7 @@ static void ac3452_3_exempt_skip_acquire() {
     }
 }
 
-static void ac3452_4_audit_header_ssot() {
+static void case4_audit_header_ssot() {
     std::println("\n--- #3452 AC4: audit header points at MutateRegKind SSOT ---");
     const auto audit = read_file("src/compiler/typed_mutation_audit.h");
     const auto disp = read_file("src/compiler/mutate_dispatch.hh");
@@ -778,15 +784,17 @@ static void ac3452_4_audit_header_ssot() {
     CHECK(audit.find("schema-3452") == std::string::npos, "3452 AC4: no new query key");
 }
 
-static void ac3452_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3452 AC5: linter after #3074 + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/mutate_reg_kind.py");
     CHECK(!lint.empty() && lint.find("3452") != std::string::npos, "3452 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3452 AC5: build.py");
-    const auto i3074 = build.find("check_mutate_dispatch_sole_guard_3074");
-    const auto i3452 = build.find("check_mutate_reg_kind_3452");
-    CHECK(i3074 != std::string::npos && i3452 != std::string::npos && i3452 > i3074,
+    const auto mutate_dispatch_sole_guard_pos = build.find("check_mutate_dispatch_sole_guard_3074");
+    const auto mutate_reg_kind_pos = build.find("check_mutate_reg_kind_3452");
+    CHECK(mutate_dispatch_sole_guard_pos != std::string::npos &&
+              mutate_reg_kind_pos != std::string::npos &&
+              mutate_reg_kind_pos > mutate_dispatch_sole_guard_pos,
           "3452 AC5: linter after #3074");
     CHECK(read_file("docs/design/3452-mutate-reg-kind.md").empty(), "3452 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3452.cpp").empty(), "3452 AC5: no invent");
@@ -801,34 +809,34 @@ int run_test_mutation_guard_try_acquire_unit() {
     ac3_quota_reject_no_panic_checkpoint();
     ac4_metrics_move();
     ac5_gate_docs();
-    ac3074_1_structural_routes_dispatch();
-    ac3074_2_guard_exempt_preserved();
-    ac3074_3_metrics_live();
-    ac3074_5_source_and_linter();
-    ac2986_1_every_mutate_wrapped_or_exempt();
-    ac2986_2_linter_catches_naked();
-    ac2986_3_metrics_and_fail_closed();
-    ac2986_4_exempt_policy_setters();
-    ac2986_5_zero_happy_overhead();
-    ac2986_6_source_and_linter();
-    ac3197_1_prim_meta_requires_guard();
-    ac3197_2_token_and_fail_closed();
-    ac3197_4_soft_observe();
-    ac3197_5_source_and_linter();
-    ac3352_1_in_process_guard();
-    ac3352_2_cli_offline();
-    ac3352_3_soft_no_ev_zero_extra();
-    ac3352_4_run_all_once_and_linter();
-    ac3423_1_acquire_before_fn();
-    ac3423_2_production_rebind_and_reject_kind();
-    ac3423_3_exempt_no_extra_acquire();
-    ac3423_4_belt_and_nested();
-    ac3423_5_source_and_linter();
-    ac3452_1_raw_add_exempt_only();
-    ac3452_2_structural_add_mutate();
-    ac3452_3_exempt_skip_acquire();
-    ac3452_4_audit_header_ssot();
-    ac3452_5_source_and_linter();
+    case1_structural_routes_dispatch();
+    case2_guard_exempt_preserved();
+    case3_metrics_live();
+    guard_exempt_preserved_case5_source_and_linter();
+    case1_every_mutate_wrapped_or_exempt();
+    case2_linter_catches_naked();
+    case3_metrics_and_fail_closed();
+    case4_exempt_policy_setters();
+    case5_zero_happy_overhead();
+    case6_source_and_linter();
+    case1_prim_meta_requires_guard();
+    case2_token_and_fail_closed();
+    case4_soft_observe();
+    token_and_fail_case5_source_and_linter();
+    case1_in_process_guard();
+    case2_cli_offline();
+    case3_soft_no_ev_zero_extra();
+    case4_run_all_once_and_linter();
+    case1_acquire_before_fn();
+    case2_production_rebind_and_reject_kind();
+    case3_exempt_no_extra_acquire();
+    case4_belt_and_nested();
+    belt_and_nested_case5_source_and_linter();
+    case1_raw_add_exempt_only();
+    case2_structural_add_mutate();
+    case3_exempt_skip_acquire();
+    case4_audit_header_ssot();
+    case5_source_and_linter();
 
     std::println("\n=== test_mutation_guard_try_acquire_unit: {} passed, {} failed ===", g_passed,
                  g_failed);

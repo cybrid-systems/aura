@@ -74,8 +74,8 @@ def main() -> int:
     report("AC4", good, "Soft/Off half-expand contract unchanged")
 
     good = (
-        "ac3684_deny_codes" in lim
-        and "ac3684_inner_depth_restore" in lim
+        "deny_codes" in lim
+        and "inner_depth_restore" in lim
         and "inner_expand_refuse" in closed
         and not (ROOT / "tests" / "compiler" / "test_issue_3684.cpp").exists()
         and not (ROOT / "docs" / "design" / "3684-inner-expand-refuse.md").exists()

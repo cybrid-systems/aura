@@ -72,12 +72,12 @@ def main() -> int:
     must("dirty_hook_.store(hook, std::memory_order_release)", "AC3 set", cpp)
 
     must("no meta_mtx_ on the hook path", "AC4 no meta", cpp)
-    must("ac3271_4_hook_path_no_meta", "AC4 test", test)
+    must("case4_hook_path_no_meta", "AC4 test", test)
 
-    must("ac3271_1_no_std_function", "AC5 test AC1", test)
-    must("ac3271_2_fire_after_unlock", "AC5 test AC2", test)
-    must("ac3271_3_unset_zero_extra", "AC5 test AC3", test)
-    must("ac3271_5_source_and_linter", "AC5 test AC5", test)
+    must("case1_no_std_function", "AC5 test AC1", test)
+    must("case2_fire_after_unlock", "AC5 test AC2", test)
+    must("case3_unset_zero_extra", "AC5 test AC3", test)
+    must("unset_zero_extra_case5_source_and_linter", "AC5 test AC5", test)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

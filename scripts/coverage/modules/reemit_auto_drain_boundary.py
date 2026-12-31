@@ -274,11 +274,11 @@ def main() -> int:
     else:
         test_text = TEST.read_text(encoding="utf-8", errors="replace")
         for ac_fn in (
-            "ac2604_deferred_triggers_reemit",
-            "ac2604_mask_only_triggers_reemit",
-            "ac2604_storm_throttle_bumps_throttled",
-            "ac2604_soft_zero_cost",
-            "ac2604_source_and_schema",
+            "deferred_triggers_reemit",
+            "mask_only_triggers_reemit",
+            "storm_throttle_bumps_throttled",
+            "soft_zero_cost",
+            "source_and_schema",
         ):
             if ac_fn not in test_text:
                 failures.append(
@@ -287,11 +287,11 @@ def main() -> int:
                 )
         if "main()" in test_text:
             for ac_fn in (
-                "ac2604_deferred_triggers_reemit",
-                "ac2604_mask_only_triggers_reemit",
-                "ac2604_storm_throttle_bumps_throttled",
-                "ac2604_soft_zero_cost",
-                "ac2604_source_and_schema",
+                "deferred_triggers_reemit",
+                "mask_only_triggers_reemit",
+                "storm_throttle_bumps_throttled",
+                "soft_zero_cost",
+                "source_and_schema",
             ):
                 if f"{ac_fn}()" not in test_text:
                     failures.append(f"AC5: main() does not call {ac_fn}()")
@@ -399,17 +399,17 @@ def self_test() -> int:
 
         good_test = tmp / "test.cpp"
         good_test.write_text(
-            "static void ac2604_deferred_triggers_reemit() {}\n"
-            "static void ac2604_mask_only_triggers_reemit() {}\n"
-            "static void ac2604_storm_throttle_bumps_throttled() {}\n"
-            "static void ac2604_soft_zero_cost() {}\n"
-            "static void ac2604_source_and_schema() {}\n"
+            "static void deferred_triggers_reemit() {}\n"
+            "static void mask_only_triggers_reemit() {}\n"
+            "static void storm_throttle_bumps_throttled() {}\n"
+            "static void soft_zero_cost() {}\n"
+            "static void source_and_schema() {}\n"
             "int main() {\n"
-            "    ac2604_deferred_triggers_reemit();\n"
-            "    ac2604_mask_only_triggers_reemit();\n"
-            "    ac2604_storm_throttle_bumps_throttled();\n"
-            "    ac2604_soft_zero_cost();\n"
-            "    ac2604_source_and_schema();\n"
+            "    deferred_triggers_reemit();\n"
+            "    mask_only_triggers_reemit();\n"
+            "    storm_throttle_bumps_throttled();\n"
+            "    soft_zero_cost();\n"
+            "    source_and_schema();\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",

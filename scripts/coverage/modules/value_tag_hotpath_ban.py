@@ -181,7 +181,7 @@ def main() -> int:
                 " (would defeat the #3391 zero-overhead target)"
             )
     must("Issue #3391", "AC6", tags)
-    must("ac3391", "AC6", test)
+    must("ban_gate_still_wired", "AC6", test)
     # AC6: no docs/design/3391-*, no tests/issues/test_issue_3391.cpp.
     for rel in (
         "docs/design/3391-as-note-zero-overhead.md",

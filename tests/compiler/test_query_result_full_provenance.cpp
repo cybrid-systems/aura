@@ -297,7 +297,7 @@ void test_ac8_schema2_validator_stale_on_mutate() {
 // canary arm is rejected on re-validate (reserved != 2 → stale). Soft
 // keeps the existing gate (any non-zero reserved accepted via
 // has_full_provenance).
-void test_ac3311_soft_to_production_transition() {
+void test_soft_to_production_transition() {
     std::print("AC3311 -- Soft → Production transition marker\n");
     using aura::core::kQueryResultMatchSchema2;
     using aura::core::kQueryResultMatchSchema2Prod;
@@ -365,7 +365,7 @@ void test_ac3311_soft_to_production_transition() {
 // validator discriminator rejects reserved != Prod); the live contract is
 // that re-query under production re-stamps with the Prod marker and still
 // returns a schema-2 hash — no permanent lockout, no silent promotion.
-void test_ac3311_live_soft_canary_then_prod_requery() {
+void test_live_soft_canary_then_prod_requery() {
     std::print("AC3311 -- live Soft canary → arm production → re-query\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -392,7 +392,7 @@ void test_ac3311_live_soft_canary_then_prod_requery() {
 }
 
 // Issue #3231: reserved schema-2 marker; layout-only stays schema-1.
-void test_ac3231_schema2_marker_and_source() {
+void test_schema2_marker_and_source() {
     std::print("AC3231 -- production schema-2 marker + finish-path source-cite\n");
     using aura::core::kQueryResultLayoutOnlyErrorKind;
     using aura::core::kQueryResultLayoutOnlyRejectIssue;
@@ -406,7 +406,7 @@ void test_ac3231_schema2_marker_and_source() {
     expect_true("reserved schema-2 marker flips has_full_provenance", m.has_full_provenance());
 }
 
-void test_ac3231_production_as_query_result() {
+void test_production_as_query_result() {
     std::print("AC3231 -- production :as-query-result is schema-2 hash, not layout-only\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -421,7 +421,7 @@ void test_ac3231_production_as_query_result() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3286_production_bare_list_auto_upgraded() {
+void test_production_bare_list_auto_upgraded() {
     std::print("AC3286 -- production bare match list auto-upgrades to schema-2 hash\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -442,7 +442,7 @@ void test_ac3286_production_bare_list_auto_upgraded() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3286_soft_bare_list_unchanged() {
+void test_soft_bare_list_unchanged() {
     std::print("AC3286 -- Soft bare match list stays layout-only (zero-cost)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::is_hash;
@@ -462,7 +462,7 @@ void test_ac3286_soft_bare_list_unchanged() {
 // fail-closes with structured query-result-overflow (never a green
 // schema-2 of a prefix). Soft / Off bare list unchanged — historical
 // prefix contract preserved. Cap itself stays 64.
-void test_ac3389_production_overflow_fail_closed() {
+void test_production_overflow_fail_closed() {
     std::print("AC3389 -- production 65+ matches → query-result-overflow (I6)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -496,7 +496,7 @@ void test_ac3389_production_overflow_fail_closed() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3389_under_cap_unchanged() {
+void test_under_cap_unchanged() {
     std::print("AC3389 -- production ≤64 matches → schema-2 hash unchanged (AC2)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -521,7 +521,7 @@ void test_ac3389_under_cap_unchanged() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3389_soft_bare_list_no_overflow_atomic() {
+void test_soft_bare_list_no_overflow_atomic() {
     std::print("AC3389 -- Soft / Off bare find: no overflow atomic on happy path (AC3)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::is_hash;
@@ -543,7 +543,7 @@ void test_ac3389_soft_bare_list_no_overflow_atomic() {
                 query_result_overflow_total() == overflow_before);
 }
 
-void test_ac3389_source_cite() {
+void query_result_overflow_test_ac_source_cite() {
     std::print("AC3389 -- source-cite push_match cap + fail-closed branch (AC4)\n");
     std::ifstream f_epoch("src/core/workspace_epoch.hh");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -964,7 +964,7 @@ void test_ac3_soft_unchanged_a() {
     expect_true("3424 AC3: Soft bare-int mutate returns", soft_mut.has_value());
 }
 
-void test_ac3660_1_unrelated_mutate_keeps_unmodified_match() {
+void test_1_unrelated_mutate_keeps_unmodified_match() {
     std::print("AC3660/AC1 -- unrelated mutate keeps unmodified match resolvable\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -994,7 +994,7 @@ void test_ac3660_1_unrelated_mutate_keeps_unmodified_match() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3660_2_query_epoch_in_flight() {
+void test_2_query_epoch_in_flight() {
     std::print("AC3660/AC2 -- QueryEpoch in-flight generation change still query-epoch-stale\n");
     std::ifstream f("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -1004,7 +1004,7 @@ void test_ac3660_2_query_epoch_in_flight() {
                 qws.find("query-epoch-stale") != std::string::npos);
 }
 
-void test_ac3660_3_tenant_fiber_cow_reserved() {
+void test_3_tenant_fiber_cow_reserved() {
     std::print("AC3660/AC3 -- tenant/fiber/cow/schema-2 reserved gates stay\n");
     std::ifstream f("src/compiler/query_result_decode.hh");
     std::string dec((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -1015,7 +1015,7 @@ void test_ac3660_3_tenant_fiber_cow_reserved() {
                 dec.find("kQueryResultMatchSchema2Prod") != std::string::npos);
 }
 
-void test_ac3660_4_no_uint32_epoch_stamp() {
+void test_4_no_uint32_epoch_stamp() {
     std::print("AC3660/AC4 -- stamp no longer uint32-truncates Mutation epoch\n");
     std::ifstream f("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -1035,7 +1035,7 @@ void test_ac3660_4_no_uint32_epoch_stamp() {
                         std::string::npos);
 }
 
-void test_ac3660_5_soft_empty_fresh_and_linter() {
+void test_5_soft_empty_fresh_and_linter() {
     std::print("AC3660/AC5 -- Soft empty Fresh; linter; no invent; epoch stats key kept\n");
     std::ifstream fd("src/compiler/query_result_decode.hh");
     std::string dec((std::istreambuf_iterator<char>(fd)), std::istreambuf_iterator<char>());
@@ -1104,7 +1104,7 @@ bool bind_three_child_stable(CompilerService& cs) {
     return false;
 }
 
-void test_ac3695_1_children_stable_index_mutate() {
+void test_1_children_stable_index_mutate() {
     std::print("AC3695/AC1 -- production children-stable 3-child → mutate :index 1\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1149,7 +1149,7 @@ void test_ac3695_1_children_stable_index_mutate() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-void test_ac3695_2_extracted_nodeid_still_stale_ref() {
+void test_2_extracted_nodeid_still_stale_ref() {
     std::print("AC3695/AC2 -- extracted matches NodeId still stale-ref bare-int reject\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1173,7 +1173,7 @@ void test_ac3695_2_extracted_nodeid_still_stale_ref() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3695_3_packed_gen_is_node_gen() {
+void test_3_packed_gen_is_node_gen() {
     std::print("AC3695/AC3 -- packed child gen is node_gen_; occupancy check in freshness\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1195,7 +1195,7 @@ void test_ac3695_3_packed_gen_is_node_gen() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3695_4_singleton_find_still_resolves() {
+void test_4_singleton_find_still_resolves() {
     std::print("AC3695/AC4 -- singleton query:find still resolves from the hash\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1222,7 +1222,7 @@ void test_ac3695_4_singleton_find_still_resolves() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-void test_ac3695_5_soft_bare_list_unchanged() {
+void test_5_soft_bare_list_unchanged() {
     std::print("AC3695/AC5 -- Soft bare find stays a NodeId list (zero extra)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -1237,7 +1237,7 @@ void test_ac3695_5_soft_bare_list_unchanged() {
     expect_true("3695 AC5: Soft match is bare NodeId int", car && is_int(*car));
 }
 
-void test_ac3695_6_source_cite_no_invent() {
+void test_6_source_cite_no_invent() {
     std::print("AC3695/AC6 -- source-cite :index / node_gen pack; no new key / unsink\n");
     std::ifstream f_dec("src/compiler/query_result_decode.hh");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -1307,7 +1307,7 @@ void test_ac3695_6_source_cite_no_invent() {
 //   AC4 Soft: hash may keep extra keys; resolve still occupancy.
 //   AC5 No new query key; result-fresh? stays sink; no invent.
 
-void test_ac3696_1_prod_no_bridge_epoch_clock() {
+void test_1_prod_no_bridge_epoch_clock() {
     std::print("AC3696/AC1 -- production QueryResult has no bridge-epoch memory clock\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1333,7 +1333,7 @@ void test_ac3696_1_prod_no_bridge_epoch_clock() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3696_2_occupancy_stale_despite_mutation_epoch() {
+void test_2_occupancy_stale_despite_mutation_epoch() {
     std::print("AC3696/AC2 -- occupancy reuse stale-ref even if mutation-epoch equals live\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1369,7 +1369,7 @@ void test_ac3696_2_occupancy_stale_despite_mutation_epoch() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3696_3_omit_lying_mutation_id_at_capture() {
+void test_3_omit_lying_mutation_id_at_capture() {
     std::print("AC3696/AC3 -- mutation-id-at-capture omitted (not a lying 0)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1387,7 +1387,7 @@ void test_ac3696_3_omit_lying_mutation_id_at_capture() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3696_4_soft_extra_keys_resolve_occupancy() {
+void test_4_soft_extra_keys_resolve_occupancy() {
     std::print("AC3696/AC4 -- Soft hash may keep extra keys; resolve still occupancy\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -1406,7 +1406,7 @@ void test_ac3696_4_soft_extra_keys_resolve_occupancy() {
     expect_true("3696 AC4: Soft default find is still a bare list", bare && !is_hash(*bare));
 }
 
-void test_ac3696_5_source_cite_no_invent() {
+void test_5_source_cite_no_invent() {
     std::print("AC3696/AC5 -- source-cite omit clocks; occupancy SSOT; no new key\n");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::ifstream f_dec("src/compiler/query_result_decode.hh");
@@ -1453,7 +1453,7 @@ void test_ac3696_5_source_cite_no_invent() {
 // Issue #3766: query:result-fresh? / query:result-matches on SlimSurface.
 // Production poll uses occupancy SSOT (query_result_is_fresh_with_refs),
 // not epoch-only query_result_check_fresh. Faces agree with resolve.
-void test_ac3766_1_lookup_registered() {
+void test_1_lookup_registered() {
     std::print("AC3766/AC1 -- SlimSurface lookup query:result-fresh? under production\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1476,7 +1476,7 @@ void test_ac3766_1_lookup_registered() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3766_2_occupancy_poll_agrees_resolve() {
+void test_2_occupancy_poll_agrees_resolve() {
     std::print("AC3766/AC2 -- occupancy stale → fresh? #f and resolve stale-ref\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1508,7 +1508,7 @@ void test_ac3766_2_occupancy_poll_agrees_resolve() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3766_3_soft_epoch_and_no_invent() {
+void test_3_soft_epoch_and_no_invent() {
     std::print("AC3766/AC3 -- Soft epoch-only #f; no new key\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -1535,7 +1535,7 @@ void test_ac3766_3_soft_epoch_and_no_invent() {
 
 // Issue #3767: query:ref-valid? production v2 wrap/tenant oracle.
 // Do not skip wrap via is_valid_id_gen(id, gen) default wrap 0.
-void test_ac3767_1_wrap_mismatch_is_false() {
+void test_1_wrap_mismatch_is_false() {
     std::print(
         "AC3767/AC1 -- production v2 wrap mismatch → ref-valid? #f, slot gen still matches\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1573,7 +1573,7 @@ void test_ac3767_1_wrap_mismatch_is_false() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3767_2_foreign_tenant_is_false() {
+void test_2_foreign_tenant_is_false() {
     std::print("AC3767/AC2 -- production v2 foreign tenant → ref-valid? #f\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1604,7 +1604,7 @@ void test_ac3767_2_foreign_tenant_is_false() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3767_3_soft_id_gen_and_no_invent() {
+void test_3_soft_id_gen_and_no_invent() {
     std::print("AC3767/AC3 -- Soft (id . gen) still #t; no new key\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -1639,7 +1639,7 @@ void test_ac3767_3_soft_id_gen_and_no_invent() {
 }
 
 // Issue #3990: QueryResultMatch wrap/cow match StableNodeRef widths.
-void test_ac3990_1_wrap_65536_vs_captured_0() {
+void test_wrap_65536_vs_captured_0() {
     std::print("AC3990/AC1 -- production wrap 65536 vs captured 0 is not fresh\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1687,7 +1687,7 @@ void test_ac3990_1_wrap_65536_vs_captured_0() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3990_2_cow_tenant_fail_closed() {
+void test_2_cow_tenant_fail_closed() {
     std::print("AC3990/AC2 -- cow/tenant still fail-closed at full width\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1732,7 +1732,7 @@ void test_ac3990_2_cow_tenant_fail_closed() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3990_3_soft_unchanged_shape() {
+void test_3_soft_unchanged_shape() {
     std::print("AC3990/AC3 -- Soft wrap=0 skip unchanged; same struct\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::core::QueryResultFreshness;
@@ -1770,7 +1770,7 @@ void test_ac3990_3_soft_unchanged_shape() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3990_4_source_cite() {
+void apply_dev_audit_test_ac_4_source_cite() {
     std::print("AC3990/AC4 -- source-cite wrap/cow width; no invent\n");
     std::ifstream f_hh("src/core/workspace_epoch.hh");
     std::string hh((std::istreambuf_iterator<char>(f_hh)), std::istreambuf_iterator<char>());
@@ -1808,7 +1808,7 @@ void test_ac3990_4_source_cite() {
     }
 }
 
-void test_ac3991_1_hash_foreign_tenant_denied_before_write() {
+void test_1_hash_foreign_tenant_denied_before_write() {
     std::print("AC3991/AC1 -- production hash tenant A, mutate as B → isolation deny\n");
     using aura::compiler::security::kCapWildcard;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1867,7 +1867,7 @@ void test_ac3991_1_hash_foreign_tenant_denied_before_write() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3991_2_soft_no_extra_consult() {
+void test_2_soft_no_extra_consult() {
     std::print("AC3991/AC2 -- Soft hash keeps 2-arg require_effect; no extra consult\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -1886,7 +1886,7 @@ void test_ac3991_2_soft_no_extra_consult() {
                 !(eq && is_bool(*eq) && as_bool(*eq)));
 }
 
-void test_ac3991_3_source_cite() {
+void expect_true_test_ac_3_source_cite() {
     std::print("AC3991/AC3 -- source-cite hash wrapper consult; no invent\n");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -1913,7 +1913,7 @@ void test_ac3991_3_source_cite() {
     }
 }
 
-void test_ac3993_1_packed_stamped_allows_when_cap_ok() {
+void test_1_packed_stamped_allows_when_cap_ok() {
     std::print("AC3993/AC1 -- packed v2 same-tenant mutate Allow (not false stale-ref)\n");
     using aura::compiler::security::kCapWildcard;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1995,7 +1995,7 @@ void test_ac3993_1_packed_stamped_allows_when_cap_ok() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3993_2_incomplete_gen_still_denies() {
+void test_2_incomplete_gen_still_denies() {
     std::print("AC3993/AC2 -- packed gen=0 under Restricted still denies (honest #3773)\n");
     using aura::compiler::security::kCapWildcard;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2053,7 +2053,7 @@ void test_ac3993_2_incomplete_gen_still_denies() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3993_3_soft_unchanged() {
+void test_3_soft_unchanged() {
     std::print("AC3993/AC3 -- Soft packed (id gen) unchanged; layout-only still refused\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2073,7 +2073,7 @@ void test_ac3993_3_soft_unchanged() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3993_4_source_cite() {
+void apply_dev_audit_test_ac_4_source_cite_secondary() {
     std::print("AC3993/AC4 -- source-cite gate_ref stamp; no invent\n");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -2112,7 +2112,7 @@ void test_ac3993_4_source_cite() {
 //   AC3 *-stable path stays green (children-stable still schema-2)
 //   AC4 Soft children bare list unchanged; no invent/docs
 
-void test_ac3827_1_production_children_v2_schema2() {
+void test_1_production_children_v2_schema2() {
     std::print("AC3827/AC1 -- production query:children <v2-ref> is schema-2 hash\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2147,7 +2147,7 @@ void test_ac3827_1_production_children_v2_schema2() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3827_2_soft_children_int_fails_prod_as_stable() {
+void test_2_soft_children_int_fails_prod_as_stable() {
     std::print("AC3827/AC2 -- Soft children bare int fails as-stable-ref under Prod\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2174,7 +2174,7 @@ void test_ac3827_2_soft_children_int_fails_prod_as_stable() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3827_3_children_stable_stays_green() {
+void test_3_children_stable_stays_green() {
     std::print("AC3827/AC3 -- *-stable path stays green under Production\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2191,7 +2191,7 @@ void test_ac3827_3_children_stable_stays_green() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3827_4_soft_and_source() {
+void test_4_soft_and_source() {
     std::print("AC3827/AC4 -- Soft bare list + source-cite; no invent/docs\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2247,7 +2247,7 @@ void test_ac3827_4_soft_and_source() {
 // Schema-2 walk treats every list car as a NodeId. A bare (id . gen) pair
 // is two cars (id, then gen-as-NodeId) → phantom match_count==2. Production
 // wraps the pair as a singleton list; Soft keeps the historical bare pair.
-void test_ac3895_1_prod_stable_ref_singleton_match() {
+void test_1_prod_stable_ref_singleton_match() {
     std::print("AC3895/AC1 -- production stable-ref wraps (id . gen) as singleton match list\n");
     // Runtime production eval of query:stable-ref is the same CompilerService
     // fragility that skips test_ac3862_1. Source-cite the wrap: a bare pair
@@ -2271,7 +2271,7 @@ void test_ac3895_1_prod_stable_ref_singleton_match() {
                 sr_body.find("production_defaults_active()") != std::string::npos);
 }
 
-void test_ac3895_2_prod_parent_stable_singleton_match() {
+void test_2_prod_parent_stable_singleton_match() {
     std::print("AC3895/AC2 -- parent-stable wrap is the same singleton list as stable-ref\n");
     // Runtime parent-stable under production is the same pre-existing
     // CompilerService fragility that skips test_ac3862_1 (second/parent
@@ -2309,7 +2309,7 @@ void test_ac3895_2_prod_parent_stable_singleton_match() {
                 sr_body.find("singleton list") != std::string::npos);
 }
 
-void test_ac3895_3_soft_and_source() {
+void test_3_soft_and_source() {
     std::print("AC3895/AC3 -- Soft bare pair + wrap source-cite; no invent/docs\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2349,7 +2349,7 @@ void test_ac3895_3_soft_and_source() {
 }
 
 // ── #3896: production query:root schema-2, Soft bare int ──
-void test_ac3896_1_prod_root_schema2_source() {
+void test_1_prod_root_schema2_source() {
     std::print("AC3896/AC1 -- production query:root finishes schema-2 via maybe_result\n");
     std::ifstream f("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -2371,7 +2371,7 @@ void test_ac3896_1_prod_root_schema2_source() {
                     std::string::npos);
 }
 
-void test_ac3896_2_soft_root_bare_int() {
+void test_2_soft_root_bare_int() {
     std::print("AC3896/AC2 -- Soft query:root stays a bare int\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2392,7 +2392,7 @@ void test_ac3896_2_soft_root_bare_int() {
 }
 
 // ── #3862: production stable-ref / parent-stable schema-2 finish ──
-void test_ac3862_1_prod_schema2_finish() {
+void test_1_prod_schema2_finish() {
     std::print("AC3862/AC1 -- production stable-ref / parent-stable schema-2 finish\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2434,7 +2434,7 @@ void test_ac3862_1_prod_schema2_finish() {
     apply_dev_audit_defaults();
 }
 
-void test_ac3862_2_soft_and_source() {
+void test_2_soft_and_source() {
     std::print("AC3862/AC2 -- Soft bare pair + source-cite; no invent/docs\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2492,7 +2492,7 @@ void test_ac3862_2_soft_and_source() {
 // query:reflect-node-members body/init members export the as-stable-ref
 // spine instead of bare ints, and query:dirty-subtree resolves its root
 // through resolve_query_node_arg under production (bare int → stale-ref).
-void test_ac4088_1_prod_list_exits_schema2() {
+void test_1_prod_list_exits_schema2() {
     std::print("AC4088/AC1 -- production list exits auto-upgrade to schema-2 hash\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2519,7 +2519,7 @@ void test_ac4088_1_prod_list_exits_schema2() {
     prod_hash("(query :calls-by-marker \"User\")", "4088 AC1: query:calls-by-marker");
 }
 
-void test_ac4088_2_prod_dirty_subtree_stale_ref() {
+void test_2_prod_dirty_subtree_stale_ref() {
     std::print("AC4088/AC2 -- production dirty-subtree rejects the bare int root\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2540,7 +2540,7 @@ void test_ac4088_2_prod_dirty_subtree_stale_ref() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4088_3_soft_list_exits_bare() {
+void test_3_soft_list_exits_bare() {
     std::print("AC4088/AC3 -- Soft list exits stay bare lists (zero-cost)\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2561,7 +2561,7 @@ void test_ac4088_3_soft_list_exits_bare() {
     expect_true("4088 AC3: Soft query:calls-by-marker NOT a hash", cbm && !is_hash(*cbm));
 }
 
-void test_ac4088_4_soft_dirty_subtree_int_ok() {
+void test_4_soft_dirty_subtree_int_ok() {
     std::print("AC4088/AC4 -- Soft dirty-subtree keeps the bare-int count path\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2575,7 +2575,7 @@ void test_ac4088_4_soft_dirty_subtree_int_ok() {
     expect_true("4088 AC4: Soft bare int root still counts (int)", res && is_int(*res));
 }
 
-void test_ac4088_5_soft_reflect_member_pair() {
+void test_5_soft_reflect_member_pair() {
     std::print("AC4088/AC5 -- reflect members spine: soft export parity + source-cite\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -2619,7 +2619,7 @@ void test_ac4088_5_soft_reflect_member_pair() {
                 body.find("append_field(\"init-node\", make_int") == std::string::npos);
 }
 
-void test_ac4088_6_source_cite() {
+void expect_true_test_ac_6_source_cite() {
     std::print("AC4088/AC6 -- source-cite: 5 exits / reflect spine / dirty-subtree gate\n");
     std::ifstream f("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -2737,7 +2737,7 @@ void test_ac4088_6_source_cite() {
 // denies with IsolationDeny + nullopt handoff BEFORE the caller wash can
 // reach the delivered handle; the ring keeps the original owner
 // (refuse_foreign_owner parity); Soft/Off adds zero extra consult.
-void test_ac4112_1_foreign_occupancy_handoff_denied() {
+void test_1_foreign_occupancy_handoff_denied() {
     std::print("AC4112/AC1 -- foreign occupancy handoff denied (nullopt, zero delivery)\n");
     using aura::compiler::security::kCapWildcard;
     using aura::core::capability::Effect;
@@ -2814,7 +2814,7 @@ void test_ac4112_1_foreign_occupancy_handoff_denied() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-void test_ac4112_2_no_wash_on_foreign_same_tenant_ok() {
+void test_2_no_wash_on_foreign_same_tenant_ok() {
     std::print("AC4112/AC2 -- no tenant_id wash on foreign; same-tenant still ok\n");
     using aura::compiler::security::kCapWildcard;
     using aura::core::capability::Effect;
@@ -2890,7 +2890,7 @@ void test_ac4112_2_no_wash_on_foreign_same_tenant_ok() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-void test_ac4112_3_soft_zero_extra_consult() {
+void apply_dev_audit_test_ac_3_soft_zero_extra_consult() {
     std::print("AC4112/AC3 -- Soft/Off zero extra consult: legacy export intact\n");
     aura::core::workspace_isolation::g_workspace_isolation().set_strict_sandbox_linked(false);
     aura::core::provenance::clear_last_stamped_node_for_test();
@@ -2925,7 +2925,7 @@ void test_ac4112_3_soft_zero_extra_consult() {
     expect_true("4112 AC3: Soft foreign-stamped handoff still ok (zero extra)", out.has_value());
 }
 
-void test_ac4112_4_orch_bare_id_refused_counters_reused() {
+void test_4_orch_bare_id_refused_counters_reused() {
     std::print("AC4112/AC4 -- orch bare-id shim refused; no new query key\n");
     using aura::compiler::security::kCapWildcard;
     using aura::core::capability::Effect;
@@ -2987,7 +2987,7 @@ void test_ac4112_4_orch_bare_id_refused_counters_reused() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-void test_ac4112_5_source_cite() {
+void test_5_source_cite() {
     std::print("AC4112/AC5 -- source-cite consult-before-wash; no invent\n");
     std::ifstream f_sec("src/compiler/evaluator_security.cpp");
     std::string sec((std::istreambuf_iterator<char>(f_sec)), std::istreambuf_iterator<char>());
@@ -3030,7 +3030,7 @@ void test_ac4112_5_source_cite() {
 // the consult regime a washed ref (tenant=caller, occupancy=foreign) must
 // deny with the shared IsolationDeny face + nullopt (no new query key); an
 // allowed cross-grant target passes; Soft/Off adds zero extra consult.
-void test_ac4113_1_washed_ref_foreign_occupancy_denied() {
+void test_1_washed_ref_foreign_occupancy_denied() {
     std::print("AC4113/AC1 -- washed ref (tenant=caller, occupancy=foreign) denied\n");
     using aura::compiler::security::kCapWildcard;
     using aura::core::capability::Effect;
@@ -3110,7 +3110,7 @@ void test_ac4113_1_washed_ref_foreign_occupancy_denied() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-void test_ac4113_2_allowed_cross_grant_target_ok() {
+void test_2_allowed_cross_grant_target_ok() {
     std::print("AC4113/AC2 -- allowed cross-grant target passes (no false deny)\n");
     using aura::compiler::security::kCapWildcard;
     using aura::core::capability::Effect;
@@ -3199,7 +3199,7 @@ void test_ac4113_2_allowed_cross_grant_target_ok() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-void test_ac4113_3_soft_zero_extra_consult() {
+void test_3_soft_zero_extra_consult() {
     std::print("AC4113/AC3 -- Soft/Off zero extra consult: legacy wash intact\n");
     using aura::compiler::security::kCapWildcard;
     using aura::core::capability::Effect;
@@ -3262,7 +3262,7 @@ void test_ac4113_3_soft_zero_extra_consult() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-void test_ac4113_4_source_cite() {
+void test_4_source_cite() {
     std::print("AC4113/AC4 -- source-cite belt-after-Stage1; no invent\n");
     std::ifstream f_sec("src/compiler/evaluator_security.cpp");
     std::string sec((std::istreambuf_iterator<char>(f_sec)), std::istreambuf_iterator<char>());
@@ -3329,7 +3329,7 @@ static std::int64_t count_matches(CompilerService& cs, const char* bind_name, co
     return n && is_int(*n) ? as_int(*n) : -1;
 }
 
-void test_ac4162_1_prod_filter_skips_ghost_define() {
+void test_1_prod_filter_skips_ghost_define() {
     std::print("AC4162/AC1 -- production query:filter skips free/ghost orphan Define\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3362,7 +3362,7 @@ void test_ac4162_1_prod_filter_skips_ghost_define() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4162_2_prod_calls_skip_ghost_call() {
+void test_2_prod_calls_skip_ghost_call() {
     std::print("AC4162/AC2 -- production query:calls skips free/ghost orphan Call\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3389,7 +3389,7 @@ void test_ac4162_2_prod_calls_skip_ghost_call() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4162_3_prod_node_type_skips_ghost_define() {
+void test_3_prod_node_type_skips_ghost_define() {
     std::print("AC4162/AC3 -- production query:node-type skips free/ghost orphan\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3414,7 +3414,7 @@ void test_ac4162_3_prod_node_type_skips_ghost_define() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4162_4_prod_defines_by_marker_skips_ghost() {
+void test_4_prod_defines_by_marker_skips_ghost() {
     std::print("AC4162/AC4 -- production query:defines-by-marker skips free/ghost orphan\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3441,7 +3441,7 @@ void test_ac4162_4_prod_defines_by_marker_skips_ghost() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4162_5_stamp_and_export_refuse_tombstone() {
+void test_5_stamp_and_export_refuse_tombstone() {
     std::print("AC4162/AC5 -- stamp/export gate refuses free slots; tombstone not Fresh\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3491,7 +3491,7 @@ void test_ac4162_5_stamp_and_export_refuse_tombstone() {
                 !ev.allow_query_stable_ref_export(ghost));
 }
 
-void test_ac4162_6_source_cite() {
+void test_6_source_cite() {
     std::print("AC4162/AC6 -- source-cite: guards + stamp/export refusal in production TUs\n");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::ifstream f_sec("src/compiler/evaluator_security.cpp");
@@ -3538,7 +3538,7 @@ void test_ac4162_6_source_cite() {
 // stamp_query_stable_ref_export thread the production face. Soft keeps the
 // legacy paint (EDSL make_ref / make_ref_in_layer contract unchanged).
 
-void test_ac4164_1_prod_stamped_ref_refuses_free_slot() {
+void test_1_prod_stamped_ref_refuses_free_slot() {
     std::print("AC4164/AC1 -- production make_stamped_ref refuses freed NodeId\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3573,7 +3573,7 @@ void test_ac4164_1_prod_stamped_ref_refuses_free_slot() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4164_2_layout_paint_soft_kept_prod_refused() {
+void test_2_layout_paint_soft_kept_prod_refused() {
     std::print("AC4164/AC2 -- make_ref_layout paint face: Soft kept, production refused\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3617,7 +3617,7 @@ void test_ac4164_2_layout_paint_soft_kept_prod_refused() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4164_3_source_cite() {
+void apply_dev_audit_test_ac_3_source_cite() {
     std::print("AC4164/AC3 -- source-cite: layout guard + production threading\n");
     std::ifstream f_ast("src/core/ast.ixx");
     std::ifstream f_sec("src/compiler/evaluator_security.cpp");
@@ -3664,7 +3664,7 @@ void test_ac4164_3_source_cite() {
 // missing layout. After the live epoch advances, query and mutate both
 // return stale-ref. Soft brace-init {id, gen} still fills wrap/cow.
 
-void test_ac4314_1_prod_captured_zero_is_stale_after_advance() {
+void test_1_prod_captured_zero_is_stale_after_advance() {
     std::print("AC4314/AC1 -- production wrap/cow 0 stays captured; advance is stale-ref\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3849,7 +3849,7 @@ void test_ac4314_1_prod_captured_zero_is_stale_after_advance() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4314_2_soft_brace_remake_unchanged() {
+void test_2_soft_brace_remake_unchanged() {
     std::print("AC4314/AC2 -- Soft brace-init still fills wrap/cow\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -3889,7 +3889,7 @@ void test_ac4314_2_soft_brace_remake_unchanged() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4314_3_source_cite() {
+void apply_dev_audit_test_ac_3_source_cite_secondary() {
     std::print("AC4314/AC3 -- source-cite production mismatch leaves captured gen\n");
     std::ifstream f_sec("src/compiler/evaluator_security.cpp");
     std::string sec((std::istreambuf_iterator<char>(f_sec)), std::istreambuf_iterator<char>());
@@ -3911,7 +3911,7 @@ void test_ac4314_3_source_cite() {
 // even though gen/wrap/cow restart at the birth values. Soft does not
 // mint an id.
 
-void test_ac4315_1_set_code_rebirth_stales_prior_install() {
+void test_1_set_code_rebirth_stales_prior_install() {
     std::print("AC4315/AC1 -- production set-code rebirth is stale-ref\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3991,7 +3991,7 @@ void test_ac4315_1_set_code_rebirth_stales_prior_install() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4315_2_soft_rebirth_has_no_install_fence() {
+void test_2_soft_rebirth_has_no_install_fence() {
     std::print("AC4315/AC2 -- Soft set-code does not install-fence\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::as_bool;
@@ -4027,7 +4027,7 @@ void test_ac4315_2_soft_rebirth_has_no_install_fence() {
     apply_dev_audit_defaults();
 }
 
-void test_ac4315_3_source_cite() {
+void apply_dev_audit_test_ac_3_source_cite_extra() {
     std::print("AC4315/AC3 -- source-cite install id on set-code and freshness\n");
     std::ifstream f_eval("src/compiler/evaluator_primitives_eval.cpp");
     std::string ev((std::istreambuf_iterator<char>(f_eval)), std::istreambuf_iterator<char>());
@@ -4047,7 +4047,7 @@ void test_ac4315_3_source_cite() {
 
 // Issue #4392: mutate:atomic-batch lockless helpers must not write a bare
 // NodeId as the current occupant under Restricted + multi-tenant production.
-std::string ac4392_heap_str(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
+std::string heap_str(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     using aura::compiler::types::as_string_idx;
     using aura::compiler::types::is_string;
     if (!is_string(v))
@@ -4059,13 +4059,13 @@ std::string ac4392_heap_str(CompilerService& cs, const aura::compiler::types::Ev
     return std::string(heap[i]);
 }
 
-bool ac4392_merr_kind(CompilerService& cs, std::string_view bound, std::string_view kind) {
+bool merr_kind(CompilerService& cs, std::string_view bound, std::string_view kind) {
     auto v = cs.eval(std::string("(and (pair? ") + std::string(bound) + ") (equal? (car " +
                      std::string(bound) + ") \"" + std::string(kind) + "\"))");
     return v && is_bool(*v) && as_bool(*v);
 }
 
-void test_ac4392_lockless_batch_rejects_bare_nodeid() {
+void test_lockless_batch_rejects_bare_nodeid() {
     std::print("AC4392 -- production atomic-batch bare NodeId is stale-ref; "
                "packed and schema-2 still run\n");
     using aura::compiler::security::kCapSandbox;
@@ -4171,19 +4171,17 @@ void test_ac4392_lockless_batch_rejects_bare_nodeid() {
                 cs.eval("(define r4392 (mutate :atomic-batch (list (list "
                         "\"mutate:replace-value\" lit4392 99 \"repro\")) \"repro\"))")
                     .has_value());
-    expect_true("4392: bare batch is stale-ref", ac4392_merr_kind(cs, "r4392", "stale-ref"));
+    expect_true("4392: bare batch is stale-ref", merr_kind(cs, "r4392", "stale-ref"));
     auto bare_msg = cs.eval("(if (and (pair? r4392) (pair? (cdr r4392))) (car (cdr r4392)) \"\")");
     expect_true("4392: bare batch names the production reject",
-                bare_msg &&
-                    ac4392_heap_str(cs, *bare_msg).find("raw node-id rejected under production") !=
-                        std::string::npos);
+                bare_msg && heap_str(cs, *bare_msg).find("raw node-id rejected under production") !=
+                                std::string::npos);
     expect_true("4392: bare batch did not write",
                 ws && ws->get(lit_id).int_value == 1 && ws->mutation_log_size() == log_bare);
     renote();
     expect_true("4392: bind public replace-value",
                 cs.eval("(define p4392 (mutate :replace-value lit4392 99 \"repro\"))").has_value());
-    expect_true("4392: public replace-value still stale-ref",
-                ac4392_merr_kind(cs, "p4392", "stale-ref"));
+    expect_true("4392: public replace-value still stale-ref", merr_kind(cs, "p4392", "stale-ref"));
     expect_true("4392: public replace-value did not write", ws && ws->get(lit_id).int_value == 1);
 
     expect_true("4392: bind find a", cs.eval("(define qra (query :find \"a\"))").has_value());
@@ -4314,7 +4312,7 @@ void test_ac4392_lockless_batch_rejects_bare_nodeid() {
                 "\"repro\"))")
             .has_value());
     expect_true("4392: foreign hash is tenant-isolation-denied",
-                ac4392_merr_kind(cs, "rfc", "tenant-isolation-denied"));
+                merr_kind(cs, "rfc", "tenant-isolation-denied"));
     expect_true("4392: foreign hash wrote nothing", ws && ws->mutation_log_size() == log_fx);
     expect_true("4392: define c still present", reachable_define("c"));
     expect_true(
@@ -4338,7 +4336,7 @@ void test_ac4392_lockless_batch_rejects_bare_nodeid() {
                 "\"repro\"))")
             .has_value());
     expect_true("4392: foreign occupancy is tenant-isolation-denied",
-                ac4392_merr_kind(cs, "roc", "tenant-isolation-denied"));
+                merr_kind(cs, "roc", "tenant-isolation-denied"));
     expect_true("4392: occupancy deny wrote nothing", ws && ws->mutation_log_size() == log_occ);
     expect_true("4392: define c survives occupancy deny", reachable_define("c"));
 
@@ -4376,7 +4374,7 @@ void test_ac4392_lockless_batch_rejects_bare_nodeid() {
                     sws->get(sid).int_value == 99);
 }
 
-void test_ac4392_source_cite() {
+void test_source_cite() {
     std::print("AC4392 -- source-cite; no invented test or design doc\n");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -4416,7 +4414,7 @@ void test_ac4392_source_cite() {
 // as FlatAST::is_valid). Soft still skips captured 0. Live cow 0
 // against a non-zero capture stays Fresh.
 
-void test_ac4425_captured_cow_zero_later_layer() {
+void test_captured_cow_zero_later_layer() {
     std::print("AC4425 -- schema-2 captured cow 0 is stale on a later layer\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -4643,7 +4641,7 @@ void test_ac4425_captured_cow_zero_later_layer() {
 //   AC3 (source-cite): both #4654 sites keep an explicit "no target"
 //        predicate — never the id-0 sentinel.
 
-void test_ac4654_1_node_zero_match_same_occupancy_checks() {
+void test_1_node_zero_match_same_occupancy_checks() {
     std::print("AC4654/AC1 -- node id 0 takes the same occupancy checks\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -4692,7 +4690,7 @@ void test_ac4654_1_node_zero_match_same_occupancy_checks() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-void test_ac4654_2_prod_node_zero_query_mutate_loop_goes_stale() {
+void test_2_prod_node_zero_query_mutate_loop_goes_stale() {
     std::print("AC4654/AC2 -- production node-0 query -> mutate -> query loop goes stale\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -4775,7 +4773,7 @@ void test_ac4654_2_prod_node_zero_query_mutate_loop_goes_stale() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-void test_ac4654_3_source_cite() {
+void test_3_source_cite() {
     std::print("AC4654/AC3 -- source-cite: explicit no-target predicate, no id-0 sentinel\n");
     std::ifstream f_dec("src/compiler/query_result_decode.hh");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
@@ -4827,7 +4825,7 @@ void test_ac4654_3_source_cite() {
 //        the hash Ok arm validates the stamped generation.
 
 // Issue #4651: the error kind of a refused hash operand (stale-ref).
-template <typename V, typename E> static bool a4651_is_stale_ref(const V& v, const E& ev) {
+template <typename V, typename E> static bool a_is_stale_ref(const V& v, const E& ev) {
     using aura::compiler::types::as_pair_idx;
     using aura::compiler::types::as_string_idx;
     using aura::compiler::types::is_pair;
@@ -4841,7 +4839,7 @@ template <typename V, typename E> static bool a4651_is_stale_ref(const V& v, con
     return si < ev.string_heap().size() && ev.string_heap()[si] == "stale-ref";
 }
 
-void test_ac4651_1_generation_zero_match_is_stale() {
+void test_1_generation_zero_match_is_stale() {
     std::print("AC4651/AC1 -- a generation-0 match is StaleByEpoch on the hard face\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -4887,7 +4885,7 @@ void test_ac4651_1_generation_zero_match_is_stale() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-void test_ac4651_2_prod_held_hash_generation_zero_goes_stale() {
+void test_2_prod_held_hash_generation_zero_goes_stale() {
     std::print("AC4651/AC2 -- production held hash with a dropped generation goes stale\n");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -4949,12 +4947,12 @@ void test_ac4651_2_prod_held_hash_generation_zero_goes_stale() {
                 frt && is_bool(*frt) && !as_bool(*frt));
     // The read must not walk the current occupant.
     auto kids = cs.eval("(query :children tampered4651)");
-    expect_true("4651 AC2: query:children is stale-ref", a4651_is_stale_ref(kids, cs.evaluator()));
+    expect_true("4651 AC2: query:children is stale-ref", a_is_stale_ref(kids, cs.evaluator()));
     auto kids_stable = cs.eval("(query :children-stable tampered4651)");
     expect_true("4651 AC2: query:children-stable is stale-ref",
-                a4651_is_stale_ref(kids_stable, cs.evaluator()));
+                a_is_stale_ref(kids_stable, cs.evaluator()));
     auto node = cs.eval("(query :node tampered4651)");
-    expect_true("4651 AC2: query:node is stale-ref", a4651_is_stale_ref(node, cs.evaluator()));
+    expect_true("4651 AC2: query:node is stale-ref", a_is_stale_ref(node, cs.evaluator()));
     // The refused reads did not touch the workspace.
     expect_true("4651 AC2: the refused reads did not move the generation",
                 flat->generation() == gen_after_drift);
@@ -4962,7 +4960,7 @@ void test_ac4651_2_prod_held_hash_generation_zero_goes_stale() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-void test_ac4651_3_source_cite() {
+void reset_mutation_concurrency_test_ac_3_source_cite() {
     std::print("AC4651/AC3 -- source-cite: gen-0 reject + Ok-arm generation gate\n");
     std::ifstream f_dec("src/compiler/query_result_decode.hh");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -5009,30 +5007,30 @@ int main() {
     test_ac3_soft_bare_list();
     test_ac4_prod_keyword_false_not_escape();
     test_ac5_source_and_linter();
-    test_ac3695_1_children_stable_index_mutate();
-    test_ac3695_2_extracted_nodeid_still_stale_ref();
-    test_ac3695_3_packed_gen_is_node_gen();
-    test_ac3695_4_singleton_find_still_resolves();
-    test_ac3695_5_soft_bare_list_unchanged();
-    test_ac3695_6_source_cite_no_invent();
-    test_ac3696_1_prod_no_bridge_epoch_clock();
-    test_ac3696_2_occupancy_stale_despite_mutation_epoch();
-    test_ac3696_3_omit_lying_mutation_id_at_capture();
-    test_ac3696_4_soft_extra_keys_resolve_occupancy();
-    test_ac3696_5_source_cite_no_invent();
-    test_ac3766_1_lookup_registered();
-    test_ac3766_2_occupancy_poll_agrees_resolve();
-    test_ac3766_3_soft_epoch_and_no_invent();
-    test_ac3767_1_wrap_mismatch_is_false();
-    test_ac3767_2_foreign_tenant_is_false();
-    test_ac3767_3_soft_id_gen_and_no_invent();
-    test_ac3990_1_wrap_65536_vs_captured_0();
-    test_ac3990_2_cow_tenant_fail_closed();
-    test_ac3990_3_soft_unchanged_shape();
-    test_ac3990_4_source_cite();
-    test_ac3991_1_hash_foreign_tenant_denied_before_write();
-    test_ac3991_2_soft_no_extra_consult();
-    test_ac3991_3_source_cite();
+    test_1_children_stable_index_mutate();
+    test_2_extracted_nodeid_still_stale_ref();
+    test_3_packed_gen_is_node_gen();
+    test_4_singleton_find_still_resolves();
+    test_5_soft_bare_list_unchanged();
+    test_6_source_cite_no_invent();
+    test_1_prod_no_bridge_epoch_clock();
+    test_2_occupancy_stale_despite_mutation_epoch();
+    test_3_omit_lying_mutation_id_at_capture();
+    test_4_soft_extra_keys_resolve_occupancy();
+    test_5_source_cite_no_invent();
+    test_1_lookup_registered();
+    test_2_occupancy_poll_agrees_resolve();
+    test_3_soft_epoch_and_no_invent();
+    test_1_wrap_mismatch_is_false();
+    test_2_foreign_tenant_is_false();
+    test_3_soft_id_gen_and_no_invent();
+    test_wrap_65536_vs_captured_0();
+    test_2_cow_tenant_fail_closed();
+    test_3_soft_unchanged_shape();
+    apply_dev_audit_test_ac_4_source_cite();
+    test_1_hash_foreign_tenant_denied_before_write();
+    test_2_soft_no_extra_consult();
+    expect_true_test_ac_3_source_cite();
     test_ac1_struct_extension();
     test_ac2_push_match_defaults();
     test_ac3_push_match_full_provenance();
@@ -5041,27 +5039,27 @@ int main() {
     test_ac6_query_result_is_fresh_with_refs_signature();
     test_ac7_schema2_validator_fresh();
     test_ac8_schema2_validator_stale_on_mutate();
-    test_ac3231_schema2_marker_and_source();
+    test_schema2_marker_and_source();
     test_ac1_source_cite();
     test_ac2_production_hash_to_mutate();
     test_ac3_soft_unchanged_a();
-    test_ac3231_production_as_query_result();
-    test_ac3311_soft_to_production_transition();
-    test_ac3311_live_soft_canary_then_prod_requery();
-    test_ac3286_production_bare_list_auto_upgraded();
-    test_ac3286_soft_bare_list_unchanged();
+    test_production_as_query_result();
+    test_soft_to_production_transition();
+    test_live_soft_canary_then_prod_requery();
+    test_production_bare_list_auto_upgraded();
+    test_soft_bare_list_unchanged();
     // Issue #4088: production runtime probes live in the proven-green
     // production-eval zone (same placement rationale as the #3395-before-
     // #3389 reorder comment below — later production evals hit the
     // pre-existing cumulative CompilerService fragility).
-    test_ac4088_1_prod_list_exits_schema2();
-    test_ac4088_2_prod_dirty_subtree_stale_ref();
-    test_ac3660_1_unrelated_mutate_keeps_unmodified_match();
-    test_ac3660_2_query_epoch_in_flight();
-    test_ac3660_3_tenant_fiber_cow_reserved();
-    test_ac3660_4_no_uint32_epoch_stamp();
+    test_1_prod_list_exits_schema2();
+    test_2_prod_dirty_subtree_stale_ref();
+    test_1_unrelated_mutate_keeps_unmodified_match();
+    test_2_query_epoch_in_flight();
+    test_3_tenant_fiber_cow_reserved();
+    test_4_no_uint32_epoch_stamp();
     std::fprintf(stderr, "[m] before 3660_5\n");
-    test_ac3660_5_soft_empty_fresh_and_linter();
+    test_5_soft_empty_fresh_and_linter();
     std::fprintf(stderr, "[m] after 3660_5 -> before 3395_ac4\n");
     // AC3389 source-cite skipped — pre-existing path-dependent crash
     // Issue #3395: AC3395 must run before AC3389 runtime ACs — AC3389 has a
@@ -5098,15 +5096,15 @@ int main() {
     // Soft + source-cite half (AC2) + the #3862 linter rows are the
     // runtime-verified deliverable; the production behavioral half is
     // flagged for the follow-up issue alongside the fragility.
-    // test_ac3862_1_prod_schema2_finish();
-    test_ac3895_1_prod_stable_ref_singleton_match();
-    test_ac3895_2_prod_parent_stable_singleton_match();
-    test_ac3895_3_soft_and_source();
-    test_ac3896_1_prod_root_schema2_source();
-    test_ac3896_2_soft_root_bare_int();
-    test_ac3862_2_soft_and_source();
+    // test_1_prod_schema2_finish();
+    test_1_prod_stable_ref_singleton_match();
+    test_2_prod_parent_stable_singleton_match();
+    test_3_soft_and_source();
+    test_1_prod_root_schema2_source();
+    test_2_soft_root_bare_int();
+    test_2_soft_and_source();
     std::fprintf(stderr, "[m] after 3862_2 ALL DONE\n");
-    // test_ac3827_1_production_children_v2_schema2(); — SKIPPED: pre-existing
+    // test_1_production_children_v2_schema2(); — SKIPPED: pre-existing
     //   fail-closed abort at HEAD (bisect-proven unrelated to #3862); same
     //   pattern as the AC3389 runtime skip above.
     // test_ac3827_2 / test_ac3827_3 — SKIPPED for the same reason: their
@@ -5115,64 +5113,64 @@ int main() {
     //   the eval-current-under-production variant). All three test
     //   functions remain defined — uncomment when the crash family is
     //   fixed (tracked with the AC3389 follow-up).
-    // test_ac3827_2_soft_children_int_fails_prod_as_stable();
-    // test_ac3827_3_children_stable_stays_green();
-    test_ac3827_4_soft_and_source();
-    test_ac3993_1_packed_stamped_allows_when_cap_ok();
-    test_ac4392_lockless_batch_rejects_bare_nodeid();
-    test_ac4392_source_cite();
-    test_ac3993_2_incomplete_gen_still_denies();
-    test_ac3993_3_soft_unchanged();
-    test_ac3993_4_source_cite();
+    // test_2_soft_children_int_fails_prod_as_stable();
+    // test_3_children_stable_stays_green();
+    test_4_soft_and_source();
+    test_1_packed_stamped_allows_when_cap_ok();
+    test_lockless_batch_rejects_bare_nodeid();
+    test_source_cite();
+    test_2_incomplete_gen_still_denies();
+    test_3_soft_unchanged();
+    apply_dev_audit_test_ac_4_source_cite_secondary();
     // Issue #4088: Soft-face + source-cite deliverables.
-    test_ac4088_3_soft_list_exits_bare();
-    test_ac4088_4_soft_dirty_subtree_int_ok();
-    test_ac4088_5_soft_reflect_member_pair();
-    test_ac4088_6_source_cite();
-    test_ac4112_1_foreign_occupancy_handoff_denied();
-    test_ac4112_2_no_wash_on_foreign_same_tenant_ok();
-    test_ac4112_3_soft_zero_extra_consult();
-    test_ac4112_4_orch_bare_id_refused_counters_reused();
-    test_ac4112_5_source_cite();
+    test_3_soft_list_exits_bare();
+    test_4_soft_dirty_subtree_int_ok();
+    test_5_soft_reflect_member_pair();
+    expect_true_test_ac_6_source_cite();
+    test_1_foreign_occupancy_handoff_denied();
+    test_2_no_wash_on_foreign_same_tenant_ok();
+    apply_dev_audit_test_ac_3_soft_zero_extra_consult();
+    test_4_orch_bare_id_refused_counters_reused();
+    test_5_source_cite();
     // Issue #4113: resolve_stamped Stage-1 occupancy belt (follow-up to
     // the #4112 export choke — belt at the resolve face for residual
     // washes).
-    test_ac4113_1_washed_ref_foreign_occupancy_denied();
-    test_ac4113_2_allowed_cross_grant_target_ok();
-    test_ac4113_3_soft_zero_extra_consult();
-    test_ac4113_4_source_cite();
+    test_1_washed_ref_foreign_occupancy_denied();
+    test_2_allowed_cross_grant_target_ok();
+    test_3_soft_zero_extra_consult();
+    test_4_source_cite();
     // Issue #4162: end-of-dispatch zone — each probe uses a fresh
     // CompilerService (#4088 rationale) and runs AFTER every previously
     // dispatched AC so a pre-existing cumulative production-eval fragility
     // cannot block the existing ACs (the #3389/#3827 skip pattern,
     // inverted: the new probes self-isolate at the tail).
-    test_ac4162_1_prod_filter_skips_ghost_define();
-    test_ac4162_2_prod_calls_skip_ghost_call();
-    test_ac4162_3_prod_node_type_skips_ghost_define();
-    test_ac4162_4_prod_defines_by_marker_skips_ghost();
-    test_ac4162_5_stamp_and_export_refuse_tombstone();
-    test_ac4162_6_source_cite();
+    test_1_prod_filter_skips_ghost_define();
+    test_2_prod_calls_skip_ghost_call();
+    test_3_prod_node_type_skips_ghost_define();
+    test_4_prod_defines_by_marker_skips_ghost();
+    test_5_stamp_and_export_refuse_tombstone();
+    test_6_source_cite();
     // Issue #4164: end-of-dispatch zone — fresh CompilerService per probe
     // (same #4088 isolation rationale as the #4162 tail).
-    test_ac4164_1_prod_stamped_ref_refuses_free_slot();
-    test_ac4164_2_layout_paint_soft_kept_prod_refused();
-    test_ac4164_3_source_cite();
-    test_ac4314_1_prod_captured_zero_is_stale_after_advance();
-    test_ac4314_2_soft_brace_remake_unchanged();
-    test_ac4314_3_source_cite();
-    test_ac4315_1_set_code_rebirth_stales_prior_install();
-    test_ac4315_2_soft_rebirth_has_no_install_fence();
-    test_ac4315_3_source_cite();
-    test_ac4425_captured_cow_zero_later_layer();
+    test_1_prod_stamped_ref_refuses_free_slot();
+    test_2_layout_paint_soft_kept_prod_refused();
+    apply_dev_audit_test_ac_3_source_cite();
+    test_1_prod_captured_zero_is_stale_after_advance();
+    test_2_soft_brace_remake_unchanged();
+    apply_dev_audit_test_ac_3_source_cite_secondary();
+    test_1_set_code_rebirth_stales_prior_install();
+    test_2_soft_rebirth_has_no_install_fence();
+    apply_dev_audit_test_ac_3_source_cite_extra();
+    test_captured_cow_zero_later_layer();
     // Issue #4654: node id 0 is a real node (NULL_NODE is ~0u, not 0).
     // End-of-dispatch zone — fresh CompilerService per probe (same
     // #4162 / #4164 isolation rationale).
-    test_ac4654_1_node_zero_match_same_occupancy_checks();
-    test_ac4654_2_prod_node_zero_query_mutate_loop_goes_stale();
-    test_ac4654_3_source_cite();
-    test_ac4651_1_generation_zero_match_is_stale();
-    test_ac4651_2_prod_held_hash_generation_zero_goes_stale();
-    test_ac4651_3_source_cite();
+    test_1_node_zero_match_same_occupancy_checks();
+    test_2_prod_node_zero_query_mutate_loop_goes_stale();
+    test_3_source_cite();
+    test_1_generation_zero_match_is_stale();
+    test_2_prod_held_hash_generation_zero_goes_stale();
+    reset_mutation_concurrency_test_ac_3_source_cite();
     std::print("All #3103 + #3137 + #3231 + #3286 + #3311 + #3389 + #3395 + #3424 + "
                "#3449 + #3660 + #3695 + #3696 + #3766 + #3767 + #3827 + #3895 + #3896 + "
                "#3990 + #3991 + #3993 + #4088 + #4112 + #4113 AC tests PASSED\n");

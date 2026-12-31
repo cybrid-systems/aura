@@ -85,7 +85,7 @@ static void ac4_equal_and_tags() {
 }
 
 // Issue #4455: a same-text string literal must not move a quote's slot.
-static void ac4455_string_keeps_quote() {
+static void string_keeps_quote() {
     std::println("\n--- #4455: string literal between quote bind and eq? ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #4455") != std::string::npos, "4455: eval_flat cites issue");
@@ -145,7 +145,7 @@ int run_test_symbol_eq() {
     ac2_let_eq();
     ac3_define_quote();
     ac4_equal_and_tags();
-    ac4455_string_keeps_quote();
+    string_keeps_quote();
     ac5_source_gate();
     std::println("\n=== #2568: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

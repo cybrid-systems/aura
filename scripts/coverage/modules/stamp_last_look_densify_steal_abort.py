@@ -83,10 +83,10 @@ def main() -> int:
     must("g_rehydrate_miss_green_bind_gen.load(std::memory_order_acquire)", "AC3 bind acquire", tma)
 
     must("if (!stamp_last_look_hard())", "AC4 Soft skip", tma)
-    must("ac3346_1_last_look_fingerprint_mismatch_rejects", "AC4 test AC1", t)
-    must("ac3346_2_outstanding_authority_refuses_stamp", "AC4 test AC2", t)
-    must("ac3346_3_stamp_matches_live_under_acquire", "AC4 test AC3", t)
-    must("ac3346_4_soft_zero_extra_and_linter", "AC4 test AC4", t)
+    must("case1_last_look_fingerprint_mismatch_rejects", "AC4 test AC1", t)
+    must("case2_outstanding_authority_refuses_stamp", "AC4 test AC2", t)
+    must("case3_stamp_matches_live_under_acquire", "AC4 test AC3", t)
+    must("case4_soft_zero_extra_and_linter", "AC4 test AC4", t)
     must("check_domain_gc", "AC4 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

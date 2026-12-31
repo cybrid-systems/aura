@@ -627,7 +627,7 @@ int run_test_partial_relower_storm_gate() {
         {
             using aura::ir::IRModule;
             using aura::ir::IROpcode;
-            auto make_mod3869 = [](std::size_t nblocks) {
+            auto make_storm_module = [](std::size_t nblocks) {
                 IRModule mod;
                 aura::ir::IRFunction fn;
                 fn.name = "f3869";
@@ -644,14 +644,14 @@ int run_test_partial_relower_storm_gate() {
                 mod.functions.push_back(std::move(fn));
                 return mod;
             };
-            auto mod = make_mod3869(kDefaultPartialRelowerThreshold);
+            auto mod = make_storm_module(kDefaultPartialRelowerThreshold);
             std::vector<std::vector<std::uint8_t>> dense(
                 1, std::vector<std::uint8_t>(kDefaultPartialRelowerThreshold, 1));
-            DefineDirtyMaskView v3869;
-            v3869.block_dirty_per_func = &dense;
+            DefineDirtyMaskView dirty_mask_view;
+            dirty_mask_view.block_dirty_per_func = &dense;
             ConstantFoldingWrap cf;
             const auto f1 = dirty_aware_storm_force_full_total.load(std::memory_order_relaxed);
-            (void)run_incremental_dirty_pipeline(mod, cf, &v3869);
+            (void)run_incremental_dirty_pipeline(mod, cf, &dirty_mask_view);
             CHECK(dirty_aware_storm_force_full_total.load(std::memory_order_relaxed) >= f1 + 1,
                   "3869 AC1: pipeline force-full site counted");
         }

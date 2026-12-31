@@ -128,7 +128,7 @@ static std::vector<aura::ast::NodeId> serial_bucket(aura::ast::FlatAST* flat, st
 // Issue #4163 fixture: (begin ...) wrapper — after eval-current the
 // workspace holds the EVALUATED tree; the (+ 1 2) call survives as a
 // parented (Call,3) node — the index member the probes below tombstone.
-static bool setup_ws4163(CompilerService& cs) {
+static bool if_bool_compilerservice_setup_ws(CompilerService& cs) {
     std::string code = "(begin (define root 0)";
     for (int i = 0; i < 8; ++i)
         code += " (define v" + std::to_string(i) + " " + std::to_string(i) + ")";
@@ -285,7 +285,7 @@ int run_test_query_index_composite() {
     {
         std::println("\n--- #4163 AC1: prune drops free-slot tombstones (node_gen_==0) ---");
         CompilerService cs;
-        CHECK(setup_ws4163(cs), "AC1: workspace setup");
+        CHECK(if_bool_compilerservice_setup_ws(cs), "AC1: workspace setup");
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "AC1: workspace flat");
@@ -321,7 +321,7 @@ int run_test_query_index_composite() {
     {
         std::println("\n--- #4163 AC2: query:pattern must not return freed ids ---");
         CompilerService cs;
-        CHECK(setup_ws4163(cs), "AC2: workspace setup");
+        CHECK(if_bool_compilerservice_setup_ws(cs), "AC2: workspace setup");
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "AC2: workspace flat");
@@ -352,7 +352,7 @@ int run_test_query_index_composite() {
     {
         std::println("\n--- #4163 AC3: full rebuild keeps free slots out ---");
         CompilerService cs;
-        CHECK(setup_ws4163(cs), "AC3: workspace setup");
+        CHECK(if_bool_compilerservice_setup_ws(cs), "AC3: workspace setup");
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "AC3: workspace flat");
@@ -422,7 +422,7 @@ int run_test_query_index_composite() {
     {
         std::println("\n--- #4932 AC1: warm serve takes no exclusive lock, copies nothing ---");
         CompilerService cs;
-        CHECK(setup_ws4163(cs), "#4932 AC1: workspace setup");
+        CHECK(if_bool_compilerservice_setup_ws(cs), "#4932 AC1: workspace setup");
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "#4932 AC1: workspace flat");
@@ -471,7 +471,7 @@ int run_test_query_index_composite() {
     {
         std::println("\n--- #4932 AC2: warm serve concurrent with an index writer ---");
         CompilerService cs;
-        CHECK(setup_ws4163(cs), "#4932 AC2: workspace setup");
+        CHECK(if_bool_compilerservice_setup_ws(cs), "#4932 AC2: workspace setup");
         auto& ev = cs.evaluator();
         auto* flat = ev.workspace_flat();
         CHECK(flat != nullptr, "#4932 AC2: workspace flat");

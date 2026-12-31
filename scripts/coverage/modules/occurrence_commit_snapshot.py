@@ -53,7 +53,7 @@ def main() -> int:
     must("maybe_persist_occurrence_snapshot", "AC1", mb)
     must("build_type_linear_commit_proof_from_live", "AC1 post-persist", mb)
     must("aura_outermost_success_persist_occurrence", "AC1", mb)
-    must("ac2938_1_production_commit_snapshot_and_post_persist_stamp", "AC1", test)
+    must("case1_production_commit_snapshot_and_post_persist_stamp", "AC1", test)
     # Order: note write before proof stamp in the C ABI body.
     note_pos = mb.find("note_occurrence_commit_snapshot_written")
     stamp_pos = mb.find("build_type_linear_commit_proof_from_live", note_pos if note_pos >= 0 else 0)
@@ -62,19 +62,19 @@ def main() -> int:
 
     # ── AC2: Soft zero ──
     must("Soft / env=0", "AC2", mb)
-    must("ac2938_2_soft_empty_zero", "AC2", test)
+    must("case2_soft_empty_zero", "AC2", test)
     must("entries_written == 0", "AC2", tma)
 
     # ── AC3: reject never writes ──
     must("never call this helper (AC3)", "AC3", mb)
     must("if (outermost && success)", "AC3", mb)
-    must("ac2938_3_reject_never_writes", "AC3", test)
+    must("case3_reject_never_writes", "AC3", test)
 
     # ── AC4: fence / rehydrate ──
     ixx = _read("src/compiler/type_checker.ixx")
     must("rehydrate_occurrence_from_persist", "AC4 lineage", ixx)
     must("note_occurrence_empty_after_fence", "AC4 face", ixx)
-    must("ac2938_4_fence_after_snapshot", "AC4", test)
+    must("case4_fence_after_snapshot", "AC4", test)
 
     # ── AC5: query + lineage ──
     must("occurrence-commit-snapshot-written-total", "AC5", q)
@@ -86,15 +86,15 @@ def main() -> int:
     must("schema-always-on-success-compat", "AC5", q)
     must("schema-success-wired-compat", "AC5", q)
     must("g_last_proof_goal_fingerprint", "AC5 #2842", tma)
-    must("ac2938_5_lineage_query", "AC5", test)
+    must("case5_lineage_query", "AC5", test)
 
     # ── AC6: tests + build + no design ──
-    must("ac2938_1_production_commit_snapshot_and_post_persist_stamp", "AC6", test)
-    must("ac2938_2_soft_empty_zero", "AC6", test)
-    must("ac2938_3_reject_never_writes", "AC6", test)
-    must("ac2938_4_fence_after_snapshot", "AC6", test)
-    must("ac2938_5_lineage_query", "AC6", test)
-    must("ac2938_6_linter_and_no_design", "AC6", test)
+    must("case1_production_commit_snapshot_and_post_persist_stamp", "AC6", test)
+    must("case2_soft_empty_zero", "AC6", test)
+    must("case3_reject_never_writes", "AC6", test)
+    must("case4_fence_after_snapshot", "AC6", test)
+    must("case5_lineage_query", "AC6", test)
+    must("case6_linter_and_no_design", "AC6", test)
     must("check_domain_observability", "AC6", wired_text)
     must("check_domain_observability.py", "AC6", wired_text)
     docs = ROOT / "docs" / "design"

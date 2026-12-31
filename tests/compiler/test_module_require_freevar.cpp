@@ -178,7 +178,7 @@ static void ac5_gate() {
 
 // ── Issue #2766: require-before-export private free-var capture ──
 
-static void ac2766_1_require_before_export_private_cell() {
+static void case1_require_before_export_private_cell() {
     std::println("\n--- #2766 AC1: require-before-export private *cell* free-var ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC1: lib found");
@@ -213,7 +213,7 @@ static void ac2766_1_require_before_export_private_cell() {
     fs::remove_all(tmp);
 }
 
-static void ac2766_2_export_before_require_parity() {
+static void case2_export_before_require_parity() {
     std::println("\n--- #2766 AC2: export-before-require still works ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC2: lib found");
@@ -246,7 +246,7 @@ static void ac2766_2_export_before_require_parity() {
     fs::remove_all(tmp);
 }
 
-static void ac2766_3_orchestrator_agent_registry() {
+static void case3_orchestrator_agent_registry() {
     std::println("\n--- #2766 AC3: std/orch orch:spawn / ask / list ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC3: lib found");
@@ -277,7 +277,7 @@ static void ac2766_3_orchestrator_agent_registry() {
           "AC3: orch:registry-epoch ≥ 1 (no unbound *registry-epoch*)");
 }
 
-static void ac2766_4_source_cite() {
+static void orchestrator_agent_registry_case4_source_cite() {
     std::println("\n--- #2766 AC4: source-cite prologue skip + Phase 0 ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("#2766") != std::string::npos, "AC4: eval_flat cites #2766");
@@ -289,22 +289,22 @@ static void ac2766_4_source_cite() {
           "AC4: require/import treated as prologue");
 }
 
-static void ac2766_5_linter() {
+static void orchestrator_agent_registry_case5_linter() {
     std::println("\n--- #2766 AC5: linter + no docs/design ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/module_require_export_order.py");
     const auto t = read_file("tests/compiler/test_module_require_freevar.cpp");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
-    CHECK(t.find("ac2766_1_require_before_export_private_cell") != std::string::npos, "AC5: AC1");
-    CHECK(t.find("ac2766_3_orchestrator_agent_registry") != std::string::npos, "AC5: AC3");
+    CHECK(t.find("case1_require_before_export_private_cell") != std::string::npos, "AC5: AC1");
+    CHECK(t.find("case3_orchestrator_agent_registry") != std::string::npos, "AC5: AC3");
     CHECK(read_file("docs/design/2766-require-before-export.md").empty(),
           "AC5: no docs/design/2766-* per #1655");
 }
 
 // ── Issue #2768: std/orch multi-agent surface on stdin denseness ──
 
-static void ac2768_1_orchestrator_export_first() {
+static void case1_orchestrator_export_first() {
     std::println("\n--- #2768 AC1: std/orch export-before-require ---");
     const auto orch = read_file("lib/std/orch.aura");
     CHECK(!orch.empty(), "AC1: read orchestrator.aura");
@@ -331,7 +331,7 @@ static void ac2768_1_orchestrator_export_first() {
     CHECK(exp < req, "AC1: export appears before first require (canonical order)");
 }
 
-static void ac2768_2_spawn_ask_list_epoch() {
+static void case2_spawn_ask_list_epoch() {
     std::println("\n--- #2768 AC2: spawn/ask/list + epoch monotonic ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC2: lib found");
@@ -354,7 +354,7 @@ static void ac2768_2_spawn_ask_list_epoch() {
     CHECK(cs.eval("(orch:list)").has_value(), "AC2: orch:list");
 }
 
-static void ac2768_3_status_stop_restart() {
+static void case3_status_stop_restart() {
     std::println("\n--- #2768 AC3: orch:status / stop / restart lifecycle ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC3: lib found");
@@ -376,7 +376,7 @@ static void ac2768_3_status_stop_restart() {
     CHECK(ask && is_int(*ask) && as_int(*ask) == 10, "AC3: ask after restart → 10");
 }
 
-static void ac2768_4_parallel_with_yield_smoke() {
+static void case4_parallel_with_yield_smoke() {
     std::println("\n--- #2768 AC4: orch:parallel-with-yield smoke ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC4: lib found");
@@ -395,7 +395,7 @@ static void ac2768_4_parallel_with_yield_smoke() {
     CHECK(r.has_value(), "AC4: parallel-with-yield returns without unbound free-vars");
 }
 
-static void ac2768_5_linter() {
+static void status_stop_restart_case5_linter() {
     std::println("\n--- #2768 AC5: linter + no docs/design ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/orchestrator_agent_stdin.py");
@@ -403,8 +403,8 @@ static void ac2768_5_linter() {
     const auto orch = read_file("lib/std/orch.aura");
     CHECK(build.find("check_domain_orch") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
-    CHECK(t.find("ac2768_2_spawn_ask_list_epoch") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2768_3_status_stop_restart") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case2_spawn_ask_list_epoch") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_status_stop_restart") != std::string::npos, "AC5: AC3 test");
     CHECK(orch.find("#2768") != std::string::npos, "AC5: orchestrator cites #2768");
     CHECK(read_file("docs/design/2768-orchestrator-agent-stdin.md").empty(),
           "AC5: no docs/design/2768-* per #1655");
@@ -443,7 +443,7 @@ static bool export_before_require_or_export_only(const std::string& src) {
     return exp < req;
 }
 
-static void ac2769_1_inventory() {
+static void case1_inventory() {
     std::println("\n--- #2769 AC1: stdlib inventory + audit script ---");
     const auto audit = read_file("scripts/coverage/modules/stdlib_require_export_audit.py");
     CHECK(!audit.empty(), "AC1: audit script present");
@@ -459,7 +459,7 @@ static void ac2769_1_inventory() {
     CHECK(!read_file("lib/std/agent.aura").empty(), "AC1: agent.aura");
 }
 
-static void ac2769_2_denseness_paths_green() {
+static void case2_denseness_paths_green() {
     std::println("\n--- #2769 AC2: denseness paths green (llm/hs/agent/orch/mutate/query) ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC2: lib found");
@@ -505,7 +505,7 @@ static void ac2769_2_denseness_paths_green() {
     CHECK(cs7.eval("(url-encode \"a b\")").has_value(), "AC2: net url-encode");
 }
 
-static void ac2769_3_host_canary() {
+static void case3_host_canary() {
     std::println("\n--- #2769 AC3: host #2766 free-var canary still present ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("#2766") != std::string::npos, "AC3: eval_flat cites #2766");
@@ -516,11 +516,11 @@ static void ac2769_3_host_canary() {
     CHECK(loader.find("set_pool") != std::string::npos, "AC3: mod_env set_pool");
     // Shared ac2766 residual tests still in this suite.
     const auto t = read_file("tests/compiler/test_module_require_freevar.cpp");
-    CHECK(t.find("ac2766_1_require_before_export_private_cell") != std::string::npos,
+    CHECK(t.find("case1_require_before_export_private_cell") != std::string::npos,
           "AC3: ac2766_1 still present (shared canary)");
 }
 
-static void ac2769_4_form_order_policy() {
+static void case4_form_order_policy() {
     std::println("\n--- #2769 AC4: denseness modules export-first policy ---");
     const char* modules[] = {
         "lib/std/llm.aura",
@@ -546,7 +546,7 @@ static void ac2769_4_form_order_policy() {
           "AC4: hot-strategy cites #2769");
 }
 
-static void ac2769_5_linter() {
+static void case5_linter() {
     std::println("\n--- #2769 AC5: linter + INDEX authoring note ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/stdlib_require_export_audit.py");
@@ -554,8 +554,8 @@ static void ac2769_5_linter() {
     const auto index = read_file("lib/std/INDEX.aura");
     CHECK(build.find("check_domain_core") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
-    CHECK(t.find("ac2769_1_inventory") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2769_2_denseness_paths_green") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case1_inventory") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_denseness_paths_green") != std::string::npos, "AC5: AC2 test");
     CHECK(index.find("#2769") != std::string::npos, "AC5: INDEX authoring note #2769");
     CHECK(index.find("#2766") != std::string::npos, "AC5: INDEX cites host #2766");
     CHECK(index.find("export") != std::string::npos && index.find("require") != std::string::npos,
@@ -564,7 +564,7 @@ static void ac2769_5_linter() {
           "AC5: no docs/design/2769-* per #1655");
 }
 
-static void ac3919_1_llm_installs_http_post() {
+static void case1_llm_installs_http_post() {
     std::println("\n--- #3919 AC1: require std/llm installs http-post ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC1: lib found");
@@ -582,7 +582,7 @@ static void ac3919_1_llm_installs_http_post() {
     CHECK(eval_bool(cs, "(procedure? http-post)"), "AC1: http-post bound after std/llm");
 }
 
-static void ac3919_2_agent_llm_ask_no_unbound() {
+static void case2_agent_llm_ask_no_unbound() {
     std::println("\n--- #3919 AC2: require std/agent; llm-ask is not unbound ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC2: lib found");
@@ -610,7 +610,7 @@ static void ac3919_2_agent_llm_ask_no_unbound() {
     fs::remove_all(secret_store, rm_ec);
 }
 
-static void ac3919_3_sandbox_no_unbound() {
+static void case3_sandbox_no_unbound() {
     std::println("\n--- #3919 AC3: sandbox require llm loads; dummy-key → no-http-post ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "AC3: lib found");
@@ -636,7 +636,7 @@ static void ac3919_3_sandbox_no_unbound() {
     ::aura::config::test_unsetenv("LLM_API_KEY");
 }
 
-static void ac3919_4_source_cite() {
+static void case4_source_cite() {
     std::println("\n--- #3919 AC4: source-cite llm http-post install ---");
     const auto loader = read_file("src/compiler/evaluator_module_loader.cpp");
     CHECK(loader.find("#3919") != std::string::npos, "AC4: loader cites #3919");
@@ -651,7 +651,7 @@ static void ac3919_4_source_cite() {
           "AC4: aura-llm-call catches http-post errors");
 }
 
-static void ac6020_repeated_require_bindings_stable() {
+static void repeated_require_bindings_stable() {
     std::println("\n--- #6020/#6022: repeated require does not duplicate top_env bindings ---");
     const auto lib = find_lib_std();
     CHECK(!lib.empty(), "6020: lib found");
@@ -675,12 +675,12 @@ static void ac6020_repeated_require_bindings_stable() {
                       n1, n2, n3));
 }
 
-static void ac3919_5_gate() {
+static void case5_gate() {
     std::println("\n--- #3919 AC5: no invent test_issue / docs/design ---");
     CHECK(read_file("docs/design/3919-llm-http-post.md").empty(), "AC5: no docs/design/3919-*");
     CHECK(read_file("tests/compiler/test_issue_3919.cpp").empty(), "AC5: no test_issue_3919.cpp");
     const auto t = read_file("tests/compiler/test_module_require_freevar.cpp");
-    CHECK(t.find("ac3919_1_llm_installs_http_post") != std::string::npos,
+    CHECK(t.find("case1_llm_installs_http_post") != std::string::npos,
           "AC5: ACs live in test_module_require_freevar");
 }
 
@@ -694,30 +694,30 @@ int run_test_module_require_freevar() {
     ac4_soa_live_top();
     ac5_gate();
     std::println("\n=== Issue #2766: require-before-export free-var capture ===");
-    ac2766_1_require_before_export_private_cell();
-    ac2766_2_export_before_require_parity();
-    ac2766_3_orchestrator_agent_registry();
-    ac2766_4_source_cite();
-    ac2766_5_linter();
+    case1_require_before_export_private_cell();
+    case2_export_before_require_parity();
+    case3_orchestrator_agent_registry();
+    orchestrator_agent_registry_case4_source_cite();
+    orchestrator_agent_registry_case5_linter();
     std::println("\n=== Issue #2768: std/orch multi-agent stdin denseness ===");
-    ac2768_1_orchestrator_export_first();
-    ac2768_2_spawn_ask_list_epoch();
-    ac2768_3_status_stop_restart();
-    ac2768_4_parallel_with_yield_smoke();
-    ac2768_5_linter();
+    case1_orchestrator_export_first();
+    case2_spawn_ask_list_epoch();
+    case3_status_stop_restart();
+    case4_parallel_with_yield_smoke();
+    status_stop_restart_case5_linter();
     std::println("\n=== Issue #2769: stdlib require/export form-order audit ===");
-    ac2769_1_inventory();
-    ac2769_2_denseness_paths_green();
-    ac2769_3_host_canary();
-    ac2769_4_form_order_policy();
-    ac2769_5_linter();
+    case1_inventory();
+    case2_denseness_paths_green();
+    case3_host_canary();
+    case4_form_order_policy();
+    case5_linter();
     std::println("\n=== Issue #3919: std/llm installs http-post ---");
-    ac3919_1_llm_installs_http_post();
-    ac3919_2_agent_llm_ask_no_unbound();
-    ac3919_3_sandbox_no_unbound();
-    ac3919_4_source_cite();
-    ac3919_5_gate();
-    ac6020_repeated_require_bindings_stable();
+    case1_llm_installs_http_post();
+    case2_agent_llm_ask_no_unbound();
+    case3_sandbox_no_unbound();
+    case4_source_cite();
+    case5_gate();
+    repeated_require_bindings_stable();
     std::println("\n=== #2566+#2766+#2768+#2769+#3919+#6020: {} passed, {} failed ===", g_passed,
                  g_failed);
     return g_failed ? 1 : 0;

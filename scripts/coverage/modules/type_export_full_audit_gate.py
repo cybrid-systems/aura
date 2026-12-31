@@ -65,9 +65,9 @@ def main() -> int:
     must("type_export_residual_faces_clear", "AC1 Evaluator", ev)
     must("pending_full_solve_residual_face_hit", "AC1 persist skip", mb)
     must("force_reason=*/16", "AC1 reused force_reason", mb)
-    must("ac3237_1_production_residual_not_authoritative", "AC1 test", t)
+    must("case1_production_residual_not_authoritative", "AC1 test", t)
 
-    must("ac3237_2_soft_quiet", "AC2 test", t)
+    must("case2_soft_quiet", "AC2 test", t)
     must("type_export_residual_faces_clear", "AC2 helper", aud)
     h = ev.find("bool type_export_is_authoritative() const noexcept")
     if h < 0:
@@ -84,14 +84,14 @@ def main() -> int:
     must("drain_pending_full_solve_before_commit", "AC3 #3031", mb)
     must("if (!last_type_solve_solved_", "AC3 #3203 grant", ev)
     must("Issue #3225", "AC3 #3225 seqlock", mb)
-    must("ac3237_3_lineage", "AC3 test", t)
+    must("case3_lineage", "AC3 test", t)
     if "schema-3237" in q:
         fails.append("AC3: new schema-3237 query key")
     if "g_3237_" in ev or "g_3237_" in aud:
         fails.append("AC3: new g_3237_* counter")
 
     must("check_domain_compiler", "AC4 wiring", wired_text)
-    must("ac3237_4_source_linter", "AC4 test", t)
+    must("lineage_case4_source_linter", "AC4 test", t)
     must("Issue #3237", "AC4 prim", prim)
     must("Issue #3237", "AC4 typecheck", tc)
     if (ROOT / "tests" / "compiler" / "test_issue_3237.cpp").is_file():
@@ -134,10 +134,10 @@ def main() -> int:
             fails.append("3316: residual persist path must clear_type_export_authority")
         elif bpos < 0 or cpos > bpos:
             fails.append("3316: clear stale grant BEFORE TypeLinearCommitProof")
-    must("ac3316_1_production_densify_residual_after_drain", "3316 AC1 test", t)
-    must("ac3316_2_soft_unchanged", "3316 AC2 test", t)
-    must("ac3316_3_no_new_schema", "3316 AC3 test", t)
-    must("ac3316_4_source_linter", "3316 AC4 test", t)
+    must("case1_production_densify_residual_after_drain", "3316 AC1 test", t)
+    must("case2_soft_unchanged", "3316 AC2 test", t)
+    must("case3_no_new_schema", "3316 AC3 test", t)
+    must("case4_source_linter", "3316 AC4 test", t)
     if "schema-3316" in q:
         fails.append("3316 AC3: new schema-3316 query key")
     if "g_3316_" in ev or "g_3316_" in aud:

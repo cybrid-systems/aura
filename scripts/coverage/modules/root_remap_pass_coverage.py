@@ -210,23 +210,23 @@ def check() -> list:
         fails,
     )
     _must(
-        "ac2339_1_raii_helper_lifecycle" in test_cpp,
-        "AC6: test_root_remap_pass.cpp must define ac2339_1_raii_helper_lifecycle",
+        "case1_raii_helper_lifecycle" in test_cpp,
+        "AC6: test_root_remap_pass.cpp must define case1_raii_helper_lifecycle",
         fails,
     )
     _must(
-        "ac2339_2_auto_register_counter_accessible" in test_cpp,
-        "AC6: test_root_remap_pass.cpp must define ac2339_2_auto_register_counter_accessible",
+        "case2_auto_register_counter_accessible" in test_cpp,
+        "AC6: test_root_remap_pass.cpp must define case2_auto_register_counter_accessible",
         fails,
     )
     _must(
-        "ac2339_3_query_schema" in test_cpp,
-        "AC6: test_root_remap_pass.cpp must define ac2339_3_query_schema",
+        "case3_query_schema" in test_cpp,
+        "AC6: test_root_remap_pass.cpp must define case3_query_schema",
         fails,
     )
     _must(
-        "ac2339_4_source_cite" in test_cpp,
-        "AC6: test_root_remap_pass.cpp must define ac2339_4_source_cite",
+        "case4_source_cite" in test_cpp,
+        "AC6: test_root_remap_pass.cpp must define case4_source_cite",
         fails,
     )
     _must(

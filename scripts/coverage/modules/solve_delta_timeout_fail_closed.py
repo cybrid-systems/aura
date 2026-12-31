@@ -57,24 +57,24 @@ def main() -> int:
     must("kDeltaTimeoutFailClosedIssue = 3003", "AC1", ixx)
     must("!forced_timeout_this_call_", "AC1 wrapper", impl)
     must("escalate_if_production", "AC1", impl)
-    must("ac3003_1_production_solve_delta_fail_closed", "AC1", t)
+    must("case1_production_solve_delta_fail_closed", "AC1", t)
 
-    must("ac3003_2_soft_timeout_observe", "AC2", t)
+    must("case2_soft_timeout_observe", "AC2", t)
     must("Soft / default Full-without-production_defaults", "AC2", impl)
 
     must("last_type_export_authoritative", "AC3", ixx)
     must("last_type_export_authoritative", "AC3 stash", tc)
     must("type_export_authoritative", "AC3", ev)
     must("not-authoritative", "AC3 query", _read("src/compiler/evaluator_primitives_eval.cpp"))
-    must("ac3003_3_no_stash_no_authority", "AC3", t)
+    must("case3_no_stash_no_authority", "AC3", t)
 
     must_key("schema-delta-timeout-fail-closed-wired-compat", "AC4", q)
     must_key("delta-timeout-fail-closed-total", "AC4", q)
     must("schema-delta-timeout-hard-gate-wired-compat", "AC4 lineage", q)
     must("delta_timeout_fail_closed_total", "AC4", aud)
-    must("ac3003_4_schema_and_lineage", "AC4", t)
+    must("case4_schema_and_lineage", "AC4", t)
 
-    must("ac3003_5_source_and_linter", "AC5", t)
+    must("production_solve_delta_case5_source_and_linter", "AC5", t)
     must("check_domain_misc", "AC5", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3003.cpp").is_file():
         fails.append("AC5: test_issue_3003.cpp present (forbidden #81967)")

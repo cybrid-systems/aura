@@ -52,7 +52,7 @@ static std::int64_t href(CompilerService& cs, const char* key) {
 
 // AC1: production + commit_not_ready hard → new mutate rejected
 //      at try_acquire; deny-total / commit-not-ready counter bumps.
-static void ac2630_production_commit_not_ready_rejects() {
+static void production_commit_not_ready_rejects() {
     std::println("\n--- #2630 AC1: production + commit_not_ready hard → reject ---");
     CompilerService cs;
     CHECK(href(cs, "security-schedule-mutate-admit-wired") == 1,
@@ -79,7 +79,7 @@ static void ac2630_production_commit_not_ready_rejects() {
 
 // AC2: production + deny_storm / mid_fallback_slo / posture_degraded
 //      → reject with matching force_reason.
-static void ac2630_soft_falls_through() {
+static void soft_falls_through() {
     std::println("\n--- #2630 AC2: production + force_reason → reject ---");
     // Source-cite: the gate has 4 force_reason categories
     // (commit_not_ready, deny_storm, mid_fallback_slo, posture_degraded).
@@ -104,7 +104,7 @@ static void ac2630_soft_falls_through() {
 
 // AC3: Soft / AURA_SANDBOX=off → allow + observe-only (no reject;
 //      AC3 of #2590 preserved — never denies in soft mode).
-static void ac2630_evaluate_security_schedule_called() {
+static void evaluate_security_schedule_called() {
     std::println("\n--- #2630 AC3: soft → fall through (never denies) ---");
     const auto eval_cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // The gate is gated on production_defaults_active(). Soft path
@@ -122,7 +122,7 @@ static void ac2630_evaluate_security_schedule_called() {
 
 // AC4: Zero extra work when all-clear (single pure decide path).
 //      decide_security_schedule is pure #2590 AC1.
-static void ac2630_zero_extra_work_all_clear() {
+static void zero_extra_work_all_clear() {
     std::println("\n--- #2630 AC4: zero extra work when all-clear ---");
     const auto gate_h = read_file("src/orch/security_schedule_gate.h");
     // The pure decide function must be marked [[nodiscard]] and have
@@ -153,7 +153,7 @@ static void ac2630_zero_extra_work_all_clear() {
 
 // AC5: query:security-schedule-gate last decision reflects live
 //      admission outcome (counter already in #2590 surface).
-static void ac2630_source_and_schema() {
+static void source_and_schema() {
     std::println(
         "\n--- #2630 AC5: source-cite + schema-security-schedule-mutate-admit-wired-compat ---");
     const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -183,11 +183,11 @@ static void ac2630_source_and_schema() {
 
 int run_test_security_schedule_mutate_admit() {
     std::println("=== Issue #2630: security-schedule-gate wiring into mutate admission ===");
-    ac2630_production_commit_not_ready_rejects();
-    ac2630_soft_falls_through();
-    ac2630_evaluate_security_schedule_called();
-    ac2630_zero_extra_work_all_clear();
-    ac2630_source_and_schema();
+    production_commit_not_ready_rejects();
+    soft_falls_through();
+    evaluate_security_schedule_called();
+    zero_extra_work_all_clear();
+    source_and_schema();
     std::println("\n=== #2630 Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -217,7 +217,7 @@ static void ac4_query_schema_b() {
 // AC3: zero-cost success path (single relaxed load; residual != 0 skip).
 // AC4: 2 new counters + 5 new query keys + schema-residual-defer-policy-wired-compat lineage.
 // AC5: runtime smoke — soft/clear branches + source-cite for hard.
-void ac2269_residual_defer_policy(CompilerService& cs) {
+void residual_defer_policy(CompilerService& cs) {
     std::println("\n--- AC #2269: residual defer policy (soft | clear | hard) ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto obs = read_file("src/compiler/observability_metrics.h");
@@ -328,7 +328,7 @@ void ac2269_residual_defer_policy(CompilerService& cs) {
 }
 
 // Issue #2296 AC1-AC5: Phase-5 residual Clear + multi-eval orphan window.
-void ac2296_multi_eval_residual_clear(CompilerService& cs) {
+void multi_eval_residual_clear(CompilerService& cs) {
     std::println("\n--- AC #2296: multi-eval residual Clear + steal orphan harden ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto gh = read_file("src/core/gc_hooks.h");
@@ -521,7 +521,7 @@ void ac2296_multi_eval_residual_clear(CompilerService& cs) {
 // residual defer armed after outermost exit or steal-complete → permanent
 // GC starvation. Soft observe; production Clear force-clears.
 
-static void ac2846_1_success_clear_drains_residual() {
+static void case1_success_clear_drains_residual() {
     std::println("\n--- #2846 AC1: outermost success Clear drains residual ---");
     drain_known_defer();
     ::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -556,7 +556,7 @@ static void ac2846_1_success_clear_drains_residual() {
     drain_known_defer();
 }
 
-static void ac2846_2_soft_observes_after_exit() {
+static void case2_soft_observes_after_exit() {
     std::println("\n--- #2846 AC2: Soft observe — no clear, no detection bump (#2931) ---");
     drain_known_defer();
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
@@ -586,7 +586,7 @@ static void ac2846_2_soft_observes_after_exit() {
     drain_known_defer();
 }
 
-static void ac2846_3_failure_exit_clears_under_production() {
+static void case3_failure_exit_clears_under_production() {
     std::println("\n--- #2846 AC3: outermost failure Clear drains residual ---");
     drain_known_defer();
     ::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -611,7 +611,7 @@ static void ac2846_3_failure_exit_clears_under_production() {
     drain_known_defer();
 }
 
-static void ac2846_4_helper_and_steal_source() {
+static void case4_helper_and_steal_source() {
     std::println("\n--- #2846 AC4: close_residual helper + steal-complete wire ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -649,7 +649,7 @@ static void ac2846_4_helper_and_steal_source() {
     drain_known_defer();
 }
 
-static void ac2846_5_source_linter_query() {
+static void case5_source_linter_query() {
     std::println("\n--- #2846 AC5: query + linter + no docs/design ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto obs = read_file("src/compiler/observability_metrics.h");
@@ -664,16 +664,16 @@ static void ac2846_5_source_linter_query() {
     CHECK(q.find("signature-close-residual-defer-after-exit-wired-compat") != std::string::npos,
           "AC5: signature-close-residual-defer-after-exit-wired-compat");
     CHECK(q.find("residual-defer-after-exit-wired") != std::string::npos, "AC5: wired sentinel");
-    CHECK(t.find("ac2846_1_success_clear_drains_residual") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2846_2_soft_observes_after_exit") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2846_3_failure_exit_clears_under_production") != std::string::npos,
+    CHECK(t.find("case1_success_clear_drains_residual") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_soft_observes_after_exit") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_failure_exit_clears_under_production") != std::string::npos,
           "AC5: AC3 test");
-    CHECK(t.find("ac2846_4_helper_and_steal_source") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case4_helper_and_steal_source") != std::string::npos, "AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2846") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_residual_defer_after_exit_2846") != std::string::npos,
           "AC5: build.py wires linter");
-    CHECK(t.find("ac2269_residual_defer_policy") != std::string::npos, "AC5: #2269 preserved");
-    CHECK(t.find("ac2296_multi_eval_residual_clear") != std::string::npos, "AC5: #2296 preserved");
+    CHECK(t.find("residual_defer_policy") != std::string::npos, "AC5: #2269 preserved");
+    CHECK(t.find("multi_eval_residual_clear") != std::string::npos, "AC5: #2296 preserved");
     CHECK(read_file("docs/design/2846-residual-defer-after-exit.md").empty(),
           "AC5: no docs/design/2846-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_2846.cpp").empty(),
@@ -681,7 +681,7 @@ static void ac2846_5_source_linter_query() {
 }
 
 // ── Issue #2975: outermost-exit residual + pin_contract hard gate ──
-static void ac2975_1_happy_path_zero_cost() {
+static void case1_happy_path_zero_cost() {
     std::println("\n--- #2975 AC1/AC3: happy path single load, no fail ---");
     using aura::gc_hooks::gate_outermost_exit_residual_and_pin;
     using aura::gc_hooks::kOutermostExitResidualPinGateIssue;
@@ -706,7 +706,7 @@ static void ac2975_1_happy_path_zero_cost() {
           "AC3: no residual-after-exit work");
 }
 
-static void ac2975_2_soft_observe_no_fail() {
+static void case2_soft_observe_no_fail() {
     std::println("\n--- #2975 AC2: Soft observe-only — no clear, no fail ---");
     using aura::gc_hooks::gate_outermost_exit_residual_and_pin;
     drain_known_defer();
@@ -730,7 +730,7 @@ static void ac2975_2_soft_observe_no_fail() {
     drain_known_defer();
 }
 
-static void ac2975_3_production_pin_fail_closed() {
+static void case3_production_pin_fail_closed() {
     std::println("\n--- #2975 AC1: production pin/incomplete fail-closed ---");
     using aura::gc_hooks::gate_outermost_exit_residual_and_pin;
     using aura::gc_hooks::OutermostExitForceReason;
@@ -766,7 +766,7 @@ static void ac2975_3_production_pin_fail_closed() {
           "AC1: force-reason=incomplete");
 }
 
-static void ac2975_4_steal_shares_leftover_predicate() {
+static void case4_steal_shares_leftover_predicate() {
     std::println("\n--- #2975 AC4: steal-complete shares residual leftover predicate ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto mut = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -789,7 +789,7 @@ static void ac2975_4_steal_shares_leftover_predicate() {
     drain_known_defer();
 }
 
-static void ac2975_5_additive_metrics() {
+static void case5_additive_metrics() {
     std::println("\n--- #2975 AC5: additive hard-fail / pin-fail keys; Soft total preserved ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto obs = read_file("src/compiler/observability_metrics.h");
@@ -807,24 +807,24 @@ static void ac2975_5_additive_metrics() {
           "AC5: Soft residual-after-exit-total preserved");
 }
 
-static void ac2975_6_tests_linter_chaos() {
+static void case6_tests_linter_chaos() {
     std::println("\n--- #2975 AC6: extend existing suite + linter + chaos + no design ---");
     const auto t = read_file("tests/compiler/test_residual_gc_defer_assert.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/manifests/core.json");
     const auto chaos = read_file("tests/serve/test_chaos_steal_mutation_gc.cpp");
-    CHECK(t.find("ac2975_1_happy_path_zero_cost") != std::string::npos, "AC6: AC1/AC3 test");
-    CHECK(t.find("ac2975_2_soft_observe_no_fail") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2975_3_production_pin_fail_closed") != std::string::npos, "AC6: AC1 pin test");
-    CHECK(t.find("ac2975_4_steal_shares_leftover_predicate") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2975_5_additive_metrics") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case1_happy_path_zero_cost") != std::string::npos, "AC6: AC1/AC3 test");
+    CHECK(t.find("case2_soft_observe_no_fail") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_production_pin_fail_closed") != std::string::npos, "AC6: AC1 pin test");
+    CHECK(t.find("case4_steal_shares_leftover_predicate") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_additive_metrics") != std::string::npos, "AC6: AC5 test");
     CHECK(!lint.empty() && lint.find("2975") != std::string::npos, "AC6: linter present");
     CHECK(build.find("check_outermost_exit_residual_pin_2975") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(chaos.find("2975") != std::string::npos, "AC6: chaos soak cites #2975");
     CHECK(chaos.find("pin_contract_fail_on_exit") != std::string::npos,
           "AC6: chaos checks pin-contract-fail-on-exit");
-    CHECK(t.find("ac2846_3_failure_exit_clears_under_production") != std::string::npos,
+    CHECK(t.find("case3_failure_exit_clears_under_production") != std::string::npos,
           "AC6: intentional partial / failure path still present");
     CHECK(read_file("docs/design/2975-outermost-exit-residual-pin.md").empty(),
           "AC6: no docs/design/2975-* per #1655");
@@ -844,29 +844,29 @@ int run_test_residual_gc_defer_assert() {
     std::println("\n=== AC #2269: production-default residual defer policy ===");
     {
         CompilerService cs;
-        ac2269_residual_defer_policy(cs);
+        residual_defer_policy(cs);
     }
 
     std::println("\n=== AC #2296: multi-eval residual Clear + steal orphan harden ===");
     {
         CompilerService cs;
-        ac2296_multi_eval_residual_clear(cs);
+        multi_eval_residual_clear(cs);
     }
 
     std::println("\n=== Issue #2846: residual-defer-after-exit closed loop ===");
-    ac2846_1_success_clear_drains_residual();
-    ac2846_2_soft_observes_after_exit();
-    ac2846_3_failure_exit_clears_under_production();
-    ac2846_4_helper_and_steal_source();
-    ac2846_5_source_linter_query();
+    case1_success_clear_drains_residual();
+    case2_soft_observes_after_exit();
+    case3_failure_exit_clears_under_production();
+    case4_helper_and_steal_source();
+    case5_source_linter_query();
 
     std::println("\n=== Issue #2975: outermost-exit residual + pin_contract hard gate ===");
-    ac2975_1_happy_path_zero_cost();
-    ac2975_2_soft_observe_no_fail();
-    ac2975_3_production_pin_fail_closed();
-    ac2975_4_steal_shares_leftover_predicate();
-    ac2975_5_additive_metrics();
-    ac2975_6_tests_linter_chaos();
+    case1_happy_path_zero_cost();
+    case2_soft_observe_no_fail();
+    case3_production_pin_fail_closed();
+    case4_steal_shares_leftover_predicate();
+    case5_additive_metrics();
+    case6_tests_linter_chaos();
 
     std::println("\n=== test_residual_gc_defer_assert: {} passed, {} failed ===", g_passed,
                  g_failed);

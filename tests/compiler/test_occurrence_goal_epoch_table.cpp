@@ -463,7 +463,7 @@ static void ac10_gradual_dynamic_no_drift() {
 }
 
 // ── Issue #2698 AC1+AC2: stability epoch advances only on persist/prune/fence ──
-static void ac2698_1_stability_epoch_fence() {
+static void case1_stability_epoch_fence() {
     std::println("\n--- #2698 AC1: explicit fence bumps stability epoch ---");
     clear_occurrence_stability_epoch_for_test();
     CHECK(occurrence_stability_epoch_v_read() == 0, "AC1: stability epoch starts at 0");
@@ -480,7 +480,7 @@ static void ac2698_1_stability_epoch_fence() {
 // (Decoupled by design — stability only advances on persist/prune/fence.)
 // Source-cite verifies the counters live in typed_mutation_audit.h
 // (independent from cache_epoch atomics in service.ixx).
-static void ac2698_3_decoupled_from_cache_epoch() {
+static void case3_decoupled_from_cache_epoch() {
     std::println("\n--- #2698 AC3: decoupled from cache_epoch ---");
     const auto hdr = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -494,7 +494,7 @@ static void ac2698_3_decoupled_from_cache_epoch() {
 }
 
 // ── Issue #2698 AC4: empty goals path → no advance / zero cost ──
-static void ac2698_4_empty_zero_cost() {
+static void case4_empty_zero_cost() {
     std::println("\n--- #2698 AC4: empty goals → zero cost ---");
     clear_occurrence_stability_epoch_for_test();
     const auto before = occurrence_stability_epoch_v_read();
@@ -505,7 +505,7 @@ static void ac2698_4_empty_zero_cost() {
 }
 
 // ── Issue #2698 AC5: source-cite + linter ──
-static void ac2698_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #2698 AC5: additive query + source-cite ---");
     const auto hdr = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -544,15 +544,14 @@ static void ac2698_5_source_and_linter() {
     CHECK(q.find("schema-type-linear-commit-proof-audit-mid-compat") != std::string::npos,
           "AC5: schema-type-linear-commit-proof-audit-mid-compat preserved");
 
-    CHECK(t.find("ac2698_1_stability_epoch_fence") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2698_3_decoupled_from_cache_epoch") != std::string::npos,
-          "AC5: AC3 test present");
-    CHECK(t.find("ac2698_4_empty_zero_cost") != std::string::npos, "AC5: AC4 test present");
-    CHECK(t.find("ac2698_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case1_stability_epoch_fence") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("case3_decoupled_from_cache_epoch") != std::string::npos, "AC5: AC3 test present");
+    CHECK(t.find("case4_empty_zero_cost") != std::string::npos, "AC5: AC4 test present");
+    CHECK(t.find("case5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
 }
 
 // ── Issue #2698 AC6: no docs/design/ per #1655 ──
-static void ac2698_6_no_docs_design() {
+static void empty_zero_cost_case6_no_docs_design() {
     std::println("\n--- #2698 AC6: no docs/design/2698-* per #1655 ---");
     const std::string design_path = "docs/design/2698-";
     CHECK(read_file((design_path + "stability-epoch.md").c_str()).empty(),
@@ -560,7 +559,7 @@ static void ac2698_6_no_docs_design() {
 }
 
 // ── Issue #2696 AC1+AC2: live goal set queryable (aggregate counters for first ship) ──
-static void ac2696_1_live_count_queryable() {
+static void case1_live_count_queryable() {
     std::println("\n--- #2696 AC1+AC2: live OccurrenceGoal count + cap ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -573,7 +572,7 @@ static void ac2696_1_live_count_queryable() {
 }
 
 // ── Issue #2696 AC3: cap truncates with counter ──
-static void ac2696_2_cap_truncation_counter() {
+static void case2_cap_truncation_counter() {
     std::println("\n--- #2696 AC3: cap truncates with counter ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -582,7 +581,7 @@ static void ac2696_2_cap_truncation_counter() {
 }
 
 // ── Issue #2696 AC4: empty goals → zero cost ──
-static void ac2696_3_empty_zero_cost() {
+static void empty_zero_cost_case3_empty_zero_cost() {
     std::println("\n--- #2696 AC4: empty goals → zero cost ---");
     // Schema sentinel + wired flag present regardless of table state.
     CompilerService cs;
@@ -594,7 +593,7 @@ static void ac2696_3_empty_zero_cost() {
 }
 
 // ── Issue #2696 AC5: source-cite + extend occurrence goal suite per #81967 ──
-static void ac2696_4_source_and_query() {
+static void case4_source_and_query() {
     std::println("\n--- #2696 AC5: additive query keys + source-cite ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("query:occurrence-goals-live") != std::string::npos,
@@ -631,7 +630,7 @@ static void ac2696_4_source_and_query() {
 }
 
 // ── Issue #2696 AC6: no docs/design/ per #1655 ──
-static void ac2696_5_no_docs_design() {
+static void case5_no_docs_design() {
     std::println("\n--- #2696 AC6: no docs/design/2696-* per #1655 ---");
     const std::string design_path = "docs/design/2696-";
     CHECK(read_file((design_path + "live-goals-query.md").c_str()).empty(),
@@ -646,7 +645,7 @@ static void ac2696_5_no_docs_design() {
 // query hash (zero on no goals since CompilerService.eval does not
 // trigger occurrence-narrow on bare arithmetic — that path is exercised
 // by the multi-round mark_touched_on_delta ACs above, not here).
-static void ac2718_1_rows_queryable() {
+static void case1_rows_queryable() {
     std::println("\n--- #2718 AC1: rows queryable, 5 fields per row ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("occurrence-goals-live-rows-count") != std::string::npos,
@@ -686,7 +685,7 @@ static void ac2718_1_rows_queryable() {
 // rows_to_emit (capped at `cap`) and rows_truncated (set on cap hit).
 // cap == 0 disables dump entirely (rows_to_emit stays 0). Same env var
 // AURA_OCCURRENCE_GOAL_QUERY_CAP as #2696 — no new env contract.
-static void ac2718_2_cap_truncation() {
+static void case2_cap_truncation() {
     std::println("\n--- #2718 AC2: cap hit → rows ≤ cap + truncated ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("AURA_OCCURRENCE_GOAL_QUERY_CAP") != std::string::npos,
@@ -713,7 +712,7 @@ static void ac2718_2_cap_truncation() {
 // == 0, rows_to_emit == 0, the for-loop body is never entered. No
 // per-row keys are emitted (only summary + sentinels). End-to-end
 // confirms rows-count == 0 and no per-row keys reach the live hash.
-static void ac2718_3_empty_zero_cost() {
+static void case3_empty_zero_cost() {
     std::println("\n--- #2718 AC3: empty goals → zero cost ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -738,7 +737,7 @@ static void ac2718_3_empty_zero_cost() {
 // const std::vector<OccurrenceGoal>&). Agents still go through
 // note_occurrence_goal / solve paths to mutate. occurrence_goals_
 // itself is private (not exported as a writable ref).
-static void ac2718_4_read_only() {
+static void case4_read_only() {
     std::println("\n--- #2718 AC4: read-only ---");
     const auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("occurrence_goals_for_test()") != std::string::npos,
@@ -765,7 +764,7 @@ static void ac2718_4_read_only() {
 // ── Issue #2718 AC5: additive — #2696 keys preserved. All original
 // count/total/truncated/wired/schema-occurrence-goals-live-wired-compat/signature-occurrence-goals-live-wired-compat
 // keys still emitted; new #2718 keys are a strict superset.
-static void ac2718_5_additive() {
+static void case5_additive() {
     std::println("\n--- #2718 AC5: additive (#2696 preserved) ---");
     const auto q = ::aura::test::aura_query_prims_source();
     // #2696 keys still emitted (before the #2718 block).
@@ -812,7 +811,7 @@ static void ac2718_5_additive() {
 // ── Issue #2718 AC6: no docs/design/ per #1655 + linter source-cite.
 // Design rationale lives in the close comment on the GitHub issue
 // (no agent-readable doc).
-static void ac2718_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- #2718 AC6: no docs/design/2718-* per #1655 ---");
     const std::string design_path = "docs/design/2718-";
     CHECK(read_file((design_path + "row-dump.md").c_str()).empty(),
@@ -827,7 +826,7 @@ static void ac2718_6_no_docs_design() {
 // preferred_mid == session mid used to skip every row. The restamp
 // (production/Full only) rewrites non-zero source ids to the session mid
 // inside maybe_persist_occurrence_snapshot.
-static void ac4533_restamp_persist_mid() {
+static void restamp_persist_mid() {
     std::println("\n--- AC4533: restamp occurrence goals to the session mid ---");
     UnitCs u;
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -877,7 +876,7 @@ static void ac4533_restamp_persist_mid() {
 // hit-miss totals / schema-issue-1617), while the proof-face keys pinned
 // hardcoded greens. The handler now plans the capacity (static + 5 x
 // query cap) and the proof-face keys publish the stamped face.
-static void ac4534_capacity_and_proof_face() {
+static void capacity_and_proof_face() {
     std::println("\n--- AC4534: fidelity capacity + proof face under goal pressure ---");
     CompilerService cs;
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -888,9 +887,9 @@ static void ac4534_capacity_and_proof_face() {
     CHECK(cs.eval("(eval-current)").has_value(), "4534: eval-current");
     // Issue #4105: plant one OccurrenceGoal per predicate id onto the live
     // commit CS — 55 x 5 row keys cross the old table.
-    std::vector<std::uint32_t> preds4534(55);
-    std::iota(preds4534.begin(), preds4534.end(), 1u);
-    CHECK(cs.evaluator().plant_commit_occurrence_preds_for_test(preds4534) == 55,
+    std::vector<std::uint32_t> preds(55);
+    std::iota(preds.begin(), preds.end(), 1u);
+    CHECK(cs.evaluator().plant_commit_occurrence_preds_for_test(preds) == 55,
           "4534: 55 goals planted on the commit cs");
 
     // Tail keys must survive the row dump (they sit after it in the
@@ -934,23 +933,23 @@ int run_test_occurrence_goal_epoch_table() {
     ac8_counter_initialized();
     ac9_schema_sentinels();
     ac10_gradual_dynamic_no_drift();
-    ac4533_restamp_persist_mid();
-    ac4534_capacity_and_proof_face();
+    restamp_persist_mid();
+    capacity_and_proof_face();
 
     std::println("\n=== Issue #2696: query:occurrence-goals-live (Agent-visible live goals) ===");
-    ac2696_1_live_count_queryable();
-    ac2696_2_cap_truncation_counter();
-    ac2696_3_empty_zero_cost();
-    ac2696_4_source_and_query();
-    ac2696_5_no_docs_design();
+    case1_live_count_queryable();
+    case2_cap_truncation_counter();
+    empty_zero_cost_case3_empty_zero_cost();
+    case4_source_and_query();
+    case5_no_docs_design();
 
     std::println("\n=== Issue #2718: capped row dump (var/refined/pred/mid/epoch) ===");
-    ac2718_1_rows_queryable();
-    ac2718_2_cap_truncation();
-    ac2718_3_empty_zero_cost();
-    ac2718_4_read_only();
-    ac2718_5_additive();
-    ac2718_6_no_docs_design();
+    case1_rows_queryable();
+    case2_cap_truncation();
+    case3_empty_zero_cost();
+    case4_read_only();
+    case5_additive();
+    case6_no_docs_design();
 
     std::println("\n=== Results: passed={} failed={} ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

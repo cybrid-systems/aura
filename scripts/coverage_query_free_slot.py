@@ -149,12 +149,12 @@ def main() -> int:
 
     # ── AC7: test home + registry ──
     for fn in (
-        "test_ac4162_1_prod_filter_skips_ghost_define",
-        "test_ac4162_2_prod_calls_skip_ghost_call",
-        "test_ac4162_3_prod_node_type_skips_ghost_define",
-        "test_ac4162_4_prod_defines_by_marker_skips_ghost",
-        "test_ac4162_5_stamp_and_export_refuse_tombstone",
-        "test_ac4162_6_source_cite",
+        "test_1_prod_filter_skips_ghost_define",
+        "test_2_prod_calls_skip_ghost_call",
+        "test_3_prod_node_type_skips_ghost_define",
+        "test_4_prod_defines_by_marker_skips_ghost",
+        "test_5_stamp_and_export_refuse_tombstone",
+        "test_6_source_cite",
     ):
         must(f"void {fn}()" in tst, f"AC7: {fn} defined")
         must(f"{fn}();" in tst, f"AC7: {fn} dispatched")

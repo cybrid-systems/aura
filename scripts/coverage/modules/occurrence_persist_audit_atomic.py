@@ -72,9 +72,9 @@ def main() -> int:
         or not (persist_pos < stamp_pos < ens_pos < grant_pos)
     ):
         fails.append("AC1: order must be persist → stamp → ensure → grant")
-    must("ac3004_1_authority_after_persist", "AC1", test)
+    must("case1_authority_after_persist", "AC1", test)
 
-    must("ac3004_2_soft_no_durable", "AC2", test)
+    must("case2_soft_no_durable", "AC2", test)
     must("Soft / env=0", "AC2", mb)
 
     must("discard_provisional_occurrence_goals", "AC3", impl)
@@ -82,15 +82,15 @@ def main() -> int:
     must("discard_provisional_occurrence_snapshot", "AC3 dtor", mb)
     must("clear_type_export_authority", "AC3 dtor", mb)
     must("outermost && !success", "AC3", mb)
-    must("ac3004_3_discard_provisional_on_fail", "AC3", test)
+    must("case3_discard_provisional_on_fail", "AC3", test)
 
     must_key("schema-aura-compiler-typed-audit-k-occurrence-persist-audit-atomic", "AC4", q)
     must_key("occurrence-persist-audit-atomic-wired", "AC4", q)
     must("schema-aura-compiler-typed-audit-k-occurrence-commit-snapshot", "AC4 lineage", q)
     must("linear_fast_path_ok", "AC4 #2964", tma)
-    must("ac3004_4_schema_and_lineage", "AC4", test)
+    must("case4_schema_and_lineage", "AC4", test)
 
-    must("ac3004_5_source_and_linter", "AC5", test)
+    must("authority_after_persist_case5_source_and_linter", "AC5", test)
     must("check_domain_core", "AC5", wired_text)
     must("in-flight", "AC5 query", _read("src/compiler/evaluator_primitives_eval.cpp"))
     if (ROOT / "tests" / "compiler" / "test_issue_3004.cpp").is_file():

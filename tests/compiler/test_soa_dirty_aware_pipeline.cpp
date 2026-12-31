@@ -134,7 +134,7 @@ static std::int64_t href_q(aura::compiler::CompilerService& cs, std::string_view
 // Issue #3583 route A: AOT emit / production incremental pack never
 // runs cross-function InlinePass, so inline-caller native cannot go
 // silent-stale (table remap / dual-fresh stay sufficient).
-static void ac3583_1_dual_eval_callee_mutate_not_stale() {
+static void case1_dual_eval_callee_mutate_not_stale() {
     std::println("\n--- #3583 AC1: dual-eval soak mutate inlined callee, caller not stale ---");
     using aura::compiler::CompilerService;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -171,7 +171,7 @@ static void ac3583_1_dual_eval_callee_mutate_not_stale() {
     apply_dev_audit_defaults();
 }
 
-static void ac3583_1b_aot_emit_has_no_inline_pass() {
+static void case1b_aot_emit_has_no_inline_pass() {
     std::println("\n--- #3583 AC1: AOT emit / production pack has no InlinePass ---");
     const auto impls = read_file("src/compiler/pass_impls.ixx");
     const auto core = read_file("src/compiler/pass_pipeline_core.ixx");
@@ -212,7 +212,7 @@ static void ac3583_1b_aot_emit_has_no_inline_pass() {
           "3583 AC1: aura_jit_bridge.cpp has no InlinePass");
 }
 
-static void ac3583_2_reuse_existing_counters() {
+static void case2_reuse_existing_counters() {
     std::println("\n--- #3583 AC2: reuse existing reemit counters; no new query key ---");
     using aura::compiler::CompilerService;
     CompilerService cs;
@@ -232,7 +232,7 @@ static void ac3583_2_reuse_existing_counters() {
     CHECK(q.find("schema-3583") == std::string::npos, "3583 AC2: no schema-3583");
 }
 
-static void ac3583_3_soft_zero_cost() {
+static void case3_soft_zero_cost() {
     std::println("\n--- #3583 AC3: Soft/Off zero-cost; ring push production-gated ---");
     using aura::compiler::CompilerService;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -256,12 +256,12 @@ static void ac3583_3_soft_zero_cost() {
           "3583 AC3: existing ring push (no new Soft path)");
 }
 
-static void ac3583_4_no_invent_no_mangle() {
+static void case4_no_invent_no_mangle() {
     std::println("\n--- #3583 AC4: no invent; no mangle/epoch/remount redo ---");
     const auto t = read_file("tests/compiler/test_soa_dirty_aware_pipeline.cpp");
-    CHECK(t.find("ac3583_1_dual_eval_callee_mutate_not_stale") != std::string::npos,
+    CHECK(t.find("case1_dual_eval_callee_mutate_not_stale") != std::string::npos,
           "3583 AC4: soak present");
-    CHECK(t.find("ac3583_1b_aot_emit_has_no_inline_pass") != std::string::npos,
+    CHECK(t.find("case1b_aot_emit_has_no_inline_pass") != std::string::npos,
           "3583 AC4: route-A cite present");
     CHECK(!file_exists_cwd_g("tests/compiler/test_issue_3583.cpp"),
           "3583 AC4: no test_issue_3583.cpp");
@@ -294,7 +294,7 @@ static IRModuleV2 make_multi_dirty_mod(std::uint32_t block_count) {
     return mod;
 }
 
-static void ac4927_1_no_per_dirty_block_scratch_alloc() {
+static void case1_no_per_dirty_block_scratch_alloc() {
     std::println("\n--- #4927 AC1: dirty-block count does not add AoS scratch allocs ---");
     auto run_once = [](std::uint32_t blocks) -> std::uint64_t {
         auto mod = make_multi_dirty_mod(blocks);
@@ -1150,13 +1150,13 @@ int run_test_soa_dirty_aware_pipeline() {
         }
     }
 
-    ac3583_1_dual_eval_callee_mutate_not_stale();
-    ac3583_1b_aot_emit_has_no_inline_pass();
-    ac3583_2_reuse_existing_counters();
-    ac3583_3_soft_zero_cost();
-    ac3583_4_no_invent_no_mangle();
+    case1_dual_eval_callee_mutate_not_stale();
+    case1b_aot_emit_has_no_inline_pass();
+    case2_reuse_existing_counters();
+    case3_soft_zero_cost();
+    case4_no_invent_no_mangle();
 
-    ac4927_1_no_per_dirty_block_scratch_alloc();
+    case1_no_per_dirty_block_scratch_alloc();
 
     std::println("\n=== #2143/#2907/#3488/#3502/#3583/#3689/#3701/#3822/#4007/#4516/#4927 results: "
                  "{} passed, {} failed ===",

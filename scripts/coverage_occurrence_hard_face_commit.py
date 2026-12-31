@@ -134,12 +134,12 @@ def main() -> int:
     must_key("schema-after-fence-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
-    must("ac2716_1_production_hard_reject_on_face_hit", "AC6", t)
-    must("ac2716_2_soft_counter_only", "AC6", t)
-    must("ac2716_3_quiet_path_zero_cost", "AC6", t)
-    must("ac2716_4_additive_no_regression", "AC6", t)
-    must("ac2716_5_query_keys_added", "AC6", t)
-    must("ac2716_6_source_and_linter", "AC6", t)
+    must("case1_production_hard_reject_on_face_hit", "AC6", t)
+    must("case2_soft_counter_only", "AC6", t)
+    must("case3_quiet_path_zero_cost", "AC6", t)
+    must("case4_additive_no_regression", "AC6", t)
+    must("case5_query_keys_added", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_misc", "AC6", wired_text)
     if _read("docs/design/2716-occurrence-hard-face-commit.md"):
         fails.append("AC6: docs/design/2716-* exists (forbidden per #1655)")

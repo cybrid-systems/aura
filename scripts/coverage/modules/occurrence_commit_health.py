@@ -54,16 +54,16 @@ def main() -> int:
 
     must("struct OccurrenceCommitHealth", "AC1", ixx)
     must("evaluate_occurrence_commit_health", "AC1", ixx)
-    must("ac2995_1_soft_empty_pure_loads", "AC1", persist)
+    must("case1_soft_empty_pure_loads", "AC1", persist)
 
     must("ensure_occurrence_commit_or_recover", "AC2", ixx)
     must("try_occurrence_hard_face_full_solve_recover", "AC2", ixx)
-    must("ac2995_2_production_face_one_shot_recover", "AC2", persist)
+    must("case2_production_face_one_shot_recover", "AC2", persist)
     # No second recover solver — ensure must call the existing trampoline.
     if ixx.count("try_occurrence_hard_face_full_solve_recover") < 2:
         fails.append("AC2: ensure must call existing try_occurrence_hard_face_full_solve_recover")
 
-    must("ac2995_3_recover_fail_keeps_reject", "AC3", health)
+    must("case3_recover_fail_keeps_reject", "AC3", health)
     must("force_reason", "AC3", health)
 
     must("maybe_persist_occurrence_snapshot", "AC4", mb)
@@ -73,7 +73,7 @@ def main() -> int:
     ens_pos = mb.find("ensure_occurrence_commit_or_recover", stamp_pos if stamp_pos >= 0 else 0)
     if persist_pos < 0 or stamp_pos < 0 or ens_pos < 0 or not (persist_pos < stamp_pos < ens_pos):
         fails.append("AC4: outermost order must be persist → #2938 stamp → #2995 ensure")
-    must("ac2995_4_fingerprint_after_persist", "AC4", persist)
+    must("case4_fingerprint_after_persist", "AC4", persist)
     must("#2938", "AC4 comment", mb)
 
     reh = ixx.find("rehydrate_occurrence_from_persist")
@@ -81,7 +81,7 @@ def main() -> int:
     if reh < 0 or ens < 0 or reh >= ens:
         fails.append("AC5: fence ensure must follow #2910 rehydrate")
     must("#2910", "AC5 order comment", ixx)
-    must("ac2995_5_fence_same_ensure", "AC5", persist)
+    must("case5_fence_same_ensure", "AC5", persist)
 
     must_key("schema-aura-compiler-typed-audit-k-occurrence-commit-health", "AC6", q)
     must_key("occurrence-commit-health-faces", "AC6", q)
@@ -90,10 +90,10 @@ def main() -> int:
     must_key("occurrence-commit-health-needs-recover", "AC6", q)
     must_key("occurrence-commit-health-recovered-ok", "AC6", q)
     must("kOccurrenceCommitHealthIssue", "AC6", tma)
-    must("ac2995_6_query_keys", "AC6", persist)
-    must("ac2995_6_health_query_keys", "AC6", health)
+    must("case6_query_keys", "AC6", persist)
+    must("case6_health_query_keys", "AC6", health)
 
-    must("ac2995_7_source_cite", "AC7", persist)
+    must("case7_source_cite", "AC7", persist)
     must("check_domain_observability", "AC7", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2995.cpp").is_file():
         fails.append("AC7: test_issue_2995.cpp present (forbidden #81967)")

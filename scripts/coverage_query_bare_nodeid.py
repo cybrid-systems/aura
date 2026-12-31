@@ -159,19 +159,19 @@ def main() -> int:
     # ── AC5: wiring + test extension + no invented files ─────────────────
     must("check_domain_observability", "AC5 run_checks.py wires the linter", wired_text)
     must("check_domain_observability.py", "AC5 root allowlist carries the linter", allow)
-    must("test_ac4088_1_prod_list_exits_schema2", "AC5 runtime AC1 present", test)
-    must("test_ac4088_2_prod_dirty_subtree_stale_ref", "AC5 runtime AC2 present", test)
-    must("test_ac4088_3_soft_list_exits_bare", "AC5 runtime AC3 present", test)
-    must("test_ac4088_4_soft_dirty_subtree_int_ok", "AC5 runtime AC4 present", test)
-    must("test_ac4088_5_soft_reflect_member_pair", "AC5 runtime AC5 present", test)
-    must("test_ac4088_6_source_cite", "AC5 source-cite AC present", test)
+    must("test_1_prod_list_exits_schema2", "AC5 runtime AC1 present", test)
+    must("test_2_prod_dirty_subtree_stale_ref", "AC5 runtime AC2 present", test)
+    must("test_3_soft_list_exits_bare", "AC5 runtime AC3 present", test)
+    must("test_4_soft_dirty_subtree_int_ok", "AC5 runtime AC4 present", test)
+    must("test_5_soft_reflect_member_pair", "AC5 runtime AC5 present", test)
+    must("expect_true_test_ac_6_source_cite", "AC5 source-cite AC present", test)
     for fn in (
-        "test_ac4088_1_prod_list_exits_schema2",
-        "test_ac4088_2_prod_dirty_subtree_stale_ref",
-        "test_ac4088_3_soft_list_exits_bare",
-        "test_ac4088_4_soft_dirty_subtree_int_ok",
-        "test_ac4088_5_soft_reflect_member_pair",
-        "test_ac4088_6_source_cite",
+        "test_1_prod_list_exits_schema2",
+        "test_2_prod_dirty_subtree_stale_ref",
+        "test_3_soft_list_exits_bare",
+        "test_4_soft_dirty_subtree_int_ok",
+        "test_5_soft_reflect_member_pair",
+        "expect_true_test_ac_6_source_cite",
     ):
         main_tail = test[test.find("int main() {") :] if "int main() {" in test else ""
         must(f"{fn}();", f"AC5 {fn} dispatched from main", main_tail)

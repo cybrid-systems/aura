@@ -463,7 +463,7 @@ static void ac11_next_id_unique_concurrent() {
 // reverse of the canonical closures_shards_ -> env_frame_shards_ order and
 // TSan reported a lock-order-inversion cycle against
 // stamp_closure_bridge_epoch / scan_live_closures_for_linear_captures.
-static void ac6001_probe_scope_releases_env_before_audit() {
+static void probe_scope_releases_env_before_audit() {
     std::println("\n--- #6001 AC1: probe env locks released before root audit ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -491,7 +491,7 @@ static void ac6001_probe_scope_releases_env_before_audit() {
     CHECK(true, "#6001 AC1: enforce(false) completed");
 }
 
-static void ac6001_compact_empty_tail_releases_env_before_audit() {
+static void compact_empty_tail_releases_env_before_audit() {
     std::println("\n--- #6001 AC2: compact empty tail unlocks env before audit ---");
     // Source face: the empty compact branch must unlock ef_barrier and
     // env_lock before run_linear_gc_root_audit collects closures.
@@ -527,7 +527,7 @@ static void ac6001_compact_empty_tail_releases_env_before_audit() {
     CHECK(true, "#6001 AC2: empty compact completed");
 }
 
-static void ac6001_concurrent_lambda_boundary_gc() {
+static void concurrent_lambda_boundary_gc() {
     std::println("\n--- #6001 AC3: concurrent lambda/define + boundary + GC stress ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -586,9 +586,9 @@ int main() {
     ac10_compact_after_truncate_no_recursion();
     ac9_source_cite();
     ac11_next_id_unique_concurrent();
-    ac6001_probe_scope_releases_env_before_audit();
-    ac6001_compact_empty_tail_releases_env_before_audit();
-    ac6001_concurrent_lambda_boundary_gc();
+    probe_scope_releases_env_before_audit();
+    compact_empty_tail_releases_env_before_audit();
+    concurrent_lambda_boundary_gc();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

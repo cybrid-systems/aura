@@ -206,7 +206,7 @@ static void ac5_source_cite() {
 // cites value_tags.h for the AURA_CONTRACTS_OBSERVE guard around the
 // fetch_add on value_tag_hot_path_total. Closes the residual atomic that
 // #2616 left on the *allowed* as_* surface.
-void ac3391_note_zero_overhead() {
+void note_zero_overhead() {
     std::println(
         "\n--- #3391 AC1: note_value_tag_hot_path() body has AURA_CONTRACTS_OBSERVE guard ---");
     std::ifstream f("src/compiler/value_tags.h");
@@ -245,7 +245,7 @@ void ac3391_note_zero_overhead() {
 
 // Issue #3391 AC3: #2616 ban gate must still fire if classify_eval_value_tag
 // appears on eval/IR/apply hot paths — do not weaken the existing gate.
-void ac3391_ban_gate_still_wired() {
+void ban_gate_still_wired() {
     std::println("\n--- #3391 AC3: #2616 ban gate still wired (do-not-weaken) ---");
     std::ifstream f_gate("scripts/coverage/modules/value_tag_hotpath_ban.py");
     std::string gate((std::istreambuf_iterator<char>(f_gate)), std::istreambuf_iterator<char>());
@@ -269,7 +269,7 @@ void ac3391_ban_gate_still_wired() {
 
 // Issue #3391 AC4/AC5: query:value-dispatch-stats stays Agent-visible;
 // no test_issue_3391.cpp, no docs/design/3391-* (per AC5 no-invent).
-void ac3391_no_invent() {
+void no_invent() {
     std::println(
         "\n--- #3391 AC4/AC5: query:value-dispatch-stats wired; no design / test_issue ---");
     std::ifstream f_obs("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -303,9 +303,9 @@ int run_test_value_tag_hotpath_ban() {
     ac3_cold_agent_stats();
     ac4_no_atomic_in_is_hot();
     ac5_source_cite();
-    ac3391_note_zero_overhead();
-    ac3391_ban_gate_still_wired();
-    ac3391_no_invent();
+    note_zero_overhead();
+    ban_gate_still_wired();
+    no_invent();
     std::println("\n=== #2616 + #3391: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

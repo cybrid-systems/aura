@@ -46,29 +46,29 @@ def main() -> int:
     must("note_arena_compact_linear_root_consistency", "AC1", tma)
     must("linear_or_dirty_roots_count_for_rebind", "AC1", tma)
     must("kTypeLinearProofOutcomeReject", "AC1", tma)
-    must("ac2984_1_prod_mismatch_rejects", "AC1", t)
+    must("case1_prod_mismatch_rejects", "AC1", t)
 
     must("linear_compact_root_mismatch_observe_total", "AC2", tma)
-    must("ac2984_2_soft_observe", "AC2", t)
+    must("case2_soft_observe", "AC2", t)
 
     must("last == 0", "AC3", tma)
-    must("ac2984_3_quiet_no_collect", "AC3", t)
+    must("case3_quiet_no_collect", "AC3", t)
 
     must("2673", "AC4", tma)
     must("scan_linear_roots_after_densify", "AC4", _read("src/compiler/evaluator_typecheck.cpp"))
-    must("ac2984_4_family", "AC4", t)
+    must("case4_family", "AC4", t)
 
     must("schema-linear-compact-root-mismatch-wired-compat-a", "AC5", q)
     must("schema-linear-compact-root-mismatch-wired-compat", "AC5", q)
     must("schema-linear-ir-fastpath-wired-compat", "AC5", q)
     must("schema-aura-compiler-shape-k-shape-compact-no-global-bump", "AC5", q)
     must("linear-compact-root-mismatch-observe-total", "AC5", q)
-    must("ac2984_5_schema", "AC5", t)
+    must("case5_schema", "AC5", t)
 
     must("Issue #2984", "AC6", gc)
     must("note_arena_compact_linear_root_consistency", "AC6", gc)
     must("note_arena_compact_linear_root_consistency", "AC6", svc)
-    must("ac2984_6_source_and_linter", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_gc", "AC6", wired_text)
 
     docs = ROOT / "docs" / "design"

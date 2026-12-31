@@ -305,7 +305,7 @@ static std::int64_t stamp_macro_introduced(aura::compiler::CompilerService& cs) 
 // AC4664-1: a strict-mode rollback over a MacroIntroduced subtree emits the
 // MacroHygieneRollbackOnStrict row with tenant == the capability tenant and
 // a NON-ZERO join mid, joinable to the mutation that cleared the marker.
-static void ac4664_rollback_row_carries_tenant_and_mid() {
+static void rollback_row_carries_tenant_and_mid() {
     std::println("\n--- AC4664-1: rollback audit row carries tenant + join mid ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     RollbackAuditGuard rg;
@@ -349,7 +349,7 @@ static void ac4664_rollback_row_carries_tenant_and_mid() {
 
 // AC4664-2: the row stays permissive (denied=false) with the unchanged
 // kind / op / reason text, and the audit reuses rollback_strict_audited_total.
-static void ac4664_row_stays_permissive_with_same_shape() {
+static void row_stays_permissive_with_same_shape() {
     std::println("\n--- AC4664-2: row stays permissive, kind/reason/counter unchanged ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     RollbackAuditGuard rg;
@@ -383,7 +383,7 @@ static void ac4664_row_stays_permissive_with_same_shape() {
 }
 
 // AC4664-3: Soft/Off (macro-expand strict flag off) → no audit arm at all.
-static void ac4664_soft_off_has_no_audit_arm() {
+static void soft_off_has_no_audit_arm() {
     std::println("\n--- AC4664-3: Soft/Off keeps the no-audit arm ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     RollbackAuditGuard rg;
@@ -407,7 +407,7 @@ static void ac4664_soft_off_has_no_audit_arm() {
 
 // AC4664-4: the mid-fallback-refused shape (mid=0 / InvariantFail /
 // "mid-fallback-refused") stays distinguishable from the rollback row.
-static void ac4664_refuse_row_stays_distinguishable() {
+static void refuse_row_stays_distinguishable() {
     std::println("\n--- AC4664-4: mid-fallback-refused shape stays distinguishable ---");
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
@@ -459,10 +459,10 @@ int run_test_rollback_by_marker() {
     ac_existing_query_surface_back_compat();
     ac_source_cite();
     std::println("\n=== Issue #4664 — strict rollback audit row identity ===");
-    ac4664_rollback_row_carries_tenant_and_mid();
-    ac4664_row_stays_permissive_with_same_shape();
-    ac4664_soft_off_has_no_audit_arm();
-    ac4664_refuse_row_stays_distinguishable();
+    rollback_row_carries_tenant_and_mid();
+    row_stays_permissive_with_same_shape();
+    soft_off_has_no_audit_arm();
+    refuse_row_stays_distinguishable();
     // Leave the shared ring as we found it (process-global rows).
     aura::core::security_event::reset_security_event_ring_for_test();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);

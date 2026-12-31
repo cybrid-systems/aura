@@ -90,7 +90,7 @@ static void ac4_bare_var() {
 }
 
 // ── #4594: (catch EXPR) with no binder ──
-static void ac4594_bare_catch_expr() {
+static void bare_catch_expr() {
     std::println("\n--- #4594: (catch EXPR) evaluates EXPR ---");
     {
         CompilerService cs;
@@ -150,7 +150,7 @@ int run_test_try_catch_bind() {
     ac2_error_prim_bind();
     ac3_success_unused();
     ac4_bare_var();
-    ac4594_bare_catch_expr();
+    bare_catch_expr();
     ac5_source_gate();
     std::println("\n=== #2567: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

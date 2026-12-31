@@ -56,7 +56,7 @@ ACs:
        bind_symid_with_linear_state, bind_with_linear_state,
        unbind_local, and unbind_local_symid, top_-only.
   AC7  tests/compiler/test_pmr_alloc_fiber_safe.cpp:
-       ac4599_call_resolve_cache registered in
+       call_resolve_cache registered in
        run_test_pmr_alloc_fiber_safe; zero pool resolves on a hot
        self-TCO loop, the bind-mirror resolve budget for a loop with
        one materialized call per iteration, late-define invalidation,
@@ -233,9 +233,9 @@ def main() -> int:
     must("note_top_binding_changed()" in unbind_sym, "AC6: unbind_local_symid bumps the top generation")
 
     # ── AC7: runtime ACs ────────────────────────────────────────────
-    must("static void ac4599_call_resolve_cache()" in tst, "AC7: runtime AC block exists")
+    must("static void call_resolve_cache()" in tst, "AC7: runtime AC block exists")
     must(
-        "ac4599_call_resolve_cache();" in tst.split("int run_test_pmr_alloc_fiber_safe()")[1],
+        "call_resolve_cache();" in tst.split("int run_test_pmr_alloc_fiber_safe()")[1],
         "AC7: AC block registered in the dispatched runner",
     )
     must("stringpool_intern_concurrent_readers_total" in tst, "AC7: pool-read oracle is the StringPool reader counter")

@@ -275,9 +275,9 @@ int run_test_stable_ref_export_validate() {
     // rejections are distinguishable from query-time export-stale-reject.
     {
         std::println("\n--- #2632 AC1-AC4: handoff_ref helper + counter + wire-ups ---");
-        CompilerService cs2632;
-        CHECK(setup_workspace(cs2632), "2632 AC1 workspace");
-        auto& ev = cs2632.evaluator();
+        CompilerService println_compilerservice_cs;
+        CHECK(setup_workspace(println_compilerservice_cs), "2632 AC1 workspace");
+        auto& ev = println_compilerservice_cs.evaluator();
 
         // AC1: handoff_ref exists as Evaluator member (compile-time check
         // via direct invocation below). If the declaration were missing
@@ -445,20 +445,20 @@ int run_test_stable_ref_export_validate() {
         CHECK(spawn_src.find("agent_send_handoff_fail_total") != std::string::npos,
               "2848 AC4: OrchModuleStats handoff_fail counter");
         {
-            CompilerService cs2848;
-            CHECK(setup_workspace(cs2848), "2848 AC4 workspace");
-            auto schema = cs2848.eval(
+            CompilerService stable_ref_export_service;
+            CHECK(setup_workspace(stable_ref_export_service), "2848 AC4 workspace");
+            auto schema = stable_ref_export_service.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-aura-orch-k-agent-send-auto-handoff"))");
             CHECK(schema && is_int(*schema) && as_int(*schema) == 2848,
                   "2848 AC4: schema-aura-orch-k-agent-send-auto-handoff on orch-module-stats");
-            auto wired = cs2848.eval(
+            auto wired = stable_ref_export_service.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "agent-send-auto-handoff-wired"))");
             CHECK(wired && is_int(*wired) && as_int(*wired) == 1,
                   "2848 AC4: agent-send-auto-handoff-wired=1");
-            auto aht = cs2848.eval(
+            auto aht = stable_ref_export_service.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "agent-send-auto-handoff-total"))");
             CHECK(aht && is_int(*aht) && as_int(*aht) >= 0, "2848 AC4: auto-handoff-total key");
-            auto fht = cs2848.eval(
+            auto fht = stable_ref_export_service.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "agent-send-handoff-fail-total"))");
             CHECK(fht && is_int(*fht) && as_int(*fht) >= 0, "2848 AC4: handoff-fail-total key");
         }

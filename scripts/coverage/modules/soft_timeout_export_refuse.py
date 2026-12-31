@@ -52,7 +52,7 @@ def main() -> int:
     must("kSoftTimeoutExportRefuseIssue = 3360", "AC1 stamp", ixx)
     must("discard_provisional_occurrence_goals", "AC1 discard", impl)
     must("g_type_export_soft_refuse_observe_total", "AC1 refuse counter", impl)
-    must("ac3360_1_soft_timeout_empty_goals_not_authoritative", "AC1 test", t)
+    must("case1_soft_timeout_empty_goals_not_authoritative", "AC1 test", t)
     helper_pos = impl.find("void ConstraintSystem::soft_quarantine_partial_goals_after_timeout() noexcept")
     helper = impl[helper_pos : helper_pos + 2200] if helper_pos >= 0 else ""
     must("discard_provisional_occurrence_goals", "AC1 helper discard", helper)
@@ -62,15 +62,15 @@ def main() -> int:
 
     must("delta_timeout_fail_closed_total", "AC2 #3003", impl)
     must("clear_partial_goals_and_unresolved();", "AC2 #3169", impl)
-    must("ac3360_2_production_unchanged", "AC2 test", t)
+    must("case2_production_unchanged", "AC2 test", t)
 
     must("return SolveResult::TIMEOUT; // AC1: not SOLVED", "AC3 keep TIMEOUT", impl)
     must("Issue #3360", "AC3 Evaluator", ev)
     must("g_type_export_soft_refuse_observe_total", "AC3 reuse refuse", aud)
-    must("ac3360_3_soft_commit_iteration_ok", "AC3 test", t)
+    must("case3_soft_commit_iteration_ok", "AC3 test", t)
 
     must("check_domain_misc", "AC4 wiring", wired_text)
-    must("ac3360_4_source_and_linter", "AC4 test", t)
+    must("case4_source_and_linter", "AC4 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_compiler", "AC4: linter must be gated by run_checks.py (both gated)", wired_text)

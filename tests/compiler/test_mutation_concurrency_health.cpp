@@ -60,7 +60,7 @@ static std::int64_t href_int(CompilerService& cs, std::string_view query, std::s
 // steal-complete release path (gc_hooks residual_defer_leftover) plus the
 // health rule that only hard residual failures force; this row keeps the
 // rejection face live for real residual failures (no heap auto-guard exemption).
-static void ac5992_recovery_not_poisoning_and_hard_still_rejects() {
+static void recovery_not_poisoning_and_hard_still_rejects() {
     std::println("\n--- #5992: cleared-on-steal recovery healthy; hard residual still rejects ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     namespace dens = aura::core::densify_consistency;
@@ -314,7 +314,7 @@ static void ac5_source_cite() {
 
 // ── Issue #2985: production admit close-loop ──
 
-static void ac2985_1_prod_hard_reason_rejects() {
+static void case1_prod_hard_reason_rejects() {
     std::println("\n--- #2985 AC1: production + steal-mismatch → try_acquire rejects ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -352,7 +352,7 @@ static void ac2985_1_prod_hard_reason_rejects() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac2985_2_under_budget_rejects() {
+static void case2_under_budget_rejects() {
     std::println("\n--- #2985 AC2: production + health_bp < budget → reject ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -371,7 +371,7 @@ static void ac2985_2_under_budget_rejects() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac2985_3_happy_zero_extra() {
+static void case3_happy_zero_extra() {
     std::println("\n--- #2985 AC3: happy path → no extra admit stores ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -395,7 +395,7 @@ static void ac2985_3_happy_zero_extra() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac2985_4_additive_query() {
+static void case4_additive_query() {
     std::println("\n--- #2985 AC4: additive query keys; score non-regressing ---");
     CompilerService cs;
     CHECK(href_int(cs, "query:mutation-concurrency-health",
@@ -418,7 +418,7 @@ static void ac2985_4_additive_query() {
     CHECK(r.health_bp == 10000 && r.force_reason_code == 0, "2985 AC4: pure score unchanged");
 }
 
-static void ac2985_5_inject_clear_resumes() {
+static void case5_inject_clear_resumes() {
     std::println("\n--- #2985 AC5: inject deny; clear → admit resumes ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -448,7 +448,7 @@ static void ac2985_5_inject_clear_resumes() {
 // Twelve ticks stand in for the long-running serve. An AST set-code keeps
 // the #2985 close-loop. The issues runner exports AURA_SANDBOX=off;
 // production defaults are what make the default sandbox's admit hard.
-static void ac5786_serve_tick_vector_set_under_densify_fail() {
+static void serve_tick_vector_set_under_densify_fail() {
     std::println("\n--- #5786: serve ticks vector-set! under a latched densify-fail ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     namespace dens = aura::core::densify_consistency;
@@ -549,7 +549,7 @@ static void ac5786_serve_tick_vector_set_under_densify_fail() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac2985_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2985 AC6: source-cite + linter ---");
     const auto hh = read_file("src/compiler/mutation_concurrency_health.hh");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -562,7 +562,7 @@ static void ac2985_6_source_and_linter() {
     CHECK(mb.find("Issue #2985") != std::string::npos, "2985 AC6: try_acquire cites");
     CHECK(mb.find("maybe_reject_mutation_concurrency_health") != std::string::npos,
           "2985 AC6: admit helper");
-    CHECK(t.find("ac2985_1_prod_hard_reason_rejects") != std::string::npos, "2985 AC6: AC1 test");
+    CHECK(t.find("case1_prod_hard_reason_rejects") != std::string::npos, "2985 AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("2985") != std::string::npos, "2985 AC6: linter");
     CHECK(build.find("check_mutation_concurrency_health_admit_2985") != std::string::npos,
           "2985 AC6: build.py");
@@ -571,7 +571,7 @@ static void ac2985_6_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_2985.cpp").empty(), "2985 AC6: no invent test");
 }
 
-static void ac5991_workspace_lock_publishes_mutation_rank() {
+static void workspace_lock_publishes_mutation_rank() {
     std::println("\n--- #5991: WorkspaceSharedLock/UniqueLock publish Workspace rank ---");
     {
         CompilerService cs;
@@ -660,21 +660,21 @@ int run_test_mutation_concurrency_health() {
     // Before AC2, which permanently bumps the process steal-mismatch
     // counter. A leftover steal-mismatch outranks densify-fail and would
     // refuse the tick for the wrong reason.
-    ac5786_serve_tick_vector_set_under_densify_fail();
-    ac5992_recovery_not_poisoning_and_hard_still_rejects();
-    ac5991_workspace_lock_publishes_mutation_rank();
+    serve_tick_vector_set_under_densify_fail();
+    recovery_not_poisoning_and_hard_still_rejects();
+    workspace_lock_publishes_mutation_rank();
     ac1_vacuous_healthy();
     ac2_force_reason_and_inject();
     ac3_pure_identical();
     ac4_query_surface();
     ac5_source_cite();
     std::println("\n=== Issue #2985: production health admit close-loop ===");
-    ac2985_1_prod_hard_reason_rejects();
-    ac2985_2_under_budget_rejects();
-    ac2985_3_happy_zero_extra();
-    ac2985_4_additive_query();
-    ac2985_5_inject_clear_resumes();
-    ac2985_6_source_and_linter();
+    case1_prod_hard_reason_rejects();
+    case2_under_budget_rejects();
+    case3_happy_zero_extra();
+    case4_additive_query();
+    case5_inject_clear_resumes();
+    case6_source_and_linter();
     std::println("\n=== #2379 + #2985: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

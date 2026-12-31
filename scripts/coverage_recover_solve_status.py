@@ -108,9 +108,9 @@ def _rows(ixx: str, h: str, cpp: str, stubs: str, test: str, build: str, allow: 
 
     # AC5 — runtime ACs + light-link stubs + wiring; forbidden artifacts.
     for fn in (
-        "ac4170_1_live_recover_solved_allows",
-        "ac4170_2_override_true_conflict_still_fails_closed",
-        "ac4170_3_source_and_seams",
+        "case1_live_recover_solved_allows",
+        "case2_override_true_conflict_still_fails_closed",
+        "case3_source_and_seams",
     ):
         must(fn, "AC5 test AC defined", test)
         must(fn + "();", "AC5 test AC invoked", test)
@@ -177,9 +177,9 @@ def main() -> int:
         sample_test = "".join(
             fn + "\n" + fn + "();\n"
             for fn in (
-                "ac4170_1_live_recover_solved_allows",
-                "ac4170_2_override_true_conflict_still_fails_closed",
-                "ac4170_3_source_and_seams",
+                "case1_live_recover_solved_allows",
+                "case2_override_true_conflict_still_fails_closed",
+                "case3_source_and_seams",
             )
         )
         ok_fails = _rows(sample_ixx, sample_h, sample_cpp, sample_stubs, sample_test, LINTER, LINTER + ".py")

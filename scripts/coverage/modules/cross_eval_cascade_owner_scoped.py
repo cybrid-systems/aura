@@ -79,12 +79,12 @@ def main() -> int:
     must("schema-reemit-cross-eval-filter-wired-compat", "AC5", q)
 
     # AC6 — tests + linter + no invent/design
-    must("ac2841_1_dual_eval_cascade_owner_scoped", "AC6", t)
-    must("ac2841_2_hard_force_advances_joint_epoch", "AC6", t)
-    must("ac2841_3_single_eval_unchanged", "AC6", t)
-    must("ac2841_4_soft_opt_in_production_default", "AC6", t)
-    must("ac2841_5_query_additive", "AC6", t)
-    must("ac2841_6_source_and_linter", "AC6", t)
+    must("case1_dual_eval_cascade_owner_scoped", "AC6", t)
+    must("case2_hard_force_advances_joint_epoch", "AC6", t)
+    must("case3_single_eval_unchanged", "AC6", t)
+    must("case4_soft_opt_in_production_default", "AC6", t)
+    must("query_additive_case5_query_additive", "AC6", t)
+    must("query_additive_case6_source_and_linter", "AC6", t)
     must("check_domain_misc", "AC6", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2841.cpp").is_file():
         fails.append("AC6: test_issue_2841.cpp present (forbidden per #81967)")

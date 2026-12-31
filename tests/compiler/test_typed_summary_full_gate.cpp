@@ -81,7 +81,7 @@ static std::int64_t href_evol_mid_durable(CompilerService& cs, std::uint64_t mid
 }
 
 // ── AC1: Full-only persists + durable read-back after wrap ──
-static void ac3298_1_full_only_persists() {
+static void case1_full_only_persists() {
     std::println("\n--- 3298 AC1: Full-only (no production_defaults) persists typed summary ---");
     reset_process();
     // Full-only / embed deployment: strategy=Full, production_defaults_active=0.
@@ -117,7 +117,7 @@ static void ac3298_1_full_only_persists() {
 }
 
 // ── AC2: Sampled / production_defaults=0 does not persist ──
-static void ac3298_2_sampled_no_persist() {
+static void case2_sampled_no_persist() {
     std::println("\n--- 3298 AC2: Sampled / production_defaults=0 does not persist ---");
     reset_process();
     // Sampled (reset default) + production_defaults=0 → zero-cost (no write).
@@ -140,7 +140,7 @@ static void ac3298_2_sampled_no_persist() {
 }
 
 // ── AC3: production_defaults path unchanged (regression vs #3242) ──
-static void ac3298_3_production_regression() {
+static void case3_production_regression() {
     std::println("\n--- 3298 AC3: production_defaults path unchanged (regression) ---");
     reset_process();
     apply_production_audit_defaults();
@@ -162,7 +162,7 @@ static void ac3298_3_production_regression() {
 }
 
 // ── AC5: source-cite gate alignment (no new keys) ──
-static void ac3298_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- 3298 AC5: source-cite gate alignment (no new keys) ---");
     const auto hooks = read_file("src/compiler/typed_mutation_audit_hooks.cpp");
     CHECK(hooks.find("Issue #3298") != std::string::npos,
@@ -187,10 +187,10 @@ static void ac3298_5_source_cite() {
 
 int run_test_typed_summary_full_gate() {
     std::println("=== Issue #3298: typed-summary persist gate aligns with Full hard face ===");
-    ac3298_1_full_only_persists();
-    ac3298_2_sampled_no_persist();
-    ac3298_3_production_regression();
-    ac3298_5_source_cite();
+    case1_full_only_persists();
+    case2_sampled_no_persist();
+    case3_production_regression();
+    case5_source_cite();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

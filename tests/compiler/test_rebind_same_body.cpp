@@ -114,7 +114,7 @@ bool rebind(CompilerService& cs, std::string_view name, std::string_view code, c
     return is_bool(*r) && as_bool(*r);
 }
 
-void ac5147_same_body_keeps_bridge() {
+void same_body_keeps_bridge() {
     std::println("\n--- #5147: same-body rebind does not walk the workspace ---");
     CompilerService cs;
     check_eval(cs, "(require \"std/mutate\" all:)", "require mutate");
@@ -189,6 +189,6 @@ void ac5147_same_body_keeps_bridge() {
 } // namespace
 
 int main() {
-    ac5147_same_body_keeps_bridge();
+    same_body_keeps_bridge();
     return RUN_ALL_TESTS();
 }

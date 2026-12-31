@@ -622,30 +622,30 @@ namespace {
 // restamp-path helper here is a header inline) lands in THIS frame,
 // where a short overrun stays inside the red zone and never reaches
 // a canary. These words make that case fail deterministically.
-constexpr std::uint64_t k4633Guard = 0x4633A5A5C0FFEE01ull;
+constexpr std::uint64_t kGuard = 0x4633A5A5C0FFEE01ull;
 
-struct alignas(64) StackSentinel4633 {
+struct alignas(64) StackSentinel {
     std::uint64_t pre[8];
     std::uint64_t payload[64];
     std::uint64_t post[8];
 };
 
-void paint4633(StackSentinel4633& s) noexcept {
+void paint(StackSentinel& s) noexcept {
     for (auto& w : s.pre)
-        w = k4633Guard;
+        w = kGuard;
     for (auto& w : s.payload)
         w = 0;
     for (auto& w : s.post)
-        w = k4633Guard;
+        w = kGuard;
 }
 
-bool sentinel_intact4633(const StackSentinel4633& s) noexcept {
+bool sentinel_intact(const StackSentinel& s) noexcept {
     for (const auto w : s.pre) {
-        if (w != k4633Guard)
+        if (w != kGuard)
             return false;
     }
     for (const auto w : s.post) {
-        if (w != k4633Guard)
+        if (w != kGuard)
             return false;
     }
     return true;
@@ -670,15 +670,15 @@ void test_held_set_bounded_and_lossless() {
     using aura::ast::restamp_hot_cone_held_overflow;
 
     clear_restamp_hot_cone_held_for_test();
-    StackSentinel4633 sent{};
-    paint4633(sent);
+    StackSentinel sent{};
+    paint(sent);
     // 8x the cap in one sweep: any off-by-one in the write-site
     // bound check stores past g_restamp_hot_cone_held_ids.
     constexpr auto kSweep = static_cast<std::uint32_t>(kRestampHotConeHeldCap) * 8u;
     for (std::uint32_t id = 1; id <= kSweep; ++id)
         note_restamp_hot_cone_held_node(id);
     expect_true("4633 AC1: caller-frame sentinel intact after the 512-id held-set sweep",
-                sentinel_intact4633(sent));
+                sentinel_intact(sent));
     expect_eq_i64("4633 AC1: held count clamped to the cap",
                   static_cast<std::int64_t>(kRestampHotConeHeldCap),
                   static_cast<std::int64_t>(restamp_hot_cone_held_count()));
@@ -737,8 +737,8 @@ void test_over_budget_restamp_cycle_no_data_loss() {
 
     apply_production_audit_defaults();
     set_restamp_budget_nodes_for_process(4);
-    StackSentinel4633 sent{};
-    paint4633(sent);
+    StackSentinel sent{};
+    paint(sent);
 
     // 32 over-budget outermost cycles: bump generation, restamp
     // everything (over budget -> torn + lazy-align), then eager the
@@ -754,7 +754,7 @@ void test_over_budget_restamp_cycle_no_data_loss() {
             ws->restamp_hot_cone_after_budget(restamp_hot_cone_budget(4)));
     }
     expect_true("4633 AC3: stack sentinel intact after 32 over-budget cycles",
-                sentinel_intact4633(sent));
+                sentinel_intact(sent));
     expect_true("4633 AC3: budget exceeded was observed",
                 ws->restamp_budget_exceeded_total() > exceeded_before);
     expect_true("4633 AC3: over-budget outermost marks the workspace torn",
@@ -788,12 +788,12 @@ void test_stable_ref_wire_lossless() {
     in.last_validated_generation.store(0x0403u, std::memory_order_relaxed);
 
     // Exactly the caller shape used by ast:ref-serialize.
-    StackSentinel4633 sent{};
-    paint4633(sent);
+    StackSentinel sent{};
+    paint(sent);
     std::uint8_t buf[FlatAST::kStableRefSerializedSize]{};
     const auto n = flat.serialize_stable_ref(in, buf);
     expect_true("4633 AC4: stack sentinel intact after serialize_stable_ref",
-                sentinel_intact4633(sent));
+                sentinel_intact(sent));
     expect_eq_i64("4633 AC4: writer size == V2",
                   static_cast<std::int64_t>(FlatAST::kStableRefSerializedSizeV2),
                   static_cast<std::int64_t>(n));

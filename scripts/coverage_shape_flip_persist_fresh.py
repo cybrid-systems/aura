@@ -35,7 +35,7 @@ ACs:
        store call bump_residual_castop_persist_content_epoch behind
        residual_castop_persist_active() (production/Full only, Soft/Off
        zero cost), after the respective content_stored_this_epoch = true.
-  AC4  Runtime door + wiring: ac4157_shape_flip_stale_persist_fails_closed
+  AC4  Runtime door + wiring: shape_flip_stale_persist_fails_closed
        defined in and registered by run_test_shape_storm_partial_relower
        in tests/compiler/test_shape_storm_partial_relower.cpp; this
        linter is registered in build.py and listed in
@@ -200,12 +200,12 @@ def main() -> int:
 
     # ── AC4: runtime door + wiring ───────────────────────────────────
     must(
-        "static void ac4157_shape_flip_stale_persist_fails_closed()" in tst,
+        "static void shape_flip_stale_persist_fails_closed()" in tst,
         "AC4: ac4157 runtime AC defined",
     )
     runner = _between(tst, "int run_test_shape_storm_partial_relower()", "#ifndef AURA_ISSUE_BATCH_MEMBER")
     must(
-        "ac4157_shape_flip_stale_persist_fails_closed();" in runner,
+        "shape_flip_stale_persist_fails_closed();" in runner,
         "AC4: ac4157 registered in the runner",
     )
     must(

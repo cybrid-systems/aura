@@ -65,30 +65,30 @@ def main() -> int:
     must("truncate_to", "AC1 truncate wired", mx)
     must("Issue #3608", "AC1 ast.ixx", ast)
     must("void truncate_to(std::size_t keep_size)", "AC1 primitive", ast)
-    must("ac3608_1_depth_no_evaluator_size_unchanged", "AC1 test row", test)
+    must("case1_depth_no_evaluator_size_unchanged", "AC1 test row", test)
 
     # AC2
-    must("ac3608_2_gensym_no_evaluator_size_unchanged", "AC2 test row", test)
+    must("case2_gensym_no_evaluator_size_unchanged", "AC2 test row", test)
     must("kHygieneLimitReasonStealAbort", "AC2 steal reason exists", mx)
     # AC3
     must("aura_evaluator_try_save_macro_expand_checkpoint", "AC3 save ABI", fib)
     must("aura_evaluator_try_restore_macro_expand_checkpoint", "AC3 restore ABI", mx)
     must("aura_evaluator_commit_macro_expand_checkpoint", "AC3 commit ABI", fib)
     must("if (owned)", "AC3 owned-first restore", mx)
-    must("ac3608_3_owned_path_preserved", "AC3 test row", test)
+    must("case3_owned_path_preserved", "AC3 test row", test)
 
     # AC4
     must("aura_evaluator_mutation_boundary_depth() > 0", "AC4 boundary gate", mx)
     must("aura_evaluator_mutation_boundary_depth() == 0", "AC4 local-only-no-boundary", mx)
-    must("ac3608_4_boundary_ssot", "AC4 test row", test)
+    must("case4_boundary_ssot", "AC4 test row", test)
 
     # AC5
     must("is_sandbox_active", "AC5 production gate", mx)
-    must("ac3608_5_soft_half_write_preserved", "AC5 test row", test)
+    must("case5_soft_half_write_preserved", "AC5 test row", test)
 
     # AC6
     must("check_domain_misc", "AC6 build wiring", wired_text)
-    must("ac3608_6_source_and_linter", "AC6 test row", test)
+    must("case6_source_and_linter", "AC6 test row", test)
     if (ROOT / "tests" / "compiler" / "test_issue_3608.cpp").is_file():
         fails.append("AC6: test_issue_3608.cpp present (forbidden per #81934/#81967)")
     docs = ROOT / "docs" / "design"

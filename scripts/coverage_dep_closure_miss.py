@@ -122,11 +122,11 @@ def main() -> int:
 
     # ── AC6: runtime ACs + wiring ──
     for name in (
-        "ac4251_1_prod_miss_not_silent_solved",
-        "ac4251_2_soft_miss_observe_only",
-        "ac4251_3_uf_merge_retargets_pending",
-        "ac4251_4_source_cite_and_debug_removed",
-        "ac4251_5_source_and_linter",
+        "case1_prod_miss_not_silent_solved",
+        "case2_soft_miss_observe_only",
+        "case3_uf_merge_retargets_pending",
+        "case4_source_cite_and_debug_removed",
+        "case5_source_and_linter",
     ):
         must(name, f"AC6 {name}", t)
     must("4251 AC1: prod miss latches truncation", "AC6 CHECK row", t)

@@ -49,17 +49,17 @@ def main() -> int:
     must("thread_local", "AC1 TLS", cpp)
     must("record_shape_apply_locked_", "AC1 merge apply", cpp)
     must("tls_merge_batches_total", "AC1 merge counter", hh)
-    must("ac3357_1_hot_fnkey_less_contention", "AC1 test", test)
+    must("case1_hot_fnkey_less_contention", "AC1 test", test)
 
     must("shared_lock_shard_", "AC2 is_stable shared", cpp)
-    must("ac3357_2_stability_unchanged", "AC2 test", test)
+    must("case2_stability_unchanged", "AC2 test", test)
 
     must("first observation this window", "AC3 ≤1 unique_lock", cpp)
     must("AURA_SHAPE_TLS_MERGE", "AC3 env disable", cpp)
     must("set_tls_merge_enabled", "AC3 member disable", hh)
-    must("ac3357_3_soft_zero_extra", "AC3 test", test)
+    must("case3_soft_zero_extra", "AC3 test", test)
 
-    must("ac3357_4_compact_invalidate_unchanged", "AC4 test", test)
+    must("case4_compact_invalidate_unchanged", "AC4 test", test)
     must("kShapeCompactNoAllShardsLockIssue = 3199", "AC4 #3199", hh)
     must("kShapeCompactStormIsolationIssue = 2617", "AC4 #2617", hh)
 
@@ -67,7 +67,7 @@ def main() -> int:
         fails.append("AC5: shape_profiler.h has std::function<")
     if "std::function<" in cpp:
         fails.append("AC5: shape_profiler.cpp has std::function<")
-    must("ac3357_5_source_and_linter", "AC5 test", test)
+    must("stability_unchanged_case5_source_and_linter", "AC5 test", test)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

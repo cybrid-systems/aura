@@ -58,11 +58,11 @@ def main() -> int:
     must_key("occurrence-persist-production-default-wired", "AC5", q)
     must("schema-occurrence-persist-wired-compat", "AC5", q)
     must("schema-occurrence-persist-prod-default-wired-compat", "AC5", q)
-    must("ac2896_1_production_persist_without_env", "AC5", t)
-    must("ac2896_2_soft_zero_cost", "AC5", t)
-    must("ac2896_3_fence_rehydrate_or_face", "AC5", t)
-    must("ac2896_4_goal_truth_after_rehydrate", "AC5", t)
-    must("ac2896_5_query_and_source", "AC5", t)
+    must("case1_production_persist_without_env", "AC5", t)
+    must("query_and_source_case2_soft_zero_cost", "AC5", t)
+    must("case3_fence_rehydrate_or_face", "AC5", t)
+    must("query_and_source_case4_goal_truth_after_rehydrate", "AC5", t)
+    must("query_and_source_case5_query_and_source", "AC5", t)
 
     # Wire into coverage runner if pattern exists for 2608
     if "check_occurrence_goal_persist_rehydrate_2608" in wired_text:

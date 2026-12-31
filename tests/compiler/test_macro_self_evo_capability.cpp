@@ -310,7 +310,7 @@ static void ac7_concurrent_strict_deny() {
 // synthesizing mid = epoch|1; security:grant-effect! must report
 // refusal, not #t after a dead write.
 
-static void ac3459_1_production_mid_refuse() {
+static void case1_production_mid_refuse() {
     std::println("\n--- #3459 AC1: production mid==0 → refuse, no MSE bit ---");
     reset_all();
     constexpr std::uint64_t tenant = 3459;
@@ -350,7 +350,7 @@ static void ac3459_1_production_mid_refuse() {
           "AC1: capability_grant_mid_refused_total bumped");
 }
 
-static void ac3459_2_live_mid_lands_with_m() {
+static void case2_live_mid_lands_with_m() {
     std::println("\n--- #3459 AC2: live epoch M + explicit TA → lands bound_mutation_id==M ---");
     reset_all();
     constexpr std::uint64_t tenant = 3460;
@@ -385,7 +385,7 @@ static void ac3459_2_live_mid_lands_with_m() {
     CHECK(found, "AC2: macro-self-evo row found");
 }
 
-static void ac3459_3_no_explicit_ta_denied() {
+static void case3_no_explicit_ta_denied() {
     std::println("\n--- #3459 AC3: caller without explicit TA → TA fence deny, no write ---");
     reset_all();
     constexpr std::uint64_t caller_t = 3461;
@@ -426,7 +426,7 @@ static void ac3459_3_no_explicit_ta_denied() {
           "AC3: macro-self-evo-grant-needs-tenant-admin deny counter bumped");
 }
 
-static void ac3459_4_off_synthesis_contract() {
+static void case4_off_synthesis_contract() {
     std::println("\n--- #3459 AC4: Soft/Off mid synthesis stays (contract) ---");
     reset_all();
     constexpr std::uint64_t tenant = 3463;
@@ -448,7 +448,7 @@ static void ac3459_4_off_synthesis_contract() {
     CHECK(saw_nonzero_mid, "AC4: Off mid synthesis kept (epoch|1 contract)");
 }
 
-static void ac3459_5_source_cite_no_new_key() {
+static void case5_source_cite_no_new_key() {
     std::println("\n--- #3459 AC5/AC6: source-cite, grant() refuse unchanged, no new key ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #3459") != std::string::npos, "AC5: capability_model.hh cites #3459");
@@ -474,7 +474,7 @@ static void ac3459_5_source_cite_no_new_key() {
 
 // ── Issue #4133: grant_macro_self_evo TA fence is caller-only (#3800
 // alignment) — direct registry mint face checks.
-static void ac4133_1_registry_caller_only_fence() {
+static void case1_registry_caller_only_fence() {
     std::println("\n--- #4133 AC1/AC2: registry mint — caller-only TA fence ---");
     // AC1: target-only TA must NOT authorize a non-TA caller's mint.
     reset_all();
@@ -532,7 +532,7 @@ static void ac4133_1_registry_caller_only_fence() {
     reset_all();
 }
 
-static void ac4133_2_source_cite_stable_surface() {
+static void case2_source_cite_stable_surface() {
     std::println("\n--- #4133 AC3: stable deny surface + caller-only fence source-cite ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #4133") != std::string::npos, "AC3: capability_model cites #4133");
@@ -590,7 +590,7 @@ static std::uint64_t miss_total() {
         std::memory_order_relaxed);
 }
 
-static void ac4447_deny_reason_and_quiet_probes() {
+static void deny_reason_and_quiet_probes() {
     std::println("\n--- #4447: MacroSelfEvo deny tokens; probes skip SE ---");
     using aura::compiler::macro_exp::effective_hygiene_depth_limit;
     using aura::compiler::macro_exp::effective_hygiene_pass_cap;
@@ -762,14 +762,14 @@ int main() {
     ac5_zero_limits_deny();
     ac6_query_keys();
     ac7_concurrent_strict_deny();
-    ac3459_1_production_mid_refuse();
-    ac3459_2_live_mid_lands_with_m();
-    ac3459_3_no_explicit_ta_denied();
-    ac3459_4_off_synthesis_contract();
-    ac3459_5_source_cite_no_new_key();
-    ac4133_1_registry_caller_only_fence();
-    ac4133_2_source_cite_stable_surface();
-    ac4447_deny_reason_and_quiet_probes();
+    case1_production_mid_refuse();
+    case2_live_mid_lands_with_m();
+    case3_no_explicit_ta_denied();
+    case4_off_synthesis_contract();
+    case5_source_cite_no_new_key();
+    case1_registry_caller_only_fence();
+    case2_source_cite_stable_surface();
+    deny_reason_and_quiet_probes();
     reset_all();
     if (g_failed)
         return 1;

@@ -98,13 +98,13 @@ def main() -> int:
     must("schema_o", "AC4 snapshot", snap)
 
     # AC5 — tests + wire + no invent/design
-    must("ac2927_1_env_only_bit", "AC5", test)
-    must("ac2927_2_linear_and_proof_match", "AC5", test)
-    must("ac2927_3_soft_success_no_mask_change", "AC5", test)
-    must("ac2927_4_query_keys", "AC5", test)
-    must("ac2927_5_source_and_linter", "AC5", test)
+    must("case1_env_only_bit", "AC5", test)
+    must("case2_linear_and_proof_match", "AC5", test)
+    must("case3_soft_success_no_mask_change", "AC5", test)
+    must("case4_query_keys", "AC5", test)
+    must("query_keys_case5_source_and_linter", "AC5", test)
     must("check_domain_jit", "AC5", wired_text)
-    must("ac2845_2_force_jit_mask_in_proof", "AC5 #2845 preserved", test)
+    must("case2_force_jit_mask_in_proof", "AC5 #2845 preserved", test)
     if (ROOT / "tests" / "compiler" / "test_issue_2927.cpp").is_file():
         fails.append("AC5: test_issue_2927.cpp present (forbidden per #81967)")
     docs = ROOT / "docs" / "design"

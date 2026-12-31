@@ -816,7 +816,7 @@
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
             "3577 AC3",
-            "kPublishOwnershipExempt3577",
+            "kPublishOwnershipExempt",
             "reject_fingerprint_cap_overflow",
             "strip_green_face_on_remount_last_zero"
           ]
@@ -826,7 +826,7 @@
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
             "3577 AC4",
-            "ac3448_1_prod_last0_green_drops_face",
+            "case1_prod_last0_green_drops_face",
             "linear_zero_root_green_face_drop"
           ]
         },
@@ -1701,7 +1701,7 @@
           "ac": "AC1",
           "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
           "contains": [
-            "ac4714_fiber_string_arena",
+            "fiber_string_arena",
             "4714 AC1: steady-state nursery mints take NO heap lock",
             "fiber_arena_fast_path_locks",
             "fiber_arena_table_locks",
@@ -1795,7 +1795,7 @@
             "4714S AC2: string_at() decodes the space",
             "4714S AC2: an unregistered space fails closed to empty",
             "4714S AC3: no direct heap index left in",
-            "ac4714s_string_space_accessor"
+            "acs_string_space_accessor"
           ]
         },
         {
@@ -1810,7 +1810,7 @@
           "ac": "AC12",
           "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
           "contains": [
-            "ac4714r2_production_mint_no_lock",
+            "acr2_production_mint_no_lock",
             "4714R2 AC1: BEFORE - the host path takes one heap lock per mint",
             "4714R2 AC1: AFTER - steady-state production mints take NO heap lock",
             "4714R2 AC1: the window went through the production slab",
@@ -2146,7 +2146,7 @@
           "path": "tests/compiler/test_pmr_alloc_fiber_safe.cpp",
           "contains": [
             "4717 AC1: concurrent mint plus read stays reference-valid",
-            "ac4717_concurrent_mint_read"
+            "concurrent_mint_read"
           ]
         },
         {

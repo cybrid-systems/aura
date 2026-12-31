@@ -248,7 +248,7 @@ static void ac5_query_surface() {
 
 // Issue #4291: refresh_stale_macro_frames re-ORs kMacroExpansion when
 // the MacroIntroduced marker remains and the expansion bit was lost.
-static void ac4291_refresh_reors_lost_expansion() {
+static void refresh_reors_lost_expansion() {
     std::println("\n--- #4291: refresh re-ORs lost kMacroExpansion ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(+ 1 1)\")").has_value(), "4291: set-code");
@@ -297,7 +297,7 @@ static void ac4291_refresh_reors_lost_expansion() {
 }
 
 // Issue #4309: refresh must not promote a User node that only has the bit.
-static void ac4309_refresh_does_not_promote_user() {
+static void refresh_does_not_promote_user() {
     std::println("\n--- #4309: refresh does not promote User with kMacroExpansion ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(+ 1 1)\")").has_value(), "4309: set-code");
@@ -335,8 +335,8 @@ int main() {
     ac3_nested_expand_and_mutate();
     ac4_file_level_lockstep();
     ac5_query_surface();
-    ac4291_refresh_reors_lost_expansion();
-    ac4309_refresh_does_not_promote_user();
+    refresh_reors_lost_expansion();
+    refresh_does_not_promote_user();
     if (g_failed)
         return 1;
     std::println("macro intro restamp subtree (#2096): OK ({} passed)", g_passed);

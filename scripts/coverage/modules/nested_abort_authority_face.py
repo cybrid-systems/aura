@@ -64,16 +64,16 @@ def main() -> int:
     # AC2 — no mixed face: rehydrate returns 0 while in_flight.
     must("abort_authority_blocks_rehydrate()", "AC2", impl)
     must("return 0;", "AC2 skip", impl)
-    must("ac3193_2_no_mixed_green_residual", "AC2 test", t)
+    must("case2_no_mixed_green_residual", "AC2 test", t)
 
     # AC3 — Soft observe; quiet ctor not on success path.
     must("g_abort_authority_hold_observe_total", "AC3", aud)
     must("observe-only", "AC3", aud)
-    must("ac3193_3_soft_observe_quiet_zero", "AC3 test", t)
+    must("case3_soft_observe_quiet_zero", "AC3 test", t)
 
     # AC4 — extend existing suite; linter; no invent.
-    must("ac3193_1_prod_hold_blocks_rehydrate", "AC4", t)
-    must("ac3193_4_source_and_linter", "AC4", t)
+    must("case1_prod_hold_blocks_rehydrate", "AC4", t)
+    must("case4_source_and_linter", "AC4", t)
     must("schema-aura-compiler-typed-audit-k-nested-abort-authority-face", "AC4 schema", qs)
     must("check_domain_core", "AC4 wiring", wired_text)
     must("Issue #3030", "AC4 sibling proof-clear", aud)

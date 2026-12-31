@@ -61,12 +61,12 @@ def main() -> int:
     must("g_mutation_region_overlap_hard_reject_total", "AC1", mb)
     must("AdmissionRejected: region-overlap", "AC1", mb)
     must("No GlobalExclusive fallback", "AC1", mb)
-    must("ac3039_1_production_overlap_hard_reject", "AC1", t)
+    must("case1_production_overlap_hard_reject", "AC1", t)
 
-    must("ac3039_2_production_disjoint_proceeds", "AC2", t)
+    must("case2_production_disjoint_proceeds", "AC2", t)
     must("bump_scoped_parallel_admit", "AC2", mb)
 
-    must("ac3039_3_soft_observe_only", "AC3", t)
+    must("case3_soft_observe_only", "AC3", t)
     must("does NOT bump hard-reject", "AC3", mb)
     must("g_mutation_region_overlap_reject_total", "AC3 metric", mb)
 
@@ -76,11 +76,11 @@ def main() -> int:
     must_key("mutation-region-overlap-hard-reject-total", "AC4 stats", q)
     must_key("region-overlap-hard-reject-wired", "AC4 stats", q)
     must("schema-maybe-reject-health-wired-compat", "AC4 health", qh)
-    must("ac3039_4_schema", "AC4", t)
+    must("case4_schema", "AC4", t)
     must("schema-region-concurrency-policy-compat", "AC4 lineage", q)
 
-    must("ac3039_5_linter_and_suite", "AC5", t)
-    must("ac2990_3_overlap_fallback", "AC5 #2990 kept", t)
+    must("case5_linter_and_suite", "AC5", t)
+    must("case3_overlap_fallback", "AC5 #2990 kept", t)
     must("check_domain_misc", "AC6", wired_text)
     must('"issue": 2990', "AC6 2990 manifest entry", linter_check)
     if (ROOT / "tests" / "compiler" / "test_issue_3039.cpp").is_file():

@@ -51,21 +51,21 @@ def main() -> int:
     must("type_export_is_authoritative", "AC1 Evaluator helper", ev)
     must("last_type_solve_solved_", "AC1 solve-solved latch", ev)
     must("if (!last_type_solve_solved_)", "AC1 grant refuse", ev)
-    must("ac3203_1_grant_cannot_override_timeout", "AC1 test", t)
+    must("case1_grant_cannot_override_timeout", "AC1 test", t)
 
     must("delta_timeout_fail_closed_total", "AC2 #3003", impl)
     must("delta_timeout_reject_total", "AC2 #2277", impl)
-    must("ac3203_2_production_timeout_unchanged", "AC2 test", t)
+    must("solved_still_grants_case2_production_timeout_unchanged", "AC2 test", t)
 
     must("grant_type_export_authority", "AC3 persist grant", mb)
     must("note_type_export_inflight", "AC3 nested inflight", ev)
-    must("ac3203_3_solved_still_grants", "AC3 test", t)
+    must("case3_solved_still_grants", "AC3 test", t)
 
     # AC4: helper compares solve first; no production_defaults on quiet path
     must("if (!last_type_solve_solved_)", "AC4 Evaluator first check", ev)
     must("if (last_delta_solve_status_ != SolveResult::SOLVED)", "AC4 TC first check", ixx)
     must("note_infer_solve_solved", "AC4 typecheck plumb", tc)
-    must("ac3203_4_quiet_solved_zero_cost", "AC4 test", t)
+    must("case4_quiet_solved_zero_cost", "AC4 test", t)
     h = ev.find("bool type_export_is_authoritative() const noexcept")
     if h < 0:
         fails.append("AC4: Evaluator type_export_is_authoritative missing")
@@ -81,7 +81,7 @@ def main() -> int:
     must("last_occurrence_vars_.clear()", "AC5 no live TypeId", impl)
     must("not-authoritative", "AC5 suggest/query", prim)
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must("ac3203_5_source_and_linter", "AC5 test", t)
+    must("solved_still_grants_case5_source_and_linter", "AC5 test", t)
 
     if "query:soft-timeout-uniform-gate" in ev or "query:soft-timeout-uniform-gate" in ixx:
         fails.append("AC5: new public query key")

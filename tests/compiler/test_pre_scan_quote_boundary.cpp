@@ -164,7 +164,7 @@ static void ac4_soft_off_preserved() {
           "pre_scan entry inherits walk qq_depth (#3754)");
 }
 
-static void ac3754_call_head_quote_stop() {
+static void call_head_quote_stop() {
     std::println("\n--- #3754: Call-head quote stops pre_scan like NodeTag::Quote ---");
     auto mxcpp = read_file("src/compiler/macro_expansion.cpp");
     CHECK(!mxcpp.empty(), "macro_expansion.cpp readable");
@@ -188,7 +188,7 @@ int main() {
     ac2_quote_body_no_gensym();
     ac3_qq_unquote_splicing_unchanged();
     ac4_soft_off_preserved();
-    ac3754_call_head_quote_stop();
+    call_head_quote_stop();
     if (g_failed)
         return 1;
     std::println("pre_scan Quote boundary (#3154): OK ({} passed)", g_passed);

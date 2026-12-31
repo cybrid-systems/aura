@@ -170,7 +170,7 @@ def main() -> int:
     must("classify_elision_decisions", "AC3591", lint_self)
     must("case1_elision_routes_predicate", "AC3591", test_esc)
     must("case2_linter_rejects_unsynced_elide", "AC3591", test_esc)
-    must("ac3591_3_epoch_arm_and_soft", "AC3591", test_h)
+    must("case3_epoch_arm_and_soft", "AC3591", test_h)
 
     qws = _read("src/compiler/evaluator_primitives_obs_jit.cpp")
     if "schema-3591" in qws:

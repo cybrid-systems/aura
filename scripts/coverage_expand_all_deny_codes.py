@@ -105,14 +105,14 @@ def _rows(me: str, test: str, build: str) -> list[str]:
     must("static void fill_gensym_two_pass_macros(FlatAST& flat, StringPool& pool) {", "AC5 gensym tree", test)
     must("aura_test_set_max_gensym_map_size_for_test(2);", "AC5 gensym knob", test)
     for ac in (
-        "static void ac3651_1_gensym_ceiling_restore()",
-        "static void ac3651_2_deny_codes_widened_predicate()",
-        "static void ac3651_3_depth_pass_still_restore()",
-        "static void ac3651_4_soft_half_write()",
-        "static void ac3651_5_source_wiring()",
+        "static void case1_gensym_ceiling_restore()",
+        "static void case2_deny_codes_widened_predicate()",
+        "static void case3_depth_pass_still_restore()",
+        "static void case4_soft_half_write()",
+        "static void case5_source_wiring()",
     ):
         must(ac, "AC5 runner wired", test)
-    must("ac3651_1_gensym_ceiling_restore();", "AC5 main call", test)
+    must("case1_gensym_ceiling_restore();", "AC5 main call", test)
     must('"hygiene-gensym-ceiling"', "AC5 reason string pinned", test)
     must_not("test_issue_3651", "AC5 no tests/issues literal", test)
     must("check_domain_misc", "AC5 build.py registration", wired_text)

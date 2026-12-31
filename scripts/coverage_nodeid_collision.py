@@ -135,12 +135,12 @@ def main() -> int:
 
     # AC5 — host test wired + no invent.
     for fnname in (
-        "ac4039_1_same_tenant_collision_denies",
-        "ac4039_2_exact_stamp_allows",
-        "ac4039_3_true_miss_caller_stamp_allows",
-        "ac4039_4_principal_zero_gate_denies",
-        "ac4039_5_soft_off_gate_unchanged",
-        "ac4039_6_source_cite_and_no_invent",
+        "case1_same_tenant_collision_denies",
+        "case2_exact_stamp_allows",
+        "case3_true_miss_caller_stamp_allows",
+        "case4_principal_zero_gate_denies",
+        "case5_soft_off_gate_unchanged",
+        "case6_source_cite_and_no_invent",
     ):
         must(fnname in host, f"AC5: {fnname} missing in host test")
     must(

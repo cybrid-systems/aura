@@ -86,7 +86,7 @@ def main() -> int:
     must("g_linear_fast_path_elide_blocked_production_total", "AC4 reuse elide", jit)
     must("linear_post_mutate_force_rollback_total", "AC4 reuse rollback", jit)
 
-    must("ac3419_jit_typed_entry_every_function", "AC5 persist-rehydrate", occ)
+    must("jit_typed_entry_every_function", "AC5 persist-rehydrate", occ)
     must("3419 AC2: fail bit 8", "AC5 steal suite", steal)
     must("check_domain_jit", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

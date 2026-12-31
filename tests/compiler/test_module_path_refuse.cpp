@@ -189,7 +189,7 @@ static std::string brace_block_after(const std::string& text, std::size_t from) 
     return {};
 }
 
-static void ac3266_1_realpath_then_lstat() {
+static void case1_realpath_then_lstat() {
     std::println("\n--- #3266 AC1: realpath first, then lstat canonical ---");
     // #5258 moved try_load into the shared module search header so the
     // runtime and the language server resolve requires with one rule.
@@ -206,7 +206,7 @@ static void ac3266_1_realpath_then_lstat() {
           "3266 AC1: no stat-then-realpath");
 }
 
-static void ac3266_2_validate_before_lock() {
+static void case2_validate_before_lock() {
     std::println("\n--- #3266 AC2: path validation before compact_env_frames_lock_ ---");
     const auto loader = read_file("src/compiler/evaluator_module_loader.cpp");
     auto pos = loader.find("Evaluator::load_module_file");
@@ -220,7 +220,7 @@ static void ac3266_2_validate_before_lock() {
     CHECK(win.find("Issue #3266") != std::string::npos, "3266 AC2: cite");
 }
 
-static void ac3266_3_loading_stack_window_comment() {
+static void case3_loading_stack_window_comment() {
     std::println("\n--- #3266 AC3: loading_stack_ I/O window documented ---");
     const auto loader = read_file("src/compiler/evaluator_module_loader.cpp");
     CHECK(loader.find("lock released for file I/O on purpose") != std::string::npos,
@@ -229,7 +229,7 @@ static void ac3266_3_loading_stack_window_comment() {
           "3266 AC3: cache-before-erase");
 }
 
-static void ac3266_4_quiet_refuse_and_load() {
+static void case4_quiet_refuse_and_load() {
     std::println("\n--- #3266 AC4: empty refuse + realpath/lstat load ---");
     CompilerService cs;
     auto empty = cs.eval("(load-module \"\")");
@@ -252,12 +252,12 @@ static void ac3266_4_quiet_refuse_and_load() {
     ::unlink(path.c_str());
 }
 
-static void ac3266_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3266 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_module_path_refuse.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/module_realpath_toctou.py");
-    CHECK(t.find("ac3266_1_realpath_then_lstat") != std::string::npos, "3266 AC5: AC1");
+    CHECK(t.find("case1_realpath_then_lstat") != std::string::npos, "3266 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3266") != std::string::npos, "3266 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3266 AC5: build.py");
     {
@@ -281,11 +281,11 @@ int run_test_module_path_refuse() {
     ac5_owned_path_at_call_sites();
     ac6_source_validator();
     std::println("\n=== Issue #3266: realpath-then-lstat + lock granularity ===");
-    ac3266_1_realpath_then_lstat();
-    ac3266_2_validate_before_lock();
-    ac3266_3_loading_stack_window_comment();
-    ac3266_4_quiet_refuse_and_load();
-    ac3266_5_source_and_linter();
+    case1_realpath_then_lstat();
+    case2_validate_before_lock();
+    case3_loading_stack_window_comment();
+    case4_quiet_refuse_and_load();
+    case5_source_and_linter();
     std::println("\n=== #2653/#3266: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

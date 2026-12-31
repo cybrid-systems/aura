@@ -288,7 +288,7 @@ struct ProdLockTestGuard {
 
 // AC1: production + env deadline + pending + age >= deadline + depth==0
 // -> single force-drain body runs.
-static void ac2855_1_production_force_drain() {
+static void case1_production_force_drain() {
     std::println("\n--- #2855 AC1: production force-drain body runs ---");
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     hot_update_registry().reset_reemit_force_drain_for_test();
@@ -329,7 +329,7 @@ static void ac2855_1_production_force_drain() {
 }
 
 // AC2: env deadline == 0 -> no force body (disabled -> observe-only #2748).
-static void ac2855_2_deadline_zero_disabled() {
+static void case2_deadline_zero_disabled() {
     std::println("\n--- #2855 AC2: deadline == 0 -> disabled (observe-only) ---");
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     hot_update_registry().reset_reemit_force_drain_for_test();
@@ -352,7 +352,7 @@ static void ac2855_2_deadline_zero_disabled() {
 // is the only caller of force_drain_deferred_reemit. The bridge
 // (aura_jit_bridge.cpp) and the steal-complete C ABI
 // (aura_evaluator_on_steal_complete) must NOT call force-drain.
-static void ac2855_3_steal_complete_no_force_drain() {
+static void case3_steal_complete_no_force_drain() {
     std::println("\n--- #2855 AC3: steal-complete path no force-drain ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
@@ -375,7 +375,7 @@ static void ac2855_3_steal_complete_no_force_drain() {
 }
 
 // AC4: concurrent force-drain -> CAS re-entry guard observable.
-static void ac2855_4_concurrent_reentry() {
+static void case4_concurrent_reentry() {
     std::println("\n--- #2855 AC4: CAS re-entry guard observable ---");
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     hot_update_registry().reset_reemit_force_drain_for_test();
@@ -403,7 +403,7 @@ static void ac2855_4_concurrent_reentry() {
 }
 
 // AC5: query schema-reemit-deferred-force-drain-wired-compat + counters + wired sentinel live.
-static void ac2855_5_query_schema() {
+static void case5_query_schema() {
     std::println("\n--- #2855 AC5: query schema-reemit-deferred-force-drain-wired-compat ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm eval");
@@ -447,7 +447,7 @@ static void ac2855_5_query_schema() {
 }
 
 // AC6: source-cite + no docs/design/*.
-static void ac2855_6_source_cite_and_no_design() {
+static void case6_source_cite_and_no_design() {
     std::println("\n--- #2855 AC6: source-cite + no docs/design/ ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
@@ -496,13 +496,12 @@ static void ac2855_6_source_cite_and_no_design() {
           "AC6: obs_eval exposes force-drain-total key");
     CHECK(obs.find("reemit-deferred-force-drain-deadline-ms") != std::string::npos,
           "AC6: obs_eval exposes deadline-ms key");
-    CHECK(t.find("ac2855_1_production_force_drain") != std::string::npos, "AC6: AC1 present");
-    CHECK(t.find("ac2855_2_deadline_zero_disabled") != std::string::npos, "AC6: AC2 present");
-    CHECK(t.find("ac2855_3_steal_complete_no_force_drain") != std::string::npos,
-          "AC6: AC3 present");
-    CHECK(t.find("ac2855_4_concurrent_reentry") != std::string::npos, "AC6: AC4 present");
-    CHECK(t.find("ac2855_5_query_schema") != std::string::npos, "AC6: AC5 present");
-    CHECK(t.find("ac2855_6_source_cite_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_production_force_drain") != std::string::npos, "AC6: AC1 present");
+    CHECK(t.find("case2_deadline_zero_disabled") != std::string::npos, "AC6: AC2 present");
+    CHECK(t.find("case3_steal_complete_no_force_drain") != std::string::npos, "AC6: AC3 present");
+    CHECK(t.find("case4_concurrent_reentry") != std::string::npos, "AC6: AC4 present");
+    CHECK(t.find("case5_query_schema") != std::string::npos, "AC6: AC5 present");
+    CHECK(t.find("case6_source_cite_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(t.find("ac1_default_defer") != std::string::npos, "AC6: #2208 tests preserved");
     CHECK(t.find("ac5_inside_fast_path") != std::string::npos, "AC6: #2208 AC5 preserved");
     const std::string design_path = "docs/design/2855-";
@@ -521,12 +520,12 @@ int run_test_reemit_production_default_defer_v2() {
     ac5_inside_fast_path();
     std::println("\n=== Issue #2855: production deferred-reemit deadline force-drain (extends "
                  "#2208 test file per #81967) ===");
-    ac2855_1_production_force_drain();
-    ac2855_2_deadline_zero_disabled();
-    ac2855_3_steal_complete_no_force_drain();
-    ac2855_4_concurrent_reentry();
-    ac2855_5_query_schema();
-    ac2855_6_source_cite_and_no_design();
+    case1_production_force_drain();
+    case2_deadline_zero_disabled();
+    case3_steal_complete_no_force_drain();
+    case4_concurrent_reentry();
+    case5_query_schema();
+    case6_source_cite_and_no_design();
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     aura_set_reemit_candidate_fn(nullptr, nullptr);
     aura_set_aot_emit_fn(nullptr, nullptr);

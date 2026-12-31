@@ -87,10 +87,10 @@ def main() -> int:
 
     # ── AC3: test placement + dispatch ───────────────────────────────────
     for fn in (
-        "ac4051_1_torn_read_denies_before_stamp",
-        "ac4051_2_stable_reads_unchanged",
-        "ac4051_3_soft_off_no_extra_branch",
-        "ac4051_4_source_cite_and_no_invent",
+        "case1_torn_read_denies_before_stamp",
+        "case2_stable_reads_unchanged",
+        "case3_soft_off_no_extra_branch",
+        "case4_source_cite_and_no_invent",
     ):
         must(fn, "AC3 test function", test)
         if f"{fn}();" not in test:

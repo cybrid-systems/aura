@@ -94,12 +94,12 @@ def main() -> int:
         must("unique_lock_shard_", "AC4 per-shard", compact)
         must("allow_global_version_bump", "AC3 PerEval gate", compact)
 
-    must("ac3455_compact_dirty_cone_only", "AC1 test", iso)
+    must("compact_dirty_cone_only", "AC1 test", iso)
     must("deopt_from_arena_compact_total", "AC1 counter", iso)
     must("shape_compact_storm_isolation", "AC2 lineage", linter_src)
     must("shape_compact_no_all_shards_lock", "AC4 lineage", linter_src_c)
     must("shape_compact_no_global_bump", "AC3 lineage", linter_src_b)
-    must("ac3199_2_version_advances", "AC4 concurrency suite", conc)
+    must("case2_version_advances", "AC4 concurrency suite", conc)
 
     must("check_domain_gc", "AC5 wiring", wired_text)
     if "schema-3455" in hh or "schema-3455" in cpp or "schema-3455" in svc:

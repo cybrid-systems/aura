@@ -99,7 +99,7 @@ def _rows(mb: str, test: str, canary: str, build: str, query: str, obs: str) -> 
     # AC5: test rows present; no invent.
     must("case1_holder_send_bp_before_lock", "AC5 starvation AC1", test)
     must("case4_source_and_linter", "AC5 starvation source", test)
-    must("ac3613_canary_holder_send_no_inversion", "AC5 canary row", canary)
+    must("canary_holder_send_no_inversion", "AC5 canary row", canary)
     must("Issue #3613", "AC5 test cite", test)
     for rel in (
         "tests/issues/test_issue_3613.cpp",
@@ -138,7 +138,7 @@ def main() -> int:
         ok_fails = _rows(
             sample_mb,
             "case1_holder_send_bp_before_lock case4_source_and_linter Issue #3613",
-            "ac3613_canary_holder_send_no_inversion",
+            "canary_holder_send_no_inversion",
             "check_domain_serve",
             "clean",
             "clean",

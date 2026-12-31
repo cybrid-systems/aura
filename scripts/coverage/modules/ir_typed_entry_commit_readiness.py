@@ -70,7 +70,7 @@ def main() -> int:
     must("production_defaults_active()", "AC3 Soft gate", pred_win)
     must("if (depth == 0)", "AC3 quiet", pred_win)
     must("aura_evaluator_mutation_boundary_depth()", "AC3 depth ABI", pred_win)
-    must("ac3224_ir_typed_entry_commit_readiness", "AC3 test", t)
+    must("ir_typed_entry_ir_typed_entry_commit_readiness", "AC3 test", t)
 
     must("g_linear_fast_path_elide_blocked_production_total", "AC4 reuse", tma)
     must("check_domain_compiler", "AC4 wiring", wired_text)

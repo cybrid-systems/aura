@@ -67,8 +67,8 @@ def main() -> int:
     must("production_defaults_active()", "AC4 Soft skip", win)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must("ac3655_persist_requires_this_mutate_sdo", "AC5 persist-rehydrate", occ)
-    must("ac3655_non_rebind_persist_sdo", "AC5 gaps suite", gaps)
+    must("persist_requires_this_mutate_sdo", "AC5 persist-rehydrate", occ)
+    must("non_rebind_persist_sdo", "AC5 gaps suite", gaps)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_jit", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

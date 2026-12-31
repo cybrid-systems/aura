@@ -98,10 +98,10 @@ def _rows(h: str, test: str, build: str, allow: str) -> list[str]:
 
     # AC5 — runtime ACs in the existing gate suite.
     for fn in (
-        "ac3623_1_recover_solved_allows",
-        "ac3623_2_recover_fail_rejects",
-        "ac3623_3_conflict_snapshot_fail_closed",
-        "ac3623_4_soft_observe_allow",
+        "case1_recover_solved_allows",
+        "case2_recover_fail_rejects",
+        "case3_conflict_snapshot_fail_closed",
+        "case4_soft_observe_allow",
     ):
         must(fn, "AC5 test AC defined", test)
         must(fn + "();", "AC5 test AC invoked", test)
@@ -157,10 +157,10 @@ def main() -> int:
             "".join(
                 fn + "\n" + fn + "();\n"
                 for fn in (
-                    "ac3623_1_recover_solved_allows",
-                    "ac3623_2_recover_fail_rejects",
-                    "ac3623_3_conflict_snapshot_fail_closed",
-                    "ac3623_4_soft_observe_allow",
+                    "case1_recover_solved_allows",
+                    "case2_recover_fail_rejects",
+                    "case3_conflict_snapshot_fail_closed",
+                    "case4_soft_observe_allow",
                 )
             )
             + "aura_typed_audit_test_install_recover_override\n"

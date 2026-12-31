@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     must("query:list-categories", "AC2", _read("lib/std/query.aura"))
     # C++ suite denseness coverage (static cite).
     t = _read("tests/compiler/test_module_require_freevar.cpp")
-    must("ac2769_2_denseness_paths_green", "AC2", t)
+    must("case2_denseness_paths_green", "AC2", t)
     must("llm:rate-limit", "AC2", t)
     must("hot-strategy:version", "AC2", t)
     # ── AC3 host #2766 canary (shared residual) ──
@@ -287,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     must("Phase 0", "AC3", efl)
     must("#2766", "AC3", loader)
     must("set_pool", "AC3", loader)
-    must("ac2766_1_require_before_export_private_cell", "AC3", t)
+    must("case1_require_before_export_private_cell", "AC3", t)
     must("check_domain_misc", "AC3", wired_text)
 
     # ── AC4 form-order lint: zero require-before-export in lib/std ──
@@ -324,8 +324,8 @@ def main(argv: list[str] | None = None) -> int:
     must("#2766", "AC5", index)
     must("export", "AC5", index)
     must("require", "AC5", index)
-    must("ac2769_1_inventory", "AC5", t)
-    must("ac2769_5_linter", "AC5", t)
+    must("case1_inventory", "AC5", t)
+    must("case5_linter", "AC5", t)
     docs_dir = ROOT / "docs" / "design"
     if docs_dir.is_dir():
         for f in sorted(docs_dir.glob("2769-*")):

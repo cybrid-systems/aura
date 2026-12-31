@@ -85,13 +85,13 @@ def main() -> int:
     must_key("safe-span-pin-count", "AC4 stats", q)
 
     # AC5 — extend existing suite + concurrent mutate.
-    must("ac2989_1_safe_span_default", "AC5", t)
-    must("ac2989_2_default_hygiene", "AC5", t)
-    must("ac2989_3_metrics", "AC5", t)
-    must("ac2989_4_concurrent_query_mutate", "AC5", t)
-    must("ac2989_5_observability", "AC5", t)
-    must("ac2989_6_source_and_linter", "AC5", t)
-    must("ac2989_concurrent_mutate", "AC5 #2525 suite", test_src)
+    must("case1_safe_span_default", "AC5", t)
+    must("case2_default_hygiene", "AC5", t)
+    must("case3_metrics", "AC5", t)
+    must("case4_concurrent_query_mutate", "AC5", t)
+    must("case5_observability", "AC5", t)
+    must("case6_source_and_linter", "AC5", t)
+    must("concurrent_mutate", "AC5 #2525 suite", test_src)
     must("mutate:rebind", "AC5 concurrent mutate", t)
 
     # AC6 — linter wired; no invented tests / design docs.

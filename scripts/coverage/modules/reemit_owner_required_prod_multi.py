@@ -58,7 +58,7 @@ def main() -> int:
     must("Soft / Off / single-eval", "AC2 soft cite", br)
     must("note_reload_rollback", "AC2 residual stamp", br)
     must("public reload fail stamps would_allow_native=false", "AC2 residual cite", br)
-    must("ac3025_reload_fail_stamps_proof", "AC2 reload test", rec)
+    must("reload_fail_stamps_proof", "AC2 reload test", rec)
     must("3025 AC2", "AC2 soft test", named)
 
     # AC3
@@ -78,7 +78,7 @@ def main() -> int:
     # AC5
     must("check_domain_jit", "AC5 build", wired_text)
     must("check_domain_jit.py", "AC5 build cmd", wired_text)
-    must("ac3025_1_prod_multi_no_owner_rejects", "AC5 AC1 test", named)
+    must("case1_prod_multi_no_owner_rejects", "AC5 AC1 test", named)
     if "AgentRegistry" in br[br.find("Issue #3025") : br.find("Issue #3025") + 2500]:
         fails.append("AC5: must not introduce AgentRegistry")
     if (ROOT / "tests" / "compiler" / "test_issue_3025.cpp").is_file():

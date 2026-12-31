@@ -212,7 +212,7 @@ def main() -> int:
     st = self_test_naked_fixture()
     if st:
         fails.append(f"AC2: {st}")
-    must("ac2986_2_linter_catches_naked", "AC2", t)
+    must("case2_linter_catches_naked", "AC2", t)
     must(NAKED_FIXTURE_NAME, "AC2 fixture name in test", t)
 
     # AC3 — existing metrics + production fail-closed.
@@ -226,7 +226,7 @@ def main() -> int:
     must_key("signature-active-compat", "AC3", q)
     must_key("naked-mutate-fail-closed-total", "AC3", q)
     must_key("naked-mutate-attempt", "AC3 preserved", q)
-    must("ac2986_3_metrics_and_fail_closed", "AC3", t)
+    must("case3_metrics_and_fail_closed", "AC3", t)
 
     # AC4 — metadata/policy remain exempt.
     for name in REQUIRED_EXEMPT:
@@ -235,16 +235,16 @@ def main() -> int:
         hay = qtail if name == "mutate:validate-reflected" else mut
         if "GUARD_EXEMPT:" not in hay:
             fails.append(f"AC4: {name} file missing GUARD_EXEMPT comment")
-    must("ac2986_4_exempt_policy_setters", "AC4", t)
+    must("case4_exempt_policy_setters", "AC4", t)
 
     # AC5 — happy path: fail-closed only after wraps_after == wraps_before.
     must("wraps_after == wraps_before", "AC5", mut)
     must("Happy Guard path", "AC5", mut)
-    must("ac2986_5_zero_happy_overhead", "AC5", t)
+    must("case5_zero_happy_overhead", "AC5", t)
     must("check_domain_compiler", "AC5", wired_text)
 
     # AC6 — no design doc / invent test.
-    must("ac2986_6_source_and_linter", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():
         for f in docs.glob("2986-*"):

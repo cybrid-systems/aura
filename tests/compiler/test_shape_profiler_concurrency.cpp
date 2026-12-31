@@ -92,7 +92,7 @@ static std::string strip_line_comments(std::string_view src) {
     return out;
 }
 
-static void ac3199_1_compact_no_all_shards() {
+static void case1_compact_no_all_shards() {
     std::println("\n--- #3199 AC1: compact + disjoint record_shape; no all-shards unique ---");
     CHECK(kShapeCompactNoAllShardsLockIssue == 3199, "3199 AC1: issue stamp");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
@@ -145,7 +145,7 @@ static void ac3199_1_compact_no_all_shards() {
     std::println("  contended={}", sp.lock_contended_total());
 }
 
-static void ac3199_2_version_advances() {
+static void case2_version_advances() {
     std::println("\n--- #3199 AC2 / #3455: compact bumps dirty cone only ---");
     ShapeProfiler sp;
     std::vector<FnKey> fns;
@@ -168,7 +168,7 @@ static void ac3199_2_version_advances() {
               "3455/3199 AC2: untouched version held");
 }
 
-static void ac3199_3_compact_not_storm() {
+static void case3_compact_not_storm() {
     std::println("\n--- #3199 AC3: compact still #2617 isolated ---");
     ShapeProfiler sp;
     sp.apply_preset(ShapeProfiler::kLowMutationPreset);
@@ -188,7 +188,7 @@ static void test_dirty_hook_count(FnKey, std::uint32_t) noexcept {
     g_dirty_hook_fires.fetch_add(1, std::memory_order_relaxed);
 }
 
-static void ac3271_1_no_std_function() {
+static void case1_no_std_function() {
     std::println("\n--- #3271 AC1: DirtyHookFn, no std::function storage ---");
     static_assert(std::is_trivially_copyable_v<DirtyHookFn>);
     CHECK(kShapeDirtyHookNoStdFunctionIssue == 3271, "3271 AC1: issue stamp");
@@ -205,7 +205,7 @@ static void ac3271_1_no_std_function() {
           "3271 AC1: trivially copyable assert");
 }
 
-static void ac3271_2_fire_after_unlock() {
+static void case2_fire_after_unlock() {
     std::println("\n--- #3271 AC2: hook fires after shard unlock ---");
     ShapeProfiler sp;
     for (int i = 0; i < 150; ++i)
@@ -222,7 +222,7 @@ static void ac3271_2_fire_after_unlock() {
     sp.set_dirty_hook(nullptr);
 }
 
-static void ac3271_3_unset_zero_extra() {
+static void case3_unset_zero_extra() {
     std::println("\n--- #3271 AC3: unset hook is a null load ---");
     ShapeProfiler sp;
     for (int i = 0; i < 150; ++i)
@@ -235,7 +235,7 @@ static void ac3271_3_unset_zero_extra() {
     CHECK(cpp.find("dirty_hook_copy") == std::string::npos, "3271 AC3: no std::function copy");
 }
 
-static void ac3271_4_hook_path_no_meta() {
+static void case4_hook_path_no_meta() {
     std::println("\n--- #3271 AC4: hook path does not take meta_mtx_ ---");
     ShapeProfiler sp;
     g_dirty_hook_fires.store(0, std::memory_order_relaxed);
@@ -266,7 +266,7 @@ static void ac3271_4_hook_path_no_meta() {
     sp.set_dirty_hook(nullptr);
 }
 
-static void ac3271_5_source_and_linter() {
+static void unset_zero_extra_case5_source_and_linter() {
     std::println("\n--- #3271 AC5/AC6: source-cite + linter + no invent ---");
     const auto hh = read_file("src/compiler/shape_profiler.h");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
@@ -283,7 +283,7 @@ static void ac3271_5_source_and_linter() {
     CHECK(svc.find("set_dirty_hook(&CompilerService::shape_dirty_hook_trampoline)") !=
               std::string::npos,
           "3271 AC5: no capturing lambda");
-    CHECK(t.find("ac3271_1_no_std_function") != std::string::npos, "3271 AC5: AC1");
+    CHECK(t.find("case1_no_std_function") != std::string::npos, "3271 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3271") != std::string::npos, "3271 AC6: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3271 AC6: build.py");
     CHECK(prev.find("Follow-up #3271") != std::string::npos, "3271 AC5: sequential after #3270");
@@ -291,7 +291,7 @@ static void ac3271_5_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3271.cpp").empty(), "3271 AC5: no invent");
 }
 
-static void ac3357_1_hot_fnkey_less_contention() {
+static void case1_hot_fnkey_less_contention() {
     std::println("\n--- #3357 AC1: TLS merge lowers unique_lock pressure on hot FnKey ---");
     CHECK(kShapeTlsRecordMergeIssue == 3357, "3357 AC1: stamp");
     struct Soak {
@@ -334,7 +334,7 @@ static void ac3357_1_hot_fnkey_less_contention() {
           "3357 AC1: TLS merge shard unique_locks <= half the baseline");
 }
 
-static void ac3357_2_stability_unchanged() {
+static void case2_stability_unchanged() {
     std::println("\n--- #3357 AC2: stability / dominant_shape unchanged ---");
     ShapeProfiler sp;
     sp.set_tls_merge_enabled(true);
@@ -345,7 +345,7 @@ static void ac3357_2_stability_unchanged() {
     CHECK(!sp.deopt_storm_active(), "3357 AC2: no storm from stable records");
 }
 
-static void ac3357_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3357 AC3: ≤1 observation no extra merge atomic ---");
     ShapeProfiler sp;
     sp.set_tls_merge_enabled(true);
@@ -360,7 +360,7 @@ static void ac3357_3_soft_zero_extra() {
     CHECK(sp2.tls_merge_batches_total() == 0, "3357 AC3: TLS off → zero merge batches");
 }
 
-static void ac3357_4_compact_invalidate_unchanged() {
+static void case4_compact_invalidate_unchanged() {
     std::println("\n--- #3357 AC4: compact / invalidate contracts unchanged ---");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
     CHECK(cpp.find("unique_lock_all_shards_") != std::string::npos,
@@ -401,7 +401,7 @@ static void ac3357_4_compact_invalidate_unchanged() {
     CHECK(sp.current_snapshot(9).version >= v0, "3357 AC4: version advances");
 }
 
-static void ac3357_5_source_and_linter() {
+static void stability_unchanged_case5_source_and_linter() {
     std::println("\n--- #3357 AC5: source-cite + linter + no invent ---");
     const auto hh = read_file("src/compiler/shape_profiler.h");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
@@ -412,12 +412,15 @@ static void ac3357_5_source_and_linter() {
     CHECK(hh.find("std::function<") == std::string::npos, "3357 AC5: no std::function");
     CHECK(cpp.find("thread_local") != std::string::npos, "3357 AC5: TLS bucket");
     CHECK(cpp.find("kShapeTlsMergeBatch") != std::string::npos, "3357 AC5: merge batch");
-    CHECK(t.find("ac3357_1_hot_fnkey_less_contention") != std::string::npos, "3357 AC5: AC1");
+    CHECK(t.find("case1_hot_fnkey_less_contention") != std::string::npos, "3357 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3357") != std::string::npos, "3357 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3357 AC5: build.py");
-    const auto p3271 = build.find("check_shape_dirty_hook_no_std_function_3271");
-    const auto p3357 = build.find("check_shape_tls_record_merge_3357");
-    CHECK(p3271 != std::string::npos && p3357 != std::string::npos && p3357 > p3271,
+    const auto shape_dirty_hook_no_std_function_pos =
+        build.find("check_shape_dirty_hook_no_std_function_3271");
+    const auto shape_tls_record_merge_pos = build.find("check_shape_tls_record_merge_3357");
+    CHECK(shape_dirty_hook_no_std_function_pos != std::string::npos &&
+              shape_tls_record_merge_pos != std::string::npos &&
+              shape_tls_record_merge_pos > shape_dirty_hook_no_std_function_pos,
           "3357 AC5: linter AFTER #3271");
     CHECK(hh.find("schema-3357") == std::string::npos, "3357 AC5: no schema-3357");
     CHECK(hh.find("g_3357_") == std::string::npos, "3357 AC5: no g_3357_*");
@@ -427,7 +430,7 @@ static void ac3357_5_source_and_linter() {
 }
 
 // ── Issue #4166: same-FnKey merge lock scope (running ring histogram) ──
-static void ac4166_1_wrap_eviction_histogram_exact() {
+static void case1_wrap_eviction_histogram_exact() {
     std::println("\n--- #4166 AC1: wrap eviction keeps the running histogram exact ---");
     CHECK(kShapeMergeHistogramIssue == 4166, "4166 AC1: stamp");
     ShapeProfiler sp;
@@ -463,7 +466,7 @@ static void ac4166_1_wrap_eviction_histogram_exact() {
     CHECK(m2.unique_shapes_seen == 1, "4166 AC1: evicted shapes left the histogram");
 }
 
-static void ac4166_2_same_fnkey_merge_under_fibers() {
+static void case2_same_fnkey_merge_under_fibers() {
     std::println("\n--- #4166 AC2: same-FnKey TLS merge flush under multi-fiber load ---");
     ShapeProfiler sp;
     sp.set_tls_merge_enabled(true);
@@ -512,7 +515,7 @@ static void ac4166_2_same_fnkey_merge_under_fibers() {
                  sp.lock_contended_total());
 }
 
-static void ac4166_3_window_shrink_trims_histogram() {
+static void case3_window_shrink_trims_histogram() {
     std::println("\n--- #4166 AC3: window shrink trims the running histogram ---");
     ShapeProfiler sp;
     sp.set_window_size(200);
@@ -536,7 +539,7 @@ static void ac4166_3_window_shrink_trims_histogram() {
     CHECK(m.unique_shapes_seen == 1, "4166 AC3: ring/histogram agree after trim");
 }
 
-static void ac4166_4_merge_lock_scope_source() {
+static void case4_merge_lock_scope_source() {
     std::println("\n--- #4166 AC4: merge path source — no history walk under the lock ---");
     const auto cpp = strip_line_comments(read_file("src/compiler/shape_profiler.cpp"));
     const auto fn_body = [&](std::string_view sig) {
@@ -583,7 +586,7 @@ static void ac4166_4_merge_lock_scope_source() {
           "4166 AC4: invalidate reset path clears ring + histogram");
 }
 
-static void ac4166_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #4166 AC5: source-cite + linter + no invent ---");
     const auto hh = read_file("src/compiler/shape_profiler.h");
     const auto t = read_file("tests/compiler/test_shape_profiler_concurrency.cpp");
@@ -593,11 +596,11 @@ static void ac4166_5_source_and_linter() {
     CHECK(hh.find("kShapeMergeHistogramIssue = 4166") != std::string::npos,
           "4166 AC5: header stamp");
     CHECK(hh.find("kHistogramBuckets") != std::string::npos, "4166 AC5: histogram in ring");
-    CHECK(t.find("ac4166_1_wrap_eviction_histogram_exact") != std::string::npos,
+    CHECK(t.find("case1_wrap_eviction_histogram_exact") != std::string::npos,
           "4166 AC5: AC1 present");
-    CHECK(t.find("ac4166_2_same_fnkey_merge_under_fibers") != std::string::npos,
+    CHECK(t.find("case2_same_fnkey_merge_under_fibers") != std::string::npos,
           "4166 AC5: AC2 present");
-    CHECK(t.find("ac4166_3_window_shrink_trims_histogram") != std::string::npos,
+    CHECK(t.find("case3_window_shrink_trims_histogram") != std::string::npos,
           "4166 AC5: AC3 present");
     CHECK(!lint.empty() && lint.find("Issue #4166") != std::string::npos,
           "4166 AC5: top-level linter present");
@@ -605,9 +608,11 @@ static void ac4166_5_source_and_linter() {
           "4166 AC5: build.py wires linter");
     CHECK(allow.find("check_domain_compiler.py") != std::string::npos,
           "4166 AC5: allowlist row present");
-    const auto p4157 = build.find("check_shape_flip_persist_fresh_4157");
-    const auto p4166 = build.find("check_shape_merge_lock_scope_4166");
-    CHECK(p4157 != std::string::npos && p4166 != std::string::npos && p4166 > p4157,
+    const auto shape_flip_persist_fresh_pos = build.find("check_shape_flip_persist_fresh_4157");
+    const auto shape_merge_lock_scope_pos = build.find("check_shape_merge_lock_scope_4166");
+    CHECK(shape_flip_persist_fresh_pos != std::string::npos &&
+              shape_merge_lock_scope_pos != std::string::npos &&
+              shape_merge_lock_scope_pos > shape_flip_persist_fresh_pos,
           "4166 AC5: linter AFTER #4157");
     CHECK(hh.find("schema-4166") == std::string::npos, "4166 AC5: no schema-4166");
     CHECK(read_file("docs/design/4166-shape-merge-lock-scope.md").empty(),
@@ -616,7 +621,7 @@ static void ac4166_5_source_and_linter() {
           "4166 AC5: no invent test file per #81967");
 }
 
-static void ac3199_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3199 AC4/AC5/AC6: source-cite + linter + no invent ---");
     const auto hh = read_file("src/compiler/shape_profiler.h");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
@@ -627,7 +632,7 @@ static void ac3199_4_source_and_linter() {
     CHECK(hh.find("kShapeCompactNoAllShardsLockIssue = 3199") != std::string::npos,
           "3199 AC5: issue stamp");
     CHECK(cpp.find("Issue #3199") != std::string::npos, "3199 AC5: cpp cites");
-    CHECK(t.find("ac3199_1_compact_no_all_shards") != std::string::npos, "3199 AC5: AC1");
+    CHECK(t.find("case1_compact_no_all_shards") != std::string::npos, "3199 AC5: AC1");
     CHECK(iso.find("3199") != std::string::npos, "3199 AC4: compact isolation extended");
     CHECK(!lint.empty() && lint.find("Issue #3199") != std::string::npos, "3199 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3199 AC5: build.py");
@@ -998,31 +1003,31 @@ int run_test_shape_profiler_concurrency() {
     }
 
     std::println("\n=== Issue #3199: on_arena_compact per-shard lock ===");
-    ac3199_1_compact_no_all_shards();
-    ac3199_2_version_advances();
-    ac3199_3_compact_not_storm();
-    ac3199_4_source_and_linter();
+    case1_compact_no_all_shards();
+    case2_version_advances();
+    case3_compact_not_storm();
+    case4_source_and_linter();
 
     std::println("\n=== Issue #3271: dirty hook no std::function ===");
-    ac3271_1_no_std_function();
-    ac3271_2_fire_after_unlock();
-    ac3271_3_unset_zero_extra();
-    ac3271_4_hook_path_no_meta();
-    ac3271_5_source_and_linter();
+    case1_no_std_function();
+    case2_fire_after_unlock();
+    case3_unset_zero_extra();
+    case4_hook_path_no_meta();
+    unset_zero_extra_case5_source_and_linter();
 
     std::println("\n=== Issue #3357: TLS record_shape merge ===");
-    ac3357_1_hot_fnkey_less_contention();
-    ac3357_2_stability_unchanged();
-    ac3357_3_soft_zero_extra();
-    ac3357_4_compact_invalidate_unchanged();
-    ac3357_5_source_and_linter();
+    case1_hot_fnkey_less_contention();
+    case2_stability_unchanged();
+    case3_soft_zero_extra();
+    case4_compact_invalidate_unchanged();
+    stability_unchanged_case5_source_and_linter();
 
     std::println("\n=== Issue #4166: same-FnKey merge lock scope (running histogram) ===");
-    ac4166_1_wrap_eviction_histogram_exact();
-    ac4166_2_same_fnkey_merge_under_fibers();
-    ac4166_3_window_shrink_trims_histogram();
-    ac4166_4_merge_lock_scope_source();
-    ac4166_5_source_and_linter();
+    case1_wrap_eviction_histogram_exact();
+    case2_same_fnkey_merge_under_fibers();
+    case3_window_shrink_trims_histogram();
+    case4_merge_lock_scope_source();
+    case5_source_and_linter();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

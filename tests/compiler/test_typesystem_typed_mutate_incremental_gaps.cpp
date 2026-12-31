@@ -120,7 +120,7 @@ static void run_matrix(CompilerService& cs) {
     CHECK(lot && is_hash(*lot), "linear-ownership-typed-mutate-stats regression");
 }
 
-static void ac3655_non_rebind_persist_sdo() {
+static void non_rebind_persist_sdo() {
     std::println("\n--- #3655: non-rebind persist SDO ---");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -145,7 +145,7 @@ static void ac3655_non_rebind_persist_sdo() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3686_post_mutate_union_seed() {
+static void post_mutate_union_seed() {
     std::println("\n--- #3686: post-mutate Guard log union (typed_mutation_audit suite) ---");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -163,8 +163,8 @@ static void ac3686_post_mutate_union_seed() {
 int aura_test_typesystem_typed_mutate_incremental_gaps_run() {
     aura::compiler::CompilerService cs;
     aura_detail_bg::run_matrix(cs);
-    aura_detail_bg::ac3655_non_rebind_persist_sdo();
-    aura_detail_bg::ac3686_post_mutate_union_seed();
+    aura_detail_bg::non_rebind_persist_sdo();
+    aura_detail_bg::post_mutate_union_seed();
     return RUN_ALL_TESTS();
 }
 

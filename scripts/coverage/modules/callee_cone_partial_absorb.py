@@ -66,7 +66,7 @@ def main() -> int:
     must("calls.empty()", "AC1 empty-calls arm", pre)
     must("kUnknownCalleeConeBlocks", "AC1 peel unknown", svc)
     must("partial_forced_full_by_impact_total", "AC1 reuse counter", svc)
-    must("ac3656_1_empty_calls_node_fn_forces_full", "AC1 cascade test", cas)
+    must("case1_empty_calls_node_fn_forces_full", "AC1 cascade test", cas)
     must("node_dep_has_fn_edges_for_slot", "AC1 helper", prop)
 
     must("estimate_relower_blocks(dirty_n, get_partial_relower_threshold())", "AC2 2-arg estimate", svc)
@@ -77,17 +77,17 @@ def main() -> int:
     )
     must("callee_dirty_blocks", "AC2 already-dirty block sum", pre)
     must("absorb_callee_cone_into_impact_ub", "AC2 absorb into ub", svc)
-    must("ac3656_2_hub_not_define_count_full", "AC2 cascade test", cas)
-    must("ac3584_1_hub_partial_peel", "AC2 3584 retained", cas)
+    must("case2_hub_not_define_count_full", "AC2 cascade test", cas)
+    must("case1_hub_partial_peel", "AC2 3584 retained", cas)
 
     must("source_to_ir_map.empty()", "AC3 map-empty return 0", pre)
     must("absorb_callee_cone_into_impact_ub", "AC3 absorb helper", pure)
-    must("ac3656_3_map_empty_unknown_full", "AC3 cascade test", cas)
+    must("case3_map_empty_unknown_full", "AC3 cascade test", cas)
     must("should_partial_relower_impact_checked_prod", "AC3 3310 helper", pure)
 
     must("g_partial_relower_callee_cascade_precompute_observe_total", "AC4 Soft observe", pre)
     must("return 0;", "AC4 Soft return 0", pre)
-    must("ac3656_4_soft_zero_extra", "AC4 cascade test", cas)
+    must("case4_soft_zero_extra", "AC4 cascade test", cas)
 
     must("check_domain_core", "AC5 prev linter", wired_text)
     must("check_domain_misc", "AC5 wiring", wired_text)

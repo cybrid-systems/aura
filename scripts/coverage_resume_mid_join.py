@@ -59,7 +59,7 @@ def _rows(must, must_count, must_not) -> list[str]:
     )
 
     # AC5: session-revoke no-op family untouched.
-    must("ac3434_3_session_revoke_on_resume", "AC5 revoke test", test)
+    must("case3_session_revoke_on_resume", "AC5 revoke test", test)
     must("3670 AC1", "AC5 mandate AC1", test)
     must("3670 AC2", "AC5 mandate AC2", test)
     must("3670 AC3", "AC5 mandate AC3", test)

@@ -608,7 +608,7 @@ static void run_from_feedback() {
 }
 
 // ── Issue #3828 — from-verification-feedback add_mutate SSOT ──
-static void test_ac3828_1_add_mutate_ssot_source() {
+static void test_1_add_mutate_ssot_source() {
     std::println("\n--- #3828 AC1: add_mutate SSOT + no raw add in compile.cpp ---");
     std::string mut, compile;
     for (const char* p : {"src/compiler/evaluator_primitives_mutate.cpp",
@@ -652,7 +652,7 @@ static void test_ac3828_1_add_mutate_ssot_source() {
     CHECK(compile.find("Issue #3828") != std::string::npos, "compile cites move");
 }
 
-static void test_ac3828_2_soft_dormant_and_oob() {
+static void test_2_soft_dormant_and_oob() {
     std::println("\n--- #3828 AC2/AC3: Soft dormant #f + OOB metric ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define x 1)\")").has_value(), "set-code");
@@ -675,7 +675,7 @@ static void test_ac3828_2_soft_dormant_and_oob() {
           "Guard wrap non-decreasing via add_mutate");
 }
 
-static void test_ac3828_3_production_bare_int_reject() {
+static void test_3_production_bare_int_reject() {
     std::println("\n--- #3828 AC2: Production bare-int reject (#3395) source ---");
     std::string mut;
     for (const char* path : {"src/compiler/evaluator_primitives_mutate.cpp",
@@ -704,7 +704,7 @@ static void test_ac3828_3_production_bare_int_reject() {
           "3828 stamp");
 }
 
-static void test_ac3889_revival_hygiene_gate() {
+static void test_revival_hygiene_gate() {
     std::println("\n--- #3889 AC1: revival write hits reject_structural_macro_hygiene ---");
     std::string mut;
     for (const char* p : {"src/compiler/evaluator_primitives_mutate.cpp",
@@ -1890,10 +1890,10 @@ int main() {
     run_dead_heap();
     run_extract_parent();
     run_from_feedback();
-    test_ac3828_1_add_mutate_ssot_source();
-    test_ac3828_2_soft_dormant_and_oob();
-    test_ac3828_3_production_bare_int_reject();
-    test_ac3889_revival_hygiene_gate();
+    test_1_add_mutate_ssot_source();
+    test_2_soft_dormant_and_oob();
+    test_3_production_bare_int_reject();
+    test_revival_hygiene_gate();
     run_guard_exception();
     run_inline_call();
     run_insert_child();

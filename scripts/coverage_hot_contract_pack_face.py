@@ -24,7 +24,7 @@ Contract (one row per AC):
   AC4  Soft/unit keep: hot_contract_harden_armed_cache +
        note_hot_contract_harden_armed + "expr not evaluated"; no new
        header stamp / mode / query key
-  AC5  fixture ACs wired (ac4167_pack_face_default), linter in build.py
+  AC5  fixture ACs wired (pack_face_default), linter in build.py
        gate + root allowlist; no docs/design; no test_issue_4167.cpp
 
 Exit 0 = all rows satisfied.
@@ -123,8 +123,8 @@ def main() -> int:
     must_not("schema-4167", "AC4 no new query key", hh)
 
     # AC5: fixture ACs + gate wiring + allowlist; no invent / docs.
-    must("void ac4167_pack_face_default()", "AC5 fixture AC fn", fixture)
-    must("ac4167_pack_face_default();", "AC5 fixture main call", fixture)
+    must("void pack_face_default()", "AC5 fixture AC fn", fixture)
+    must("pack_face_default();", "AC5 fixture main call", fixture)
     must("4167 AC3: option defaults ON", "AC5 fixture AC label", fixture)
     must("check_domain_misc", "AC5 run_checks.py wiring", wired_text)
     must("check_domain_misc.py", "AC5 allowlist entry", allow)

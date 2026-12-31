@@ -339,7 +339,7 @@ void ac5_positive_callback_bumps() {
 // g_root_remap_auto_register_unregister_total). Existing manual
 // register_root_remap_*_slot path unchanged (no counter bump). Reset
 // registries for clean baseline.
-static void ac2339_1_raii_helper_lifecycle() {
+static void case1_raii_helper_lifecycle() {
     std::println("\n--- AC_2339_1: RootRemapAutoRegister RAII round-trip ---");
     reset_root_remap_registries_for_test();
     const auto reg_before = root_remap_auto_register_total();
@@ -368,7 +368,7 @@ static void ac2339_1_raii_helper_lifecycle() {
 // values and reflect process-level state (g_root_remap_auto_register_total
 // + g_root_remap_auto_register_unregister_total atomics). Independent of
 // manual register_root_remap_*_slot path which uses a separate counter.
-static void ac2339_2_auto_register_counter_accessible() {
+static void case2_auto_register_counter_accessible() {
     std::println("\n--- AC_2339_2: auto-register counter accessors ---");
     reset_root_remap_registries_for_test();
     const auto reg = root_remap_auto_register_total();
@@ -387,7 +387,7 @@ static void ac2339_2_auto_register_counter_accessible() {
 // signature-root-remap-auto-register-wired-compat-a + root-remap-auto-register-wired sentinels +
 // kebab/snake aliases reachable via query. Verifies the observability surface exposes the
 // auto-register lineage.
-static void ac2339_3_query_schema() {
+static void case3_query_schema() {
     std::println("\n--- AC_2339_3: schema/issue/wired sentinels + aliases ---");
     CompilerService cs;
     (void)cs.eval("(let ((y 7)) y)");
@@ -410,7 +410,7 @@ static void ac2339_3_query_schema() {
 // root_remap_pass.ixx. Verifies the auto-register API is present at the
 // source level (grep reference). Production wire-up at Closure materialize
 // sites is a follow-up — this test verifies the API surface exists.
-static void ac2339_4_source_cite() {
+static void case4_source_cite() {
     std::println("\n--- AC_2339_4: RAII helpers + Issue #2339 cite source-cite ---");
     const auto p = std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/root_remap_pass.ixx";
     if (!std::filesystem::exists(p)) {
@@ -447,10 +447,10 @@ int run_test_root_remap_pass() {
     ac3_empty_remap_zero_cost();
     ac4_unmapped_candidate_fail_closed();
     ac5_positive_callback_bumps();
-    ac2339_1_raii_helper_lifecycle();
-    ac2339_2_auto_register_counter_accessible();
-    ac2339_3_query_schema();
-    ac2339_4_source_cite();
+    case1_raii_helper_lifecycle();
+    case2_auto_register_counter_accessible();
+    case3_query_schema();
+    case4_source_cite();
 
     std::println("\n=== #2294 + #2339 RootRemapPass: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

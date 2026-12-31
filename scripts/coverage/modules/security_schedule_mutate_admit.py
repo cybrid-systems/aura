@@ -176,11 +176,11 @@ def main() -> int:
     for test_path in TEST_DIR.glob("test_*security*.cpp"):
         test_text = test_path.read_text(encoding="utf-8", errors="replace")
         for ac_fn in (
-            "ac2630_production_commit_not_ready_rejects",
-            "ac2630_soft_falls_through",
-            "ac2630_evaluate_security_schedule_called",
-            "ac2630_zero_extra_work_all_clear",
-            "ac2630_source_and_schema",
+            "production_commit_not_ready_rejects",
+            "soft_falls_through",
+            "evaluate_security_schedule_called",
+            "zero_extra_work_all_clear",
+            "source_and_schema",
         ):
             if ac_fn in test_text:
                 found_test = True
@@ -190,7 +190,7 @@ def main() -> int:
         any_ac_hit = False
         for test_path in TEST_DIR.glob("test_*.cpp"):
             test_text = test_path.read_text(encoding="utf-8", errors="replace")
-            if "ac2630_" in test_text:
+            if "evaluate_security_schedule_called" in test_text:
                 any_ac_hit = True
                 break
         if not any_ac_hit:
@@ -329,11 +329,11 @@ def self_test() -> int:
 
         good_test = tmp / "test.cpp"
         good_test.write_text(
-            "static void ac2630_production_commit_not_ready_rejects() {}\n"
-            "static void ac2630_soft_falls_through() {}\n"
-            "static void ac2630_evaluate_security_schedule_called() {}\n"
-            "static void ac2630_zero_extra_work_all_clear() {}\n"
-            "static void ac2630_source_and_schema() {}\n"
+            "static void production_commit_not_ready_rejects() {}\n"
+            "static void soft_falls_through() {}\n"
+            "static void evaluate_security_schedule_called() {}\n"
+            "static void zero_extra_work_all_clear() {}\n"
+            "static void source_and_schema() {}\n"
             "int main() { return 0; }\n",
             encoding="utf-8",
         )

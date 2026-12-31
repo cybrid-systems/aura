@@ -583,7 +583,7 @@ static void ac19_source_gate() {
 // Issue #4265: the soft_worldline_pick helper (issue body shape) as a
 // workspace Define — every call below must compute a FRESH max from ITS list,
 // never a cached row from the previous call.
-static const char* kPickBestDef4265 = R"4265((define (pick-best xs)
+static const char* kPickBestDef = R"4265((define (pick-best xs)
   (letrec ((loop (lambda (rest best)
       (if (null? rest)
         best
@@ -594,7 +594,7 @@ static const char* kPickBestDef4265 = R"4265((define (pick-best xs)
 static void ac20_pick_best_pathb_repeat_calls() {
     std::println("\n--- #4265 AC20: Path B repeated pick-best calls, fresh args each ---");
     CompilerService cs;
-    auto def_r = cs.eval(std::string(kPickBestDef4265));
+    auto def_r = cs.eval(std::string(kPickBestDef));
     CHECK(def_r.has_value(), "AC20: pick-best define evaluates");
     // Path B door: top-level call whose head matches the workspace Lambda
     // Define. Different arg lists per call — the #4265 bug returned the
@@ -628,7 +628,7 @@ static void ac21_pick_best_session_replay_parity() {
     // Soft host session shape: set-code the helper, eval-current, then
     // repeated pick-best evals; an (eval-current) replay between calls must
     // neither serve Path-B arg-specific rows nor break later calls.
-    auto sc = cs.eval(std::string("(set-code \"") + kPickBestDef4265 + std::string("\")"));
+    auto sc = cs.eval(std::string("(set-code \"") + kPickBestDef + std::string("\")"));
     CHECK(sc.has_value(), "AC21: set-code accepts the pick-best source");
     auto ec1 = cs.eval("(eval-current)");
     CHECK(ec1.has_value(), "AC21: first eval-current completes");
@@ -671,7 +671,7 @@ static void ac23_pick_best_prim_shadow() {
     CHECK(gt.has_value() && aura::compiler::types::is_bool(*gt) &&
               aura::compiler::types::as_bool(*gt),
           "AC23: Path B (> 3 1) still #t after workspace shadow dropped");
-    auto def = cs.eval(std::string(kPickBestDef4265));
+    auto def = cs.eval(std::string(kPickBestDef));
     CHECK(def.has_value(), "AC23: pick-best define");
     auto r = cs.eval("(pick-best (list 2 9 4))");
     CHECK(r.has_value() && aura::compiler::types::is_int(*r) &&

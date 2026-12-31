@@ -137,7 +137,7 @@ static void ac3_one_per_mask_generation(CompilerService& cs) {
 // Issue #4147 AC1: no-op auto-heal re-arms the per-generation cap so a
 // later BoundaryExit age window can retry (Agent-miss no longer leaves a
 // sticky force-JIT; playbook stays observe-only #2953/#3026).
-static void ac4147_noop_heal_rearms_cap(CompilerService& cs) {
+static void noop_heal_rearms_cap(CompilerService& cs) {
     (void)cs;
     auto& reg = hot_reg();
     reg.reset_residual_force_observe_for_test();
@@ -168,7 +168,7 @@ static void ac4147_noop_heal_rearms_cap(CompilerService& cs) {
 // Issue #4147 AC2: re-arm does not hot-loop — the heal reset the observe
 // age, so the retry still waits a full 256-exit window (at most one
 // in-flight heal per window).
-static void ac4147_window_gate_after_noop_heal(CompilerService& cs) {
+static void window_gate_after_noop_heal(CompilerService& cs) {
     (void)cs;
     auto& reg = hot_reg();
     reg.reset_residual_force_observe_for_test();
@@ -190,7 +190,7 @@ static void ac4147_window_gate_after_noop_heal(CompilerService& cs) {
 // Issue #4147 AC3: when a later covered reemit lands, residual shrinks and
 // the new generation heals on its own window (mask-change re-arm path —
 // #3096 AC3 composition preserved; #3885 leftover-generation shape).
-static void ac4147_shrunk_residual_new_generation_heals(CompilerService& cs) {
+static void shrunk_residual_new_generation_heals(CompilerService& cs) {
     (void)cs;
     auto& reg = hot_reg();
     reg.reset_residual_force_observe_for_test();
@@ -218,7 +218,7 @@ static void ac4147_shrunk_residual_new_generation_heals(CompilerService& cs) {
 
 // Issue #4147 AC4: Soft / Off zero-cost preserved — observe early-returns
 // on one production_defaults load; no re-arm-induced heals under Soft.
-static void ac4147_soft_zero_cost(CompilerService& cs) {
+static void soft_zero_cost(CompilerService& cs) {
     (void)cs;
     auto& reg = hot_reg();
     reg.reset_residual_force_observe_for_test();
@@ -271,7 +271,7 @@ static void ac5_c_linkage_accessor(CompilerService& cs) {
 // Issue #3814: sticky force with empty residual (FallBackJit face) ages
 // the same ResidualForceHeal belt and clears covered demotion — no
 // undocumented Agent ritual; playbook FallBackJit stays observe-only.
-static void ac3814_sticky_force_empty_residual_heal(CompilerService& cs) {
+static void sticky_force_empty_residual_heal(CompilerService& cs) {
     (void)cs;
     auto& reg = hot_reg();
     reg.reset_residual_force_observe_for_test();
@@ -323,13 +323,13 @@ int run_residual_force_auto_heal() {
 
     ac1_production_auto_heal_fires(cs);
     ac3_one_per_mask_generation(cs);
-    ac4147_noop_heal_rearms_cap(cs);
-    ac4147_window_gate_after_noop_heal(cs);
-    ac4147_shrunk_residual_new_generation_heals(cs);
-    ac4147_soft_zero_cost(cs);
+    noop_heal_rearms_cap(cs);
+    window_gate_after_noop_heal(cs);
+    shrunk_residual_new_generation_heals(cs);
+    soft_zero_cost(cs);
     ac4_existing_observe_counter_preserved(cs);
     ac5_c_linkage_accessor(cs);
-    ac3814_sticky_force_empty_residual_heal(cs);
+    sticky_force_empty_residual_heal(cs);
 
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     std::print("[test_residual_force_auto_heal] passed={} failed={}\n", g_passed, g_failed);

@@ -280,7 +280,7 @@ static void ac5_source_cite() {
     CHECK(kShapeStormForceReasonNone == 0, "AC5: none reason");
 }
 
-static void ac3628_shard_cone_lock_set() {
+static void shard_cone_lock_set() {
     std::println("\n--- #3628: compact unique-lock set = shard cone of the span ---");
     using aura::compiler::shape::kShapeCompactShardConeLockIssue;
     CHECK(kShapeCompactShardConeLockIssue == 3628, "3628: issue stamp");
@@ -385,7 +385,7 @@ static void ac3628_shard_cone_lock_set() {
 } // namespace
 
 // ── Issue #2908: PerEval harden — compact ↛ process-global shape_version ──
-static void ac2908_compact_no_global_bump() {
+static void compact_no_global_bump() {
     std::println("\n=== Issue #2908: compact ↛ process-global shape_version (PerEval) ===");
 
     // AC1: pure compact under default PerEval → process-global unchanged.
@@ -470,7 +470,7 @@ static void ac2908_compact_no_global_bump() {
           "AC5: no new test file per #81967");
 }
 
-static void ac3455_compact_dirty_cone_only() {
+static void compact_dirty_cone_only() {
     std::println("\n--- #3455 AC1: compact versions dirty FnKey only ---");
     CHECK(kShapeCompactDirtyFnkeyIssue == 3455, "AC1: issue stamp");
     ShapeProfiler sp;
@@ -506,7 +506,7 @@ static void ac3455_compact_dirty_cone_only() {
           "AC5: no docs/design/3455-*");
 }
 
-static void ac3199_compact_no_all_shards_source() {
+static void compact_no_all_shards_source() {
     std::println("\n--- #3199: compact isolation suite source-cite per-shard lock ---");
     using aura::compiler::shape::kShapeCompactNoAllShardsLockIssue;
     CHECK(kShapeCompactNoAllShardsLockIssue == 3199, "3199: issue stamp");
@@ -524,10 +524,10 @@ int run_test_shape_compact_storm_isolation() {
     ac3_mutation_still_storms();
     ac4_stable_history_preserved();
     ac5_source_cite();
-    ac2908_compact_no_global_bump();
-    ac3455_compact_dirty_cone_only();
-    ac3199_compact_no_all_shards_source();
-    ac3628_shard_cone_lock_set();
+    compact_no_global_bump();
+    compact_dirty_cone_only();
+    compact_no_all_shards_source();
+    shard_cone_lock_set();
     std::println("\n=== #2617/#2908/#3628: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

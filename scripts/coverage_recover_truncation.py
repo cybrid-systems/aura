@@ -204,11 +204,11 @@ def main() -> int:
         "AC5: root_check_allowlist.txt lists the linter",
     )
     for fn in (
-        "ac4174_1_rollback_restores_truncation",
-        "ac4174_2_live_accept_solved_stamp",
-        "ac4174_3_accept_keeps_clear",
-        "ac4174_4_hermetic_forced_reject_no_bump",
-        "ac4174_5_source_cite_and_linter",
+        "case1_rollback_restores_truncation",
+        "case2_live_accept_solved_stamp",
+        "case3_accept_keeps_clear",
+        "case4_hermetic_forced_reject_no_bump",
+        "case5_source_cite_and_linter",
     ):
         defined = tst.find(f"static void {fn}()") >= 0
         registered = tst.find(f"{fn}();") >= 0

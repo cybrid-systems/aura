@@ -89,11 +89,11 @@ def main() -> int:
 
     # AC4: fixtures present + registered.
     must(
-        test.count("test_ac3311_soft_to_production_transition()") >= 2,
+        test.count("test_soft_to_production_transition()") >= 2,
         "AC4: structural transition fixture defined + registered",
     )
     must(
-        test.count("test_ac3311_live_soft_canary_then_prod_requery()") >= 2,
+        test.count("test_live_soft_canary_then_prod_requery()") >= 2,
         "AC4: live Soft→Prod re-query fixture defined + registered",
     )
     must(

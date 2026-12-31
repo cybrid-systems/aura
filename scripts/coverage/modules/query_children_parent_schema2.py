@@ -63,17 +63,17 @@ def main() -> int:
     if "return end_query_epoch(qe," in pa_body:
         fails.append("AC1: query:parent still returns end_query_epoch( bare)")
 
-    must("test_ac3827_2_soft_children_int_fails_prod_as_stable", "AC2 test", t)
+    must("test_2_soft_children_int_fails_prod_as_stable", "AC2 test", t)
     must("Soft children int is stale-ref under Prod", "AC2 oracle", t)
 
     cs = qws.find('(*q_impls)["query:children-stable"]')
     cs_end = qws.find('(*q_impls)["query:parent-stable"]', cs)
     cs_body = qws[cs:cs_end] if cs >= 0 and cs_end > cs else ""
     must("end_query_epoch_maybe_result", "AC3 children-stable finish", cs_body)
-    must("test_ac3827_3_children_stable_stays_green", "AC3 test", t)
+    must("test_3_children_stable_stays_green", "AC3 test", t)
 
-    must("test_ac3827_1_production_children_v2_schema2", "AC4 AC1 test", t)
-    must("test_ac3827_4_soft_and_source", "AC4 Soft test", t)
+    must("test_1_production_children_v2_schema2", "AC4 AC1 test", t)
+    must("test_4_soft_and_source", "AC4 Soft test", t)
     must("Soft children is NOT a hash", "AC4 Soft oracle", t)
     must("check_domain_observability", "AC4 wiring", wired_text)
 

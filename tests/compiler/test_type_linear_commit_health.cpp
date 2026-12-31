@@ -336,7 +336,7 @@ static void ac5_source_cite() {
 }
 
 // ── Issue #2697 AC1: query returns proof with correct fields ──
-static void ac2697_1_proof_queryable() {
+static void case1_proof_queryable() {
     std::println("\n--- #2697 AC1: query:last-type-linear-commit-proof fields ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -360,7 +360,7 @@ static void ac2697_1_proof_queryable() {
 }
 
 // ── Issue #2697 AC4: #2613 health query additive — not replaced ──
-static void ac2697_4_additive_facade_to() {
+static void case4_additive_facade_to() {
     std::println("\n--- #2697 AC4: #2613 health query still works ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -371,7 +371,7 @@ static void ac2697_4_additive_facade_to() {
 }
 
 // ── Issue #2697 AC5: source-cite + linter ──
-static void ac2697_5_source_and_linter() {
+static void proof_queryable_case5_source_and_linter() {
     std::println("\n--- #2697 AC5: source-cite + additive ---");
     const auto hdr = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -390,12 +390,12 @@ static void ac2697_5_source_and_linter() {
           "AC5: query signature-type-linear-commit-proof-audit-mid-compat");
     CHECK(q.find("schema-type-linear-commit-health") != std::string::npos,
           "AC5: schema-type-linear-commit-health preserved");
-    CHECK(t.find("ac2697_1_proof_queryable") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2697_4_additive_facade_to") != std::string::npos, "AC5: AC4 test present");
+    CHECK(t.find("case1_proof_queryable") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("case4_additive_facade_to") != std::string::npos, "AC5: AC4 test present");
 }
 
 // ── Issue #2697 AC6: no docs/design/ per #1655 ──
-static void ac2697_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- #2697 AC6: no docs/design/2697-* per #1655 ---");
     const std::string design_path = "docs/design/2697-";
     CHECK(read_file((design_path + "commit-proof-facade.md").c_str()).empty(),
@@ -403,7 +403,7 @@ static void ac2697_6_no_docs_design() {
 }
 
 // ── Issue #2717 AC1: boundary success and reject paths stamp the proof ──
-static void ac2717_1_boundary_success_and_reject_stamp() {
+static void case1_boundary_success_and_reject_stamp() {
     std::println("\n--- #2717 AC1: boundary success + reject stamp ---");
     const auto efm = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
@@ -416,7 +416,7 @@ static void ac2717_1_boundary_success_and_reject_stamp() {
 }
 
 // ── Issue #2717 AC2: composite_txn_commit stamps on both ok and reject ──
-static void ac2717_2_composite_txn_commit_stamps() {
+static void case2_composite_txn_commit_stamps() {
     std::println("\n--- #2717 AC2: composite_txn_commit stamps ---");
     const auto efm = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(efm.find("build_type_linear_commit_proof_from_live") != std::string::npos,
@@ -430,7 +430,7 @@ static void ac2717_2_composite_txn_commit_stamps() {
 
 // ── Issue #2717 AC3: Soft + quiet path → stamp cheap (zeros / vacuous healthy) ──
 // #2758 fills counts from real walks; quiet path still zeros when empty.
-static void ac2717_3_soft_quiet_path_cheap() {
+static void case3_soft_quiet_path_cheap() {
     std::println("\n--- #2717 AC3: Soft + quiet path → stamp cheap ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("build_type_linear_commit_proof_from_live") != std::string::npos,
@@ -444,7 +444,7 @@ static void ac2717_3_soft_quiet_path_cheap() {
 }
 
 // ── Issue #2717 AC4: Agent comparing defuse_or_epoch_stamp detects drift ──
-static void ac2717_4_drift_detection_via_defuse_or_epoch_stamp() {
+static void case4_drift_detection_via_defuse_or_epoch_stamp() {
     std::println("\n--- #2717 AC4: drift detection via defuse_or_epoch_stamp ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("p.defuse_or_epoch_stamp = current_epoch_or_defuse;") != std::string::npos,
@@ -456,7 +456,7 @@ static void ac2717_4_drift_detection_via_defuse_or_epoch_stamp() {
 }
 
 // ── Issue #2717 AC5: additive only — preserve #2613 / #2697 surfaces ──
-static void ac2717_5_additive_no_regression() {
+static void case5_additive_no_regression() {
     std::println("\n--- #2717 AC5: additive only (no regression) ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -483,7 +483,7 @@ static void ac2717_5_additive_no_regression() {
 }
 
 // ── Issue #2717 AC6: source-cite + linter + no docs/design/ ──
-static void ac2717_6_source_and_linter() {
+static void additive_no_regression_case6_source_and_linter() {
     std::println("\n--- #2717 AC6: source-cite + linter + no docs/design/ ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto efm = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -496,15 +496,16 @@ static void ac2717_6_source_and_linter() {
           "AC6: evaluator_mutation_boundary.cpp cites #2717");
     CHECK(q.find("Issue #2717") != std::string::npos,
           "AC6: evaluator_primitives_query.cpp cites #2717");
-    CHECK(t.find("ac2717_1_boundary_success_and_reject_stamp") != std::string::npos,
+    CHECK(t.find("case1_boundary_success_and_reject_stamp") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2717_2_composite_txn_commit_stamps") != std::string::npos,
+    CHECK(t.find("case2_composite_txn_commit_stamps") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2717_3_soft_quiet_path_cheap") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2717_4_drift_detection_via_defuse_or_epoch_stamp") != std::string::npos,
+    CHECK(t.find("case3_soft_quiet_path_cheap") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_drift_detection_via_defuse_or_epoch_stamp") != std::string::npos,
           "AC6: AC4 test present");
-    CHECK(t.find("ac2717_5_additive_no_regression") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2717_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case5_additive_no_regression") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("additive_no_regression_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2717") != std::string::npos,
           "AC6: coverage linter present and cites #2717");
     CHECK(build.find("check_domain_compiler") != std::string::npos ||
@@ -516,7 +517,7 @@ static void ac2717_6_source_and_linter() {
 
 // ── Issue #2758 AC1: stamped proof fills linear_root_count / live_goal_count
 // from collect_linear_or_dirty_roots + CS goals (not hard-coded 0).
-static void ac2758_1_counts_from_real_walks() {
+static void case1_counts_from_real_walks() {
     std::println("\n--- #2758 AC1: counts from real walks ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -544,7 +545,7 @@ static void ac2758_1_counts_from_real_walks() {
 }
 
 // ── Issue #2758 AC2: quiet path zeros (empty collect + no goals).
-static void ac2758_2_quiet_path_zeros() {
+static void case2_quiet_path_zeros() {
     std::println("\n--- #2758 AC2: quiet path zeros ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("empty collect short-circuit") != std::string::npos ||
@@ -558,7 +559,7 @@ static void ac2758_2_quiet_path_zeros() {
 }
 
 // ── Issue #2758 AC3: last counts queryable for densify/steal drift.
-static void ac2758_3_last_counts_queryable() {
+static void case3_last_counts_queryable() {
     std::println("\n--- #2758 AC3: last counts queryable ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -576,7 +577,7 @@ static void ac2758_3_last_counts_queryable() {
 }
 
 // ── Issue #2758 AC4: additive — #2613/#2697/#2717 preserved + counts-filled.
-static void ac2758_4_additive_no_regression() {
+static void last_counts_queryable_case4_additive_no_regression() {
     std::println("\n--- #2758 AC4: additive no regression ---");
     const auto q = ::aura::test::aura_query_prims_source();
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
@@ -600,7 +601,7 @@ static void ac2758_4_additive_no_regression() {
 }
 
 // ── Issue #2758 AC5/AC6: source-cite + linter + extend this file; no docs/design.
-static void ac2758_5_source_and_linter() {
+static void last_counts_queryable_case5_source_and_linter() {
     std::println("\n--- #2758 AC5/AC6: source-cite + linter ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -612,12 +613,14 @@ static void ac2758_5_source_and_linter() {
           "AC5: tma cites #2758");
     CHECK(emb.find("#2758") != std::string::npos, "AC5: emb cites #2758");
     CHECK(q.find("Issue #2758") != std::string::npos, "AC5: query cites #2758");
-    CHECK(t.find("ac2758_1_counts_from_real_walks") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2758_2_quiet_path_zeros") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2758_3_last_counts_queryable") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2758_4_additive_no_regression") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2758_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
-    CHECK(t.find("ac2717_1_boundary_success_and_reject_stamp") != std::string::npos,
+    CHECK(t.find("case1_counts_from_real_walks") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_quiet_path_zeros") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_last_counts_queryable") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("last_counts_queryable_case4_additive_no_regression") != std::string::npos,
+          "AC5: AC4 test");
+    CHECK(t.find("last_counts_queryable_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
+    CHECK(t.find("case1_boundary_success_and_reject_stamp") != std::string::npos,
           "AC5: #2717 tests preserved");
     CHECK(build.find("check_type_linear_commit_proof_counts_2758") != std::string::npos,
           "AC5: build.py wires linter");
@@ -632,7 +635,7 @@ static void ac2758_5_source_and_linter() {
 // Residual of #2758: live_goal_count + bounded goal_fingerprint from CS
 // at stamp (not gauge-only). Quiet zeros; production gauge is fallback.
 
-static void ac2842_1_stamp_freezes_goal_truth() {
+static void case1_stamp_freezes_goal_truth() {
     std::println("\n--- #2842 AC1: stamp freezes live_goal_count + fingerprint from CS ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -670,7 +673,7 @@ static void ac2842_1_stamp_freezes_goal_truth() {
           "AC1: goal-truth-stamped-total advances on CS freeze");
 }
 
-static void ac2842_2_fingerprint_differs_on_content_change() {
+static void case2_fingerprint_differs_on_content_change() {
     std::println("\n--- #2842 AC2: fingerprint differs when goals change (densify/steal) ---");
     using aura::compiler::typed_audit::build_type_linear_commit_proof_from_live;
     using aura::compiler::typed_audit::clear_proof_goal_truth_for_test;
@@ -699,7 +702,7 @@ static void ac2842_2_fingerprint_differs_on_content_change() {
           "AC2: densify stamp freezes goal truth");
 }
 
-static void ac2842_3_quiet_path_zeros() {
+static void case3_quiet_path_zeros() {
     std::println("\n--- #2842 AC3: quiet path zeros (no goals, no linear roots) ---");
     using aura::compiler::typed_audit::build_type_linear_commit_proof_from_live;
     using aura::compiler::typed_audit::clear_proof_goal_truth_for_test;
@@ -725,7 +728,7 @@ static void ac2842_3_quiet_path_zeros() {
           "AC3: quiet path documented");
 }
 
-static void ac2842_4_additive_no_regression() {
+static void case4_additive_no_regression() {
     std::println("\n--- #2842 AC4: additive — #2613/#2697/#2717/#2758 preserved ---");
     const auto q = ::aura::test::aura_query_prims_source();
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
@@ -767,7 +770,7 @@ static void ac2842_4_additive_no_regression() {
           "AC4: gauge-fallback counter in tma");
 }
 
-static void ac2842_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #2842 AC5/AC6: source-cite + linter + no docs/design ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -780,13 +783,13 @@ static void ac2842_5_source_and_linter() {
     CHECK(emb.find("#2842") != std::string::npos, "AC5: emb cites #2842");
     CHECK(q.find("Issue #2842") != std::string::npos || q.find("#2842") != std::string::npos,
           "AC5: query cites #2842");
-    CHECK(t.find("ac2842_1_stamp_freezes_goal_truth") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2842_2_fingerprint_differs_on_content_change") != std::string::npos,
+    CHECK(t.find("case1_stamp_freezes_goal_truth") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_fingerprint_differs_on_content_change") != std::string::npos,
           "AC5: AC2 test");
-    CHECK(t.find("ac2842_3_quiet_path_zeros") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2842_4_additive_no_regression") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2842_5_source_and_linter") != std::string::npos, "AC5: self-test");
-    CHECK(t.find("ac2758_1_counts_from_real_walks") != std::string::npos,
+    CHECK(t.find("case3_quiet_path_zeros") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_additive_no_regression") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case5_source_and_linter") != std::string::npos, "AC5: self-test");
+    CHECK(t.find("case1_counts_from_real_walks") != std::string::npos,
           "AC5: #2758 tests preserved");
     CHECK(build.find("check_type_linear_commit_proof_goal_truth_2842") != std::string::npos,
           "AC5: build.py wires linter");
@@ -799,7 +802,7 @@ static void ac2842_5_source_and_linter() {
 }
 
 // ── Issue #2897 AC1: primitive registered; keys + schema ──
-static void ac2897_1_query_keys() {
+static void case1_query_keys() {
     std::println("\n--- #2897 AC1: query:type-linear-evolution-snapshot keys ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -830,7 +833,7 @@ static void ac2897_1_query_keys() {
 }
 
 // ── Issue #2897 AC2: values match independent SSOT reads ──
-static void ac2897_2_matches_ssot() {
+static void case2_matches_ssot() {
     std::println("\n--- #2897 AC2: snapshot matches independent gauge reads ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -864,7 +867,7 @@ static void ac2897_2_matches_ssot() {
 }
 
 // ── Issue #2897 AC3: Soft quiet path cheap ──
-static void ac2897_3_quiet_cheap() {
+static void case3_quiet_cheap() {
     std::println("\n--- #2897 AC3: Soft quiet path cheap (zeros / no CS walk) ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -884,7 +887,7 @@ static void ac2897_3_quiet_cheap() {
 }
 
 // ── Issue #2897 AC4: prior surfaces preserved ──
-static void ac2897_4_additive() {
+static void case4_additive() {
     std::println("\n--- #2897 AC4: prior query surfaces preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-type-linear-commit-health") == 2613,
@@ -912,7 +915,7 @@ static void ac2897_4_additive() {
 }
 
 // ── Issue #2897 AC5: source-cite ──
-static void ac2897_5_source_cite() {
+static void additive_case5_source_cite() {
     std::println("\n--- #2897 AC5: source-cite + no docs/design ---");
     const auto hh = read_file("src/compiler/type_linear_commit_health.hh");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -931,10 +934,10 @@ static void ac2897_5_source_cite() {
     CHECK(q.find("last-proof-outcome") != std::string::npos, "2897 AC5: last-proof-outcome key");
     CHECK(obs.find("query:type-linear-evolution-snapshot") != std::string::npos,
           "2897 AC5: obs inventory");
-    CHECK(t.find("ac2897_1_query_keys") != std::string::npos, "2897 AC5: AC1 test");
-    CHECK(t.find("ac2897_2_matches_ssot") != std::string::npos, "2897 AC5: AC2 test");
-    CHECK(t.find("ac2897_3_quiet_cheap") != std::string::npos, "2897 AC5: AC3 test");
-    CHECK(t.find("ac2897_4_additive") != std::string::npos, "2897 AC5: AC4 test");
+    CHECK(t.find("case1_query_keys") != std::string::npos, "2897 AC5: AC1 test");
+    CHECK(t.find("case2_matches_ssot") != std::string::npos, "2897 AC5: AC2 test");
+    CHECK(t.find("case3_quiet_cheap") != std::string::npos, "2897 AC5: AC3 test");
+    CHECK(t.find("case4_additive") != std::string::npos, "2897 AC5: AC4 test");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("2897") != std::string::npos,
@@ -948,7 +951,7 @@ static void ac2897_5_source_cite() {
 }
 
 // ── Issue #2911: refined-consistency hard gate on commit_readiness ──
-static void ac2911_1_production_reject_on_drift() {
+static void case1_production_reject_on_drift() {
     std::println("\n--- #2911 AC1: production + refined drift → reject ---");
     CHECK(kRefinedConsistencyGateIssue == 2911, "2911 AC1: issue stamp");
     reset_for_test();
@@ -975,7 +978,7 @@ static void ac2911_1_production_reject_on_drift() {
     reset_for_test();
 }
 
-static void ac2911_2_soft_observe_and_recover() {
+static void case2_soft_observe_and_recover() {
     std::println("\n--- #2911 AC2: Soft observe; recover clears face ---");
     reset_for_test();
     clear_refined_consistency_drift_for_test();
@@ -1012,7 +1015,7 @@ static void ac2911_2_soft_observe_and_recover() {
     reset_for_test();
 }
 
-static void ac2911_3_quiet_zero_cost() {
+static void case3_quiet_zero_cost() {
     std::println("\n--- #2911 AC3: quiet path zero cost ---");
     reset_for_test();
     clear_refined_consistency_drift_for_test();
@@ -1034,7 +1037,7 @@ static void ac2911_3_quiet_zero_cost() {
     reset_for_test();
 }
 
-static void ac2911_4_schema_and_lineage() {
+static void case4_schema_and_lineage() {
     std::println("\n--- #2911 AC4: schema-refined-consistency-gate + lineage preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-refined-consistency-gate") == 2911,
@@ -1055,21 +1058,21 @@ static void ac2911_4_schema_and_lineage() {
     CHECK(tma.find("kRefinedConsistencyGateIssue") != std::string::npos, "2911 AC4: issue stamp");
 }
 
-static void ac2911_5_source_cite() {
+static void production_reject_on_case5_source_cite() {
     std::println("\n--- #2911 AC5: source-cite extend suite ---");
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
-    CHECK(t.find("ac2911_1_production_reject_on_drift") != std::string::npos, "2911 AC5: AC1");
-    CHECK(t.find("ac2911_2_soft_observe_and_recover") != std::string::npos, "2911 AC5: AC2");
-    CHECK(t.find("ac2911_3_quiet_zero_cost") != std::string::npos, "2911 AC5: AC3");
+    CHECK(t.find("case1_production_reject_on_drift") != std::string::npos, "2911 AC5: AC1");
+    CHECK(t.find("case2_soft_observe_and_recover") != std::string::npos, "2911 AC5: AC2");
+    CHECK(t.find("case3_quiet_zero_cost") != std::string::npos, "2911 AC5: AC3");
     CHECK(tma.find("#2911") != std::string::npos, "2911 AC5: tma cites #2911");
     CHECK(etc.find("note_refined_consistency_drift") != std::string::npos,
           "2911 AC5: composite path notes refined drift");
     CHECK(etc.find("#2911") != std::string::npos, "2911 AC5: evaluator_typecheck cites #2911");
 }
 
-static void ac2911_6_linter_and_decision_table() {
+static void case6_linter_and_decision_table() {
     std::println("\n--- #2911 AC6: decision table + linter + no design ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto build = read_file("build.py");
@@ -1086,7 +1089,7 @@ static void ac2911_6_linter_and_decision_table() {
           "2911 AC6: no new test file per #81967");
 }
 
-static void ac2981_1_helper_and_with_outcome() {
+static void case1_helper_and_with_outcome() {
     std::println("\n--- #2981 AC1: helper + with_outcome same-txn reject ---");
     apply_production_audit_defaults();
     typed_audit::clear_occurrence_empty_after_fence_for_test();
@@ -1103,7 +1106,7 @@ static void ac2981_1_helper_and_with_outcome() {
     typed_audit::clear_occurrence_empty_after_fence_for_test();
 }
 
-static void ac2981_2_health_schema() {
+static void case2_health_schema() {
     std::println("\n--- #2981 AC5: type-linear-commit-health "
                  "schema-type-linear-proof-empty-after-fence-wired-compat ---");
     CompilerService cs;
@@ -1121,7 +1124,7 @@ static void ac2981_2_health_schema() {
 
 // ── Issue #2984: arena compact vs TypeLinearCommitProof.linear_root_count ──
 
-static void ac2984_1_prod_mismatch_rejects() {
+static void case1_prod_mismatch_rejects() {
     std::println("\n--- #2984 AC1: production + prior count + compact mismatch → reject ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1147,7 +1150,7 @@ static void ac2984_1_prod_mismatch_rejects() {
     typed_audit::reset_linear_compact_root_consistency_for_test();
 }
 
-static void ac2984_2_soft_observe() {
+static void case2_soft_observe() {
     std::println("\n--- #2984 AC2: Soft mismatch → observe only ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -1166,7 +1169,7 @@ static void ac2984_2_soft_observe() {
     typed_audit::reset_linear_compact_root_consistency_for_test();
 }
 
-static void ac2984_3_quiet_no_collect() {
+static void case3_quiet_no_collect() {
     std::println("\n--- #2984 AC3: last==0 / no compact → no extra collect ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1183,7 +1186,7 @@ static void ac2984_3_quiet_no_collect() {
     apply_dev_audit_defaults();
 }
 
-static void ac2984_4_family() {
+static void case4_family() {
     std::println("\n--- #2984 AC4: same linear-root consistency family as #2673 ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto dens = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -1196,7 +1199,7 @@ static void ac2984_4_family() {
     CHECK(tma.find("Issue #2673") != std::string::npos, "2984 AC4: #2673 cite retained");
 }
 
-static void ac2984_5_schema() {
+static void case5_schema() {
     std::println("\n--- #2984 AC5: additive schema; #2908/#2899/#2673 preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-linear-compact-root-mismatch-wired-compat-a") == 2984,
@@ -1217,7 +1220,7 @@ static void ac2984_5_schema() {
           "2984 AC5: schema-type-linear-proof-empty-after-fence-wired-compat");
 }
 
-static void ac2984_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2984 AC6: source-cite compact hooks + linter ---");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
     const auto svc = aura_test::service_module_source();
@@ -1233,7 +1236,7 @@ static void ac2984_6_source_and_linter() {
           "2984 AC6: on_compact_hook calls helper");
     CHECK(tma.find("build_type_linear_commit_proof_from_live_with_outcome") != std::string::npos,
           "2984 AC6: proof stamp");
-    CHECK(t.find("ac2984_1_prod_mismatch_rejects") != std::string::npos, "2984 AC6: AC1 test");
+    CHECK(t.find("case1_prod_mismatch_rejects") != std::string::npos, "2984 AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("2984") != std::string::npos, "2984 AC6: linter present");
     CHECK(build.find("check_domain_gc") != std::string::npos, "2984 AC6: build.py wires linter");
     CHECK(read_file("docs/design/2984-linear-compact-root.md").empty(),
@@ -1248,7 +1251,7 @@ static void ac2984_6_source_and_linter() {
 //   AC3: densify/steal revalidate path unchanged
 //   AC4: this suite + linter; no invent / docs/design
 
-static void ac3227_1_prod_rebind_blocks_elision() {
+static void case1_prod_rebind_blocks_elision() {
     std::println("\n--- #3227 AC1: production compact/remount rebind blocks elision ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1276,7 +1279,7 @@ static void ac3227_1_prod_rebind_blocks_elision() {
     typed_audit::reset_rehydrate_miss_invalidate_for_test();
 }
 
-static void ac3227_2_soft_and_quiet() {
+static void case2_soft_and_quiet() {
     std::println("\n--- #3227 AC2: Soft observe; last==0 quiet ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -1305,7 +1308,7 @@ static void ac3227_2_soft_and_quiet() {
     typed_audit::reset_linear_compact_root_consistency_for_test();
 }
 
-static void ac3227_3_densify_steal_unchanged() {
+static void case3_densify_steal_unchanged() {
     std::println("\n--- #3227 AC3: densify/steal + post-steal revalidate retained ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
@@ -1321,7 +1324,7 @@ static void ac3227_3_densify_steal_unchanged() {
           "3227 AC3: #2984 helper retained");
 }
 
-static void ac3227_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3227 AC4: source-cite + linter ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
@@ -1339,7 +1342,7 @@ static void ac3227_4_source_and_linter() {
           "3227 AC4: compact hook");
     CHECK(rt.find("rebind_linear_proof_after_root_migration") != std::string::npos,
           "3227 AC4: remount ok");
-    CHECK(t.find("ac3227_1_prod_rebind_blocks_elision") != std::string::npos, "3227 AC4: suite");
+    CHECK(t.find("case1_prod_rebind_blocks_elision") != std::string::npos, "3227 AC4: suite");
     CHECK(!lint.empty() && lint.find("3227") != std::string::npos, "3227 AC4: linter");
     CHECK(build.find("check_linear_post_migration_proof_rebind_3227") != std::string::npos,
           "3227 AC4: build.py");
@@ -1356,7 +1359,7 @@ static void ac3227_4_source_and_linter() {
 //   AC3: no green face + last==0 → still quiet (no extra collect)
 //   AC4: Soft/Off no new query schema; Soft does not hard-drop last==0 green
 
-static void ac3448_1_prod_last0_green_drops_face() {
+static void case1_prod_last0_green_drops_face() {
     std::println("\n--- #3448 AC1: production last==0 green face drops on remount ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1395,7 +1398,7 @@ static void ac3448_1_prod_last0_green_drops_face() {
     typed_audit::reset_rehydrate_miss_invalidate_for_test();
 }
 
-static void ac3448_2_last_gt0_unchanged() {
+static void case2_last_gt0_unchanged() {
     std::println("\n--- #3448 AC2: last>0 path unchanged (#3227) ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1420,7 +1423,7 @@ static void ac3448_2_last_gt0_unchanged() {
     typed_audit::reset_rehydrate_miss_invalidate_for_test();
 }
 
-static void ac3448_3_no_face_last0_quiet() {
+static void case3_no_face_last0_quiet() {
     std::println("\n--- #3448 AC3: no green face + last==0 still quiet ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1440,7 +1443,7 @@ static void ac3448_3_no_face_last0_quiet() {
     typed_audit::reset_linear_compact_root_consistency_for_test();
 }
 
-static void ac3448_4_soft_no_new_key() {
+static void case4_soft_no_new_key() {
     std::println("\n--- #3448 AC4: Soft last==0 green does not hard-drop; no schema ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -1465,7 +1468,7 @@ static void ac3448_4_soft_no_new_key() {
     const auto build = read_file("build.py");
     CHECK(tma.find("kLinearZeroRootGreenFaceDropIssue") != std::string::npos, "3448 AC4: stamp");
     CHECK(tma.find("Issue #3448") != std::string::npos, "3448 AC4: helper cite");
-    CHECK(t.find("ac3448_1_prod_last0_green_drops_face") != std::string::npos, "3448 AC4: suite");
+    CHECK(t.find("case1_prod_last0_green_drops_face") != std::string::npos, "3448 AC4: suite");
     CHECK(!lint.empty() && lint.find("3448") != std::string::npos, "3448 AC4: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3448 AC4: build.py");
     CHECK(tma.find("schema-3448") == std::string::npos, "3448 AC4: no schema-3448 in tma");
@@ -1478,7 +1481,7 @@ static void ac3448_4_soft_no_new_key() {
     CHECK(read_file("tests/issues/test_issue_3448.cpp").empty(), "3448 AC4: no tests/issues");
 }
 
-static void ac3030_health_schema() {
+static void health_schema() {
     std::println("\n--- #3030 AC: type-linear-commit-health abort-clear keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort") == 3030,
@@ -1493,7 +1496,7 @@ static void ac3030_health_schema() {
           "3030: schema-type-linear-commit-health preserved");
 }
 
-static void ac3031_health_schema() {
+static void health_schema_secondary() {
     std::println("\n--- #3031 AC: type-linear-commit-health residual keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-pending-full-solve-residual") == 3031,
@@ -1513,7 +1516,7 @@ static void ac3031_health_schema() {
     CHECK(href(cs, "overflow") == -1, "3031: health query not overflowed");
 }
 
-static void ac3032_health_schema() {
+static void health_schema_extra() {
     std::println("\n--- #3032 AC: type-linear-commit-health rehydrate-miss keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-rehydrate-miss-invalidate") == 3032,
@@ -1532,7 +1535,7 @@ static void ac3032_health_schema() {
     CHECK(href(cs, "overflow") == -1, "3032: health query not overflowed");
 }
 
-static void ac3063_health_schema() {
+static void health_schema_local() {
     std::println("\n--- #3063 AC: type-linear-commit-health success-invalidate keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-steal-densify-success-invalidate") == 3063,
@@ -1546,7 +1549,7 @@ static void ac3063_health_schema() {
     CHECK(href(cs, "overflow") == -1, "3063: health query not overflowed");
 }
 
-static void ac3171_health_schema() {
+static void clear_on_restamp_health_schema() {
     std::println("\n--- #3171 AC: type-linear-commit-health restamp-clear keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-linear-fast-path-steal-densify-clear-complete") == 3171,
@@ -1559,7 +1562,7 @@ static void ac3171_health_schema() {
     CHECK(href(cs, "overflow") == -1, "3171: health query not overflowed");
 }
 
-static void ac3482_health_source_cite() {
+static void health_source_cite() {
     std::println("\n--- #3482: steal/densify success persist clear on health suite ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("clear_occurrence_persist_buffer") != std::string::npos,
@@ -1570,7 +1573,7 @@ static void ac3482_health_source_cite() {
     CHECK(tma.find("schema-3482") == std::string::npos, "3482: no schema-3482 on health");
 }
 
-static void ac2995_3_recover_fail_keeps_reject() {
+static void case3_recover_fail_keeps_reject() {
     std::println("\n--- #2995 AC3: recover fail → existing force_reason, no silent green ---");
     apply_production_audit_defaults();
     typed_audit::clear_occurrence_empty_after_fence_for_test();
@@ -1599,7 +1602,7 @@ static void ac2995_3_recover_fail_keeps_reject() {
     typed_audit::reset_occurrence_commit_health_for_test();
 }
 
-static void ac2995_6_health_query_keys() {
+static void case6_health_query_keys() {
     std::println("\n--- #2995 AC6: type-linear-commit-health keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-aura-compiler-typed-audit-k-occurrence-commit-health") == 2995,
@@ -1625,7 +1628,7 @@ static void ac2995_6_health_query_keys() {
 //   AC3: happy persist + linear_ok: no extra abort
 //   AC4: Soft/Off no hard flip; no new query schema
 
-static void ac3472_1_persist_green_phase1_deny() {
+static void case1_persist_green_phase1_deny() {
     std::println("\n--- #3472 AC1: persist-green × Phase-1 pending → IR refused ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1658,7 +1661,7 @@ static void ac3472_1_persist_green_phase1_deny() {
     reset_for_test();
 }
 
-static void ac3472_2_persist_reject_unchanged() {
+static void case2_persist_reject_unchanged() {
     std::println("\n--- #3472 AC2: #3440 persist-reject still SSOT ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto persist_call = emb.find("aura_outermost_success_persist_occurrence(ev_");
@@ -1699,7 +1702,7 @@ static void ac3472_2_persist_reject_unchanged() {
     }
 }
 
-static void ac3472_3_happy_stamped() {
+static void case3_happy_stamped() {
     std::println("\n--- #3472 AC3: happy persist + linear_ok no extra abort ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1719,7 +1722,7 @@ static void ac3472_3_happy_stamped() {
     reset_for_test();
 }
 
-static void ac3472_4_soft_no_flip() {
+static void case4_soft_no_flip() {
     std::println("\n--- #3472 AC4: Soft/Off no hard flip; no new schema ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -1739,7 +1742,7 @@ static void ac3472_4_soft_no_flip() {
 }
 
 // ── Issue #3984: no observer-visible green until post-persist deny arms pass ──
-static void ac3984_1_no_green_window_before() {
+static void case1_no_green_window_before() {
     std::println("\n--- #3984 AC1: persist would stamp; #3472 deny; no green window ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1794,7 +1797,7 @@ static void ac3984_1_no_green_window_before() {
     reset_for_test();
 }
 
-static void ac3984_2_source_cite_defer_then_commit() {
+static void case2_source_cite_defer_then_commit() {
     std::println("\n--- #3984 AC2: persist defers green; Guard commits after #3472 ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1824,7 +1827,7 @@ static void ac3984_2_source_cite_defer_then_commit() {
           "3984: no docs/design");
 }
 
-static void ac3984_3_happy_commits_green() {
+static void case3_happy_commits_green() {
     std::println("\n--- #3984 AC3: happy persist still green after Guard ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1844,7 +1847,7 @@ static void ac3984_3_happy_commits_green() {
     reset_for_test();
 }
 
-static void ac4044_post_persist_deny_amends_audit() {
+static void post_persist_deny_amends_audit() {
     std::println("\n--- #4044: post-persist deny flips the precommitted row ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -1923,7 +1926,7 @@ static void ac4044_post_persist_deny_amends_audit() {
     reset_for_test();
 }
 
-static void ac4063_post_persist_deny_wal_reason() {
+static void post_persist_deny_wal_reason() {
     std::println("\n--- #4063: post-persist deny WAL row carries reason ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2168,7 +2171,7 @@ static void ac4063_post_persist_deny_wal_reason() {
     reset_for_test();
 }
 
-static void ac3984_4_soft_unchanged() {
+static void case4_soft_unchanged() {
     std::println("\n--- #3984 AC4: Soft/Off unchanged ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -2187,7 +2190,7 @@ static void ac3984_4_soft_unchanged() {
 // Issue #4082: success-exit force_linear_rollback must not live-stamp green
 // after it clears the synth sticky.
 
-static void ac4082_1_nested_synth_stays_reject() {
+static void case1_nested_synth_stays_reject() {
     std::println("\n--- #4082 AC1: nested synth force does not publish green ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2249,7 +2252,7 @@ static void ac4082_1_nested_synth_stays_reject() {
     reset_for_test();
 }
 
-static void ac4082_3_clean_nested_skips_force() {
+static void case3_clean_nested_skips_force() {
     std::println("\n--- #4082 AC3: clean nested mutate does not take the force arm ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2276,7 +2279,7 @@ static void ac4082_3_clean_nested_skips_force() {
     reset_for_test();
 }
 
-static void ac4082_4_soft_warning_does_not_force() {
+static void case4_soft_warning_does_not_force() {
     std::println("\n--- #4082 AC4: Soft Warning does not enter force_linear_rollback ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -2318,7 +2321,7 @@ static void ac4082_4_soft_warning_does_not_force() {
 //   AC2: stamp_last_look_rejected / recover-fail still note_3440 + clear.
 //   AC3: Soft/Off still grants inside persist helper (zero extra).
 
-static void ac4030_1_source_grant_after_deferred_commit() {
+static void case1_source_grant_after_deferred_commit() {
     std::println("\n--- #4030 AC1: Prod/Full grant after deferred commit ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2353,7 +2356,7 @@ static void ac4030_1_source_grant_after_deferred_commit() {
           "4030: no docs/design");
 }
 
-static void ac4030_2_last_look_recover_fail_still_note() {
+static void case2_last_look_recover_fail_still_note() {
     std::println("\n--- #4030 AC2: last-look / recover-fail still note_3440 ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto persist_fn = emb.find("extern \"C\" void aura_outermost_success_persist_occurrence");
@@ -2361,11 +2364,11 @@ static void ac4030_2_last_look_recover_fail_still_note() {
     const auto note_ll = emb.find("note_restore();", last_look);
     const auto recover = emb.find("ensure_occurrence_commit_or_recover()", last_look);
     const auto note_rec = emb.find("note_restore();", recover);
-    const auto grant4030 = emb.find("Issue #4030", recover);
+    const auto println_emb_find_grant = emb.find("Issue #4030", recover);
     CHECK(last_look != std::string::npos && note_ll != std::string::npos &&
               recover != std::string::npos && note_rec != std::string::npos &&
-              grant4030 != std::string::npos && last_look < note_ll && note_ll < recover &&
-              recover < note_rec && note_rec < grant4030,
+              println_emb_find_grant != std::string::npos && last_look < note_ll &&
+              note_ll < recover && recover < note_rec && note_rec < println_emb_find_grant,
           "4030 AC2: last-look + recover-fail note_3440 before #4030 grant gate");
     CHECK(emb.find("drop_deferred_outermost_green_proof();", last_look) < note_ll,
           "4030 AC2: last-look drops deferred");
@@ -2373,7 +2376,7 @@ static void ac4030_2_last_look_recover_fail_still_note() {
           "4030 AC2: recover-fail drops deferred");
 }
 
-static void ac4030_3_soft_grant_in_persist() {
+static void case3_soft_grant_in_persist() {
     std::println("\n--- #4030 AC3: Soft/Off grant stays in persist helper ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("if (!defer_green) {\n        ev->grant_type_export_authority();") !=
@@ -2394,7 +2397,7 @@ static void ac4030_3_soft_grant_in_persist() {
 //   AC4: happy path unchanged — sole snapshot writer remains the persist
 //        helper; #3440 note + #3545 undo intact.
 
-static void ac3614_1_linear_deny_pre_persist_no_write() {
+static void case1_linear_deny_pre_persist_no_write() {
     std::println("\n--- #3614 AC1: linear deny → no persist write / no green stamp ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2433,7 +2436,7 @@ static void ac3614_1_linear_deny_pre_persist_no_write() {
     reset_for_test();
 }
 
-static void ac3614_2_source_order_gate_before_persist() {
+static void case2_source_order_gate_before_persist() {
     std::println("\n--- #3614 AC2: gate (walk+drain) → persist → consume → #3472 belt ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto gate = emb.find("Issue #3614");
@@ -2468,7 +2471,7 @@ static void ac3614_2_source_order_gate_before_persist() {
           "3614 AC2: no second restore helper");
 }
 
-static void ac3614_3_soft_zero_cost_no_flip() {
+static void case3_soft_zero_cost_no_flip() {
     std::println("\n--- #3614 AC3: Soft/Off — no hard flip, no extra walk ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -2490,7 +2493,7 @@ static void ac3614_3_soft_zero_cost_no_flip() {
     CHECK(read_file("tests/compiler/test_issue_3614.cpp").empty(), "3614 AC3: no invent");
 }
 
-static void ac3614_4_persist_reject_and_happy_unchanged() {
+static void case4_persist_reject_and_happy_unchanged() {
     std::println("\n--- #3614 AC4: #3440/#3545 intact; sole writer; happy unchanged ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("note_outermost_persist_reject_needs_restore") != std::string::npos,
@@ -2530,7 +2533,7 @@ static void ac3614_4_persist_reject_and_happy_unchanged() {
 //   AC4: Soft/Off — no extra audit walk, persist helper still zero-cost.
 //   AC5: this suite + persist-rehydrate; no invent / docs / query-key rewrite.
 
-static void ac3653_1_audit_deny_pre_persist_no_write() {
+static void case1_audit_deny_pre_persist_no_write() {
     std::println("\n--- #3653 AC1: invariant/type audit deny → no persist / no Stamped ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2562,7 +2565,7 @@ static void ac3653_1_audit_deny_pre_persist_no_write() {
     reset_for_test();
 }
 
-static void ac3653_2_source_order_audit_before_persist() {
+static void case2_source_order_audit_before_persist() {
     std::println("\n--- #3653 AC2: audit gate → persist; #3614/#3440/#3545 intact ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto gate_a = emb.find("Issue #3614");
@@ -2618,7 +2621,7 @@ static void ac3653_2_source_order_audit_before_persist() {
           "3687 AC4: remount last==0 strip unchanged");
 }
 
-static void ac3653_3_happy_persist_stamped() {
+static void case3_happy_persist_stamped() {
     std::println("\n--- #3653 AC3: happy SOLVED + linear_ok + audit_ok ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2644,7 +2647,7 @@ static void ac3653_3_happy_persist_stamped() {
     reset_for_test();
 }
 
-static void ac3653_4_soft_zero_cost_no_extra_walk() {
+static void case4_soft_zero_cost_no_extra_walk() {
     std::println("\n--- #3653 AC4: Soft/Off — no extra audit walk, persist helper zero-cost ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -2668,10 +2671,11 @@ static void ac3653_4_soft_zero_cost_no_extra_walk() {
     CHECK(qr.find("query:type-linear-evolution-snapshot") != std::string::npos,
           "3653 AC4: query:type-linear-evolution-snapshot retained");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
-    const auto g3653 = emb.find("Issue #3653");
+    const auto linear_commit_cite_pos = emb.find("Issue #3653");
     const auto persist_call = emb.find("aura_outermost_success_persist_occurrence(ev_");
-    if (g3653 != std::string::npos && persist_call != std::string::npos && g3653 < persist_call) {
-        const auto win = emb.substr(g3653, persist_call - g3653);
+    if (linear_commit_cite_pos != std::string::npos && persist_call != std::string::npos &&
+        linear_commit_cite_pos < persist_call) {
+        const auto win = emb.substr(linear_commit_cite_pos, persist_call - linear_commit_cite_pos);
         CHECK(win.find("query:type-linear-commit-health") == std::string::npos &&
                   win.find("query:type-linear-evolution-snapshot") == std::string::npos,
               "3653 AC4: no old query-key rewrite in gate");
@@ -2716,7 +2720,7 @@ static SolveResult force_scan_limit_dirty_skip_delta_a(ConstraintSystem& cs,
     return add({Constraint::EQUAL, v0, v4});
 }
 
-static void ac3477_1_production_dirty_skip_refuses_ir() {
+static void case1_production_dirty_skip_refuses_ir() {
     std::println("\n--- #3477 AC1: production dirty-skip leftover refuses IR ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2736,7 +2740,7 @@ static void ac3477_1_production_dirty_skip_refuses_ir() {
     reset_for_test();
 }
 
-static void ac3477_2_persist_drain_unchanged() {
+static void case2_persist_drain_unchanged() {
     std::println("\n--- #3477 AC2: persist #3190 drain still stamp authority ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2750,7 +2754,7 @@ static void ac3477_2_persist_drain_unchanged() {
           "3477 AC2: persist helper still stamp authority");
 }
 
-static void ac3477_3_clean_delta_no_latch() {
+static void case3_clean_delta_no_latch() {
     std::println("\n--- #3477 AC3: clean delta no face latch; previous green may stand ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2770,7 +2774,7 @@ static void ac3477_3_clean_delta_no_latch() {
     reset_for_test();
 }
 
-static void ac3477_4_soft_no_hard_drop() {
+static void case4_soft_no_hard_drop() {
     std::println("\n--- #3477 AC4: Soft/Off no hard face drop; no new query key ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -2792,7 +2796,7 @@ static void ac3477_4_soft_no_hard_drop() {
 // ── Issue #3983: real Quiet no-TLS refuses pending residual riding green stamp ──
 // 3477 latches the face at override=1. #3983 is the same leftover at
 // override=-1 with TLS commit TC unbound (IR/JIT real-Quiet path).
-static void ac3983_real_quiet_no_tls_rides_green() {
+static void real_quiet_no_tls_rides_green() {
     std::println("\n--- #3983: solve_delta leftover + green stamp refuses real Quiet no-TLS ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -2827,14 +2831,14 @@ static void ac3983_real_quiet_no_tls_rides_green() {
 // hygiene must Quiet; stamp/abort paths must bind or unbind stamper.
 // No prim / publish behavior change.
 
-struct PublishSite3577 {
+struct PublishSite {
     std::string file;
     int line = 0;
     std::string window;
     std::string text;
 };
 
-struct HygieneExempt3577 {
+struct HygieneExempt {
     const char* name;
     const char* reason;
     const char* source_cite;
@@ -2842,7 +2846,7 @@ struct HygieneExempt3577 {
 
 // Process-level / stamp-helper faces. New unowned Reject/green sites must
 // not join this list without a cited reason.
-static constexpr HygieneExempt3577 kPublishOwnershipExempt3577[] = {
+static constexpr HygieneExempt kPublishOwnershipExempt[] = {
     {"reject_fingerprint_cap_overflow",
      "stamp-path helper; caller then publish_last_proof_face binds/unbinds stamper (#3416)",
      "inline void reject_fingerprint_cap_overflow"},
@@ -2864,8 +2868,8 @@ static bool file_exists_cwd_a(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static bool is_publish_exempt(const PublishSite3577& site) {
-    for (const auto& e : kPublishOwnershipExempt3577) {
+static bool is_publish_exempt(const PublishSite& site) {
+    for (const auto& e : kPublishOwnershipExempt) {
         if (site.window.find(e.source_cite) != std::string::npos ||
             site.text.find(e.source_cite) != std::string::npos)
             return true;
@@ -2873,7 +2877,7 @@ static bool is_publish_exempt(const PublishSite3577& site) {
     return false;
 }
 
-static bool site_ownership_aware(const PublishSite3577& site) {
+static bool site_ownership_aware(const PublishSite& site) {
     const auto& w = site.window;
     const auto& t = site.text;
     auto has = [&](const char* m) {
@@ -2903,8 +2907,8 @@ static std::filesystem::path compiler_src_root() {
     return {};
 }
 
-static std::vector<PublishSite3577> discover_type_linear_publish_sites() {
-    std::vector<PublishSite3577> out;
+static std::vector<PublishSite> discover_type_linear_publish_sites() {
+    std::vector<PublishSite> out;
     const auto root = compiler_src_root();
     if (root.empty())
         return out;
@@ -2964,7 +2968,7 @@ static std::vector<PublishSite3577> discover_type_linear_publish_sites() {
                  window.find("reset_type_linear_proof_same_transaction_counters_for_test") !=
                      std::string::npos))
                 continue;
-            PublishSite3577 s;
+            PublishSite s;
             s.file = it->path().lexically_normal().string();
             s.line = static_cast<int>(li + 1);
             s.window = std::move(window);
@@ -2975,7 +2979,7 @@ static std::vector<PublishSite3577> discover_type_linear_publish_sites() {
     return out;
 }
 
-static void ac3577_1_list_from_symbol_surface() {
+static void case1_list_from_symbol_surface() {
     std::println("\n--- #3577 AC1: TypeLinear publish sites from symbol surface ---");
     const auto sites = discover_type_linear_publish_sites();
     CHECK(!sites.empty(), "3577 AC1: discovered publish sites");
@@ -2990,7 +2994,7 @@ static void ac3577_1_list_from_symbol_surface() {
     std::println("3577 AC1: {} production TypeLinear publish sites", sites.size());
 }
 
-static void ac3577_2_each_non_exempt_ownership_aware() {
+static void case2_each_non_exempt_ownership_aware() {
     std::println("\n--- #3577 AC2: each non-exempt publish site is ownership-aware ---");
     const auto sites = discover_type_linear_publish_sites();
     std::size_t gated = 0;
@@ -3005,11 +3009,11 @@ static void ac3577_2_each_non_exempt_ownership_aware() {
     CHECK(gated >= 15, "3577 AC2: gated a full owned publish set");
 }
 
-static void ac3577_3_allowlist_reason_source_cite() {
+static void case3_allowlist_reason_source_cite() {
     std::println("\n--- #3577 AC3: allowlist items have reason + source-cite ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(!tma.empty(), "3577 AC3: typed_mutation_audit.h readable");
-    for (const auto& e : kPublishOwnershipExempt3577) {
+    for (const auto& e : kPublishOwnershipExempt) {
         CHECK(e.reason != nullptr && e.reason[0] != '\0',
               std::string("3577 AC3: reason for ") + e.name);
         CHECK(e.source_cite != nullptr && e.source_cite[0] != '\0',
@@ -3019,7 +3023,7 @@ static void ac3577_3_allowlist_reason_source_cite() {
     }
 }
 
-static void ac3577_4_linter_not_regressed() {
+static void case4_linter_not_regressed() {
     std::println("\n--- #3577 AC4: #3448 quiet-publish linter does not regress ---");
     const auto lint = read_file("scripts/coverage/modules/linear_zero_root_green_face_drop.py");
     const auto t = read_file("tests/compiler/test_type_linear_commit_health.cpp");
@@ -3028,10 +3032,9 @@ static void ac3577_4_linter_not_regressed() {
           "3577 AC4: #3448 linter still requires Quiet");
     CHECK(lint.find("kTypeLinearProofOutcomeReject") != std::string::npos,
           "3577 AC4: #3448 linter still forbids remount Reject");
-    CHECK(t.find("ac3448_1_prod_last0_green_drops_face") != std::string::npos,
+    CHECK(t.find("case1_prod_last0_green_drops_face") != std::string::npos,
           "3577 AC4: #3448 AC1 retained");
-    CHECK(t.find("ac3448_3_no_face_last0_quiet") != std::string::npos,
-          "3577 AC4: #3448 AC3 retained");
+    CHECK(t.find("case3_no_face_last0_quiet") != std::string::npos, "3577 AC4: #3448 AC3 retained");
     CHECK(tma.find("rebind_linear_proof_after_root_migration") != std::string::npos,
           "3577 AC4: remount helper kept");
     CHECK(!file_exists_cwd_a("tests/compiler/test_issue_3577.cpp"),
@@ -3042,7 +3045,7 @@ static void ac3577_4_linter_not_regressed() {
           "3577 AC4: no check_3577.py");
 }
 
-static void ac3577_soak_typed_audit_face() {
+static void soak_typed_audit_face() {
     std::println("\n--- #3577 soak: leftover Reject/green then remount Quiet, warm eval lives ---");
     for (int round = 0; round < 8; ++round) {
         reset_for_test();
@@ -3077,7 +3080,7 @@ static void ac3577_soak_typed_audit_face() {
     }
 }
 
-static void ac3591_3_epoch_arm_and_soft() {
+static void case3_epoch_arm_and_soft() {
     std::println("\n--- #3591 AC3: epoch arm in predicate + Soft skip ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(aud.find("g_rehydrate_miss_invalidate_gen") != std::string::npos,
@@ -3099,7 +3102,7 @@ static void ac3591_3_epoch_arm_and_soft() {
 }
 
 // ── Issue #4152: commit_deferred green republish needs steal/last-look fence ──
-static void ac4152_1_gen_advance_refuses() {
+static void case1_gen_advance_refuses() {
     std::println("\n--- #4152 AC1: steal gen advance between defer and commit refuses green ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3139,7 +3142,7 @@ static void ac4152_1_gen_advance_refuses() {
     reset_for_test();
 }
 
-static void ac4152_2_last_look_drift_refuses() {
+static void case2_last_look_drift_refuses() {
     std::println("\n--- #4152 AC2: re-run last-look catches truth drift at commit ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3169,7 +3172,7 @@ static void ac4152_2_last_look_drift_refuses() {
     reset_for_test();
 }
 
-static void ac4152_3_happy_commits_and_rebinds() {
+static void case3_happy_commits_and_rebinds() {
     std::println("\n--- #4152 AC3: fence passes when nothing drifted; green commits ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3204,7 +3207,7 @@ static void ac4152_3_happy_commits_and_rebinds() {
     reset_for_test();
 }
 
-static void ac4152_4_soft_no_defer_no_fence() {
+static void case4_soft_no_defer_no_fence() {
     std::println("\n--- #4152 AC4: Soft/Off never defers; fence not consulted ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -3218,7 +3221,7 @@ static void ac4152_4_soft_no_defer_no_fence() {
     reset_for_test();
 }
 
-static void ac4152_5_guard_happy_no_false_refuse() {
+static void case5_guard_happy_no_false_refuse() {
     std::println("\n--- #4152 AC5: real Guard persist->defer->commit stays green ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3241,7 +3244,7 @@ static void ac4152_5_guard_happy_no_false_refuse() {
     reset_for_test();
 }
 
-static void ac4152_6_source_cite_fence_order() {
+static void case6_source_cite_fence_order() {
     std::println("\n--- #4152 AC6: source-cite fence ordering in the header ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(typed_audit::kDeferredGreenStealFenceIssue == 4152, "4152 AC6: issue constant");
@@ -3272,7 +3275,7 @@ static void ac4152_6_source_cite_fence_order() {
 }
 
 // ── Issue #4153: txn-dirty drops the prior outermost green face ──
-static void ac4153_1_mid_entry_refuses_stale_green() {
+static void case1_mid_entry_refuses_stale_green() {
     std::println("\n--- #4153 AC1: mid-boundary typed entry refuses the prior green ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3310,7 +3313,7 @@ static void ac4153_1_mid_entry_refuses_stale_green() {
     reset_for_test();
 }
 
-static void ac4153_2_elision_blocked_while_txn_dirty() {
+static void case2_elision_blocked_while_txn_dirty() {
     std::println("\n--- #4153 AC2: Move/Drop elision blocked while txn_dirty ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3335,7 +3338,7 @@ static void ac4153_2_elision_blocked_while_txn_dirty() {
     reset_for_test();
 }
 
-static void ac4153_3_outermost_restamp_reopens() {
+static void case3_outermost_restamp_reopens() {
     std::println("\n--- #4153 AC3: outermost SOLVED restamp re-opens the fast path ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3362,7 +3365,7 @@ static void ac4153_3_outermost_restamp_reopens() {
     reset_for_test();
 }
 
-static void ac4153_4_idempotent_note_abort_stays_nongreen() {
+static void case4_idempotent_note_abort_stays_nongreen() {
     std::println("\n--- #4153 AC4: re-note idempotent; abort keeps the face non-green ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -3393,7 +3396,7 @@ static void ac4153_4_idempotent_note_abort_stays_nongreen() {
     reset_for_test();
 }
 
-static void ac4153_5_soft_no_extra_atomics() {
+static void case5_soft_no_extra_atomics() {
     std::println("\n--- #4153 AC5: Soft/Off zero-cost — no gen advance, no counter ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -3419,7 +3422,7 @@ static void ac4153_5_soft_no_extra_atomics() {
     reset_for_test();
 }
 
-static void ac4153_6_source_cite_invalidate_shape() {
+static void case6_source_cite_invalidate_shape() {
     std::println("\n--- #4153 AC6: source-cite the invalidate shape + wiring ---");
     CHECK(typed_audit::kTxnDirtyGreenInvalidateIssue == 4153, "4153 AC6: issue constant");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
@@ -3455,7 +3458,7 @@ static void ac4153_6_source_cite_invalidate_shape() {
 
 // ── Issue #4650: a latched remount-last-zero strip must not be retired by
 // an explicit-outcome stamp (steal-complete / densify Phase-5) ──
-static void ac4650_1_latched_stamp_cannot_regreen() {
+static void case1_latched_stamp_cannot_regreen() {
     std::println("\n--- #4650 AC1: latched strip vetoes the explicit-outcome green stamp ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -3516,7 +3519,7 @@ static void ac4650_1_latched_stamp_cannot_regreen() {
     reset_for_test();
 }
 
-static void ac4650_2_latch_retire_is_deferred_green_only() {
+static void case2_latch_retire_is_deferred_green_only() {
     std::println("\n--- #4650 AC2: only the deferred green commit retires the latch ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -3555,7 +3558,7 @@ static void ac4650_2_latch_retire_is_deferred_green_only() {
     reset_for_test();
 }
 
-static void ac4650_3_soft_no_veto() {
+static void case3_soft_no_veto() {
     std::println("\n--- #4650 AC3: Soft / Off never latch the strip ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -3579,7 +3582,7 @@ static void ac4650_3_soft_no_veto() {
     reset_for_test();
 }
 
-static void ac4650_4_join_lcp_deny_drops_green() {
+static void case4_join_lcp_deny_drops_green() {
     std::println("\n--- #4650 AC4: the join LCP-deny return drops the green face ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -3620,7 +3623,7 @@ static void ac4650_4_join_lcp_deny_drops_green() {
     reset_for_test();
 }
 
-static void ac4650_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #4650 AC5: source-cite, no new query key / counter ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("Issue #4650") != std::string::npos,
@@ -3643,7 +3646,7 @@ static void ac4650_5_source_cite() {
 // against direct explicit-outcome stamps, but retire once a fresh outermost
 // green commit publishes via commit_deferred_outermost_green_proof so later
 // Phase-5 mutate:rebind exits do not poison LCP and trigger densify-fail.
-static void ac6093_compact_mismatch_latch_retired_on_green_commit() {
+static void compact_mismatch_latch_retired_on_green_commit() {
     std::println("\n--- #6093: compact mismatch latch retired on fresh green commit ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -3696,83 +3699,83 @@ int run_test_type_linear_commit_health() {
     apply_dev_audit_defaults();
     reset_for_test();
     std::println("\n=== Issue #2697: query:last-type-linear-commit-proof facade ===");
-    ac2697_1_proof_queryable();
-    ac2697_4_additive_facade_to();
-    ac2697_5_source_and_linter();
-    ac2697_6_no_docs_design();
+    case1_proof_queryable();
+    case4_additive_facade_to();
+    proof_queryable_case5_source_and_linter();
+    case6_no_docs_design();
     // Issue #2717: stamp TypeLinearCommitProof on boundary + composite
     // commit (close #2697 residual). The boundary success + reject
     // paths and the composite_txn_commit path now stamp the durable
     // proof via build_type_linear_commit_proof_from_live. Soft + quiet
     // path stays cheap (counter reads only). Existing #2613 / #2697
     // query surfaces preserved.
-    ac2717_1_boundary_success_and_reject_stamp();
-    ac2717_2_composite_txn_commit_stamps();
-    ac2717_3_soft_quiet_path_cheap();
-    ac2717_4_drift_detection_via_defuse_or_epoch_stamp();
-    ac2717_5_additive_no_regression();
-    ac2717_6_source_and_linter();
+    case1_boundary_success_and_reject_stamp();
+    case2_composite_txn_commit_stamps();
+    case3_soft_quiet_path_cheap();
+    case4_drift_detection_via_defuse_or_epoch_stamp();
+    case5_additive_no_regression();
+    additive_no_regression_case6_source_and_linter();
     // Issue #2758: fill live_goal_count + linear_root_count from real walks.
     std::println("\n=== Issue #2758: proof counts from real walks (#2717 residual) ===");
-    ac2758_1_counts_from_real_walks();
-    ac2758_2_quiet_path_zeros();
-    ac2758_3_last_counts_queryable();
-    ac2758_4_additive_no_regression();
-    ac2758_5_source_and_linter();
+    case1_counts_from_real_walks();
+    case2_quiet_path_zeros();
+    case3_last_counts_queryable();
+    last_counts_queryable_case4_additive_no_regression();
+    last_counts_queryable_case5_source_and_linter();
     // Issue #2842: freeze Occurrence truth (count + fingerprint) at stamp.
     std::println("\n=== Issue #2842: freeze Occurrence truth into TypeLinearCommitProof ===");
-    ac2842_1_stamp_freezes_goal_truth();
-    ac2842_2_fingerprint_differs_on_content_change();
-    ac2842_3_quiet_path_zeros();
-    ac2842_4_additive_no_regression();
-    ac2842_5_source_and_linter();
+    case1_stamp_freezes_goal_truth();
+    case2_fingerprint_differs_on_content_change();
+    case3_quiet_path_zeros();
+    case4_additive_no_regression();
+    case5_source_and_linter();
     // Issue #2897: unified type×linear×occurrence evolution snapshot.
     std::println("\n=== Issue #2897: query:type-linear-evolution-snapshot ===");
-    ac2897_1_query_keys();
-    ac2897_2_matches_ssot();
-    ac2897_3_quiet_cheap();
-    ac2897_4_additive();
-    ac2897_5_source_cite();
+    case1_query_keys();
+    case2_matches_ssot();
+    case3_quiet_cheap();
+    case4_additive();
+    additive_case5_source_cite();
     // Issue #2911: refined consistency hard gate on commit_readiness.
     std::println("\n=== Issue #2911: refined-consistency hard gate ===");
-    ac2911_1_production_reject_on_drift();
-    ac2911_2_soft_observe_and_recover();
-    ac2911_3_quiet_zero_cost();
-    ac2911_4_schema_and_lineage();
-    ac2911_5_source_cite();
-    ac2911_6_linter_and_decision_table();
+    case1_production_reject_on_drift();
+    case2_soft_observe_and_recover();
+    case3_quiet_zero_cost();
+    case4_schema_and_lineage();
+    production_reject_on_case5_source_cite();
+    case6_linter_and_decision_table();
     std::println("\n=== Issue #2981: empty-after-fence same-txn proof bind ===");
-    ac2981_1_helper_and_with_outcome();
-    ac2981_2_health_schema();
+    case1_helper_and_with_outcome();
+    case2_health_schema();
     std::println("\n=== Issue #2984: compact vs TypeLinearCommitProof.linear_root_count ===");
-    ac2984_1_prod_mismatch_rejects();
-    ac2984_2_soft_observe();
-    ac2984_3_quiet_no_collect();
-    ac2984_4_family();
-    ac2984_5_schema();
-    ac2984_6_source_and_linter();
+    case1_prod_mismatch_rejects();
+    case2_soft_observe();
+    case3_quiet_no_collect();
+    case4_family();
+    case5_schema();
+    case6_source_and_linter();
     std::println("\n=== Issue #3227: post-compact/remount linear proof rebind ===");
-    ac3227_1_prod_rebind_blocks_elision();
-    ac3227_2_soft_and_quiet();
-    ac3227_3_densify_steal_unchanged();
-    ac3227_4_source_and_linter();
+    case1_prod_rebind_blocks_elision();
+    case2_soft_and_quiet();
+    case3_densify_steal_unchanged();
+    case4_source_and_linter();
     std::println("\n=== Issue #3448: last==0 green face drops on remount ===");
-    ac3448_1_prod_last0_green_drops_face();
-    ac3448_2_last_gt0_unchanged();
-    ac3448_3_no_face_last0_quiet();
-    ac3448_4_soft_no_new_key();
+    case1_prod_last0_green_drops_face();
+    case2_last_gt0_unchanged();
+    case3_no_face_last0_quiet();
+    case4_soft_no_new_key();
     std::println("\n=== Issue #2995: OccurrenceCommitHealth on commit-health query ===");
-    ac2995_3_recover_fail_keeps_reject();
-    ac2995_6_health_query_keys();
+    case3_recover_fail_keeps_reject();
+    case6_health_query_keys();
     std::println("\n=== Issue #3030: abort-clear keys on type-linear-commit-health ===");
-    ac3030_health_schema();
+    health_schema();
     std::println("\n=== Issue #3031: pending_full_solve residual on type-linear-commit-health ===");
-    ac3031_health_schema();
+    health_schema_secondary();
     std::println("\n=== Issue #3032: rehydrate-miss invalidate on type-linear-commit-health ===");
-    ac3032_health_schema();
-    ac3063_health_schema();
-    ac3171_health_schema();
-    ac3482_health_source_cite();
+    health_schema_extra();
+    health_schema_local();
+    clear_on_restamp_health_schema();
+    health_source_cite();
     // Issue #3091: TypeLinearCommitProof audit_mid for proof ↔ SE ↔ trail mid-join.
     //   AC1: struct field audit_mid appended at END (per #2906 rule).
     //   AC2: both build helpers (live + with_outcome) stamp audit_mid from
@@ -3858,61 +3861,61 @@ int run_test_type_linear_commit_health() {
               "#3091 AC6: linter check_domain_compiler.py stays clean");
     }
     std::println("\n=== Issue #3472: persist-green × Phase-1 linear deny ===");
-    ac3472_1_persist_green_phase1_deny();
-    ac3472_2_persist_reject_unchanged();
-    ac3472_3_happy_stamped();
-    ac3472_4_soft_no_flip();
+    case1_persist_green_phase1_deny();
+    case2_persist_reject_unchanged();
+    case3_happy_stamped();
+    case4_soft_no_flip();
     std::println("\n=== Issue #3984: no green window before post-persist deny ===");
-    ac3984_1_no_green_window_before();
-    ac3984_2_source_cite_defer_then_commit();
-    ac3984_3_happy_commits_green();
-    ac3984_4_soft_unchanged();
+    case1_no_green_window_before();
+    case2_source_cite_defer_then_commit();
+    case3_happy_commits_green();
+    case4_soft_unchanged();
     std::println("\n=== Issue #4082: nested synth force must not live-stamp green ===");
-    ac4082_1_nested_synth_stays_reject();
-    ac4082_3_clean_nested_skips_force();
-    ac4082_4_soft_warning_does_not_force();
+    case1_nested_synth_stays_reject();
+    case3_clean_nested_skips_force();
+    case4_soft_warning_does_not_force();
     std::println("\n=== Issue #4044: post-persist deny amends the precommitted audit ===");
-    ac4044_post_persist_deny_amends_audit();
+    post_persist_deny_amends_audit();
     std::println("\n=== Issue #4063: post-persist deny WAL reason ===");
-    ac4063_post_persist_deny_wal_reason();
+    post_persist_deny_wal_reason();
     std::println("\n=== Issue #4030: type export grant aligns with deferred green ===");
-    ac4030_1_source_grant_after_deferred_commit();
-    ac4030_2_last_look_recover_fail_still_note();
-    ac4030_3_soft_grant_in_persist();
+    case1_source_grant_after_deferred_commit();
+    case2_last_look_recover_fail_still_note();
+    case3_soft_grant_in_persist();
     // Issue #4152: deferred-green republish steal/last-look fence.
     std::println("\n=== Issue #4152: commit_deferred steal/last-look fence ===");
-    ac4152_1_gen_advance_refuses();
-    ac4152_2_last_look_drift_refuses();
-    ac4152_3_happy_commits_and_rebinds();
-    ac4152_4_soft_no_defer_no_fence();
-    ac4152_5_guard_happy_no_false_refuse();
-    ac4152_6_source_cite_fence_order();
+    case1_gen_advance_refuses();
+    case2_last_look_drift_refuses();
+    case3_happy_commits_and_rebinds();
+    case4_soft_no_defer_no_fence();
+    case5_guard_happy_no_false_refuse();
+    case6_source_cite_fence_order();
     // Issue #4153: txn-dirty drops the prior outermost green face.
     std::println("\n=== Issue #4153: txn-dirty green invalidation ===");
-    ac4153_1_mid_entry_refuses_stale_green();
-    ac4153_2_elision_blocked_while_txn_dirty();
-    ac4153_3_outermost_restamp_reopens();
-    ac4153_4_idempotent_note_abort_stays_nongreen();
-    ac4153_5_soft_no_extra_atomics();
-    ac4153_6_source_cite_invalidate_shape();
+    case1_mid_entry_refuses_stale_green();
+    case2_elision_blocked_while_txn_dirty();
+    case3_outermost_restamp_reopens();
+    case4_idempotent_note_abort_stays_nongreen();
+    case5_soft_no_extra_atomics();
+    case6_source_cite_invalidate_shape();
     // Issue #3614: outermost persist gated behind linear deny + drain
     // (#3472 residual — order, not a missing restore).
     std::println("\n=== Issue #3614: drain+linear gate before outermost persist ===");
-    ac3614_1_linear_deny_pre_persist_no_write();
-    ac3614_2_source_order_gate_before_persist();
-    ac3614_3_soft_zero_cost_no_flip();
-    ac3614_4_persist_reject_and_happy_unchanged();
+    case1_linear_deny_pre_persist_no_write();
+    case2_source_order_gate_before_persist();
+    case3_soft_zero_cost_no_flip();
+    case4_persist_reject_and_happy_unchanged();
     std::println("\n=== Issue #3653: Full audit before outermost persist freeze ===");
-    ac3653_1_audit_deny_pre_persist_no_write();
-    ac3653_2_source_order_audit_before_persist();
-    ac3653_3_happy_persist_stamped();
-    ac3653_4_soft_zero_cost_no_extra_walk();
+    case1_audit_deny_pre_persist_no_write();
+    case2_source_order_audit_before_persist();
+    case3_happy_persist_stamped();
+    case4_soft_zero_cost_no_extra_walk();
     std::println("\n=== Issue #3477: dirty-skip leftover latches residual before IR ===");
-    ac3477_1_production_dirty_skip_refuses_ir();
-    ac3477_2_persist_drain_unchanged();
-    ac3477_3_clean_delta_no_latch();
-    ac3477_4_soft_no_hard_drop();
-    ac3983_real_quiet_no_tls_rides_green();
+    case1_production_dirty_skip_refuses_ir();
+    case2_persist_drain_unchanged();
+    case3_clean_delta_no_latch();
+    case4_soft_no_hard_drop();
+    real_quiet_no_tls_rides_green();
     std::println("\n=== #3418: fingerprint cap overflow ===");
     {
         auto cap = read_file("src/compiler/typed_mutation_audit.h");
@@ -3925,22 +3928,22 @@ int run_test_type_linear_commit_health() {
         CHECK(cap.find("fingerprint_overflow") != std::string::npos, "3418: overflow field");
     }
     std::println("\n=== Issue #3591: linear elision epoch-fence (#3006 x #2552) ===");
-    ac3591_3_epoch_arm_and_soft();
+    case3_epoch_arm_and_soft();
     std::println("\n=== Issue #3577: enumerative TypeLinear publish ownership-quiet ===");
-    ac3577_1_list_from_symbol_surface();
-    ac3577_2_each_non_exempt_ownership_aware();
-    ac3577_3_allowlist_reason_source_cite();
-    ac3577_4_linter_not_regressed();
-    ac3577_soak_typed_audit_face();
+    case1_list_from_symbol_surface();
+    case2_each_non_exempt_ownership_aware();
+    case3_allowlist_reason_source_cite();
+    case4_linter_not_regressed();
+    soak_typed_audit_face();
     // Issue #4650: a latched remount-last-zero strip is not retired by an
     // explicit-outcome stamp; the join LCP-deny return drops the green face.
     std::println("\n=== Issue #4650: remount-last-zero strip vetoes the green stamp ===");
-    ac4650_1_latched_stamp_cannot_regreen();
-    ac4650_2_latch_retire_is_deferred_green_only();
-    ac4650_3_soft_no_veto();
-    ac4650_4_join_lcp_deny_drops_green();
-    ac4650_5_source_cite();
-    ac6093_compact_mismatch_latch_retired_on_green_commit();
+    case1_latched_stamp_cannot_regreen();
+    case2_latch_retire_is_deferred_green_only();
+    case3_soft_no_veto();
+    case4_join_lcp_deny_drops_green();
+    case5_source_cite();
+    compact_mismatch_latch_retired_on_green_commit();
     std::println("\n=== #2613 + #2697 + #2717 + #2758 + #2842 + #2897 + #2911 + #2981 + #2984 + "
                  "#2995 + #3030 + #3031 + #3032 + #3091 + #3577 + #3591: {} "
                  "passed, {} "

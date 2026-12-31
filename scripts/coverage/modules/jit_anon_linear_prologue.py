@@ -70,7 +70,7 @@ def main() -> int:
     if "g_3616_" in jit:
         fails.append("AC4: new g_3616_* counter (forbidden)")
 
-    must("ac3616_anon_linear_prologue_enforce", "AC5 persist-rehydrate", occ)
+    must("anon_linear_prologue_enforce", "AC5 persist-rehydrate", occ)
     must("check_domain_jit", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

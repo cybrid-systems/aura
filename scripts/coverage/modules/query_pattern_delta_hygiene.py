@@ -97,12 +97,12 @@ def main() -> int:
     must("pattern_hygiene_filtered_total", "AC5", met)
 
     # AC6 — tests + linter + no docs/design + no forbidden test_issue file.
-    must("ac2763_1_delta_rebuild_low_dirty", "AC6", t)
-    must("ac2763_2_macro_hard_filter", "AC6", t)
-    must("ac2763_3_soft_opt_in", "AC6", t)
-    must("ac2763_4_quiet_path", "AC6", t)
-    must("ac2763_5_observability", "AC6", t)
-    must("ac2763_6_source_and_linter", "AC6", t)
+    must("case1_delta_rebuild_low_dirty", "AC6", t)
+    must("case2_macro_hard_filter", "AC6", t)
+    must("case3_soft_opt_in", "AC6", t)
+    must("case4_quiet_path", "AC6", t)
+    must("observability_case5_observability", "AC6", t)
+    must("observability_case6_source_and_linter", "AC6", t)
     must("check_domain_observability", "AC6", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2763.cpp").is_file():
         fails.append("AC6: tests/compiler/test_issue_2763.cpp present (forbidden per #81967)")

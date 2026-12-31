@@ -1892,7 +1892,7 @@ static void force_unlock_depth_case6_source_and_linter() {
     CHECK(mhb.find("kMutationHoldBudgetCancelForceReleaseIssue = 3118") != std::string::npos,
           "3118 AC6: stamp");
     CHECK(t.find("case1_force_unlock_depth_clear") != std::string::npos, "3118 AC6: AC1 test");
-    CHECK(ht.find("ac3118_source_cite") != std::string::npos, "3118 AC6: hard-timeout extend");
+    CHECK(ht.find("source_cite") != std::string::npos, "3118 AC6: hard-timeout extend");
     CHECK(chaos.find("residual_force_release_cite") != std::string::npos, "3118 AC6: chaos cite");
     CHECK(build.find("check_hold_budget_cancel_force_release_3118") != std::string::npos,
           "3118 AC6: build.py");
@@ -3240,7 +3240,7 @@ static void case4_source_and_linter() {
           "3613 AC6: both old in-lock gates replaced");
     CHECK(t.find("case1_holder_send_bp_before_lock") != std::string::npos,
           "3613 AC5: starvation suite extended");
-    CHECK(canary.find("ac3613_canary_holder_send_no_inversion") != std::string::npos,
+    CHECK(canary.find("canary_holder_send_no_inversion") != std::string::npos,
           "3613 AC5: lock-order canary extended");
     CHECK(build.find("check_domain_serve") != std::string::npos, "3613 AC6: build.py wires linter");
     int rc = std::system("python3 scripts/coverage_mailbox_holder_send_lock_order.py "

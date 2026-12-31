@@ -236,7 +236,7 @@ static void ac5_source_and_gate() {
 }
 
 // ── Issue #2753: AotReloadConsistencyProof single facade ──────────────
-static void ac2753_1_soft_empty_proof() {
+static void case1_soft_empty_proof() {
     std::println("\n--- #2753 AC4: soft empty / default proof ---");
     // Cheap on-the-fly build (no stamp required) — soft/idle path.
     auto p = build_aot_reload_consistency_proof_from_live(true);
@@ -250,7 +250,7 @@ static void ac2753_1_soft_empty_proof() {
           "AC4: query schema-2753 when registered, else soft miss ok");
 }
 
-static void ac2753_2_success_and_rollback_stamp() {
+static void case2_success_and_rollback_stamp() {
     std::println("\n--- #2753 AC1/AC2: success + rollback stamp ---");
     // C++ API: build + stamp success then rollback.
     auto ok = build_aot_reload_consistency_proof_from_live(true);
@@ -278,7 +278,7 @@ static void ac2753_2_success_and_rollback_stamp() {
     CHECK(aura_aot_reload_consistency_proof_stamped_total() >= 2, "AC3: stamped-total >= 2");
 }
 
-static void ac2753_3_source_and_no_design() {
+static void case3_source_and_no_design() {
     std::println("\n--- #2753 AC5: source-cite + no docs/design/ ---");
     const auto thin = read_file("src/compiler/aot_reload_consistency_proof.h");
     const auto bridge_h = read_file("src/compiler/aura_jit_bridge.h");
@@ -293,14 +293,14 @@ static void ac2753_3_source_and_no_design() {
     CHECK(cpp.find("stamp_aot_reload_consistency_proof") != std::string::npos, "AC5: stamp in cpp");
     CHECK(cpp.find("Issue #2753") != std::string::npos, "AC5: cpp cites #2753");
     CHECK(bridge_h.find("2753") != std::string::npos, "AC5: bridge.h cites #2753");
-    CHECK(t.find("ac2753_1_soft_empty_proof") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2753_2_success_and_rollback_stamp") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case1_soft_empty_proof") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_success_and_rollback_stamp") != std::string::npos, "AC5: AC2 test");
     CHECK(read_file("docs/design/2753-aot-reload-proof.md").empty(),
           "AC5: no docs/design/2753-* per #1655");
 }
 
 // ── Issue #2776: concurrent stamp (fetch_add + seqlock) ──────────────
-static void ac2776_1_fetch_add_and_seqlock_source() {
+static void case1_fetch_add_and_seqlock_source() {
     std::println("\n--- #2776 AC1: fetch_add stamp_epoch + seqlock source ---");
     const auto thin = read_file("src/compiler/aot_reload_consistency_proof.h");
     CHECK(thin.find("#2776") != std::string::npos, "AC1: header cites #2776");
@@ -322,7 +322,7 @@ static void ac2776_1_fetch_add_and_seqlock_source() {
           "AC1: odd writer phase");
 }
 
-static void ac2776_2_concurrent_stamp_monotonic() {
+static void case2_concurrent_stamp_monotonic() {
     std::println("\n--- #2776 AC2: 2-writer concurrent stamp, monotonic stamp_epoch ---");
     constexpr int kIters = 50000;
     std::atomic<int> start{0};
@@ -360,7 +360,7 @@ static void ac2776_2_concurrent_stamp_monotonic() {
     CHECK(snap.schema == 2753, "AC2: snapshot schema");
 }
 
-static void ac2776_3_reader_no_tear() {
+static void case3_reader_no_tear() {
     std::println("\n--- #2776 AC3: concurrent reader never sees torn proof ---");
     constexpr int kIters = 30000;
     std::atomic<int> start{0};
@@ -439,14 +439,14 @@ static void ac2776_3_reader_no_tear() {
     CHECK(tears.load() == 0, "AC3: zero torn snapshots (bridge≤table, defuse==table)");
 }
 
-static void ac2776_4_source_cite_linter() {
+static void case4_source_cite_linter() {
     std::println("\n--- #2776 AC4: linter wire + no docs/design ---");
     const auto build = read_file("build.py");
     const auto thin = read_file("src/compiler/aot_reload_consistency_proof.h");
     const auto t = read_file("tests/compiler/test_reload_recovery_query.cpp");
     CHECK(build.find("check_domain_jit") != std::string::npos, "AC4: build.py wires linter");
-    CHECK(t.find("ac2776_2_concurrent_stamp_monotonic") != std::string::npos, "AC4: AC2 test");
-    CHECK(t.find("ac2776_3_reader_no_tear") != std::string::npos, "AC4: AC3 test");
+    CHECK(t.find("case2_concurrent_stamp_monotonic") != std::string::npos, "AC4: AC2 test");
+    CHECK(t.find("case3_reader_no_tear") != std::string::npos, "AC4: AC3 test");
     CHECK(thin.find("intentionally ignored") != std::string::npos ||
               thin.find("p.stamp_epoch is intentionally ignored") != std::string::npos ||
               thin.find("ignores p.stamp_epoch") != std::string::npos,
@@ -459,7 +459,7 @@ static void ac2776_4_source_cite_linter() {
 // Residual of #2753/#2776: would_allow_native=false + last_fail_reason +
 // force_jit_regions_mask must be published on every non-Ok terminal.
 
-static void ac2845_1_version_fail_proof() {
+static void case1_version_fail_proof() {
     std::println("\n--- #2845 AC1: Version fail → would_allow_native=0 + reason ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -500,7 +500,7 @@ static void ac2845_1_version_fail_proof() {
           "AC1: accessor would_allow_native==0");
 }
 
-static void ac2845_2_force_jit_mask_in_proof() {
+static void case2_force_jit_mask_in_proof() {
     std::println("\n--- #2845 AC2: Env/Linear exhaust → force-JIT mask in proof ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -530,7 +530,7 @@ static void ac2845_2_force_jit_mask_in_proof() {
     clear_recovery_idle(reg);
 }
 
-static void ac2845_3_success_commit_still_allows_when_idle() {
+static void case3_success_commit_still_allows_when_idle() {
     std::println("\n--- #2845 AC3: success stamp allows native when idle ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -555,7 +555,7 @@ static void ac2845_3_success_commit_still_allows_when_idle() {
           "AC3: success stamp does not advance stamped_on_fail_total");
 }
 
-static void ac2845_4_concurrent_fail_success_no_tear() {
+static void case4_concurrent_fail_success_no_tear() {
     std::println("\n--- #2845 AC4: concurrent fail+success stamp never tears ---");
     constexpr int kIters = 20000;
     std::atomic<int> start{0};
@@ -620,7 +620,7 @@ static void ac2845_4_concurrent_fail_success_no_tear() {
     (void)aura_aot_reload_proof_seqlock_retry_total();
 }
 
-static void ac2845_5_soft_no_extra_stamp() {
+static void case5_soft_no_extra_stamp() {
     std::println("\n--- #2845 AC5: soft/quiet path no forced extra stamp ---");
     const auto total_before = aura_aot_reload_consistency_proof_stamped_total();
     const auto fail_before = aura_aot_reload_consistency_proof_stamped_on_fail_total();
@@ -634,7 +634,7 @@ static void ac2845_5_soft_no_extra_stamp() {
           "AC5: soft path does not advance stamped_on_fail_total");
 }
 
-static void ac2845_6_source_and_linter() {
+static void version_fail_proof_case6_source_and_linter() {
     std::println("\n--- #2845 AC6: source-cite + linter + no docs/design ---");
     const auto thin = read_file("src/compiler/aot_reload_consistency_proof.h");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -655,16 +655,16 @@ static void ac2845_6_source_and_linter() {
     CHECK(reg.find("stamp_aot_reload_consistency_proof_fail_after_force_jit") != std::string::npos,
           "AC6: on_force_jit re-stamps");
     CHECK(reg.find("#2845") != std::string::npos, "AC6: registry cites #2845");
-    CHECK(t.find("ac2845_1_version_fail_proof") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2845_2_force_jit_mask_in_proof") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2845_3_success_commit_still_allows_when_idle") != std::string::npos,
+    CHECK(t.find("case1_version_fail_proof") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_force_jit_mask_in_proof") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_success_commit_still_allows_when_idle") != std::string::npos,
           "AC6: AC3 test");
-    CHECK(t.find("ac2845_4_concurrent_fail_success_no_tear") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2845_5_soft_no_extra_stamp") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case4_concurrent_fail_success_no_tear") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_soft_no_extra_stamp") != std::string::npos, "AC6: AC5 test");
     CHECK(!lint.empty() && lint.find("2845") != std::string::npos, "AC6: coverage linter present");
     CHECK(build.find("check_domain_jit") != std::string::npos, "AC6: build.py wires linter");
-    CHECK(t.find("ac2753_1_soft_empty_proof") != std::string::npos, "AC6: #2753 preserved");
-    CHECK(t.find("ac2776_1_fetch_add_and_seqlock_source") != std::string::npos,
+    CHECK(t.find("case1_soft_empty_proof") != std::string::npos, "AC6: #2753 preserved");
+    CHECK(t.find("case1_fetch_add_and_seqlock_source") != std::string::npos,
           "AC6: #2776 preserved");
     CHECK(read_file("docs/design/2845-aot-reload-proof-fail-stamp.md").empty(),
           "AC6: no docs/design/2845-* per #1655");
@@ -673,7 +673,7 @@ static void ac2845_6_source_and_linter() {
 }
 
 // ── Issue #3025: residual public reload fail exits stamp proof ──
-static void ac3025_reload_fail_stamps_proof() {
+static void reload_fail_stamps_proof() {
     std::println("\n--- #3025 AC2: public reload fail stamps would_allow_native=false ---");
     {
         AotReloadConsistencyProof ok{};
@@ -703,7 +703,7 @@ static void ac3025_reload_fail_stamps_proof() {
 }
 
 // ── Issue #3978: production multi-eval 2-arg reload fail-stamps proof ──
-static void ac3978_2arg_fail_stamps_proof() {
+static void two_arg_fail_stamps_proof() {
     std::println("\n--- #3978 AC3: 2-arg owner-missing fail stamps would_allow_native=false ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("Issue #3978") != std::string::npos, "3978 AC3: 2-arg cites #3978");
@@ -750,7 +750,7 @@ static void ac3978_2arg_fail_stamps_proof() {
 // ── Issue #2927: stable AotReloadFail → force_jit_regions_mask bit groups ──
 // Version|Defuse→0, Env→1, Linear→2, Region|Staging→3, Dlopen|Other→4.
 
-static void ac2927_1_env_only_bit() {
+static void case1_env_only_bit() {
     std::println("\n--- #2927 AC1: Env exhaust → only Env group bit; Version-eligible ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -772,7 +772,7 @@ static void ac2927_1_env_only_bit() {
     clear_recovery_idle(reg);
 }
 
-static void ac2927_2_linear_and_proof_match() {
+static void case2_linear_and_proof_match() {
     std::println("\n--- #2927 AC2: Linear → Linear bit only; proof mask matches registry ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -806,7 +806,7 @@ static void ac2927_2_linear_and_proof_match() {
     clear_recovery_idle(reg);
 }
 
-static void ac2927_3_soft_success_no_mask_change() {
+static void case3_soft_success_no_mask_change() {
     std::println("\n--- #2927 AC3: soft/success → no mask change; fail stamp only on fail ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -830,7 +830,7 @@ static void ac2927_3_soft_success_no_mask_change() {
           "AC3: success does not bump stamped_on_fail_total");
 }
 
-static void ac2927_4_query_keys() {
+static void case4_query_keys() {
     std::println("\n--- #2927 AC4: query force-jit-reason-bit-map-wired + last-mapped-bit ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -862,7 +862,7 @@ static void ac2927_4_query_keys() {
     clear_recovery_idle(reg);
 }
 
-static void ac2927_5_source_and_linter() {
+static void query_keys_case5_source_and_linter() {
     std::println("\n--- #2927 AC5: source-cite + linter + no docs/design ---");
     const auto bridge_h = read_file("src/compiler/aura_jit_bridge.h");
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
@@ -879,15 +879,15 @@ static void ac2927_5_source_and_linter() {
           "AC5: on_force_jit uses mapped mask");
     CHECK(reg.find("#2927") != std::string::npos, "AC5: registry cites #2927");
     CHECK(reg_h.find("#2927") != std::string::npos, "AC5: registry.hh cites #2927");
-    CHECK(t.find("ac2927_1_env_only_bit") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2927_2_linear_and_proof_match") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2927_3_soft_success_no_mask_change") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2927_4_query_keys") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case1_env_only_bit") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_linear_and_proof_match") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_soft_success_no_mask_change") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_query_keys") != std::string::npos, "AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2927") != std::string::npos, "AC5: coverage linter present");
     CHECK(build.find("check_domain_jit") != std::string::npos ||
               build.find("force-jit-reason-bit-map-2927") != std::string::npos,
           "AC5: build.py wires linter");
-    CHECK(t.find("ac2845_2_force_jit_mask_in_proof") != std::string::npos, "AC5: #2845 preserved");
+    CHECK(t.find("case2_force_jit_mask_in_proof") != std::string::npos, "AC5: #2845 preserved");
     CHECK(read_file("docs/design/2927-force-jit-reason-bit-map.md").empty(),
           "AC5: no docs/design/2927-* per #1655");
     CHECK(read_file("tests/compiler/test_issue_2927.cpp").empty(),
@@ -901,7 +901,7 @@ static void ac2927_5_source_and_linter() {
 // AC4: schema-schema-s additive; recovery keys preserved
 // AC5: Soft regression green (idle path)
 // AC6: source-cite + linter; no docs/design
-static void ac2953_playbook_decision_table() {
+static void playbook_decision_table() {
     std::println("\n--- #2953 AC1–AC3: pure playbook decision table ---");
     using Act = ReloadRecoveryPlaybookAction;
 
@@ -1009,7 +1009,7 @@ static void ac2953_playbook_decision_table() {
     }
 }
 
-static void ac2953_playbook_query_and_source() {
+static void playbook_query_and_source() {
     std::println("\n--- #2953 AC4–AC6: query surface + source-cite ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -1107,7 +1107,7 @@ static void ac2953_playbook_query_and_source() {
 
 // ── Issue #2982: Staging/Dlopen ops recovery surface ──
 
-static void ac2982_1_staging_eligible_retry() {
+static void case1_staging_eligible_retry() {
     std::println("\n--- #2982 AC1: production Staging fail → ops fields + one schedule ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -1141,7 +1141,7 @@ static void ac2982_1_staging_eligible_retry() {
     clear_recovery_idle(reg);
 }
 
-static void ac2982_2_dlopen_no_auto_retry() {
+static void case2_dlopen_no_auto_retry() {
     std::println("\n--- #2982 AC2: Dlopen fail → path/errno; no auto retry ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -1171,7 +1171,7 @@ static void ac2982_2_dlopen_no_auto_retry() {
     clear_recovery_idle(reg);
 }
 
-static void ac2982_3_version_env_unchanged() {
+static void case3_version_env_unchanged() {
     std::println("\n--- #2982 AC3: Version/Env/Linear + #2927 bit map unchanged ---");
     CHECK(aot_reload_fail_to_force_jit_bit_index(AotReloadFail::Env) == 1, "AC3: Env bit 1");
     CHECK(aot_reload_fail_to_force_jit_bit_index(AotReloadFail::Linear) == 2, "AC3: Linear bit 2");
@@ -1189,7 +1189,7 @@ static void ac2982_3_version_env_unchanged() {
     CHECK(br.find("aot_reload_fail_to_force_jit_mask") != std::string::npos, "AC3: #2927 map");
 }
 
-static void ac2982_4_soft_zero_extra() {
+static void query_keys_case4_soft_zero_extra() {
     std::println("\n--- #2982 AC4: Soft / no fail → no ops path stores ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -1206,7 +1206,7 @@ static void ac2982_4_soft_zero_extra() {
     clear_recovery_idle(reg);
 }
 
-static void ac2982_5_query_keys() {
+static void case5_query_keys() {
     std::println("\n--- #2982 AC5: additive schema; #2093/#2249/#2927 preserved ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -1234,10 +1234,10 @@ static void ac2982_5_query_keys() {
     CHECK(br.find("AotReloadFail::Staging") != std::string::npos, "AC5: #2249 Staging policy");
 }
 
-static void ac2982_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2982 AC6: source-cite + linter + no docs/design ---");
     const auto t = read_file("tests/compiler/test_reload_recovery_query.cpp");
-    CHECK(t.find("ac2982_1_staging_eligible_retry") != std::string::npos, "AC6: AC1 present");
+    CHECK(t.find("case1_staging_eligible_retry") != std::string::npos, "AC6: AC1 present");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(hh.find("Issue #2982") != std::string::npos, "AC6: header cites #2982");
@@ -1260,7 +1260,7 @@ static void ac2982_6_source_and_linter() {
 // AC4: Soft / Off — no extra counters
 // AC5: source-cite + linter; no invent / docs/design
 
-static void ac3026_1_residual_visible_until_covered() {
+static void case1_residual_visible_until_covered() {
     std::println("\n--- #3026 AC1: residual visible after reload-fail / storm-clear ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -1320,7 +1320,7 @@ static void ac3026_1_residual_visible_until_covered() {
     reg.reset_force_jit_repromote_for_test();
 }
 
-static void ac3026_2_agent_min_dirty_reemit_clears() {
+static void case2_agent_min_dirty_reemit_clears() {
     std::println("\n--- #3026 AC2: agent min-dirty + reemit restores covered native ---");
     auto& reg = aura::compiler::hot_update_registry();
     CompilerService cs;
@@ -1380,7 +1380,7 @@ static void ac3026_2_agent_min_dirty_reemit_clears() {
     reg.reset_force_jit_repromote_for_test();
 }
 
-static void ac3026_3_no_auto_reemit_playbook_unchanged() {
+static void case3_no_auto_reemit_playbook_unchanged() {
     std::println("\n--- #3026 AC3: no auto-reemit; playbook table unchanged ---");
     using Act = ReloadRecoveryPlaybookAction;
 
@@ -1437,7 +1437,7 @@ static void ac3026_3_no_auto_reemit_playbook_unchanged() {
           "3026 AC3: decide still observe-only");
 }
 
-static void ac3026_4_soft_zero_extra() {
+static void case4_soft_zero_extra() {
     std::println("\n--- #3026 AC4: Soft / Off no extra counters ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_recovery_idle(reg);
@@ -1474,7 +1474,7 @@ static void ac3026_4_soft_zero_extra() {
     aura_hot_update_reset_residual_force_observe_for_test();
 }
 
-static void ac3026_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3026 AC5: source-cite + linter ---");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -1541,7 +1541,7 @@ static int drive_outermost_fail_exits(Evaluator& ev, int n) {
     return acquired;
 }
 
-static void ac3248_1_fail_exits_auto_heal() {
+static void case1_fail_exits_auto_heal() {
     std::println("\n--- #3248 AC1: 256 outermost fail exits age auto-heal ---");
     auto& reg = aura::compiler::hot_update_registry();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -1575,7 +1575,7 @@ static void ac3248_1_fail_exits_auto_heal() {
     aura_hot_update_reset_residual_force_observe_for_test();
 }
 
-static void ac3248_2_soft_fail_zero_extra() {
+static void case2_soft_fail_zero_extra() {
     std::println("\n--- #3248 AC2: Soft fail exits do not age ---");
     auto& reg = aura::compiler::hot_update_registry();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -1597,7 +1597,7 @@ static void ac3248_2_soft_fail_zero_extra() {
     aura_hot_update_reset_residual_force_observe_for_test();
 }
 
-static void ac3248_3_source_and_linter() {
+static void case3_source_and_linter() {
     std::println("\n--- #3248 AC3: call site + remount stays success-only ---");
     const auto bnd = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -1638,7 +1638,7 @@ static void ac3248_3_source_and_linter() {
 } // namespace
 
 // Issue #4247: host-drift reload fail makes aura_aot_probe_fn_ptr refuse.
-static void ac4247_probe_refuses_host_drift_demotion() {
+static void probe_refuses_host_drift_demotion() {
     std::println(
         "\n--- #4247 AC: probe refuses when would_allow_native=false (Env/Version/Linear) ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1657,58 +1657,58 @@ int run_test_reload_recovery_query() {
     // #3248 fail-exit soak first — leftover engine:metrics SIGSEGV later
     // in this member (AC1 query) must not skip the call-site residual.
     std::println("\n=== Issue #3248: residual force ages on outermost fail ===");
-    ac3248_1_fail_exits_auto_heal();
-    ac3248_2_soft_fail_zero_extra();
-    ac3248_3_source_and_linter();
+    case1_fail_exits_auto_heal();
+    case2_soft_fail_zero_extra();
+    case3_source_and_linter();
     ac1_soft_empty();
     ac2_force_jit_exhaustion();
     ac3_success_clears();
     ac4_hot_update_surface();
     ac5_source_and_gate();
     std::println("\n=== Issue #2753: AotReloadConsistencyProof ===");
-    ac2753_1_soft_empty_proof();
-    ac2753_2_success_and_rollback_stamp();
-    ac2753_3_source_and_no_design();
+    case1_soft_empty_proof();
+    case2_success_and_rollback_stamp();
+    case3_source_and_no_design();
     std::println("\n=== Issue #2776: concurrent stamp (fetch_add + seqlock) ===");
-    ac2776_1_fetch_add_and_seqlock_source();
-    ac2776_2_concurrent_stamp_monotonic();
-    ac2776_3_reader_no_tear();
-    ac2776_4_source_cite_linter();
+    case1_fetch_add_and_seqlock_source();
+    case2_concurrent_stamp_monotonic();
+    case3_reader_no_tear();
+    case4_source_cite_linter();
     std::println("\n=== Issue #2845: fail-path sole stamp (would_allow_native=false) ===");
-    ac2845_1_version_fail_proof();
-    ac2845_2_force_jit_mask_in_proof();
-    ac2845_3_success_commit_still_allows_when_idle();
-    ac2845_4_concurrent_fail_success_no_tear();
-    ac2845_5_soft_no_extra_stamp();
-    ac2845_6_source_and_linter();
+    case1_version_fail_proof();
+    case2_force_jit_mask_in_proof();
+    case3_success_commit_still_allows_when_idle();
+    case4_concurrent_fail_success_no_tear();
+    case5_soft_no_extra_stamp();
+    version_fail_proof_case6_source_and_linter();
     std::println("\n=== Issue #3025: residual public reload fail stamps proof ===");
-    ac3025_reload_fail_stamps_proof();
+    reload_fail_stamps_proof();
     std::println("\n=== Issue #3978: 2-arg reload owner TLS fail-closed ===");
-    ac3978_2arg_fail_stamps_proof();
+    two_arg_fail_stamps_proof();
     std::println("\n=== Issue #4247: probe refuses demoted native ===");
-    ac4247_probe_refuses_host_drift_demotion();
+    probe_refuses_host_drift_demotion();
     std::println("\n=== Issue #2927: AotReloadFail → force_jit group bits ===");
-    ac2927_1_env_only_bit();
-    ac2927_2_linear_and_proof_match();
-    ac2927_3_soft_success_no_mask_change();
-    ac2927_4_query_keys();
-    ac2927_5_source_and_linter();
+    case1_env_only_bit();
+    case2_linear_and_proof_match();
+    case3_soft_success_no_mask_change();
+    case4_query_keys();
+    query_keys_case5_source_and_linter();
     std::println("\n=== Issue #2953: recovery playbook single action ===");
-    ac2953_playbook_decision_table();
-    ac2953_playbook_query_and_source();
+    playbook_decision_table();
+    playbook_query_and_source();
     std::println("\n=== Issue #2982: Staging/Dlopen ops recovery surface ===");
-    ac2982_1_staging_eligible_retry();
-    ac2982_2_dlopen_no_auto_retry();
-    ac2982_3_version_env_unchanged();
-    ac2982_4_soft_zero_extra();
-    ac2982_5_query_keys();
-    ac2982_6_source_and_linter();
+    case1_staging_eligible_retry();
+    case2_dlopen_no_auto_retry();
+    case3_version_env_unchanged();
+    query_keys_case4_soft_zero_extra();
+    case5_query_keys();
+    case6_source_and_linter();
     std::println("\n=== Issue #3026: residual force agent-actionable ===");
-    ac3026_1_residual_visible_until_covered();
-    ac3026_2_agent_min_dirty_reemit_clears();
-    ac3026_3_no_auto_reemit_playbook_unchanged();
-    ac3026_4_soft_zero_extra();
-    ac3026_5_source_and_linter();
+    case1_residual_visible_until_covered();
+    case2_agent_min_dirty_reemit_clears();
+    case3_no_auto_reemit_playbook_unchanged();
+    case4_soft_zero_extra();
+    case5_source_and_linter();
     if (g_failed)
         return 1;
     std::println(

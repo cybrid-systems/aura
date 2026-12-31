@@ -46,7 +46,7 @@ ACs:
        the in-body contract_assert cites the effective ceiling.
   AC3  Runtime door extends the existing #4474 family test (per
        #81934): tests/compiler/test_pmr_alloc_fiber_safe.cpp defines
-       ac4474r3_large_heap_window (3M-live window growth + reopen-repro
+       acr3_large_heap_window (3M-live window growth + reopen-repro
        alloc-vs-empty amortization) and registers it in
        run_test_pmr_alloc_fiber_safe; ac4474 AC4 pins the
        proportional-ceiling clamp (huge live set scales past 32768;
@@ -145,11 +145,11 @@ def main() -> int:
     must("[128, 32768]" not in gc and "[128, 32768]" not in flat, "AC2: no stale [128, 32768] clamp doc left behind")
 
     # ── AC3: runtime door extends the #4474 family test ─────────────
-    must("static void ac4474r3_large_heap_window()" in tst, "AC3: ac4474r3_large_heap_window defined")
+    must("static void acr3_large_heap_window()" in tst, "AC3: acr3_large_heap_window defined")
     must(
-        "ac4474r3_large_heap_window();"
+        "acr3_large_heap_window();"
         in _between(tst, "int run_test_pmr_alloc_fiber_safe()", "#ifndef AURA_ISSUE_BATCH_MEMBER"),
-        "AC3: ac4474r3_large_heap_window registered in run_test_pmr_alloc_fiber_safe",
+        "AC3: acr3_large_heap_window registered in run_test_pmr_alloc_fiber_safe",
     )
     must("scales past the old 32768 ceiling" in tst, "AC3: ac4474 AC4 pins scaling past the old ceiling")
     must("live/4 proportional ceiling" in tst, "AC3: ac4474 AC4 pins the burst clamp at live/4")

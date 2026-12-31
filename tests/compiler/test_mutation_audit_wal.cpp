@@ -136,7 +136,7 @@ std::string read_repo_file(const char* rel) {
 
 // Issue #4446: a rotate that cannot open the next segment must account
 // like fwrite-miss. WAL-off stays silent. No new query key.
-void ac4446_rotate_open_fail_accounts() {
+void rotate_open_fail_accounts() {
     using aura::core::audit_wal::g_mutation_audit_wal;
     using aura::core::audit_wal::snapshot_audit_wal_stats;
     using aura::core::security_event::SecurityEvent;
@@ -312,7 +312,7 @@ void ac4446_rotate_open_fail_accounts() {
 // force-promotes a high-risk grant to single_use + session_bound and the
 // same-tenant high-risk fence needs an admin the caller does not hold yet)
 // and the face is armed afterwards — the #4012 pattern.
-void ac4641_audit_persist_dir_production_gate() {
+void audit_persist_dir_production_gate() {
     using aura::compiler::security::kEffectTenantAdmin;
     using aura::core::audit_wal::g_mutation_audit_wal;
     using aura::core::security_event_wal::g_security_event_wal;
@@ -548,7 +548,7 @@ void ac4641_audit_persist_dir_production_gate() {
 // vacuous deny through another capability path (via-wildcard-denied)
 // cannot pass, and they read the mutation-audit ring slot to show the
 // mutate did not commit.
-void ac4646_se_wal_append_miss_denies_mutate() {
+void se_wal_append_miss_denies_mutate() {
     using aura::core::capability::Effect;
     using aura::core::capability::g_capability_registry;
     using aura::core::capability::make_grant_provenance;
@@ -874,7 +874,7 @@ void ac4646_se_wal_append_miss_denies_mutate() {
 // partial and audit_crash_recovery_success must not move (the #4660 / #4695
 // SecurityEventWal contract). The explicit-mid scan-all fallback and the
 // Soft / WAL-off faces stay unchanged.
-void ac4921_bounded_replay_truncation() {
+void bounded_replay_truncation() {
     using aura::core::audit_wal::AuditWalRecord;
     using aura::core::audit_wal::g_mutation_audit_wal;
     using aura::core::audit_wal::make_record;
@@ -1385,12 +1385,12 @@ int main() {
         std::println("\n--- #4042: mutation-audit-log explicit mid falls back to WAL ---");
         reset_all();
         apply_dev_audit_defaults();
-        const auto dir4042 = dir + "-4042";
-        fs::remove_all(dir4042);
-        fs::create_directories(dir4042);
+        const auto apply_dev_audit_dir = dir + "-4042";
+        fs::remove_all(apply_dev_audit_dir);
+        fs::create_directories(apply_dev_audit_dir);
         CompilerService cs;
         auto& ev = cs.evaluator();
-        CHECK(ev.enable_mutation_audit_wal(dir4042), "4042: WAL on");
+        CHECK(ev.enable_mutation_audit_wal(apply_dev_audit_dir), "4042: WAL on");
         // Soft writes the ring (production emit with mid 0 records nothing).
         // Slot seq 0 is the empty sentinel, so the first emit is invisible.
         (void)ev.emit_mutation_audit(1, 0, "ring-skip", 1);
@@ -1446,17 +1446,17 @@ int main() {
         CHECK(src.find("find_by_provenance_mutation_id_scan_all_segments") != std::string::npos,
               "4042: full scan");
         ev.disable_mutation_audit_wal();
-        fs::remove_all(dir4042);
+        fs::remove_all(apply_dev_audit_dir);
         apply_dev_audit_defaults();
     }
 
-    ac4446_rotate_open_fail_accounts();
+    rotate_open_fail_accounts();
 
-    ac4641_audit_persist_dir_production_gate();
+    audit_persist_dir_production_gate();
 
-    ac4646_se_wal_append_miss_denies_mutate();
+    se_wal_append_miss_denies_mutate();
 
-    ac4921_bounded_replay_truncation();
+    bounded_replay_truncation();
 
     // Cleanup temp
     std::error_code ec;

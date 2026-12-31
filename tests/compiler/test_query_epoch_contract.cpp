@@ -526,8 +526,9 @@ int run_test_query_epoch_contract() {
         CHECK(cs.eval("(set-code \"(define m4106 (lambda (x) 1))\")").has_value(),
               "4106: set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "4106: eval");
-        auto prod4106 = cs.eval("(query:macro-introduced)");
-        CHECK(!prod4106 || is_error(*prod4106) || is_void(*prod4106),
+        auto macro_introduced_result = cs.eval("(query:macro-introduced)");
+        CHECK(!macro_introduced_result || is_error(*macro_introduced_result) ||
+                  is_void(*macro_introduced_result),
               "4106: production surface structured (no bare int list)");
         apply_dev_audit_defaults();
         auto soft_stable_ref = cs.eval("(query:macro-introduced)");
@@ -535,19 +536,23 @@ int run_test_query_epoch_contract() {
               "4106: Soft surface stays sunk (#3175) — no bare list either");
         // Source-cite: the compiled body carries the production epoch
         // bracket + schema-2 finish (Issue #4106 fix shape).
-        const auto qw4106 = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
+        const auto query_workspace_source =
+            read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
         // Issue #4106: clang-format re-wrapped the sink registration; anchor
         // on the quoted prim name (first quoted occurrence in the file).
-        const auto b4106 = qw4106.find("\"query:macro-introduced\"");
-        CHECK(b4106 != std::string::npos, "4106: macro-introduced body present");
-        const auto w4106 = qw4106.substr(b4106, 3400);
-        CHECK(w4106.find("Issue #4106") != std::string::npos, "4106: body cites the issue");
-        CHECK(w4106.find("production_defaults_active()") != std::string::npos,
+        const auto macro_introduced_key_pos =
+            query_workspace_source.find("\"query:macro-introduced\"");
+        CHECK(macro_introduced_key_pos != std::string::npos, "4106: macro-introduced body present");
+        const auto query_workspace_text =
+            query_workspace_source.substr(macro_introduced_key_pos, 3400);
+        CHECK(query_workspace_text.find("Issue #4106") != std::string::npos,
+              "4106: body cites the issue");
+        CHECK(query_workspace_text.find("production_defaults_active()") != std::string::npos,
               "4106: production gate");
-        CHECK(w4106.find("begin_query_epoch(&flat)") != std::string::npos,
+        CHECK(query_workspace_text.find("begin_query_epoch(&flat)") != std::string::npos,
               "4106: production epoch begin");
-        CHECK(w4106.find("end_query_epoch_maybe_result(qe, &flat, result, "
-                         "/*as_query_result=*/false)") != std::string::npos,
+        CHECK(query_workspace_text.find("end_query_epoch_maybe_result(qe, &flat, result, "
+                                        "/*as_query_result=*/false)") != std::string::npos,
               "4106: schema-2 finish (never a bare list exit)");
     }
 
@@ -558,58 +563,67 @@ int run_test_query_epoch_contract() {
     {
         std::println("\n--- #4344: define-lookup jump records ---");
         using aura::compiler::types::is_pair;
-        CompilerService cs4344;
-        CHECK(cs4344.eval("(set-code \"(define f4344 (lambda (x) (+ x 1)))\")").has_value(),
+        CompilerService println_compilerservice_cs;
+        CHECK(println_compilerservice_cs.eval("(set-code \"(define f4344 (lambda (x) (+ x 1)))\")")
+                  .has_value(),
               "4344: set-code");
-        auto lk = cs4344.eval("(define-lookup \"f4344\")");
+        auto lk = println_compilerservice_cs.eval("(define-lookup \"f4344\")");
         CHECK(lk.has_value() && is_pair(*lk), "4344: match list returned");
-        auto idl = cs4344.eval("(car (car (define-lookup \"f4344\")))");
+        auto idl = println_compilerservice_cs.eval("(car (car (define-lookup \"f4344\")))");
         CHECK(idl.has_value() && is_int(*idl), "4344: record id is an int");
         // Issue #4088: query:defines auto-upgrades to the schema-2 hash
         // under production audit, so cross-check against the posture-
         // independent C++ locator instead of its bare-list shape.
-        auto& ev4344 = cs4344.evaluator();
-        auto* ws4344 = ev4344.workspace_flat();
-        CHECK(ws4344 != nullptr, "4344: workspace flat");
-        const auto expected4344 = ws4344->find_define_by_name(*ev4344.workspace_pool(), "f4344");
-        CHECK(expected4344.has_value(), "4344: find_define_by_name resolves f4344");
-        CHECK(idl.has_value() && expected4344.has_value() &&
-                  as_int(*idl) == static_cast<std::int64_t>(*expected4344),
+        auto& query_epoch_evaluator = println_compilerservice_cs.evaluator();
+        auto* query_epoch_workspace = query_epoch_evaluator.workspace_flat();
+        CHECK(query_epoch_workspace != nullptr, "4344: workspace flat");
+        const auto expected = query_epoch_workspace->find_define_by_name(
+            *query_epoch_evaluator.workspace_pool(), "f4344");
+        CHECK(expected.has_value(), "4344: find_define_by_name resolves f4344");
+        CHECK(idl.has_value() && expected.has_value() &&
+                  as_int(*idl) == static_cast<std::int64_t>(*expected),
               "4344: record id matches find_define_by_name node id");
-        auto ln = cs4344.eval("(car (cdr (car (define-lookup \"f4344\"))))");
-        auto cl = cs4344.eval("(car (cdr (cdr (car (define-lookup \"f4344\")))))");
+        auto ln = println_compilerservice_cs.eval("(car (cdr (car (define-lookup \"f4344\"))))");
+        auto cl =
+            println_compilerservice_cs.eval("(car (cdr (cdr (car (define-lookup \"f4344\")))))");
         CHECK(ln.has_value() && is_int(*ln), "4344: record line is an int");
         CHECK(cl.has_value() && is_int(*cl), "4344: record col is an int");
         // Issue #4347: Define nodes carry their parse location — the record
         // reports the define head token's 1-based line/col (same convention
         // as parse_list call nodes), never 0 0, so editor goto-def can jump
         // without re-tokenizing. Multi-line buffer pins both faces.
-        CHECK(cs4344.eval("(set-code \"(define a4347 1)\\n\\n  (define b4347 2)\")").has_value(),
+        CHECK(println_compilerservice_cs
+                  .eval("(set-code \"(define a4347 1)\\n\\n  (define b4347 2)\")")
+                  .has_value(),
               "4347: multi-line set-code");
-        auto la = cs4344.eval("(car (cdr (car (define-lookup \"a4347\"))))");
-        auto ca = cs4344.eval("(car (cdr (cdr (car (define-lookup \"a4347\")))))");
+        auto la = println_compilerservice_cs.eval("(car (cdr (car (define-lookup \"a4347\"))))");
+        auto ca =
+            println_compilerservice_cs.eval("(car (cdr (cdr (car (define-lookup \"a4347\")))))");
         CHECK(la.has_value() && is_int(*la) && as_int(*la) == 1,
               "4347: a4347 line = 1 (define head, 1-based)");
         CHECK(ca.has_value() && is_int(*ca) && as_int(*ca) == 2,
               "4347: a4347 col = 2 (define head after paren)");
-        auto lb = cs4344.eval("(car (cdr (car (define-lookup \"b4347\"))))");
-        auto cb = cs4344.eval("(car (cdr (cdr (car (define-lookup \"b4347\")))))");
+        auto lb = println_compilerservice_cs.eval("(car (cdr (car (define-lookup \"b4347\"))))");
+        auto cb =
+            println_compilerservice_cs.eval("(car (cdr (cdr (car (define-lookup \"b4347\")))))");
         CHECK(lb.has_value() && is_int(*lb) && as_int(*lb) == 3,
               "4347: b4347 line = 3 (indented define on 3rd source line)");
         CHECK(cb.has_value() && is_int(*cb) && as_int(*cb) == 4,
               "4347: b4347 col = 4 (define head after 2-space indent + paren)");
-        auto miss = cs4344.eval("(define-lookup \"no4344\")");
+        auto miss = println_compilerservice_cs.eval("(define-lookup \"no4344\")");
         CHECK(!(miss && is_pair(*miss)), "4344: miss is empty (not a pair)");
-        auto bad = cs4344.eval("(define-lookup)");
+        auto bad = println_compilerservice_cs.eval("(define-lookup)");
         // Issue #4344: the prim rejects arity via mev, and make_merr builds
         // a loud (kind message) pair (#1397 shape) that Soft surfaces as a
         // plain value (errors-as-values) — not a types error value and not
         // absent. Pin pair + kind so a silent success cannot slip by.
         CHECK(bad.has_value() && is_pair(*bad), "4344: bad-arg is a loud merr pair");
-        auto kind4344 = cs4344.eval("(car (define-lookup))");
-        const auto no_idx = ev4344.string_heap().size();
-        const auto kidx = kind4344 && is_string(*kind4344) ? as_string_idx(*kind4344) : no_idx;
-        CHECK(kidx < no_idx && ev4344.string_heap()[kidx] == "bad-arg",
+        auto define_lookup_kind = println_compilerservice_cs.eval("(car (define-lookup))");
+        const auto no_idx = query_epoch_evaluator.string_heap().size();
+        const auto kidx = define_lookup_kind && is_string(*define_lookup_kind)
+                              ? as_string_idx(*define_lookup_kind)
+                              : no_idx;
+        CHECK(kidx < no_idx && query_epoch_evaluator.string_heap()[kidx] == "bad-arg",
               "4344: bad-arg kind is bad-arg");
         const auto qsrc = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
         CHECK(qsrc.find("Issue #4344") != std::string::npos, "4344: source cites the issue");
@@ -626,23 +640,28 @@ int run_test_query_epoch_contract() {
         // call degrades to a hard merr. Pin the Soft dev posture so the
         // historical bare-int walk is the asserted contract.
         apply_dev_audit_defaults();
-        CompilerService cs4345;
-        const char* src4345 = "(define g4345 (lambda (x) (* x 2)))";
-        CHECK(cs4345.eval(std::format("(set-code \"{}\")", src4345)).has_value(), "4345: set-code");
-        auto code = cs4345.eval("(query :code)");
+        CompilerService apply_dev_audit_compilerservice_cs;
+        const char* apply_dev_audit_char_define_src = "(define g4345 (lambda (x) (* x 2)))";
+        CHECK(apply_dev_audit_compilerservice_cs
+                  .eval(std::format("(set-code \"{}\")", apply_dev_audit_char_define_src))
+                  .has_value(),
+              "4345: set-code");
+        auto code = apply_dev_audit_compilerservice_cs.eval("(query :code)");
         CHECK(code.has_value() && is_string(*code), "4345: query:code returns source text");
-        auto& ev4345 = cs4345.evaluator();
+        auto& epoch_evaluator = apply_dev_audit_compilerservice_cs.evaluator();
         bool code_ok = false;
         if (code && is_string(*code)) {
             const auto idx = as_string_idx(*code);
-            code_ok = idx < ev4345.string_heap().size() &&
-                      ev4345.string_heap()[idx].find("g4345") != std::string::npos;
+            code_ok = idx < epoch_evaluator.string_heap().size() &&
+                      epoch_evaluator.string_heap()[idx].find("g4345") != std::string::npos;
         }
         CHECK(code_ok, "4345: query:code carries the loaded source");
-        auto nt = cs4345.eval("(query :node-types)");
+        auto nt = apply_dev_audit_compilerservice_cs.eval("(query :node-types)");
         CHECK(nt.has_value() && is_pair(*nt), "4345: node-types census returned");
-        CHECK(cs4345.eval("(require \"std/query\" all:)").has_value(), "4345: require std/query");
-        auto rc = cs4345.eval("(query:ref-counts (car (car (define-lookup \"g4345\"))))");
+        CHECK(apply_dev_audit_compilerservice_cs.eval("(require \"std/query\" all:)").has_value(),
+              "4345: require std/query");
+        auto rc = apply_dev_audit_compilerservice_cs.eval(
+            "(query:ref-counts (car (car (define-lookup \"g4345\"))))");
         CHECK(rc.has_value() && is_int(*rc),
               "4345: query:ref-counts wrapper returns the count int");
         const auto qaura = read_file("lib/std/query.aura");

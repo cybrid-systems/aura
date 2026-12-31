@@ -34,7 +34,7 @@ ACs:
        evaluated argument (buf_n = i + 1), and no longer pins the
        buffer after the loop.
   AC5  tests/compiler/test_pmr_alloc_fiber_safe.cpp:
-       ac4611_prim_call_arg_rooting exists and is registered in
+       prim_call_arg_rooting exists and is registered in
        run_test_pmr_alloc_fiber_safe; the 1000-element named-let filter
        over (car i) with = and <, the pair? face, the intact-list face
        and the reclaim-ran face are pinned at runtime. No
@@ -185,9 +185,9 @@ def main() -> int:
     )
 
     # ── AC5: the runtime regression test ─────────────────────────────
-    must(has(tst, "static void ac4611_prim_call_arg_rooting()"), "AC5: the runtime AC block exists")
+    must(has(tst, "static void prim_call_arg_rooting()"), "AC5: the runtime AC block exists")
     must(
-        has(tst.split("int run_test_pmr_alloc_fiber_safe()")[1], "ac4611_prim_call_arg_rooting();"),
+        has(tst.split("int run_test_pmr_alloc_fiber_safe()")[1], "prim_call_arg_rooting();"),
         "AC5: the AC block is registered in the dispatched runner",
     )
     must(

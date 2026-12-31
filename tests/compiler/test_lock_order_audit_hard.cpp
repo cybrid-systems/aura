@@ -234,7 +234,7 @@ static void ac5_env_and_mode() {
 }
 
 // Issue #3119: production defaults arm lock_order Hard (not Soft).
-static void ac3119_production_defaults_hard() {
+static void production_defaults_hard() {
     std::println("\n--- #3119: production defaults → Hard ---");
     apply_production_lock_order_default(/*sandbox_off=*/false);
     reset_tls_for_test();
@@ -273,7 +273,7 @@ static void ac3119_production_defaults_hard() {
 }
 
 // ── Issue #3763: Mailbox AuditScope pairing; Workspace→Mailbox still visible ──
-static void ac3763_1_audit_scope_pairs_mu() {
+static void case1_audit_scope_pairs_mu() {
     std::println("\n--- #3763 AC1: every mu_ is AuditScope-paired ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("Issue #3763") != std::string::npos, "3763 AC1: mailbox cites #3763");
@@ -293,7 +293,7 @@ static void ac3763_1_audit_scope_pairs_mu() {
           "3763 AC1: no unpaired on_acquire(Mailbox) (AuditScope owns the pair)");
 }
 
-static void ac3763_3_depth_zero_and_workspace_then_mailbox() {
+static void case3_depth_zero_and_workspace_then_mailbox() {
     std::println(
         "\n--- #3763 AC3: Mailbox depth 0 after size; Workspace then Mailbox detected ---");
     force_audit_mode_for_test(2); // soft: detect without abort
@@ -344,9 +344,9 @@ int run_test_lock_order_audit_hard() {
     ac3_reverse_order_detected();
     ac3b_audited_mutex_reverse();
     ac5_env_and_mode();
-    ac3119_production_defaults_hard();
-    ac3763_1_audit_scope_pairs_mu();
-    ac3763_3_depth_zero_and_workspace_then_mailbox();
+    production_defaults_hard();
+    case1_audit_scope_pairs_mu();
+    case3_depth_zero_and_workspace_then_mailbox();
     force_audit_mode_for_test(1);
     reset_tls_for_test();
     std::println("\n=== #2354: {} passed, {} failed ===", g_passed, g_failed);

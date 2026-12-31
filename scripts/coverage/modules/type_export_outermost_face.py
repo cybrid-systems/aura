@@ -53,20 +53,20 @@ def main() -> int:
     must("!type_export_outermost_success_face_", "AC1 helper refuse", ev)
     must("if (!type_export_outermost_success_face_.load(", "AC1 copy_infer refuse", ev)
     must("g_type_export_soft_refuse_observe_total", "AC1 observe counter", aud)
-    must("ac3294_1_soft_recovered_solved_refuses", "AC1 test", t)
+    must("case1_soft_recovered_solved_refuses", "AC1 test", t)
 
     must("delta_timeout_fail_closed_total", "AC2 #3003", impl)
     must("delta_timeout_reject_total", "AC2 #2277", impl)
     must("production_defaults_active()", "AC2 production path", tc)
     must("clear_type_export_authority", "AC2 production clear", tc)
-    must("ac3294_2_production_timeout_unchanged", "AC2 test", t)
+    must("case2_production_timeout_unchanged", "AC2 test", t)
 
     must("grant_type_export_authority", "AC3 persist grant", mb)
     must("type_export_outermost_success_face_.store(true, std::memory_order_release)", "AC3 grant re-arms", ev)
-    must("ac3294_3_outermost_grant_rearms", "AC3 test", t)
+    must("case3_outermost_grant_rearms", "AC3 test", t)
 
     must("Soft observe counter only", "AC4 observe-only doc", aud)
-    must("ac3294_4_quiet_solved_zero_extra", "AC4 test", t)
+    must("case4_quiet_solved_zero_extra", "AC4 test", t)
     h = ev.find("bool type_export_is_authoritative() const noexcept")
     if h < 0:
         fails.append("AC4: Evaluator type_export_is_authoritative missing")
@@ -83,7 +83,7 @@ def main() -> int:
     must("Issue #3294", "AC5 prim cite", prim)
     must("no outermost success face", "AC5 annotate gate", prim)
     must("check_domain_compiler", "AC5 wiring", wired_text)
-    must("ac3294_5_source_and_linter", "AC5 test", t)
+    must("outermost_grant_rearms_case5_source_and_linter", "AC5 test", t)
 
     if "g_3294_" in ev or "g_3294_" in aud:
         fails.append("AC5: invented g_3294_* counter")

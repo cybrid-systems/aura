@@ -371,7 +371,7 @@ static std::int64_t href_ws(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void ac2990_1_single_writer_default() {
+static void case1_single_writer_default() {
     std::println("\n--- #2990 AC1: SingleWriter default (zero try_acquire redirect) ---");
     const auto hh = read_file("src/compiler/workspace_concurrent_policy.hh");
     const auto eix = read_file("src/compiler/evaluator.ixx");
@@ -409,7 +409,7 @@ static void ac2990_1_single_writer_default() {
           "AC1: serialize counter bumped");
 }
 
-static void ac2990_2_scoped_parallel_disjoint() {
+static void case2_scoped_parallel_disjoint() {
     std::println("\n--- #2990 AC2: ScopedParallel disjoint admit ---");
     CompilerService cs;
     CHECK(cs.eval("(mutate :set-concurrent-mutation-policy 1)").has_value(),
@@ -430,7 +430,7 @@ static void ac2990_2_scoped_parallel_disjoint() {
           "AC2: redirect credited");
 }
 
-static void ac2990_3_overlap_fallback() {
+static void case3_overlap_fallback() {
     std::println("\n--- #2990 AC3: ScopedParallel overlap → SingleWriter fallback ---");
     CompilerService cs;
     (void)cs.eval("(mutate :set-concurrent-mutation-policy \"scoped-parallel\")");
@@ -450,7 +450,7 @@ static void ac2990_3_overlap_fallback() {
           "AC3: conflict-fallback credited");
 }
 
-static void ac2990_4_stats_and_health() {
+static void case4_stats_and_health() {
     std::println("\n--- #2990 AC4: query:workspace-concurrency-stats + #2985/#2976 ---");
     CompilerService cs;
     CHECK(href_ws(cs, "schema-region-concurrency-policy-compat") == 2990,
@@ -477,7 +477,7 @@ static std::int64_t href_health(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void ac3039_1_production_overlap_hard_reject() {
+static void case1_production_overlap_hard_reject() {
     std::println("\n--- #3039 AC1: production ScopedParallel overlap → hard reject ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -515,7 +515,7 @@ static void ac3039_1_production_overlap_hard_reject() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac3039_2_production_disjoint_proceeds() {
+static void case2_production_disjoint_proceeds() {
     std::println("\n--- #3039 AC2: production ScopedParallel disjoint → RegionExclusive ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -549,7 +549,7 @@ static void ac3039_2_production_disjoint_proceeds() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac3039_3_soft_observe_only() {
+static void case3_soft_observe_only() {
     std::println("\n--- #3039 AC3: Soft overlap observe-only (no hard-reject store) ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -577,7 +577,7 @@ static void ac3039_3_soft_observe_only() {
           "3039 AC3: Soft may still degrade");
 }
 
-static void ac3039_4_schema() {
+static void case4_schema() {
     std::println("\n--- #3039 AC4: counter + posture keys ---");
     CompilerService cs;
     CHECK(href_ws(cs, "schema-maybe-reject-health-wired-compat") == 3039,
@@ -596,16 +596,17 @@ static void ac3039_4_schema() {
         CHECK(true, "3039 AC4: light-link skip health");
 }
 
-static void ac3039_5_linter_and_suite() {
+static void case5_linter_and_suite() {
     std::println("\n--- #3039 AC5/AC6: extend #2990 suite + linter ---");
     const auto t = read_file("tests/compiler/test_workspace_region_concurrency.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/scoped_parallel_overlap_hard_reject.py");
-    const auto lint2990 = read_file("scripts/coverage/manifests/compiler.json");
-    CHECK(t.find("ac3039_1_production_overlap_hard_reject") != std::string::npos, "3039 AC5: AC1");
-    CHECK(t.find("ac2990_3_overlap_fallback") != std::string::npos, "3039 AC5: #2990 Soft kept");
+    const auto println_read_file_lint = read_file("scripts/coverage/manifests/compiler.json");
+    CHECK(t.find("case1_production_overlap_hard_reject") != std::string::npos, "3039 AC5: AC1");
+    CHECK(t.find("case3_overlap_fallback") != std::string::npos, "3039 AC5: #2990 Soft kept");
     CHECK(!lint.empty() && lint.find("3039") != std::string::npos, "3039 AC6: successor linter");
-    CHECK(lint2990.find("3039") != std::string::npos, "3039 AC6: 2990 linter updated");
+    CHECK(println_read_file_lint.find("3039") != std::string::npos,
+          "3039 AC6: 2990 linter updated");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3039 AC6: build.py");
     CHECK(read_file("docs/design/3039-scoped-parallel-overlap-hard-reject.md").empty(),
           "3039 AC5: no docs/design/");
@@ -614,7 +615,7 @@ static void ac3039_5_linter_and_suite() {
 
 // Issue #4086: cross-thread cone overlap is process-level. A peer with
 // an empty TLS must still see the holder's shard slot.
-static void ac4086_cross_thread_mask_overlap_rejects() {
+static void cross_thread_mask_overlap_rejects() {
     std::println("\n--- #4086: cross-thread intersecting cones hard-reject ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -696,7 +697,7 @@ static void ac4086_cross_thread_mask_overlap_rejects() {
 // Same key, disjoint cones: overlap does not reject. The shard mutex
 // still serializes the two admits (peer stays inside try_acquire until
 // the holder drops the lock).
-static void ac4086_same_key_shard_serializes() {
+static void same_key_shard_serializes() {
     std::println("\n--- #4086: same key stays on one shard mutex ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -779,7 +780,7 @@ static void ac4086_same_key_shard_serializes() {
 
 // No declared parallel-task region: host body must take GlobalExclusive.
 // Two host threads then cannot both shared-lock the workspace.
-static void ac4086_host_undeclared_is_global_exclusive() {
+static void host_undeclared_is_global_exclusive() {
     std::println("\n--- #4086: host body without a declared region is global exclusive ---");
     aura_test_reset_region_admit_state();
     Evaluator::clear_parallel_task_region_key();
@@ -844,7 +845,7 @@ static void ac4086_host_undeclared_is_global_exclusive() {
     aura_test_reset_region_admit_state();
 }
 
-static void ac4086_source_cite() {
+static void source_cite() {
     std::println("\n--- #4086: source cite, no thread-id region, no new query key ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -869,13 +870,13 @@ static void ac4086_source_cite() {
     CHECK(read_file("docs/design/4086-region-overlap.md").empty(), "4086: no docs/design");
 }
 
-static void ac2990_5_throughput_and_linter() {
+static void case5_throughput_and_linter() {
     std::println("\n--- #2990 AC5: source-cite + linter + no invented test ---");
     const auto t = read_file("tests/compiler/test_workspace_region_concurrency.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
-    CHECK(t.find("ac2990_1_single_writer_default") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2990_3_overlap_fallback") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case1_single_writer_default") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case3_overlap_fallback") != std::string::npos, "AC5: AC3 test");
     CHECK(build.find("check_workspace_concurrent_policy_2990") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
@@ -894,22 +895,22 @@ int run_test_workspace_region_concurrency() {
     ac6_throughput_speedup();
 
     std::println("\n=== Issue #2990: ConcurrentMutationPolicy ===");
-    ac2990_1_single_writer_default();
-    ac2990_2_scoped_parallel_disjoint();
-    ac2990_3_overlap_fallback();
-    ac2990_4_stats_and_health();
-    ac2990_5_throughput_and_linter();
+    case1_single_writer_default();
+    case2_scoped_parallel_disjoint();
+    case3_overlap_fallback();
+    case4_stats_and_health();
+    case5_throughput_and_linter();
     std::println("\n=== Issue #3039: ScopedParallel overlap production hard-reject ===");
-    ac3039_1_production_overlap_hard_reject();
-    ac3039_2_production_disjoint_proceeds();
-    ac3039_3_soft_observe_only();
-    ac3039_4_schema();
-    ac3039_5_linter_and_suite();
+    case1_production_overlap_hard_reject();
+    case2_production_disjoint_proceeds();
+    case3_soft_observe_only();
+    case4_schema();
+    case5_linter_and_suite();
     std::println("\n=== Issue #4086: process-level region overlap ===");
-    ac4086_cross_thread_mask_overlap_rejects();
-    ac4086_same_key_shard_serializes();
-    ac4086_host_undeclared_is_global_exclusive();
-    ac4086_source_cite();
+    cross_thread_mask_overlap_rejects();
+    same_key_shard_serializes();
+    host_undeclared_is_global_exclusive();
+    source_cite();
 
     std::println("\n=== test_workspace_region_concurrency: {} passed, {} failed ===", g_passed,
                  g_failed);

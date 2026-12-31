@@ -300,7 +300,7 @@ static long vm_rss_kb() {
 
 // Issue #4453: N calls of list must stay O(N) on the monotonic pairs
 // arena. reserve(size + n) abandoned every block (10k calls → ~1.6GB).
-static void ac4453_list_growth_linear() {
+static void list_growth_linear() {
     std::println("\n--- #4453: list growth stays linear ---");
     std::size_t size = 0;
     std::size_t capacity = 0;
@@ -379,7 +379,7 @@ static void ac4453_list_growth_linear() {
 // them grew pairs_ linearly while the same cons chain stayed flat. After the
 // conversion every builder routes through mint_pair (per-mint quota: a
 // freelist hit does not count), so all shapes stay at the live set.
-static void ac4473_list_mint_reuse() {
+static void list_mint_reuse() {
     std::println("\n--- #4473: list builders reuse the pair freelist ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -432,7 +432,7 @@ static void ac4473_list_mint_reuse() {
 // allocation on large live heaps (1.7–2.8x on alloc-heavy loops). After
 // a mark, the next trigger now scales with the reachable set the mark
 // found; the floor keeps the #4459 small-heap cadence unchanged.
-static void ac4474_dynamic_reclaim_trigger() {
+static void dynamic_reclaim_trigger() {
     std::println("\n--- #4474: reclaim trigger scales with the live set ---");
 
     // AC1: floor — a fresh evaluator's first mark finds a tiny live set:
@@ -519,7 +519,7 @@ static void ac4474_dynamic_reclaim_trigger() {
 // write p50 0.82→1.57ms at a 20k-item store). The ceiling is now
 // heap-proportional (max(32768, live/4)): live/16 scaling never hits
 // it, and it only bounds the #4525 burst-doubling escalation.
-static void ac4474r3_large_heap_window() {
+static void acr3_large_heap_window() {
     std::println("\n--- #4474 r3: window scales on multi-million live heaps ---");
 
     // Reopen repro shape: hold N live pairs in a global, force one mark
@@ -617,7 +617,7 @@ static void ac4474r3_large_heap_window() {
 // forces the reclaim window with 200 rows × 2 mints > the 128 floor).
 // The map lambda now holds Evaluator::TwVecPin roots over cars/mapped
 // for the whole apply + construction.
-static void ac4480_map_accumulator_pinned() {
+static void map_accumulator_pinned() {
     std::println("\n--- #4480: map results survive nested-call reclaims ---");
     CompilerService cs;
 
@@ -663,7 +663,7 @@ static void ac4480_map_accumulator_pinned() {
 
 // ── Issue #4492: nested map (mapped procedure allocates) and filter with an
 // allocating pred must survive reclaims forced by garbage between builds.
-static void ac4492_nested_map_filter_pinned() {
+static void nested_map_filter_pinned() {
     std::println("\n--- #4492: nested map / allocating filter survive reclaims ---");
     CompilerService cs;
     auto r1 = cs.eval(
@@ -714,7 +714,7 @@ static void ac4492_nested_map_filter_pinned() {
 // instead of growing the heap. A reused slot is a fresh content write:
 // the #4548 code-point cache entry for that slot is dropped and the
 // #4428 owner stamp is rewritten by the mint hook.
-static void ac4608_string_heap_reclaim() {
+static void string_heap_reclaim() {
     std::println("\n--- #4608: the string heap reclaims unreachable strings ---");
 
     // AC1: a mint-and-drop loop keeps the string heap flat. Pre-fix the
@@ -799,14 +799,15 @@ static void ac4608_string_heap_reclaim() {
     // that can dispatch through the IR cache.
     {
         CompilerService cs;
-        auto& ev5431 = cs.evaluator();
+        auto& pmr_fiber_evaluator = cs.evaluator();
         auto lit = cs.eval(std::string(2, '"'));
-        CHECK(lit && is_string(*lit) && ev5431.string_at(as_string_idx(*lit)).empty(),
+        CHECK(lit && is_string(*lit) && pmr_fiber_evaluator.string_at(as_string_idx(*lit)).empty(),
               "5431: the empty literal stays empty");
         auto call_src =
             std::string("(begin (define (empty-5431) ") + std::string(2, '"') + ") (empty-5431))";
         auto call = cs.eval(call_src);
-        CHECK(call && is_string(*call) && ev5431.string_at(as_string_idx(*call)).empty(),
+        CHECK(call && is_string(*call) &&
+                  pmr_fiber_evaluator.string_at(as_string_idx(*call)).empty(),
               "5431: an empty function result stays empty");
     }
 }
@@ -827,7 +828,7 @@ static void ac4608_string_heap_reclaim() {
 // The mint now goes through mint_pair / mint_vector / mint_hash_table
 // (the free-list path) and the hash table the reclaim proved
 // unreachable is released onto the hash free list.
-static void ac4613_pair_vector_hash_reclaim() {
+static void pair_vector_hash_reclaim() {
     std::println("\n--- #4613: vector->list / list->vector / (hash) reclaim ---");
 
     // AC1: a vector->list loop keeps the pair heap flat. Pre-fix the
@@ -959,7 +960,7 @@ static void ac4613_pair_vector_hash_reclaim() {
 // a parse-and-drop loop grew RSS linearly. Both paths now publish through
 // mint_hash_table, so the slot is evaluator-owned, counted in the reclaim
 // window, and reused after the mark proves it unreachable.
-static void ac5658_json_parse_hash_reclaim() {
+static void json_parse_hash_reclaim() {
     std::println("\n--- #5658: json-parse / stats:get hash reclaim ---");
     constexpr const char* kTickJson =
         R"({\"op\":\"tick\",\"jump\":0,\"slide\":0,\"lane\":1,\"skill\":0,\"combo\":2,\"near\":1,\"overtakes\":0,\"level\":21,\"hearts\":3,\"dt\":16,\"x\":2600.8})";
@@ -1065,7 +1066,7 @@ static void ac5658_json_parse_hash_reclaim() {
 // window's mints survived), the 128 floor, live/16 scaling, and a
 // ceiling that is heap-proportional since the #4474 third reopen
 // (max(32768, live/4)) — small-heap bursts still clamp at 32768.
-static void ac4525_burst_rebalance() {
+static void burst_rebalance() {
     std::println("\n--- #4525: burst-escalating reclaim window ---");
     using clock = std::chrono::steady_clock;
     const auto ms = [](clock::duration d) {
@@ -1199,7 +1200,7 @@ static std::string defs_program(int k, int iters, const char* body) {
     return src;
 }
 
-static void ac4350_top_level_capture() {
+static void top_level_capture() {
     std::println("\n--- #4350/#4474: top-level closures capture live top_ ---");
     constexpr int kDefs = 2000;
     // AC1: frame bindings stay O(K), not O(K^2).
@@ -1323,7 +1324,7 @@ static void ac4350_top_level_capture() {
 // is the StringPool shared-lock reader counter: a hot self-TCO loop must
 // perform zero pool resolves, and a loop with one materialized closure
 // call per iteration must show only the bind mirror's one resolve.
-static void ac4599_call_resolve_cache() {
+static void call_resolve_cache() {
     std::println("\n--- #4599: call-path resolve cache (phase 2) ---");
     // AC1: semantics preserved through every fast path (later calls of
     // each shape ride the cache).
@@ -1533,7 +1534,7 @@ static void ac4599_call_resolve_cache() {
 // named-let-built list read freed memory and reported
 // "type mismatch — expected Int, got Pair" once the list was long enough
 // for the reclaim to fire mid-build (the #4459 128-allocation floor).
-static void ac4611_prim_call_arg_rooting() {
+static void prim_call_arg_rooting() {
     std::println("\n--- #4611: cached prim-call arguments stay rooted across the reclaim ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -1614,7 +1615,7 @@ static std::size_t rss_kb() {
     return 0;
 }
 
-static void ac4714_fiber_string_arena() {
+static void fiber_string_arena() {
     std::println("\n--- #4714 AC1: per-fiber string nursery takes no lock on the fast path ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -1864,7 +1865,7 @@ static void ac4714_fiber_string_arena() {
 // engine goes through Evaluator::string_at(), so the decode exists once,
 // and space 0 stays bit-identical to the pre-#4714 encoding (an additive
 // change: no tag predicate, AOT preamble or JIT immediate moves).
-static void ac4714s_string_space_accessor() {
+static void acs_string_space_accessor() {
     std::println("\n--- #4714S: two-index-space payload + one read accessor ---");
     // Declared before the service so the peer heap outlives the Evaluator
     // that holds a registered pointer to it.
@@ -1945,7 +1946,7 @@ static void ac4714s_string_space_accessor() {
 // reader below keeps seeing the same bytes while 6 minters grow the heap
 // through several blocks. The reference-validity contract is documented at
 // the store (locked_string_heap.hh).
-static void ac4717_concurrent_mint_read() {
+static void concurrent_mint_read() {
     std::println("\n--- #4717 AC1: concurrent mint plus read stays reference-valid ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -2001,7 +2002,7 @@ static void ac4717_concurrent_mint_read() {
 // MEASURED through the same observer (LockedStringHeap::Guard increments
 // Evaluator::string_heap_lock_count()), and a bound-heap control proves the
 // observer fires, so the 0 is a measurement and not a dead hook.
-static void ac4714r2_production_mint_no_lock() {
+static void acr2_production_mint_no_lock() {
     std::println("\n--- #4714 Row 2 AC1: production push_string_heap takes no shared lock ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -2244,7 +2245,7 @@ static void ac4714r2_production_mint_no_lock() {
 // the trigger at 128. The pair high-water stays, and every later
 // main-thread allocation re-scans it. The window has to count those
 // dead slots even when the burst double does not fire.
-static void ac5292_fiber_dead_heap_window() {
+static void fiber_dead_heap_window() {
     std::println("\n--- #5292: fiber dead high-water lifts the reclaim window ---");
     {
         CompilerService cs;
@@ -2366,7 +2367,7 @@ static void ac_float_pool_reclaim() {
 
 // Issue #6112: worker StringTlab MPSC remote return under concurrent
 // fiber-slab claim/publish, and unified WorkerTlabContext handles.
-static void ac6112_worker_tlab_and_mpsc_returns() {
+static void worker_tlab_and_mpsc_returns() {
     std::println("\n--- #6112: worker StringTlab MPSC returns + unified context ---");
     {
         auto& c1 = aura::compiler::worker_tlab_context(nullptr, 0);
@@ -2457,7 +2458,7 @@ static void ac6112_worker_tlab_and_mpsc_returns() {
 
 // Issue #6113: module epoch lifecycle, FlatAST recyclable dense columns, and
 // the intrusive-bin ArenaSlabResource.
-static void ac6113_epoch_and_recyclable_memory() {
+static void epoch_and_recyclable_memory() {
     std::println("\n--- #6113: module epoch arena + FlatAST/ArenaSlab memory ---");
     {
         const auto ast_src = read_file("src/core/ast.ixx");
@@ -2639,7 +2640,7 @@ static void ac6113_epoch_and_recyclable_memory() {
 // Issue #6107: explicit startup phase defers GC, bumps module metadata into the
 // persistent arena, promotes slabs and module epochs once, and retires module
 // records on gc_module while post-startup modules stay ordinary epochs.
-static void ac6107_startup_persistent_bump() {
+static void startup_persistent_bump() {
     std::println("\n--- #6107: startup-phase persistent bump arena ---");
     const auto path = "/tmp/aura_6107_startup_" +
                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
@@ -2708,7 +2709,7 @@ int run_test_pmr_alloc_fiber_safe() {
     // #4714 Row 2 block, which the full TSan run cannot reach past the
     // pre-existing #4474 r3 multi-million-live-heap AC.
     if (const char* only = std::getenv("AURA_4714_ONLY_R2"); only != nullptr && *only != 0) {
-        ac4714r2_production_mint_no_lock();
+        acr2_production_mint_no_lock();
         std::println("\n=== #4714R2-only: {} passed, {} failed ===", g_passed, g_failed);
         return g_failed ? 1 : 0;
     }
@@ -2720,27 +2721,27 @@ int run_test_pmr_alloc_fiber_safe() {
     ac5_concurrent_eval_append();
     ac6_concurrent_list_ctor();
     ac7_single_fiber_hotpath();
-    ac4453_list_growth_linear();
-    ac4473_list_mint_reuse();
-    ac4474_dynamic_reclaim_trigger();
-    ac4474r3_large_heap_window();
-    ac4608_string_heap_reclaim();
-    ac4613_pair_vector_hash_reclaim();
-    ac5658_json_parse_hash_reclaim();
-    ac4480_map_accumulator_pinned();
-    ac4492_nested_map_filter_pinned();
-    ac4525_burst_rebalance();
-    ac4350_top_level_capture();
-    ac4599_call_resolve_cache();
-    ac4611_prim_call_arg_rooting();
-    ac4714_fiber_string_arena();
-    ac4714s_string_space_accessor();
-    ac4717_concurrent_mint_read();
-    ac4714r2_production_mint_no_lock();
-    ac6112_worker_tlab_and_mpsc_returns();
-    ac6113_epoch_and_recyclable_memory();
-    ac6107_startup_persistent_bump();
-    ac5292_fiber_dead_heap_window();
+    list_growth_linear();
+    list_mint_reuse();
+    dynamic_reclaim_trigger();
+    acr3_large_heap_window();
+    string_heap_reclaim();
+    pair_vector_hash_reclaim();
+    json_parse_hash_reclaim();
+    map_accumulator_pinned();
+    nested_map_filter_pinned();
+    burst_rebalance();
+    top_level_capture();
+    call_resolve_cache();
+    prim_call_arg_rooting();
+    fiber_string_arena();
+    acs_string_space_accessor();
+    concurrent_mint_read();
+    acr2_production_mint_no_lock();
+    worker_tlab_and_mpsc_returns();
+    epoch_and_recyclable_memory();
+    startup_persistent_bump();
+    fiber_dead_heap_window();
     ac_float_pool_reclaim();
     std::println("\n=== #2651/#2997: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

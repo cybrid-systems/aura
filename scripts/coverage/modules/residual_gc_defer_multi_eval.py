@@ -60,8 +60,8 @@ def main() -> int:
     must("schema-force-clear-all-gc-defer-wired-compat", "AC5", q)
     must("signature-force-clear-all-gc-defer-wired-compat", "AC5", q)
     must("Decision table", "AC5", mb)
-    must("void ac2296_multi_eval_residual_clear", "AC5", test)
-    must("ac2296_multi_eval_residual_clear(cs)", "AC5", test)
+    must("void multi_eval_residual_clear", "AC5", test)
+    must("multi_eval_residual_clear(cs)", "AC5", test)
 
     if failures:
         for f in failures:

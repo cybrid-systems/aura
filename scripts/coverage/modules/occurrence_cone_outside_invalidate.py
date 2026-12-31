@@ -165,7 +165,7 @@ def main() -> int:
     must("occurrence_cone_outside_goals_dropped_total", "AC5", fields)
     must("occurrence_cone_outside_memo_dropped_total", "AC5", fields)
     must("#2646", "AC5", test)
-    must("ac2646_outside_cone_invalidate_source_cite", "AC5", test)
+    must("outside_cone_invalidate_source_cite", "AC5", test)
     must("check_domain_misc", "AC5", wired_text)
 
     # AC6: no docs/design — verify no docs/design/2646-* file exists

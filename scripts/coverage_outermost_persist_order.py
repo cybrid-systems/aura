@@ -129,13 +129,13 @@ def _rows(mb: str, health: str, reh: str, build: str, query: str, obs: str, allo
         fails.append("AC4: forbidden docs/design/*3614-* exists (#1655)")
 
     # AC5: test rows present; #3472 / #3556 ACs retained.
-    must("ac3614_1_linear_deny_pre_persist_no_write", "AC5 runtime deny AC", health)
+    must("case1_linear_deny_pre_persist_no_write", "AC5 runtime deny AC", health)
     must("occurrence_commit_snapshot_written_total_v_read", "AC5 written_total read", health)
-    must("ac3614_3_soft_zero_cost_no_flip", "AC5 Soft AC", health)
-    must("ac3614_4_persist_reject_and_happy_unchanged", "AC5 happy AC", health)
+    must("case3_soft_zero_cost_no_flip", "AC5 Soft AC", health)
+    must("case4_persist_reject_and_happy_unchanged", "AC5 happy AC", health)
     must(SITE, "AC5 health cite", health)
-    must("ac3472_1_persist_green_phase1_deny", "AC5 3472 runtime retained", health)
-    must("ac3472_2_persist_reject_unchanged", "AC5 3472 order retained", health)
+    must("case1_persist_green_phase1_deny", "AC5 3472 runtime retained", health)
+    must("case2_persist_reject_unchanged", "AC5 3472 order retained", health)
     must(SITE, "AC5 reh cite", reh)
     must("3614 AC1", "AC5 reh source-cite rows", reh)
     must("3556 AC1", "AC5 3556 rows retained", reh)
@@ -176,9 +176,9 @@ def main() -> int:
             + "undo_apply_coercion_map_recent\n"
         )
         sample_health = (
-            "ac3614_1_linear_deny_pre_persist_no_write\n"
+            "case1_linear_deny_pre_persist_no_write\n"
             "occurrence_commit_snapshot_written_total_v_read\n"
-            "ac3614_3_soft_zero_cost_no_flip\nac3614_4_persist_reject_and_happy_unchanged\n"
+            "case3_soft_zero_cost_no_flip\nac3614_4_persist_reject_and_happy_unchanged\n"
             + SITE
             + "\nac3472_1_persist_green_phase1_deny\nac3472_2_persist_reject_unchanged\n"
         )

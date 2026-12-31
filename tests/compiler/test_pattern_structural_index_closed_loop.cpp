@@ -138,7 +138,7 @@ static std::string read_file_b(const char* path) {
     return {};
 }
 
-static void ac2861_1_source_atomics() {
+static void case1_source_atomics() {
     std::println("\n--- #2861 AC1: source — 4 new safety atomics present ---");
     const auto met = read_file_b("src/compiler/observability_metrics.h");
     CHECK(met.find("pattern_safe_span_uses_total") != std::string::npos,
@@ -154,7 +154,7 @@ static void ac2861_1_source_atomics() {
           "#2861 AC1: comment block cites #2861 contract surfaces");
 }
 
-static void ac2861_2_source_primitive() {
+static void case2_source_primitive() {
     std::println("\n--- #2861 AC2: source — query:pattern-safety-stats primitive ---");
     const auto q = read_file_b("src/compiler/evaluator_primitives_query.cpp");
     CHECK(q.find("query:pattern-safety-stats") != std::string::npos,
@@ -172,7 +172,7 @@ static void ac2861_2_source_primitive() {
           "#2861 AC2: existing #547 + #490 primitives preserved");
 }
 
-static void ac2861_3_no_docs() {
+static void case3_no_docs() {
     std::println("\n--- #2861 AC3: no docs/design/ + lineage refs ---");
     CHECK(read_file_b("docs/design/2861-pattern-safety-contract.md").empty(),
           "#2861 AC3: no docs/design/2861-* per #1655");
@@ -187,8 +187,8 @@ int main() {
     aura::compiler::CompilerService cs;
     aura_detail_v::run_matrix(cs);
     std::println("\n=== #2861: query:pattern full safety contract (source-cite gate-only) ===");
-    ac2861_1_source_atomics();
-    ac2861_2_source_primitive();
-    ac2861_3_no_docs();
+    case1_source_atomics();
+    case2_source_primitive();
+    case3_no_docs();
     return RUN_ALL_TESTS();
 }

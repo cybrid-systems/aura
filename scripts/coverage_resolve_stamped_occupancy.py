@@ -150,8 +150,8 @@ def main() -> int:
     # -- AC5: runtime ACs hosted + no invent --
     if "AC4113/AC1" not in test_src:
         fails.append("AC5: runtime ACs must live in test_query_result_full_provenance.cpp")
-    if "test_ac4113_1_washed_ref_foreign_occupancy_denied();" not in test_src:
-        fails.append("AC5: dispatcher must call test_ac4113_1_washed_ref_foreign_occupancy_denied")
+    if "test_1_washed_ref_foreign_occupancy_denied();" not in test_src:
+        fails.append("AC5: dispatcher must call test_1_washed_ref_foreign_occupancy_denied")
     if "#4113 AC tests PASSED" not in test_src:
         fails.append("AC5: runner summary must include #4113")
     if (ROOT / "tests/core/test_issue_4113.cpp").exists():

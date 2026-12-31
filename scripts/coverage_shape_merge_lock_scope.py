@@ -144,9 +144,9 @@ def main() -> int:
         "AC4 header marker + runtime ACs",
         "kShapeMergeHistogramIssue = 4166" in hpp
         and "kHistogramBuckets" in hpp
-        and "ac4166_1_wrap_eviction_histogram_exact" in tst
-        and "ac4166_2_same_fnkey_merge_under_fibers" in tst
-        and "ac4166_3_window_shrink_trims_histogram" in tst,
+        and "case1_wrap_eviction_histogram_exact" in tst
+        and "case2_same_fnkey_merge_under_fibers" in tst
+        and "case3_window_shrink_trims_histogram" in tst,
         "kShapeMergeHistogramIssue in header; ac4166_1..3 in the concurrency suite",
     )
 

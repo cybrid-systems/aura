@@ -4351,7 +4351,7 @@ int main() {
         CHECK(ws != nullptr, "3415 AC5 workspace");
         const auto before_bumps = ws->subtree_bump_count();
         CHECK(!ev.require_effect_for_node_id(kEffectMutate, "mutate:replace-type", /*node_id=*/1),
-              "ac3415_5_no_grant_denies");
+              "case5_no_grant_denies");
         CHECK(ws->subtree_bump_count() == before_bumps, "ac3415_5_no_write");
     }
 

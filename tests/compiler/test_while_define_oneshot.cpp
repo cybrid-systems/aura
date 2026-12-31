@@ -155,7 +155,7 @@ static void ac4_source_gate() {
 // Issue #4350 reopen: set! on a captured variable must update the one
 // shared cell when the call rides a capture snapshot. string-trim is
 // the same while-thunk shape and must return.
-static void ac4350_capture_snapshot_set() {
+static void capture_snapshot_set() {
     std::println("\n--- #4350: set! writes the shared capture cell ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -204,7 +204,7 @@ static void ac4350_capture_snapshot_set() {
 
 // Issue #4372: eval-current installs an IR closure for a workspace lambda.
 // while + set! of a let binding must still be visible on the next iteration.
-static void ac4372_while_set_in_define() {
+static void while_set_in_define() {
     std::println("\n--- #4372: while + set! inside a define ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -286,7 +286,7 @@ static void ac4372_while_set_in_define() {
 // Issue #4379: a define lowered to an IR closure used to Call the while
 // primitive with MakeClosure arms. That primitive only applies evaluator
 // closures, so the loop did not run and the let cell stayed at its init.
-static void ac4379_ir_while_lambda_set() {
+static void ir_while_lambda_set() {
     std::println("\n--- #4379: IR while-lambda set! ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -356,15 +356,15 @@ static std::string aura_binary_b() {
     return {};
 }
 
-struct Cli4466 {
+struct OneshotDefineCli {
     int rc = -1;
     std::string out;
     std::string err;
 };
 
-static Cli4466 run_file_a(const std::string& bin, const std::string& src,
-                          const std::string& assignments) {
-    Cli4466 r;
+static OneshotDefineCli run_file_a(const std::string& bin, const std::string& src,
+                                   const std::string& assignments) {
+    OneshotDefineCli r;
     const char* outp = "/tmp/aura-4466-out.txt";
     const char* errp = "/tmp/aura-4466-err.txt";
     std::string cmd = "timeout 8 env -u AURA_SANDBOX -u AURA_PIPELINE_STRICT -u AURA_PATH " +
@@ -383,7 +383,7 @@ static Cli4466 run_file_a(const std::string& bin, const std::string& src,
     return r;
 }
 
-static void ac4466_while_multi_body() {
+static void while_multi_body() {
     std::println("\n--- #4466: while runs every body form ---");
     CHECK(read_file("src/compiler/evaluator_eval_flat.cpp").find("#4466") != std::string::npos,
           "4466: walker cite");
@@ -508,7 +508,7 @@ static int count_marker(const std::string& path, char marker) {
             ++n;
     return n;
 }
-static void ac4690_closure_while_keeps_diagnostic() {
+static void closure_while_keeps_diagnostic() {
     std::println("\n--- #4690: closure-form while keeps a failed thunk ---");
     CHECK(read_file("src/compiler/evaluator_primitives_control.cpp").find("#4690") !=
               std::string::npos,
@@ -619,7 +619,7 @@ static void ac4690_closure_while_keeps_diagnostic() {
 // runs) instead of the primitive. set! of the outer let then left the
 // accumulator empty. File load and the production face stay on the
 // tree walker and were already correct.
-static void ac5281_foreach_set_after_set_code() {
+static void foreach_set_after_set_code() {
     std::println("\n--- #5281: for-each set! after set-code, sandbox off ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -692,7 +692,7 @@ static void ac5281_foreach_set_after_set_code() {
 // the tree walker. hot inlines inc; the candidate returns 0 and is not
 // committed. The same call stays on the original result, and the time
 // stays in the pre-trial band (the walker path was about 1.6x).
-static void ac5282_discarded_trial_keeps_inline() {
+static void discarded_trial_keeps_inline() {
     std::println("\n--- #5282: discarded evo:trial keeps the inlined loop ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -788,7 +788,7 @@ static void ac5282_discarded_trial_keeps_inline() {
 // to die at the tree-walker's 512 C-stack frames and report a type error,
 // while the same function at top level resumed onto the IR heap. The
 // result must not depend on calling the function at top level first.
-static void ac5308_hof_callback_recursion() {
+static void hof_callback_recursion() {
     std::println("\n--- #5308: map callback recursion matches top level ---");
     const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "5308: aura binary");
@@ -870,7 +870,7 @@ static void ac5308_hof_callback_recursion() {
 // Issue #5309: a non-tail recursive operand of or/and used to read the
 // short-circuit cache after a later name-cache row reallocated it. The
 // call then returned the file's first define, or re-entered require.
-static void ac5309_or_and_recursive_operand() {
+static void or_and_recursive_operand() {
     std::println("\n--- #5309: or/and recursive operand keeps its value ---");
     const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "5309: aura binary");
@@ -939,7 +939,7 @@ static void ac5309_or_and_recursive_operand() {
 // C-stack frames used to abort the form after its side effects, and the file
 // face then re-ran the whole form (display / set! twice). The callback now
 // runs on the IR heap, so one pass yields the result and the counter is 1.
-static void ac5334_hof_callback_side_effect_once() {
+static void hof_callback_side_effect_once() {
     std::println("\n--- #5334: for-each callback recurses once ---");
     const auto bin = aura_binary_b();
     CHECK(!bin.empty(), "5334: aura binary");
@@ -986,16 +986,16 @@ int run_test_while_define_oneshot() {
     ac2_multi_define_in_while();
     ac3_preferred_outer_set();
     ac4_source_gate();
-    ac4350_capture_snapshot_set();
-    ac4372_while_set_in_define();
-    ac4379_ir_while_lambda_set();
-    ac4466_while_multi_body();
-    ac4690_closure_while_keeps_diagnostic();
-    ac5281_foreach_set_after_set_code();
-    ac5282_discarded_trial_keeps_inline();
-    ac5308_hof_callback_recursion();
-    ac5309_or_and_recursive_operand();
-    ac5334_hof_callback_side_effect_once();
+    capture_snapshot_set();
+    while_set_in_define();
+    ir_while_lambda_set();
+    while_multi_body();
+    closure_while_keeps_diagnostic();
+    foreach_set_after_set_code();
+    discarded_trial_keeps_inline();
+    hof_callback_recursion();
+    or_and_recursive_operand();
+    hof_callback_side_effect_once();
     std::println("\n=== #2571: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

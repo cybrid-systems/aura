@@ -119,7 +119,7 @@ static void ac4_source_gate() {
 }
 
 // ── AC5 (#3703): quote LiteralString interns by sym; Call/Begin lock scope ──
-static void ac3703_quote_intern_lock() {
+static void quote_intern_lock() {
     std::println("\n--- #3703: quote literal intern + alloc lock scope ---");
     // Runtime: two quotes of the same string literal share one heap
     // entry (eq? true — same sym_id → same string_heap_ index).
@@ -146,7 +146,7 @@ static void ac3703_quote_intern_lock() {
 // Issue #4318: aura_hash_key_eq decodes v2 string indices, not the
 // pre-shift bias. OpHashRef calls this compare, so a cross-heap
 // duplicate of string 0 is a hit.
-static void ac4318_hash_key_eq_v2() {
+static void hash_key_eq_v2() {
     std::println("\n--- #4318: hash key eq uses v2 string indices ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto eq = rt.find("int64_t aura_hash_key_eq");
@@ -238,7 +238,7 @@ static std::int64_t key_with_first_slot(std::uint64_t cap, bool slot0) {
 // Issue #4319: OpHashRef open-addresses from splitmix64. An empty slot
 // ends the probe. A tombstone does not. A hash-set key is found at its
 // hashed slot, and eq runs once for a direct hit, not once per slot.
-static void ac4319_ophashref_hashed_probe() {
+static void ophashref_hashed_probe() {
     std::println("\n--- #4319: OpHashRef hashed probe ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto op = jit.find("case OpHashRef: {");
@@ -372,9 +372,9 @@ int run_test_primcall_str_intern() {
     ac2_display_ok();
     ac3_distinct();
     ac4_source_gate();
-    ac3703_quote_intern_lock();
-    ac4318_hash_key_eq_v2();
-    ac4319_ophashref_hashed_probe();
+    quote_intern_lock();
+    hash_key_eq_v2();
+    ophashref_hashed_probe();
     std::println("\n=== #2577: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

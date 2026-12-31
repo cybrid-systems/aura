@@ -69,7 +69,7 @@ static void reset_type_cone_metrics() {
     type_ir_cone_union_samples.store(0, std::memory_order_relaxed);
 }
 
-static void ac3658_1_replace_subtree_mirrors_cone() {
+static void case1_replace_subtree_mirrors_cone() {
     std::println("\n--- #3658 AC1: production replace-subtree mirrors type cone ---");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(dtor.find("Issue #3658") != std::string::npos, "3658 AC1: Guard cite");
@@ -123,7 +123,7 @@ static void ac3658_1_replace_subtree_mirrors_cone() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3658_2_rebind_no_double_txn() {
+static void case2_rebind_no_double_txn() {
     std::println("\n--- #3658 AC2: rebind does not double-run #2516 ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -141,7 +141,7 @@ static void ac3658_2_rebind_no_double_txn() {
           "3658 AC2: #2516 phase order intact");
 }
 
-static void ac3658_3_vacuous_zero_extra() {
+static void case3_vacuous_zero_extra() {
     std::println("\n--- #3658 AC3: vacuous skips extra mirror ---");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto win_at = dtor.find("must complete this-boundary type dirty txn");
@@ -151,7 +151,7 @@ static void ac3658_3_vacuous_zero_extra() {
           "3658 AC3: vacuous skip uses dirty/log delta");
 }
 
-static void ac3658_4_soft_no_force() {
+static void case4_soft_no_force() {
     std::println("\n--- #3658 AC4: Soft does not force type txn ---");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto win_at = dtor.find("must complete this-boundary type dirty txn");
@@ -166,15 +166,15 @@ static void ac3658_4_soft_no_force() {
     CHECK(type_dirty_cone_mirrored_total.load() >= mir0, "3658 AC4: Soft mirror not forced");
 }
 
-static void ac3658_5_linter_no_invent() {
+static void case5_linter_no_invent() {
     std::println("\n--- #3658 AC5: linter + no invent / no query-key rewrite ---");
     const auto t = read_file("tests/compiler/test_type_dirty_cone_dep_graph.cpp");
     const auto ord = read_file("tests/compiler/test_type_dirty_txn_order.cpp");
     const auto build = read_file("build.py");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(t.find("ac3658_1_replace_subtree_mirrors_cone") != std::string::npos, "3658 AC5: AC1");
+    CHECK(t.find("case1_replace_subtree_mirrors_cone") != std::string::npos, "3658 AC5: AC1");
     CHECK(ord.find("ac3658_2_rebind_skips_second_txn") != std::string::npos ||
-              t.find("ac3658_2_rebind_no_double_txn") != std::string::npos,
+              t.find("case2_rebind_no_double_txn") != std::string::npos,
           "3658 AC5: AC2");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3658 AC5: build.py");
     CHECK(q.find("query:incremental-relower-stats") != std::string::npos ||
@@ -339,11 +339,11 @@ int run_test_type_dirty_cone_dep_graph() {
     reset_type_cone_metrics();
 
     std::println("\n--- #3658: non-rebind type dirty txn + mirror before cascade ---");
-    ac3658_1_replace_subtree_mirrors_cone();
-    ac3658_2_rebind_no_double_txn();
-    ac3658_3_vacuous_zero_extra();
-    ac3658_4_soft_no_force();
-    ac3658_5_linter_no_invent();
+    case1_replace_subtree_mirrors_cone();
+    case2_rebind_no_double_txn();
+    case3_vacuous_zero_extra();
+    case4_soft_no_force();
+    case5_linter_no_invent();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

@@ -142,10 +142,10 @@ def main() -> int:
     must(count(sec, "Issue #4164") >= 3, "AC3: security TU carries the #4164 cites")
 
     # ── AC4: test home + registry ──
-    must("test_ac4164_1_prod_stamped_ref_refuses_free_slot" in qrp, "AC4: freed-id stamp refusal AC present")
-    must("test_ac4164_2_layout_paint_soft_kept_prod_refused" in qrp, "AC4: Soft-paint-kept / prod-refused AC present")
-    must("test_ac4164_1_prod_stamped_ref_refuses_free_slot();" in qrp, "AC4: dispatcher invokes AC1")
-    must("test_ac4164_2_layout_paint_soft_kept_prod_refused();" in qrp, "AC4: dispatcher invokes AC2")
+    must("test_1_prod_stamped_ref_refuses_free_slot" in qrp, "AC4: freed-id stamp refusal AC present")
+    must("test_2_layout_paint_soft_kept_prod_refused" in qrp, "AC4: Soft-paint-kept / prod-refused AC present")
+    must("test_1_prod_stamped_ref_refuses_free_slot();" in qrp, "AC4: dispatcher invokes AC1")
+    must("test_2_layout_paint_soft_kept_prod_refused();" in qrp, "AC4: dispatcher invokes AC2")
     must("make_ref_layout(ghost, /*production=*/true)" in qrp, "AC4: production layout face probed explicitly")
     must("4164 AC1: prod make_stamped_ref(freed) -> NULL layout" in qrp, "AC4: freed-id runtime CHECK present")
     must("#4164 AC1-AC4: free-slot gen paint refused on export faces" in exp, "AC4: export-face zone present")

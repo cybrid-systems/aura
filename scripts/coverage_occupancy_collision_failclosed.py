@@ -101,12 +101,12 @@ def main() -> int:
 
     # ── AC3: AC placement + runner invocation ────────────────────────────
     for fn in (
-        "ac3641_1_same_slot_collision_fail_closed",
-        "ac3641_2_non_same_slot_still_denies",
-        "ac3641_3_no_owner_flip_via_stamp_stable_ref",
-        "ac3641_4_soft_off_zero_storage",
-        "ac3641_5_deny_audit_join_se_typed",
-        "ac3641_6_source_cite_and_no_invent",
+        "case1_same_slot_collision_fail_closed",
+        "case2_non_same_slot_still_denies",
+        "case3_no_owner_flip_via_stamp_stable_ref",
+        "case4_soft_off_zero_storage",
+        "case5_deny_audit_join_se_typed",
+        "deny_audit_join_case6_source_cite_and_no_invent",
     ):
         must(fn, "AC3 test function", test)
         if f"{fn}();" not in test:

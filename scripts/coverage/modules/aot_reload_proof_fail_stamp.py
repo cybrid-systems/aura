@@ -100,15 +100,15 @@ def main() -> int:
     must("Soft/quiet idle paths must NOT call this", "AC5", thin)
 
     # AC6 — tests + wire + no invent/design
-    must("ac2845_1_version_fail_proof", "AC6", test)
-    must("ac2845_2_force_jit_mask_in_proof", "AC6", test)
-    must("ac2845_3_success_commit_still_allows_when_idle", "AC6", test)
-    must("ac2845_4_concurrent_fail_success_no_tear", "AC6", test)
-    must("ac2845_5_soft_no_extra_stamp", "AC6", test)
-    must("ac2845_6_source_and_linter", "AC6", test)
+    must("case1_version_fail_proof", "AC6", test)
+    must("case2_force_jit_mask_in_proof", "AC6", test)
+    must("case3_success_commit_still_allows_when_idle", "AC6", test)
+    must("case4_concurrent_fail_success_no_tear", "AC6", test)
+    must("case5_soft_no_extra_stamp", "AC6", test)
+    must("version_fail_proof_case6_source_and_linter", "AC6", test)
     must("check_domain_jit", "AC6", wired_text)
-    must("ac2753_1_soft_empty_proof", "AC6 #2753 preserved", test)
-    must("ac2776_1_fetch_add_and_seqlock_source", "AC6 #2776 preserved", test)
+    must("case1_soft_empty_proof", "AC6 #2753 preserved", test)
+    must("case1_fetch_add_and_seqlock_source", "AC6 #2776 preserved", test)
     if (ROOT / "tests" / "compiler" / "test_issue_2845.cpp").is_file():
         fails.append("AC6: test_issue_2845.cpp present (forbidden per #81967)")
     docs = ROOT / "docs" / "design"

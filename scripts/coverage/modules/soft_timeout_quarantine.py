@@ -52,7 +52,7 @@ def main() -> int:
     must("soft_quarantine_partial_goals_after_timeout", "AC1 helper decl", ixx)
     must("void ConstraintSystem::soft_quarantine_partial_goals_after_timeout() noexcept", "AC1 helper impl", impl)
     must("soft_quarantine_partial_goals_after_timeout();", "AC1 call site", impl)
-    must("ac3331_1_soft_timeout_quarantines_roots", "AC1 test", t)
+    must("case1_soft_timeout_quarantines_roots", "AC1 test", t)
 
     helper_pos = impl.find("void ConstraintSystem::soft_quarantine_partial_goals_after_timeout() noexcept")
     helper = impl[helper_pos : helper_pos + 1600] if helper_pos >= 0 else ""
@@ -67,12 +67,12 @@ def main() -> int:
 
     must("last_type_export_authoritative_ = false", "AC2 #3081 authority", impl)
     must("return SolveResult::TIMEOUT", "AC2 keep TIMEOUT", impl)
-    must("ac3331_2_timeout_unresolved_not_authoritative", "AC2 test", t)
+    must("case2_timeout_unresolved_not_authoritative", "AC2 test", t)
     must("kSoftTimeoutExportNonAuthoritativeIssue = 3081", "AC2 #3081 stamp", ixx)
 
     must("void ConstraintSystem::clear_partial_goals_and_unresolved() noexcept", "AC3 #3169 helper", impl)
     must("if (!aura::compiler::typed_audit::production_defaults_active())", "AC3 #3169 production gate", impl)
-    must("ac3331_3_production_unchanged", "AC3 test", t)
+    must("case3_production_unchanged", "AC3 test", t)
     esc_pos = impl.find("SolveResult ConstraintSystem::escalate_if_production")
     loc_fn = impl.find("ConstraintSystem::escalate_locality_slo_if_production")
     esc = impl[esc_pos:loc_fn] if esc_pos >= 0 and loc_fn > esc_pos else impl
@@ -87,13 +87,13 @@ def main() -> int:
     loc = impl[loc_pos : loc_pos + 2800] if loc_pos >= 0 else ""
     if "soft_quarantine_partial_goals_after_timeout" in loc:
         fails.append("AC4: locality SLO must not call Soft TIMEOUT quarantine")
-    must("ac3331_4_locality_observe_out_of_scope", "AC4 test", t)
+    must("case4_locality_observe_out_of_scope", "AC4 test", t)
 
     must("solve_delta_soft_timeout_quarantine_total{0}", "AC5 metrics", obs)
     must("solve_delta_soft_timeout_quarantine_total{0}", "AC5 audit", aud)
     must("Issue #3331", "AC5 metrics cite", obs)
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must("ac3331_5_source_and_linter", "AC5 test", t)
+    must("production_unchanged_case5_source_and_linter", "AC5 test", t)
     must("Issue #3169", "AC5 3169 linter retained", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

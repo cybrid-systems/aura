@@ -61,7 +61,7 @@ ACs:
        evaluator heap; the const string/keyword caches are reclaim
        roots.
   AC5  Runtime door: tests/compiler/test_pmr_alloc_fiber_safe.cpp
-       defines ac4608_string_heap_reclaim (flat heap across 20k
+       defines string_heap_reclaim (flat heap across 20k
        dropped strings + the survival program for env/pair/vector/
        closure/cell) and registers it in run_test_pmr_alloc_fiber_safe;
        no tests/**/test_issue_4608*.cpp; no docs/design/4608-* (per #1655).
@@ -218,11 +218,11 @@ def main() -> int:
     )
 
     # ── AC5: the runtime door ───────────────────────────────────────
-    must("static void ac4608_string_heap_reclaim()" in tst, "AC5: ac4608_string_heap_reclaim defined")
+    must("static void string_heap_reclaim()" in tst, "AC5: string_heap_reclaim defined")
     must(
-        "ac4608_string_heap_reclaim();"
+        "string_heap_reclaim();"
         in _between(tst, "int run_test_pmr_alloc_fiber_safe()", "#ifndef AURA_ISSUE_BATCH_MEMBER"),
-        "AC5: ac4608_string_heap_reclaim registered in run_test_pmr_alloc_fiber_safe",
+        "AC5: string_heap_reclaim registered in run_test_pmr_alloc_fiber_safe",
     )
     must("the string heap stays flat across 20k dropped strings" in tst, "AC5: the flat-heap door is asserted")
     must("live strings survive the reclaim (env/pair/vector/closure/cell)" in tst, "AC5: the survival door is asserted")

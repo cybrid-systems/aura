@@ -62,12 +62,12 @@ def main() -> int:
     must("UnifiedRestampSite::Densify", "AC1 densify site", efm)
     must("aura_jit_walk_active_closures", "AC1 jit deopt", efm)
     must("Issue #3063", "AC1 IR", ir)
-    must("ac3063_1_prod_success_blocks_elide", "AC1 test", persist)
+    must("case1_prod_success_blocks_elide", "AC1 test", persist)
     must("3063 AC1: Move/Drop cannot skip", "AC1 elide", persist)
 
     # AC2 Soft
     must("Soft/Off: no extra atomics", "AC2 cite", tma)
-    must("ac3063_2_soft_zero_extra", "AC2 test", persist)
+    must("prod_success_blocks_case2_soft_zero_extra", "AC2 test", persist)
     must("3063 AC2: no gen bump", "AC2 gen", persist)
 
     # AC3 SSOT
@@ -79,7 +79,7 @@ def main() -> int:
 
     # AC4 wiring
     must("hermetic_success_invalidate", "AC4 escape", esc)
-    must("ac3063_health_schema", "AC4 health", health)
+    must("health_schema_local", "AC4 health", health)
     must("check_domain_gc", "AC4 build", wired_text)
     must("check_domain_gc.py", "AC4 cmd", wired_text)
     must_key("schema-steal-densify-success-invalidate", "AC4 query", q)

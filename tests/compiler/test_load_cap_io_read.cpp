@@ -312,8 +312,8 @@ static void ac9_soft_off_unchanged() {
 
 } // namespace
 
-static void ac4342_unclosed_list_fail_closed();
-static void ac4348_string_single_unescape();
+static void unclosed_list_fail_closed();
+static void string_single_unescape();
 
 int run_test_load_cap_io_read() {
     std::println("=== Issue #2485: load kCapIoRead capability gate ===");
@@ -326,8 +326,8 @@ int run_test_load_cap_io_read() {
     ac6_host_path_escape_deny();
     ac7_no_mutate_effect_deny();
     ac9_soft_off_unchanged();
-    ac4342_unclosed_list_fail_closed();
-    ac4348_string_single_unescape();
+    unclosed_list_fail_closed();
+    string_single_unescape();
     std::println("\n=== #2485 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
@@ -338,7 +338,7 @@ int run_test_load_cap_io_read() {
 // unbound. The parser now fails the unclosed list (deferred-error face,
 // #4129 machinery) so load returns a parse error BEFORE the workspace
 // swap — no partial bind, no prefix re-run.
-static void ac4342_unclosed_list_fail_closed() {
+static void unclosed_list_fail_closed() {
     std::println("\n--- #4342: load of unbalanced-')' file fails closed ---");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     CompilerService cs;
@@ -384,7 +384,7 @@ static void ac4342_unclosed_list_fail_closed() {
 // that double-unescaped: "a\\\\b" (4) came out a\\b (3), "x\\\\\"y" (4)
 // came out x\"y (3), "\\\\\"" (2) came out " (1). Pin the full issue
 // table through the same parse path the file runner uses.
-static void ac4348_string_single_unescape() {
+static void string_single_unescape() {
     std::println("\n--- #4348: string literals unescape exactly once ---");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     CompilerService cs;

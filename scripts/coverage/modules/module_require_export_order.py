@@ -72,11 +72,11 @@ def main() -> int:
     must("Phase 0 already ran", "AC3", efl)
 
     # AC4 — tests.
-    must("ac2766_1_require_before_export_private_cell", "AC4", t)
-    must("ac2766_2_export_before_require_parity", "AC4", t)
-    must("ac2766_3_orchestrator_agent_registry", "AC4", t)
-    must("ac2766_4_source_cite", "AC4", t)
-    must("ac2766_5_linter", "AC4", t)
+    must("case1_require_before_export_private_cell", "AC4", t)
+    must("case2_export_before_require_parity", "AC4", t)
+    must("case3_orchestrator_agent_registry", "AC4", t)
+    must("orchestrator_agent_registry_case4_source_cite", "AC4", t)
+    must("orchestrator_agent_registry_case5_linter", "AC4", t)
     must("bad-order", "AC4", t)
     must("orch:spawn", "AC4", t)
 

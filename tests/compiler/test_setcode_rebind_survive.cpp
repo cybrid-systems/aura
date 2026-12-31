@@ -69,13 +69,13 @@ struct MovingFlagGuard {
     ~MovingFlagGuard() { set_moving_compact_enabled(prev); }
 };
 
-struct AutoArmPrefGuard3739 {
+struct AutoArmPrefGuard {
     int prev = -1;
-    explicit AutoArmPrefGuard3739(int enable) {
+    explicit AutoArmPrefGuard(int enable) {
         prev = aura::ast::g_production_auto_arm_moving_pref.load(std::memory_order_acquire);
         aura::ast::g_production_auto_arm_moving_pref.store(enable, std::memory_order_release);
     }
-    ~AutoArmPrefGuard3739() {
+    ~AutoArmPrefGuard() {
         aura::ast::g_production_auto_arm_moving_pref.store(prev, std::memory_order_release);
     }
 };
@@ -1104,17 +1104,18 @@ static void ac20_native_dispatch_remap_arm() {
           "3972 AC1: consults the #2297 this-window mirror (no second model)");
     CHECK(rt.find("g_3972_") == std::string::npos, "3972: no invented g_3972_* counter");
     const auto call = rt.find("int64_t aura_closure_dispatch_native_checked(");
-    const auto cite3948 = rt.find("Issue #3948: same densify-stale refuse");
-    const auto cite3972 = rt.find("Issue #3972", call);
-    CHECK(call != std::string::npos && cite3948 != std::string::npos &&
-              cite3972 != std::string::npos,
+    const auto densify_stale_refuse_cite_pos = rt.find("Issue #3948: same densify-stale refuse");
+    const auto rebind_survive_cite_pos = rt.find("Issue #3972", call);
+    CHECK(call != std::string::npos && densify_stale_refuse_cite_pos != std::string::npos &&
+              rebind_survive_cite_pos != std::string::npos,
           "3972 AC2: native prologue located");
-    CHECK(cite3948 < cite3972,
+    CHECK(densify_stale_refuse_cite_pos < rebind_survive_cite_pos,
           "3972 AC2: remap arm follows the #3948 window/LCP refuse (window → LCP → remap)");
-    const auto win = rt.substr(cite3948, cite3972 - cite3948 + 900);
+    const auto win = rt.substr(densify_stale_refuse_cite_pos,
+                               rebind_survive_cite_pos - densify_stale_refuse_cite_pos + 900);
     CHECK(win.find("closure_env_cells_hit_window_remap_(") != std::string::npos,
           "3972 AC2: dispatch consults the JIT remap arm");
-    const auto prod = rt.rfind("production_defaults_active()", cite3948);
+    const auto prod = rt.rfind("production_defaults_active()", densify_stale_refuse_cite_pos);
     CHECK(prod != std::string::npos && prod > call,
           "3972 AC2: arm sits inside the production gate (Soft never consults)");
     CHECK(win.find("g_closure_table_epochs") == std::string::npos,
@@ -1443,9 +1444,13 @@ static void ac14_production_pre_reemit_refuse() {
     std::println("\n--- #3681: production MustDeopt/dirty refuse; unimpacted recover ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3681") != std::string::npos, "3681: apply arms cite #3681");
-    const auto h3421 = flat.find("production_apply_closure_densify_hard_refuse(arena_, cl_copy,");
-    const auto g3681 = flat.find("typed_audit::production_defaults_active()", h3421);
-    CHECK(h3421 != std::string::npos && g3681 != std::string::npos && g3681 > h3421,
+    const auto densify_hard_refuse_pos =
+        flat.find("production_apply_closure_densify_hard_refuse(arena_, cl_copy,");
+    const auto production_defaults_active_pos =
+        flat.find("typed_audit::production_defaults_active()", densify_hard_refuse_pos);
+    CHECK(densify_hard_refuse_pos != std::string::npos &&
+              production_defaults_active_pos != std::string::npos &&
+              production_defaults_active_pos > densify_hard_refuse_pos,
           "3681 AC3: #3681 gates ordered after the #3421 refuse");
     CHECK(flat.find("is_define_dirty_fn_") != std::string::npos,
           "3681 AC5: reuses the facade-published dirty surface (no second table)");
@@ -1538,7 +1543,7 @@ static void ac15_auto_arm_apply_closure_refuse() {
     auto* m = metrics_of(cs);
     const auto cid = make_stale_unimpacted_lambda(cs);
     MovingFlagGuard on(1);
-    AutoArmPrefGuard3739 prod(1);
+    AutoArmPrefGuard prod(1);
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
     aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);

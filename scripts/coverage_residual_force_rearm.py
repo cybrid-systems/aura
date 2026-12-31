@@ -168,10 +168,10 @@ def main() -> int:
 
     # AC5 — runtime doors; no invented test file / doc / query key.
     runners = (
-        "ac4147_noop_heal_rearms_cap",
-        "ac4147_window_gate_after_noop_heal",
-        "ac4147_shrunk_residual_new_generation_heals",
-        "ac4147_soft_zero_cost",
+        "noop_heal_rearms_cap",
+        "window_gate_after_noop_heal",
+        "shrunk_residual_new_generation_heals",
+        "soft_zero_cost",
     )
     for r in runners:
         defined = f"static void {r}(CompilerService& cs)" in test_src

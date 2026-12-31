@@ -589,7 +589,7 @@ namespace {
 
 } // namespace
 
-static void ac3268_1_cancel_exchange() {
+static void case1_cancel_exchange() {
     std::println("\n--- #3268 AC1: cancel-poll fail-close is exchange via atomic_ref ---");
     const auto cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -604,7 +604,7 @@ static void ac3268_1_cancel_exchange() {
     CHECK(ixx.find("bool* flag_") != std::string::npos, "3268 AC1: public bool* stays");
 }
 
-static void ac3268_2_region_lock_move() {
+static void case2_region_lock_move() {
     std::println("\n--- #3268 AC2: region_lock_ is unique_lock and moved ---");
     const auto cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -622,7 +622,7 @@ static void ac3268_2_region_lock_move() {
           "3268 AC2: moved-from no-op documented");
 }
 
-static void ac3268_3_tls_noexcept() {
+static void case3_tls_noexcept() {
     std::println("\n--- #3268 AC3: TLS rebind depends on noexcept ---");
     const auto cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto pos = cpp.find(
@@ -637,7 +637,7 @@ static void ac3268_3_tls_noexcept() {
           "3268 AC3: TLS after source reset");
 }
 
-static void ac3268_4_stack_bool_api() {
+static void case4_stack_bool_api() {
     std::println("\n--- #3268 AC4: stack bool API + mark_failed exchange ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -654,15 +654,15 @@ static void ac3268_4_stack_bool_api() {
     CHECK(true, "3268 AC4: quiet path zero extra (atomic_ref store = one word)");
 }
 
-static void ac3268_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3268 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_mutation_guard_unit_batch.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/guard_flag_atomic_ref.py");
-    CHECK(t.find("ac3268_1_cancel_exchange") != std::string::npos, "3268 AC5: AC1");
-    CHECK(t.find("ac3268_2_region_lock_move") != std::string::npos, "3268 AC5: AC2");
-    CHECK(t.find("ac3268_3_tls_noexcept") != std::string::npos, "3268 AC5: AC3");
-    CHECK(t.find("ac3268_4_stack_bool_api") != std::string::npos, "3268 AC5: AC4");
+    CHECK(t.find("case1_cancel_exchange") != std::string::npos, "3268 AC5: AC1");
+    CHECK(t.find("case2_region_lock_move") != std::string::npos, "3268 AC5: AC2");
+    CHECK(t.find("case3_tls_noexcept") != std::string::npos, "3268 AC5: AC3");
+    CHECK(t.find("case4_stack_bool_api") != std::string::npos, "3268 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3268") != std::string::npos, "3268 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3268 AC5: build.py");
     CHECK(read_file("docs/design/3268-guard-flag-atomic-ref.md").empty(),
@@ -671,11 +671,11 @@ static void ac3268_5_source_and_linter() {
 }
 
 int run_guard_flag() {
-    ac3268_1_cancel_exchange();
-    ac3268_2_region_lock_move();
-    ac3268_3_tls_noexcept();
-    ac3268_4_stack_bool_api();
-    ac3268_5_source_and_linter();
+    case1_cancel_exchange();
+    case2_region_lock_move();
+    case3_tls_noexcept();
+    case4_stack_bool_api();
+    case5_source_and_linter();
     std::println("\n=== test_guard_flag_3268: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

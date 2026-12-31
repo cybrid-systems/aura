@@ -227,7 +227,7 @@ static void ac6_no_pmr_children() {
 // ── Issue #2862: query:children-stable full safety contract
 // Source-cite ACs (gate-only ship; runtime verifies on CI).
 
-static void ac2862_1_source_atomics() {
+static void case1_source_atomics() {
     std::println("\n--- #2862 AC1: source — 3 new safety atomics present ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     CHECK(met.find("children_stable_pin_hits_total") != std::string::npos,
@@ -244,7 +244,7 @@ static void ac2862_1_source_atomics() {
           "#2862 AC1: existing FlatAST children_stable_span_calls_total_ atomic reused");
 }
 
-static void ac2862_2_source_primitive() {
+static void case2_source_primitive() {
     std::println("\n--- #2862 AC2: source — query:children-stable-stats primitive ---");
     const auto q = aura::test::aura_query_prims_source();
     CHECK(q.find("query:children-stable-stats") != std::string::npos,
@@ -266,7 +266,7 @@ static void ac2862_2_source_primitive() {
           "#2862 AC2: #2861 pattern-safety-stats preserved");
 }
 
-static void ac2862_3_no_docs() {
+static void case3_no_docs() {
     std::println("\n--- #2862 AC3: no docs/design/ + lineage refs ---");
     CHECK(read_file("docs/design/2862-children-stable-contract.md").empty(),
           "#2862 AC3: no docs/design/2862-* per #1655");
@@ -278,7 +278,7 @@ static void ac2862_3_no_docs() {
 
 // ── Issue #3292: PcvHotpathMetrics append-only layout stamps ──
 // AC1: static_assert offsetof guards next to the struct (#2906 lineage).
-static void ac3292_1_layout_stamps_present() {
+static void case1_layout_stamps_present() {
     std::println("\n--- #3292 AC1: append-only layout stamps (#2906) ---");
     const auto pcv = read_file("src/core/persistent_child_vector.hh");
     CHECK(pcv.find("Issue #3292") != std::string::npos,
@@ -299,7 +299,7 @@ static void ac3292_1_layout_stamps_present() {
 }
 
 // AC2: pinned offsets — mid-struct insert fails the build.
-static void ac3292_2_offsets_pinned() {
+static void case2_offsets_pinned() {
     std::println("\n--- #3292 AC2: pinned offsets ---");
     const auto pcv = read_file("src/core/persistent_child_vector.hh");
     CHECK(pcv.find("offsetof(PcvHotpathMetrics, stale_span_force_exclusive_total) ==") !=
@@ -317,7 +317,7 @@ static void ac3292_2_offsets_pinned() {
 }
 
 // AC3: no new runtime counters / atomics (compile-time only).
-static void ac3292_3_no_new_runtime() {
+static void case3_no_new_runtime() {
     std::println("\n--- #3292 AC3: zero runtime cost ---");
     const auto pcv = read_file("src/core/persistent_child_vector.hh");
     CHECK(pcv.find("g_3292_") == std::string::npos, "3292 AC3: no new g_3292_* counter");
@@ -338,7 +338,7 @@ static void ac3292_3_no_new_runtime() {
 // for_each_stable_child callback. FlatAST::children_stable(NodeId) keeps
 // its allocating convenience for C++ callers (per AC2). #3328 stale-span
 // / #3167 fingerprint / #3000 restamp-lag empty-batch non-regress.
-void ac3392_1_source_cite_evaluator_face() {
+void case1_source_cite_evaluator_face() {
     std::println(
         "\n--- #3392 AC1+AC5: evaluator export face uses thread-local buffer + callback ---");
     std::ifstream f_efm("src/compiler/evaluator_fiber_mutation.cpp");
@@ -392,7 +392,7 @@ void ac3392_1_source_cite_evaluator_face() {
           "3392 AC1: for_each_stable_child callback (per #398) still available");
 }
 
-void ac3392_2_no_regress() {
+void case2_no_regress() {
     std::println("\n--- #3392 AC3: #3328 / #3167 / #3000 non-regress ---");
     std::ifstream f_efm("src/compiler/evaluator_fiber_mutation.cpp");
     const std::string efm((std::istreambuf_iterator<char>(f_efm)),
@@ -417,7 +417,7 @@ void ac3392_2_no_regress() {
           "3392 AC3: empty-batch fail-closed before fill (per #3000)");
 }
 
-void ac3392_3_no_invent() {
+void case3_no_invent() {
     std::println("\n--- #3392 AC4: no docs/design/3392-*; no tests/issues/test_issue_3392.cpp ---");
     {
         std::ifstream f("docs/design/3392-children-stable-no-heap-temp.md");
@@ -453,7 +453,7 @@ void ac3392_3_no_invent() {
 // AC5: extend PCV children-safe / query children-stable fixture.
 //      (This file is the fixture — src/-aligned, tests/compiler/.)
 
-static void ac3397_1_query_children_stable_no_tls_source_cite() {
+static void case1_query_children_stable_no_tls_source_cite() {
     std::println("\n=== #3397 AC1: query:children-stable does NOT use TLS span view ===");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::string qws((std::istreambuf_iterator<char>(f_qws)), std::istreambuf_iterator<char>());
@@ -473,7 +473,7 @@ static void ac3397_1_query_children_stable_no_tls_source_cite() {
           "query:children-stable");
 }
 
-static void ac3397_2_stale_span_on_unrefreshable_fingerprint() {
+static void case2_stale_span_on_unrefreshable_fingerprint() {
     std::println("\n=== #3397 AC2: stale-span on unrefreshable fingerprint ===");
     // Behavioral: verify the structured stale-span error path exists
     // and is wired to force_refresh_pcv_span (#3167 recovery). When
@@ -492,7 +492,7 @@ static void ac3397_2_stale_span_on_unrefreshable_fingerprint() {
           "before stale-span fallback");
 }
 
-static void ac3397_3_soft_zero_extra_unchanged() {
+static void case3_soft_zero_extra_unchanged() {
     std::println(
         "\n=== #3397 AC3: Soft / unit zero extra (pcv_span_for_agent_export identity) ===");
     // Soft / unit must pay zero extra beyond existing pin metrics.
@@ -509,7 +509,7 @@ static void ac3397_3_soft_zero_extra_unchanged() {
           "3397 AC3: Soft identity branch present (zero-cost)");
 }
 
-static void ac3397_4_non_regress() {
+static void case4_non_regress() {
     std::println("\n=== #3397 AC4: non-regress #3167 / #3393 / #3328 ===");
     std::ifstream f_qws("src/compiler/evaluator_primitives_query_workspace.cpp");
     std::ifstream f_ast("src/core/ast.ixx");
@@ -545,25 +545,25 @@ int main() {
     ac3_multifiber_safe_span();
     std::println(
         "\n=== #2862: query:children-stable full safety contract (source-cite gate-only) ===");
-    ac2862_1_source_atomics();
-    ac2862_2_source_primitive();
-    ac2862_3_no_docs();
+    case1_source_atomics();
+    case2_source_primitive();
+    case3_no_docs();
     ac4_counters();
     ac5_query();
     ac6_no_pmr_children();
     std::println("\n=== #3292: PcvHotpathMetrics append-only layout stamps (#2906) ===");
-    ac3292_1_layout_stamps_present();
-    ac3292_2_offsets_pinned();
-    ac3292_3_no_new_runtime();
+    case1_layout_stamps_present();
+    case2_offsets_pinned();
+    case3_no_new_runtime();
     std::println("\n=== #3392: children_stable_batch zero-heap-temp ===");
-    ac3392_1_source_cite_evaluator_face();
-    ac3392_2_no_regress();
-    ac3392_3_no_invent();
+    case1_source_cite_evaluator_face();
+    case2_no_regress();
+    case3_no_invent();
     std::println("\n=== #3397: query:children-stable no-TLS-span ===");
-    ac3397_1_query_children_stable_no_tls_source_cite();
-    ac3397_2_stale_span_on_unrefreshable_fingerprint();
-    ac3397_3_soft_zero_extra_unchanged();
-    ac3397_4_non_regress();
+    case1_query_children_stable_no_tls_source_cite();
+    case2_stale_span_on_unrefreshable_fingerprint();
+    case3_soft_zero_extra_unchanged();
+    case4_non_regress();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

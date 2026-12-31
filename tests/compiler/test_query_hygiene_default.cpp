@@ -179,7 +179,7 @@ static void ac4_concurrent() {
 }
 
 // Issue #2989: extend #2525 AC4 with concurrent mutate + SafePCVSpan children.
-static void ac2989_concurrent_mutate() {
+static void concurrent_mutate() {
     std::println("\n--- #2989: concurrent query + mutate (SafePCVSpan) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC2989: macro workspace");
@@ -215,8 +215,9 @@ static void ac2989_concurrent_mutate() {
 // ── AC5 / AC6 ──
 static void ac5_ac6_lineage_and_contract() {
     std::println("\n--- AC5/AC6: lineage suite + Agent contract ---");
-    const auto t2123 = read_file("tests/compiler/test_query_pattern_default_hygiene.cpp");
-    CHECK(!t2123.empty(), "AC5: #2123 suite present");
+    const auto println_read_file_t =
+        read_file("tests/compiler/test_query_pattern_default_hygiene.cpp");
+    CHECK(!println_read_file_t.empty(), "AC5: #2123 suite present");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     CHECK(qws.find("Agent contract") != std::string::npos ||
               qws.find("never contain MacroIntroduced") != std::string::npos ||
@@ -238,7 +239,7 @@ int run_test_query_hygiene_default() {
     ac2_index_marker_dimension();
     ac3_stats_surface();
     ac4_concurrent();
-    ac2989_concurrent_mutate();
+    concurrent_mutate();
     ac5_ac6_lineage_and_contract();
     std::println("\n=== #2525: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

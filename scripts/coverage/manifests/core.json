@@ -3317,13 +3317,13 @@
           "ac": "AC6",
           "path": "tests/compiler/test_residual_gc_defer_assert.cpp",
           "contains": [
-            "ac2846_1_success_clear_drains_residual",
-            "ac2846_2_soft_observes_after_exit",
-            "ac2846_3_failure_exit_clears_under_production",
-            "ac2846_4_helper_and_steal_source",
-            "ac2846_5_source_linter_query",
-            "ac2269_residual_defer_policy",
-            "ac2296_multi_eval_residual_clear"
+            "case1_success_clear_drains_residual",
+            "case2_soft_observes_after_exit",
+            "case3_failure_exit_clears_under_production",
+            "case4_helper_and_steal_source",
+            "case5_source_linter_query",
+            "residual_defer_policy",
+            "multi_eval_residual_clear"
           ]
         },
         {
@@ -3760,14 +3760,14 @@
           "ac": "AC3",
           "path": "tests/compiler/test_residual_gc_defer_assert.cpp",
           "contains": [
-            "ac2975_3_production_pin_fail_closed",
+            "case3_production_pin_fail_closed",
             "production_force=*/false",
-            "ac2975_2_soft_observe_no_fail",
+            "case2_soft_observe_no_fail",
             "Soft does not force-clear residual",
-            "ac2975_1_happy_path_zero_cost",
-            "ac2975_4_steal_shares_leftover_predicate",
-            "ac2975_5_additive_metrics",
-            "ac2975_6_tests_linter_chaos"
+            "case1_happy_path_zero_cost",
+            "case4_steal_shares_leftover_predicate",
+            "case5_additive_metrics",
+            "case6_tests_linter_chaos"
           ]
         },
         {
@@ -4890,8 +4890,8 @@
           "ac": "AC3",
           "path": "tests/compiler/test_query_result_full_provenance.cpp",
           "contains": [
-            "test_ac3231_production_as_query_result",
-            "test_ac3231_schema2_marker_and_source"
+            "test_production_as_query_result",
+            "test_schema2_marker_and_source"
           ]
         },
         {
@@ -5059,11 +5059,11 @@
           "ac": "AC6-3459-test",
           "path": "tests/compiler/test_macro_self_evo_capability.cpp",
           "contains": [
-            "ac3459_1_production_mid_refuse",
-            "ac3459_2_live_mid_lands_with_m",
-            "ac3459_3_no_explicit_ta_denied",
-            "ac3459_4_off_synthesis_contract",
-            "ac3459_5_source_cite_no_new_key"
+            "case1_production_mid_refuse",
+            "case2_live_mid_lands_with_m",
+            "case3_no_explicit_ta_denied",
+            "case4_off_synthesis_contract",
+            "case5_source_cite_no_new_key"
           ]
         },
         {
@@ -5840,7 +5840,7 @@
           "ac": "AC4-tests",
           "path": "tests/compiler/test_mutation_audit_wal.cpp",
           "contains": [
-            "ac4646_se_wal_append_miss_denies_mutate",
+            "se_wal_append_miss_denies_mutate",
             "4646AC1:thesecurity-eventWALmissdeniesthemutate",
             "4646AC1:compensatingEffectDeny",
             "4646AC1:thecapabilitycheckALLOWED",
@@ -6204,7 +6204,7 @@
           "ac": "AC10",
           "path": "tests/compiler/test_macro_fiber_hygiene.cpp",
           "contains": [
-            "ac4716_fiber_execution_context",
+            "fiber_execution_context",
             "fiber-local evaluator execution context",
             "=== Results: {} passed, {} failed ==="
           ]

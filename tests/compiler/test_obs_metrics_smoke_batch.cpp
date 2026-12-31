@@ -1037,8 +1037,8 @@ int run_metrics_smoke_n() {
 }
 } // namespace aura_obs_run_wave45
 
-namespace aura_obs_run_wave45_1496c {
-int run_1496c_metrics_smoke() {
+namespace aura_obs_run_wave45_c {
+int run_c_metrics_smoke() {
     std::println("\n=== #1496 concurrent epoch safety soft smoke ===");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (m x) x)\")").has_value(), "set-code");
@@ -1051,7 +1051,7 @@ int run_1496c_metrics_smoke() {
     CHECK(inc.has_value(), "incremental-stats");
     return g_failed ? 1 : 0;
 }
-} // namespace aura_obs_run_wave45_1496c
+} // namespace aura_obs_run_wave45_c
 
 // ═══ Wave 46 (#1957): observability — #411 follow-ups ═══
 namespace aura_obs_run_wave46_411f1 {
@@ -2838,7 +2838,7 @@ int main() {
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;
-    if (int rc = aura_obs_run_wave45_1496c::run_1496c_metrics_smoke(); rc != 0)
+    if (int rc = aura_obs_run_wave45_c::run_c_metrics_smoke(); rc != 0)
         return rc;
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;

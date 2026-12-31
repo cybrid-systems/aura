@@ -306,13 +306,13 @@ def main() -> int:
     )
 
     # ── AC7: test extension + build.py wire-in + no docs/design/ + no tests/issues/ ──
-    ac7_test_extended = "ac3186_jit_linear_move_drop_elision_probe" in test
+    ac7_test_extended = "jit_linear_move_drop_elision_probe" in test
     ac7_ac1 = "ac3186 AC1:" in test
     ac7_ac2 = "ac3186 AC2:" in test
     ac7_ac3 = "ac3186 AC3:" in test
     ac7_ac4 = "ac3186 AC4:" in test
     ac7_ac5 = "ac3186 AC5:" in test
-    ac7_main_call = "ac3186_jit_linear_move_drop_elision_probe();" in test
+    ac7_main_call = "jit_linear_move_drop_elision_probe();" in test
     ac7_wired = "check_domain_compiler" in wired_text
     ac7_wired_after_check = ac7_wired
     no_design = True
@@ -350,7 +350,7 @@ def main() -> int:
         if not present:
             fails.append(f"AC7: ac3186 AC{n} source-cite AC missing in test_occurrence_goal_persist_rehydrate.cpp")
     if not ac7_main_call:
-        fails.append("AC7: ac3186_jit_linear_move_drop_elision_probe() must be called from main()")
+        fails.append("AC7: jit_linear_move_drop_elision_probe() must be called from main()")
     if not ac7_wired:
         fails.append("AC7: linter not gated by run_checks.py")
     if not ac7_wired_after_check:

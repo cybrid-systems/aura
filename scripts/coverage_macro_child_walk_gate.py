@@ -84,9 +84,9 @@ def main() -> int:
     report("AC4", good, "no second model; caller belts unchanged")
 
     good = (
-        "ac4151_sibling_deny_rolls_back_splice" in lim
-        and "ac4151_nested_cascade_rolls_back" in lim
-        and "ac4151_soft_keeps_sibling_splice" in lim
+        "sibling_deny_rolls_back_splice" in lim
+        and "nested_cascade_rolls_back" in lim
+        and "soft_keeps_sibling_splice" in lim
         and not (ROOT / "tests" / "compiler" / "test_issue_4151.cpp").exists()
         and not (ROOT / "docs" / "design" / "4151-macro-child-walk-gate.md").exists()
         and "check_domain_compiler.py" in allow

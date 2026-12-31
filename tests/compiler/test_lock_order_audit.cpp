@@ -45,7 +45,7 @@ using aura::test::g_failed;
 using aura::test::g_passed;
 
 // ── AC1: Global rank table + forbidden inversions ──
-static void ac2316_rank_table() {
+static void rank_table() {
     std::println("\n--- #2316 AC1: rank table + forbidden inversions ---");
     const auto audit = read_file("src/compiler/lock_order_audit.h");
     CHECK(audit.find("Mailbox = 0") != std::string::npos, "AC1: Level::Mailbox = 0 in enum");
@@ -71,7 +71,7 @@ static void ac2316_rank_table() {
 }
 
 // ── AC2: Runtime canary (debug/canary) ──
-static void ac2316_canary_mechanism() {
+static void canary_mechanism() {
     std::println("\n--- #2316 AC2: runtime canary ---");
     const auto audit = read_file("src/compiler/lock_order_audit.h");
     CHECK(audit.find("AURA_LOCK_ORDER_CANARY") != std::string::npos,
@@ -96,7 +96,7 @@ static void ac2316_canary_mechanism() {
 }
 
 // ── AC3: Wire critical acquire sites (source-cite) ──
-static void ac2316_wire_sites() {
+static void wire_sites() {
     std::println("\n--- #2316 AC3: wire critical acquire sites ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto emb = read_file("src/compiler/evaluator.ixx");
@@ -121,7 +121,7 @@ static void ac2316_wire_sites() {
 }
 
 // ── AC4: Counter `lock_order_violation_total` (canary only) ──
-static void ac2314_counter_wired() {
+static void counter_wired() {
     std::println("\n--- #2316 AC4: counter wired ---");
     const auto audit = read_file("src/compiler/lock_order_audit.h");
     CHECK(audit.find("g_lock_order_violation_total") != std::string::npos,
@@ -144,7 +144,7 @@ static void ac2314_counter_wired() {
 // disabled in default test runs; testing the abort would require setting
 // the env var which isn't process-local. Instead we source-cite the
 // mechanism and verify the rank table ordering.)
-static void ac2316_inversion_source_cite() {
+static void inversion_source_cite() {
     std::println("\n--- #2316 AC5: inversion detection source-cite ---");
     const auto audit = read_file("src/compiler/lock_order_audit.h");
     // any_higher_held checks all levels above the current one
@@ -175,7 +175,7 @@ static void ac2316_inversion_source_cite() {
 // Source-cite: production_defaults_expected() must gate the ctor's
 // lock_order mode + hold-budget reject upgrade, with zero-extra when
 // production_defaults_expected() is false (Soft / Off / single-eval MVP).
-static void ac3554_1_evaluator_ctor_self_upgrade_source_cite() {
+static void case1_evaluator_ctor_self_upgrade_source_cite() {
     std::println("\n--- #3554 AC1: Evaluator ctor self-upgrade ---");
     const auto ixx = read_file("src/compiler/lock_order_audit.h");
     const auto mbh = read_file("src/compiler/mutation_hold_budget.h");
@@ -233,7 +233,7 @@ static void ac3554_1_evaluator_ctor_self_upgrade_source_cite() {
 // ── #3554 AC2: no docs/design/, no invent new test binary.
 // (Source-cite pattern via read_file of existing files; no new test
 //  file / docs / schema.)
-static void ac3554_2_no_docs_no_invent() {
+static void case2_no_docs_no_invent() {
     std::println("\n--- #3554 AC2: no docs/, no invent ---");
     CHECK(read_file("docs/design/3554-*.md").empty(),
           "3554: no docs/design/3554-* (agent repo philosophy)");
@@ -243,18 +243,20 @@ static void ac3554_2_no_docs_no_invent() {
 // (rank inversion Mailbox < Workspace; production canary/hard aborts on
 //  the old mu_-first order. The under-boundary note now precedes every
 //  mailbox lock acquisition — no violation counted, no abort.)
-static void ac3613_canary_holder_send_no_inversion() {
+static void canary_holder_send_no_inversion() {
     std::println("\n--- #3613: holder send BPs before Mailbox acquire ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
-    const auto p3613 = mb.find("Issue #3613: BEFORE mu_");
-    CHECK(p3613 != std::string::npos, "3613: push under-boundary gate cites #3613");
+    const auto lock_order_cite_pos = mb.find("Issue #3613: BEFORE mu_");
+    CHECK(lock_order_cite_pos != std::string::npos, "3613: push under-boundary gate cites #3613");
     // #3775 keyed the under-boundary note with bp_scope_id_; accept either
     // arity so the #3613 order cite stays valid.
-    auto p_note =
-        mb.find("if (note_mailbox_deferred_under_boundary(&local_stats_, bp_scope_id_)", p3613);
+    auto p_note = mb.find("if (note_mailbox_deferred_under_boundary(&local_stats_, bp_scope_id_)",
+                          lock_order_cite_pos);
     if (p_note == std::string::npos)
-        p_note = mb.find("if (note_mailbox_deferred_under_boundary(&local_stats_))", p3613);
-    const auto p_acq = mb.find("on_acquire(::aura::compiler::lock_order::Level::Mailbox", p3613);
+        p_note = mb.find("if (note_mailbox_deferred_under_boundary(&local_stats_))",
+                         lock_order_cite_pos);
+    const auto p_acq =
+        mb.find("on_acquire(::aura::compiler::lock_order::Level::Mailbox", lock_order_cite_pos);
     CHECK(p_note != std::string::npos && p_acq != std::string::npos && p_note < p_acq,
           "3613: under-boundary gate precedes on_acquire(Mailbox)");
     CHECK(mb.find("moved BEFORE mu_ (#3613") != std::string::npos,
@@ -262,7 +264,7 @@ static void ac3613_canary_holder_send_no_inversion() {
 }
 
 // ── #3861: expected-vs-typed-latch consistency (source-cite) ──
-static void ac3861_1_expected_typed_latch_consistency() {
+static void case1_expected_typed_latch_consistency() {
     std::println("\n--- #3861: expected() ⇒ typed latch self-upgrade ---");
     const auto ctor = read_file("src/compiler/evaluator_ctor.cpp");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
@@ -298,18 +300,18 @@ static void ac3861_1_expected_typed_latch_consistency() {
 int run_test_lock_order_audit() {
     std::println(
         "=== Issue #2316: extend lock-order audit (mailbox + hot-update + compact_env) ===");
-    ac2316_rank_table();
-    ac2316_canary_mechanism();
-    ac2316_wire_sites();
-    ac2314_counter_wired();
-    ac2316_inversion_source_cite();
+    rank_table();
+    canary_mechanism();
+    wire_sites();
+    counter_wired();
+    inversion_source_cite();
     std::println("\n=== #3554: Evaluator ctor self-upgrade ===");
-    ac3554_1_evaluator_ctor_self_upgrade_source_cite();
-    ac3554_2_no_docs_no_invent();
+    case1_evaluator_ctor_self_upgrade_source_cite();
+    case2_no_docs_no_invent();
     std::println("\n=== #3861: expected vs typed latch consistency ===");
-    ac3861_1_expected_typed_latch_consistency();
+    case1_expected_typed_latch_consistency();
     std::println("\n=== Issue #3613: holder send BPs before Mailbox acquire (no inversion) ===");
-    ac3613_canary_holder_send_no_inversion();
+    canary_holder_send_no_inversion();
     std::println("\n=== #2316 lock-order audit: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

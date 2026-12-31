@@ -318,15 +318,16 @@ static void ac8_phase2_env_id_remap() {
         CHECK(phase && aura::compiler::types::is_int(*phase) &&
                   aura::compiler::types::as_int(*phase) == 3,
               "AC8/H4: query phase == 3");
-        auto s2087 = cs.eval(
+        auto as_int_cs_eval_s = cs.eval(
             R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-env-frames-remapped-compat-a"))");
-        CHECK(s2087 && aura::compiler::types::is_int(*s2087) &&
-                  aura::compiler::types::as_int(*s2087) == 2087,
+        CHECK(as_int_cs_eval_s && aura::compiler::types::is_int(*as_int_cs_eval_s) &&
+                  aura::compiler::types::as_int(*as_int_cs_eval_s) == 2087,
               "AC8: schema-env-frames-remapped-compat-a == 2087 (lineage retained)");
-        auto s2164 = cs.eval(
+        auto as_int_cs_eval_s_secondary = cs.eval(
             R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-site-compact-sweep-constructs-compat"))");
-        CHECK(s2164 && aura::compiler::types::is_int(*s2164) &&
-                  aura::compiler::types::as_int(*s2164) == 2164,
+        CHECK(as_int_cs_eval_s_secondary &&
+                  aura::compiler::types::is_int(*as_int_cs_eval_s_secondary) &&
+                  aura::compiler::types::as_int(*as_int_cs_eval_s_secondary) == 2164,
               "AC8/H4: schema-site-compact-sweep-constructs-compat == 2164");
     }
 
@@ -335,10 +336,10 @@ static void ac8_phase2_env_id_remap() {
     auto g = cs.eval(R"((engine:metrics "query:gc-compact-stats"))");
     CHECK(g && aura::compiler::types::is_hash(*g), "AC8: query:gc-compact-stats returns hash");
     if (g && aura::compiler::types::is_hash(*g)) {
-        auto s2087g = cs.eval(
+        auto s_g = cs.eval(
             R"((hash-ref (engine:metrics "query:gc-compact-stats") "schema-env-frames-remapped-compat-a"))");
-        CHECK(s2087g && aura::compiler::types::is_int(*s2087g) &&
-                  aura::compiler::types::as_int(*s2087g) == 2087,
+        CHECK(s_g && aura::compiler::types::is_int(*s_g) &&
+                  aura::compiler::types::as_int(*s_g) == 2087,
               "AC8: gc-compact-stats schema-env-frames-remapped-compat-a == 2087");
     }
 }
@@ -485,15 +486,16 @@ static void ac_h4_phase_and_schema() {
     CHECK(phase && aura::compiler::types::is_int(*phase) &&
               aura::compiler::types::as_int(*phase) == 3,
           "AC_H4: query phase == 3");
-    auto s2164 = cs.eval(
+    auto as_int_cs_eval_s_secondary = cs.eval(
         R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-site-compact-sweep-constructs-compat"))");
-    CHECK(s2164 && aura::compiler::types::is_int(*s2164) &&
-              aura::compiler::types::as_int(*s2164) == 2164,
+    CHECK(as_int_cs_eval_s_secondary &&
+              aura::compiler::types::is_int(*as_int_cs_eval_s_secondary) &&
+              aura::compiler::types::as_int(*as_int_cs_eval_s_secondary) == 2164,
           "AC_H4: schema-site-compact-sweep-constructs-compat present");
-    auto s2087 = cs.eval(
+    auto as_int_cs_eval_s = cs.eval(
         R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "schema-env-frames-remapped-compat-a"))");
-    CHECK(s2087 && aura::compiler::types::is_int(*s2087) &&
-              aura::compiler::types::as_int(*s2087) == 2087,
+    CHECK(as_int_cs_eval_s && aura::compiler::types::is_int(*as_int_cs_eval_s) &&
+              aura::compiler::types::as_int(*as_int_cs_eval_s) == 2087,
           "AC_H4: schema-env-frames-remapped-compat-a retained");
     auto wired =
         cs.eval(R"((hash-ref (engine:metrics "query:envframe-lifetime-stats") "hold-pin-wired"))");
@@ -521,7 +523,7 @@ static std::string read_src(const char* path) {
 // Issue #3021: freed/tombstoned closure re-apply canary.
 // apply_closure and eval_flat TCO must reject (scan_skip_freed
 // semantics) — not a Guard, no extra walk on Soft.
-static void ac3021_freed_reapply_canary() {
+static void freed_reapply_canary() {
     std::println("\n--- #3021: freed-closure re-apply canary ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -551,7 +553,7 @@ static void ac3021_freed_reapply_canary() {
           "AC3021: aura_closure_call cites use-site protocol");
 }
 
-static void ac3535_1_mismatch_skips_scan() {
+static void case1_mismatch_skips_scan() {
     std::println("\n--- #3535/#3741 AC1: mismatch scans expected (bound eval) ---");
     using namespace aura::core::envframe_lifetime;
     reset_envframe_lifetime_stats();
@@ -578,7 +580,7 @@ static void ac3535_1_mismatch_skips_scan() {
     CHECK(envframe_lifetime_scans_run() == 1, "3741 AC1: scans_run counts the walk");
 }
 
-static void ac3535_2_match_runs_scan() {
+static void case2_match_runs_scan() {
     std::println("\n--- #3535 AC2: match runs scan ---");
     using namespace aura::core::envframe_lifetime;
     reset_envframe_lifetime_stats();
@@ -600,7 +602,7 @@ static void ac3535_2_match_runs_scan() {
     CHECK(envframe_lifetime_scans_run() == 1, "3535 AC2: scans_run");
 }
 
-static void ac3535_3_chaos_mismatch() {
+static void case3_chaos_mismatch() {
     std::println("\n--- #3535 AC3: 1000 mismatch skips ---");
     using namespace aura::core::envframe_lifetime;
     reset_envframe_lifetime_stats();
@@ -623,7 +625,7 @@ static void ac3535_3_chaos_mismatch() {
     CHECK(envframe_lifetime_scans_run() == 1000, "3741: scans_run == 1000");
 }
 
-static void ac3535_4_soft_null_expected_scans() {
+static void case4_soft_null_expected_scans() {
     std::println("\n--- #3535 AC4: Soft nullptr expected still scans ---");
     using namespace aura::core::envframe_lifetime;
     reset_envframe_lifetime_stats();
@@ -644,7 +646,7 @@ static void ac3535_4_soft_null_expected_scans() {
     CHECK(envframe_lifetime_cross_evaluator_skip_total() == 0, "3535 AC4: skip_total stays 0");
 }
 
-static void ac3535_5_source_cite_no_invent() {
+static void case5_source_cite_no_invent() {
     std::println("\n--- #3535 AC5: source-cite + no invent ---");
     using namespace aura::core::envframe_lifetime;
     CHECK(kEnvFrameCrossEvaluatorSkipIssue == 3535, "3535 AC5: stamp");
@@ -683,7 +685,7 @@ static void ac3535_5_source_cite_no_invent() {
           "3535 AC5: schema-env-frame-cross-evaluator-skip queryable or hash-ref skip");
 }
 
-static void ac3741_compact_sweep_scans_expected_and_refuse_apply() {
+static void compact_sweep_scans_expected_and_refuse_apply() {
     std::println("\n--- #3741: CompactSweep expected=A ctx=B scans A; apply refuses ---");
     using namespace aura::core::envframe_lifetime;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -773,13 +775,13 @@ int main() {
     ac_h2_compact_after_guard();
     ac_h3_fiber_steal_site_stress();
     ac_h4_phase_and_schema();
-    ac3021_freed_reapply_canary();
-    ac3535_1_mismatch_skips_scan();
-    ac3535_2_match_runs_scan();
-    ac3535_3_chaos_mismatch();
-    ac3535_4_soft_null_expected_scans();
-    ac3535_5_source_cite_no_invent();
-    ac3741_compact_sweep_scans_expected_and_refuse_apply();
+    freed_reapply_canary();
+    case1_mismatch_skips_scan();
+    case2_match_runs_scan();
+    case3_chaos_mismatch();
+    case4_soft_null_expected_scans();
+    case5_source_cite_no_invent();
+    compact_sweep_scans_expected_and_refuse_apply();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

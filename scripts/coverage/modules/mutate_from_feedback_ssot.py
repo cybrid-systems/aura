@@ -79,7 +79,7 @@ def main() -> int:
     must("eda:add-coverpoint-bin retired", "AC3 dormant coverpoint", body)
     must("eda:update-constraint retired", "AC3 dormant constraint", body)
     must("Soft dormant", "AC3 soft cite", body)
-    must("test_ac3828_", "AC3 suite", t)
+    must("test_1_add_mutate_ssot_source", "AC3 suite", t)
 
     # AC4 — wiring / no invent
     must("check_domain_compiler", "AC4 wiring", wired_text)

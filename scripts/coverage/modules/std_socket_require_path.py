@@ -82,10 +82,10 @@ def main() -> int:
         fails.append("AC3: missing value-alias documentation")
 
     # AC4 — tests + linter wiring
-    must("ac2865_1_require_tcp_listen", "AC4", test)
-    must("ac2865_2_require_loopback", "AC4", test)
-    must("ac2865_3_no_recursive_wrappers", "AC4", test)
-    must("ac2865_4_linter", "AC4", test)
+    must("case1_require_tcp_listen", "AC4", test)
+    must("case2_require_loopback", "AC4", test)
+    must("case3_no_recursive_wrappers", "AC4", test)
+    must("case4_linter", "AC4", test)
     must("Issue #2865", "AC4", test)
     must("check_domain_serve", "AC4", wired_text)
     for rel in (

@@ -110,12 +110,12 @@ def main() -> int:
     must_key("schema-partial-cone-commit-gate-wired-compat-a", "AC5", q)
 
     # AC6 — test extension per #81967
-    must("ac2704_1_production_hard_face", "AC6", t)
-    must("ac2704_2_soft_observe_only", "AC6", t)
-    must("ac2704_3_same_epoch_zero_cost", "AC6", t)
-    must("ac2704_4_query_keys_added", "AC6", t)
-    must("ac2704_5_source_and_linter", "AC6", t)
-    must("ac2704_6_no_docs_design", "AC6", t)
+    must("case1_production_hard_face", "AC6", t)
+    must("query_keys_added_case2_soft_observe_only_secondary", "AC6", t)
+    must("case3_same_epoch_zero_cost", "AC6", t)
+    must("case4_query_keys_added", "AC6", t)
+    must("case5_source_and_linter", "AC6", t)
+    must("case6_no_docs_design", "AC6", t)
     must("check_domain_misc", "AC6", wired_text)
 
     # No docs/design/2704-* on disk

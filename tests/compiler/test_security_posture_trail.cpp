@@ -420,10 +420,12 @@ int run_test_security_posture_trail() {
                 // Inject two misses so force_wal's paired appends (SE then
                 // mutation) both miss and the MUTATION append — the #3639
                 // gate — is the one that counts.
-                namespace fs3855 = std::filesystem;
-                const auto dir_e = fs3855::temp_directory_path() / "aura-3855-ac1-XXXXXX";
-                fs3855::remove_all(dir_e);
-                fs3855::create_directories(dir_e);
+                namespace apply_production_security_namespace_std_fs = std::filesystem;
+                const auto dir_e =
+                    apply_production_security_namespace_std_fs::temp_directory_path() /
+                    "aura-3855-ac1-XXXXXX";
+                apply_production_security_namespace_std_fs::remove_all(dir_e);
+                apply_production_security_namespace_std_fs::create_directories(dir_e);
                 CHECK(ev.enable_security_event_wal(dir_e.string()),
                       "3855 setup: SE WAL re-enabled");
                 aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -473,15 +475,17 @@ int run_test_security_posture_trail() {
                       "3877 AC1: last-SE-wins refuses Allow-only when miss Deny exists");
                 CHECK(!forensic_mid_has_wal_append_miss(0xDEAD),
                       "3877 AC1: unrelated mid has no miss Deny");
-                auto v3877 =
+                auto last_se_wins_verdict =
                     cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\" 14421) "
                             "\"last-se-wins-verdict\")");
-                CHECK(v3877 && is_int(*v3877) && as_int(*v3877) == 2,
+                CHECK(last_se_wins_verdict && is_int(*last_se_wins_verdict) &&
+                          as_int(*last_se_wins_verdict) == 2,
                       "3877 AC1: audit-replay-join last-se-wins-verdict=Deny");
-                auto w3877 =
+                auto wal_miss_deny_count =
                     cs.eval("(hash-ref (engine:metrics \"query:capability-effect-stats\" 14421) "
                             "\"wal-miss-deny\")");
-                CHECK(w3877 && is_int(*w3877) && as_int(*w3877) == 1,
+                CHECK(wal_miss_deny_count && is_int(*wal_miss_deny_count) &&
+                          as_int(*wal_miss_deny_count) == 1,
                       "3877 AC1: audit-replay-join wal-miss-deny=1");
 
                 // 3877 AC2: lone Allow (no miss Deny) still reports Allow.
@@ -506,25 +510,26 @@ int run_test_security_posture_trail() {
               "3302 AC6: schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal");
         CHECK(href(cs, "signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal") == 3302,
               "3302 AC6: signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal");
-        const auto slo3302 = read_file("src/core/wal_append_fail_slo.h");
-        CHECK(slo3302.find("AURA_WAL_APPEND_FAIL_OPEN") != std::string::npos,
+        const auto wal_append_fail_slo_source = read_file("src/core/wal_append_fail_slo.h");
+        CHECK(wal_append_fail_slo_source.find("AURA_WAL_APPEND_FAIL_OPEN") != std::string::npos,
               "3302 AC6: FAIL_OPEN env");
-        CHECK(slo3302.find("kWalAppendFailClosedForceWalIssue = 3302") != std::string::npos,
+        CHECK(wal_append_fail_slo_source.find("kWalAppendFailClosedForceWalIssue = 3302") !=
+                  std::string::npos,
               "3302 AC6: issue stamp");
-        const auto build3302 = read_file("build.py");
-        CHECK(build3302.find("check_domain_core") != std::string::npos,
+        const auto posture_trail_build_py = read_file("build.py");
+        CHECK(posture_trail_build_py.find("check_domain_core") != std::string::npos,
               "3302 AC6: build.py wires 3302 linter");
-        CHECK(build3302.find("check_domain_core") != std::string::npos,
+        CHECK(posture_trail_build_py.find("check_domain_core") != std::string::npos,
               "3302 AC6: 3109 linter still wired");
         if (std::FILE* f = std::fopen("tests/compiler/test_issue_3302.cpp", "r")) {
             std::fclose(f);
             CHECK(false, "3302 AC6: no invent test_issue_3302.cpp");
         }
 
-        const auto se3877 = read_file("src/core/security_event.hh");
-        CHECK(se3877.find("kForensicLastSeWinsIssue = 3877") != std::string::npos,
+        const auto security_event_source = read_file("src/core/security_event.hh");
+        CHECK(security_event_source.find("kForensicLastSeWinsIssue = 3877") != std::string::npos,
               "3877 AC3: forensic last-SE-wins helper stamp");
-        CHECK(se3877.find("forensic_effect_verdict_for_mid") != std::string::npos,
+        CHECK(security_event_source.find("forensic_effect_verdict_for_mid") != std::string::npos,
               "3877 AC3: verdict helper present");
         if (std::FILE* f = std::fopen("tests/compiler/test_issue_3877.cpp", "r")) {
             std::fclose(f);

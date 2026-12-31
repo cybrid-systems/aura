@@ -151,8 +151,8 @@ def main() -> int:
     no_doc = not any((ROOT / "docs" / "design").glob("4241-*")) if (ROOT / "docs" / "design").exists() else True
     good = (
         all(f"#4241 AC{i}" in tst for i in range(1, 6))
-        and "ac4241_1_probe_zero_side_effect" in tst
-        and "ac4241_5_commit_face_wal_dual_write" in tst
+        and "case1_probe_zero_side_effect" in tst
+        and "case5_commit_face_wal_dual_write" in tst
         and not (ROOT / "tests" / "core" / "test_issue_4241.cpp").exists()
         and no_doc
         and "check_domain_misc.py" in wired_text

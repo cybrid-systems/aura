@@ -58,7 +58,7 @@ def main() -> int:
     must("aura_aot_peer_ir_name_stale_gen", "AC1 gen", header)
     must("peer_ir_stale_ack_", "AC1 ack field", svc)
     must("aura_aot_mark_peer_ir_name_soft_stale(name)", "AC1 facade", reg)
-    must("ac3351_1", "AC1 test", test)
+    must("case1_lookup_probes_before_clean_hit", "AC1 test", test)
 
     look = svc.find("int lookup_define_v2")
     win = svc[look : look + 8000] if look >= 0 else ""
@@ -73,11 +73,11 @@ def main() -> int:
 
     must("aura_aot_state_map_size() <= 1", "AC2 single-eval skip", bridge)
     must("g_peer_ir_name_soft_stale_live", "AC2 empty probe", bridge)
-    must("ac3351_2_soft_quiet", "AC2 test", test)
+    must("case2_soft_quiet", "AC2 test", test)
     must("aura_aot_mark_peer_jit_name_soft_stale", "AC2 #3300 retained", reg)
     must("note_relower_success_define", "AC2 #3136/#3229 retained", svc)
 
-    must("ac3351_3", "AC3 test", test)
+    must("case3_production_lookup_not_clean", "AC3 test", test)
     must("g_aot_table_epoch", "AC3 epoch preserved cite", test)
     if "schema-3351" in q or "schema-3351" in hh:
         fails.append("AC3: new schema-3351 query key")
@@ -90,7 +90,7 @@ def main() -> int:
     impl_src = impl_src_b = 0  # retired: sequencing no longer exists
     if impl_src < 0 or impl_src_b < 0 or impl_src_b < impl_src:
         fails.append("AC4: #3351 linter must run after #3229")
-    must("ac3351_4_linter_no_invent", "AC4 test", test)
+    must("case4_linter_no_invent", "AC4 test", test)
     must("aura_aot_mark_peer_ir_name_soft_stale", "AC4 stub", stub)
     if (ROOT / "tests" / "issues" / "test_issue_3351.cpp").is_file():
         fails.append("AC4: forbidden tests/issues/test_issue_3351.cpp")

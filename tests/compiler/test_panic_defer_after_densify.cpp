@@ -230,7 +230,7 @@ static void ac9_build_gate_wiring_source_cite() {
 }
 
 // ── Issue #6183: concurrent MutationHold must not raise panic_residual ──
-static void ac6183_reset_admit_face() {
+static void reset_admit_face() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::moving_densify_health::clear_agent_throttle_for_moving_densify();
     aura::core::densify_consistency::reset_densify_consistency_for_test();
@@ -239,7 +239,7 @@ static void ac6183_reset_admit_face() {
     aura::compiler::set_mutation_concurrency_health_admit_snapshot_for_test(clean);
 }
 
-static void ac6183_peer_hold_is_not_panic_residual() {
+static void peer_hold_is_not_panic_residual() {
     std::println("\n--- #6183: peer MutationBoundaryGuard hold is not panic_residual ---");
     using aura::compiler::Evaluator;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -251,7 +251,7 @@ static void ac6183_peer_hold_is_not_panic_residual() {
     // Moving compact off isolates the Phase-5 panic_residual axis from the
     // unrelated moving-pin contract; hard_densify still keys off production.
     aura::ast::set_moving_compact_enabled(0);
-    ac6183_reset_admit_face();
+    reset_admit_face();
 
     std::atomic<int> peer_entered{0};
     std::atomic<bool> release_peer{false};
@@ -260,7 +260,7 @@ static void ac6183_peer_hold_is_not_panic_residual() {
     std::thread peer([&] {
         CompilerService cs_a;
         aura::ast::set_moving_compact_enabled(0);
-        ac6183_reset_admit_face();
+        reset_admit_face();
         bool ok = true;
         auto g = Evaluator::MutationBoundaryGuard::try_acquire(cs_a.evaluator(), 1, &ok);
         if (!g.has_value())
@@ -282,7 +282,7 @@ static void ac6183_peer_hold_is_not_panic_residual() {
 
     CompilerService cs;
     aura::ast::set_moving_compact_enabled(0);
-    ac6183_reset_admit_face();
+    reset_admit_face();
     auto& ev = cs.evaluator();
     const auto fail0 = aura::core::densify_consistency::densify_consistency_fail_total();
     const auto resid0 = href_gc_defer(cs, "steal-densify-linear-type-fail-residual-total");
@@ -313,7 +313,7 @@ static void ac6183_peer_hold_is_not_panic_residual() {
           std::format("#6183: peer exit leaves densify fail untouched ({} -> {})", fail_local,
                       fail_peer));
 
-    ac6183_reset_admit_face();
+    reset_admit_face();
     aura::ast::set_moving_compact_enabled(was_moving);
     if (!was_prod)
         apply_dev_audit_defaults();
@@ -322,7 +322,7 @@ static void ac6183_peer_hold_is_not_panic_residual() {
 // Real panic checkpoint residual (live CP + cleared evaluator defer) must
 // still be detected: the Phase-5 panic_residual axis (live CP without
 // evaluator defer) yields ResidualGcDefer in the hard-AND gate.
-static void ac6183_real_panic_residual_still_detected() {
+static void real_panic_residual_still_detected() {
     std::println("\n--- #6183: real PanicCheckpoint residual still detected ---");
     using aura::compiler::Evaluator;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -331,7 +331,7 @@ static void ac6183_real_panic_residual_still_detected() {
     const int was_moving = aura::ast::moving_compact_enabled();
     apply_dev_audit_defaults();
     aura::ast::set_moving_compact_enabled(0);
-    ac6183_reset_admit_face();
+    reset_admit_face();
 
     CompilerService cs;
     CHECK(
@@ -354,7 +354,7 @@ static void ac6183_real_panic_residual_still_detected() {
           "#6183: real panic residual is detected as ResidualGcDefer");
     ev.commit_panic_checkpoint();
 
-    ac6183_reset_admit_face();
+    reset_admit_face();
     aura::ast::set_moving_compact_enabled(was_moving);
     if (!was_prod)
         apply_dev_audit_defaults();
@@ -367,7 +367,7 @@ static void ac6183_real_panic_residual_still_detected() {
 // clear that live checkpoint's gc_defer in Phase 3 / residual-defer policy /
 // Phase 5 hard gate; otherwise Phase 5 immediately fails panic_residual_ok and
 // latches AdmissionRejected: concurrency-health:densify-fail.
-static void ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer() {
+static void heap_slot_write_preserves_live_panic_checkpoint_defer() {
     std::println("\n--- #6260: heap-slot write preserves live PanicCheckpoint gc_defer ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -383,7 +383,7 @@ static void ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer() {
     {
         apply_dev_audit_defaults();
         aura::ast::set_moving_compact_enabled(1);
-        ac6183_reset_admit_face();
+        reset_admit_face();
 
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (g6260 x) (* x 2)) (define (f6260 x) (g6260 x))\")")
@@ -469,7 +469,7 @@ static void ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer() {
     {
         apply_production_audit_defaults();
         aura::ast::set_moving_compact_enabled(0);
-        ac6183_reset_admit_face();
+        reset_admit_face();
 
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (p6260 x) (+ x 1))\")").has_value(),
@@ -479,7 +479,7 @@ static void ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer() {
         // Moving compact owns the heap-slot write boundary below; enable it
         // after seeding so the case isolates #6260 (not workspace reparse pins).
         aura::ast::set_moving_compact_enabled(1);
-        ac6183_reset_admit_face();
+        reset_admit_face();
 
         auto& ev = cs.evaluator();
         const auto fail0 = aura::core::densify_consistency::densify_consistency_fail_total();
@@ -504,7 +504,7 @@ static void ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer() {
               "#6260 prod: orphan defer without live checkpoint still drained");
     }
 
-    ac6183_reset_admit_face();
+    reset_admit_face();
     aura::ast::set_moving_compact_enabled(was_moving);
     if (was_prod)
         apply_production_audit_defaults();
@@ -527,9 +527,9 @@ int run_test_panic_defer_after_densify() {
     ac7_soft_override_helper();
     ac8_production_lock_source_cite();
     ac9_build_gate_wiring_source_cite();
-    ac6183_peer_hold_is_not_panic_residual();
-    ac6183_real_panic_residual_still_detected();
-    ac6260_heap_slot_write_preserves_live_panic_checkpoint_defer();
+    peer_hold_is_not_panic_residual();
+    real_panic_residual_still_detected();
+    heap_slot_write_preserves_live_panic_checkpoint_defer();
     std::println("\n=== #2364 + #2598: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

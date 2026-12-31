@@ -81,11 +81,11 @@ def _rows(env: str, mb: str, test: str, build: str, query: str, obs: str) -> lis
     must("strip_green_face_on_remount_last_zero", "AC4 strip helper reused", env)
 
     # AC5: test rows present; #3548 JIT ACs unchanged; no invent.
-    must("ac3612_1_densify_pairing_fail_strips", "AC5 test AC1", test)
-    must("ac3612_4_source_and_linter", "AC5 test source", test)
+    must("case1_densify_pairing_fail_strips", "AC5 test AC1", test)
+    must("case4_source_and_linter", "AC5 test source", test)
     must("Issue #3612", "AC5 test cite", test)
-    must("ac3548_1_tick_last0_strips_stamper", "AC5 JIT AC retained", test)
-    must("ac3548_4_soft_observe_only", "AC5 Soft AC retained", test)
+    must("case1_tick_last0_strips_stamper", "AC5 JIT AC retained", test)
+    must("case4_soft_observe_only", "AC5 Soft AC retained", test)
     for rel in ("tests/issues/test_issue_3612.cpp", "tests/compiler/test_issue_3612.cpp"):
         if (ROOT / rel).is_file():
             fails.append(f"AC5: forbidden {rel} exists (#81967)")
@@ -117,8 +117,8 @@ def main() -> int:
             + '#include "typed_mutation_audit.h"\n'
             + "strip_green_face_on_remount_last_zero\n",
             sample_mb,
-            "ac3612_1_densify_pairing_fail_strips ac3612_4_source_and_linter Issue #3612 "
-            "ac3548_1_tick_last0_strips_stamper ac3548_4_soft_observe_only",
+            "case1_densify_pairing_fail_strips case4_source_and_linter Issue #3612 "
+            "case1_tick_last0_strips_stamper case4_soft_observe_only",
             "check_domain_gc",
             "clean",
             "clean",

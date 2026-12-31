@@ -62,21 +62,21 @@ def main() -> int:
     # AC2 — :allow-macro? unlock on pattern / find.
     must('kw == ":allow-macro?"', "AC2 pattern keyword", qws)
     must('kw == ":allow-macro?" || kw == ":include-macro-introduced"', "AC2 find keyword", qws)
-    must("ac3354_2_allow_macro_unlock", "AC2 test", t)
+    must("case2_allow_macro_unlock", "AC2 test", t)
 
     # AC3 — Soft find include.
     must("Soft / Off: no skip (today's include)", "AC3 Soft find", qws)
-    must("ac3354_3_soft_find_include", "AC3 test", t)
+    must("case3_soft_find_include", "AC3 test", t)
 
     # AC4 — shared face with mutate gate.
     must("reject_structural_macro_hygiene", "AC4 query cite", qws)
     must("reject_structural_macro_hygiene", "AC4 mutate gate", mut)
-    must("ac3354_4_match_subset_mutate", "AC4 test", t)
-    must("ac3354_1_production_find_skip", "AC4 AC1 test", t)
+    must("case4_match_subset_mutate", "AC4 test", t)
+    must("case1_production_find_skip", "AC4 AC1 test", t)
 
     # AC5 — linter after #3344; no invent.
     must("check_domain_observability", "AC5 wiring", wired_text)
-    must("ac3354_5_source_and_linter", "AC5 test", t)
+    must("case5_source_and_linter", "AC5 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

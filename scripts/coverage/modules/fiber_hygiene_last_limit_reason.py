@@ -98,7 +98,7 @@ def main() -> int:
         "note_hygiene_last_limit_reason(kHygieneLimitReasonGensymCeiling)" in me,
         "G6: gensym-ceiling deny routes through note_*",
     )
-    must("ac3341_per_fiber_last_limit_reason" in fiber_test, "G7a: fiber hygiene AC")
+    must("per_fiber_last_limit_reason" in fiber_test, "G7a: fiber hygiene AC")
     must("steal-abort-mid-expand Agent string" in steal_test, "G7b: steal-abort suite")
     must("per_fiber_reason_and_steal_abort_string" in loop, "G7c: closed-loop AC")
     must(

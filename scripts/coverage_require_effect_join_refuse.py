@@ -147,11 +147,11 @@ def main() -> int:
 
     # ── AC3: runtime ACs dispatched in the batch runner ──
     for fn in (
-        "ac4239_1_join_zero_refuses_no_proof_grant_allow",
-        "ac4239_2_refuse_se_joins_mid_zero_only",
-        "ac4239_3_epoch_join_still_allows",
-        "ac4239_4_live_guard_after_refuse_shares_session",
-        "ac4239_5_soft_observe_and_source",
+        "case1_join_zero_refuses_no_proof_grant_allow",
+        "case2_refuse_se_joins_mid_zero_only",
+        "case3_epoch_join_still_allows",
+        "case4_live_guard_after_refuse_shares_session",
+        "case5_soft_observe_and_source",
     ):
         must(f"static void {fn}()", "AC3 def", test_src)
         must(f"{fn}();", "AC3 call", test_src)
@@ -164,8 +164,8 @@ def main() -> int:
         "return aura::test::g_failed ? 1 : 0;",
         "AC3-runner",
     )
-    must("ac4239_1_join_zero_refuses_no_proof_grant_allow();", "AC3 runner", runner)
-    must("ac4239_5_soft_observe_and_source();", "AC3 runner", runner)
+    must("case1_join_zero_refuses_no_proof_grant_allow();", "AC3 runner", runner)
+    must("case5_soft_observe_and_source();", "AC3 runner", runner)
     # No invent: no new issue test file, no docs/design markdown.
     invent = list(ROOT.glob("tests/**/test_issue_4239.cpp"))
     if invent:

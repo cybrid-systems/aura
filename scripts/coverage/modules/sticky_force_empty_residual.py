@@ -95,7 +95,7 @@ def main() -> int:
     must("no silent wholesale clear under Soft", "AC3 Soft clear forbid", heal_test)
 
     # AC4 soak / documented leave path
-    must("ac3814_sticky_force_empty_residual_heal", "AC4 heal test fn", heal_test)
+    must("sticky_force_empty_residual_heal", "AC4 heal test fn", heal_test)
     must("FallBackJit face", "AC4 observe face", hh)
     must("covered sticky force cleared", "AC4 clear assert", heal_test)
 

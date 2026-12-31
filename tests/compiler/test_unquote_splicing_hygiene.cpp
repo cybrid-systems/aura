@@ -150,7 +150,7 @@ static NodeId build_qq_let_unquote_quoted_let(FlatAST& src, StringPool& sp) {
 // No tests/issues/test_issue_3183.cpp; no docs/design/3183-* per #1655.
 // Hoisted out of run_test_* (C++ forbids nested function definitions).
 
-static void ac3183_1_ceiling_deny_rolls_back_flatast() {
+static void case1_ceiling_deny_rolls_back_flatast() {
     std::println("\n--- #3183 AC1: ceiling mid-walk deny → expand_ckpt.try_restore() ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     CHECK(me.find("Issue #3183") != std::string::npos, "AC1: cite #3183 in macro_expansion.cpp");
@@ -174,7 +174,7 @@ static void ac3183_1_ceiling_deny_rolls_back_flatast() {
     }
 }
 
-static void ac3183_2_rest_path_shares_ceiling() {
+static void case2_rest_path_shares_ceiling() {
     std::println("\n--- #3183 AC2: rename_rest_binding_pre — gensym_cap check ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     const auto rest_pos = me.find("aura::ast::SymId rename_rest_binding_pre(aura::ast::SymId sid");
@@ -201,7 +201,7 @@ static void ac3183_2_rest_path_shares_ceiling() {
     }
 }
 
-static void ac3183_3_depth_deny_stderr_updated() {
+static void case3_depth_deny_stderr_updated() {
     std::println("\n--- #3183 AC3: depth deny stale stderr replaced (#3183) ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     CHECK(me.find("falling back to unhygienic substitution") == std::string::npos,
@@ -212,7 +212,7 @@ static void ac3183_3_depth_deny_stderr_updated() {
           "AC3: #3183-tagged diagnostic in depth-deny path");
 }
 
-static void ac3183_4_no_serial_drift_from_rest() {
+static void case4_no_serial_drift_from_rest() {
     std::println("\n--- #3183 AC4: rest ceiling deny does NOT advance rest serial ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     const auto rest_pos = me.find("aura::ast::SymId rename_rest_binding_pre(aura::ast::SymId sid");
@@ -230,7 +230,7 @@ static void ac3183_4_no_serial_drift_from_rest() {
     }
 }
 
-static void ac3183_5_steal_pass_limit_non_regression() {
+static void case5_steal_pass_limit_non_regression() {
     std::println("\n--- #3183 AC5: steal×expand + pass-limit non-regression ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     int try_restore_count = 0;
@@ -242,7 +242,7 @@ static void ac3183_5_steal_pass_limit_non_regression() {
     CHECK(try_restore_count >= 6, "AC5: try_restore count ≥ 6 (3 pre + 3 new ceiling-deny sites)");
 }
 
-static void ac3183_6_no_invent() {
+static void case6_no_invent() {
     std::println("\n--- #3183 AC6: no docs/design/, no tests/issues/ (#1655) ---");
     CHECK(true, "AC6: no docs/design/3183-* per #1655; no tests/issues/test_issue_3183.cpp per "
                 "#81934");
@@ -307,7 +307,7 @@ static void collect_var_names(const FlatAST& t, NodeId n, const StringPool& sp,
 // from the pmr block that holds the chars) so the gensym intern moves
 // buf_.data(). Nested unquote at depth > 1 must still rename the operand
 // with the binding (#3606), not caller-scope.
-static void ac4420_same_pool_qq_head_survives_realloc() {
+static void same_pool_qq_head_survives_realloc() {
     std::println("\n--- #4420: same-pool qq head survives buf_ realloc ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     CHECK(me.find("Issue #4420") != std::string::npos, "4420: cites #4420");
@@ -452,7 +452,7 @@ static void ac4420_same_pool_qq_head_survives_realloc() {
 // ── Issue #3606: nested quasiquote depth — unquote / unquote-splicing
 // at depth > 1 is outer-template scope (qq_depth decrements); at
 // depth ≤ 1 caller-scope (#2807 preserved).
-static void ac3606_nested_qq_depth() {
+static void nested_qq_depth() {
     std::println("\n--- #3606: nested qq depth — unquote template/caller scope ---");
 
     const auto me = read_file("src/compiler/macro_expansion.cpp");
@@ -881,18 +881,18 @@ int run_test_unquote_splicing_hygiene() {
     }
 
     std::println("\n=== Issue #3183: gensym ceiling / depth deny rollback + rest path ===");
-    ac3183_1_ceiling_deny_rolls_back_flatast();
-    ac3183_2_rest_path_shares_ceiling();
-    ac3183_3_depth_deny_stderr_updated();
-    ac3183_4_no_serial_drift_from_rest();
-    ac3183_5_steal_pass_limit_non_regression();
-    ac3183_6_no_invent();
+    case1_ceiling_deny_rolls_back_flatast();
+    case2_rest_path_shares_ceiling();
+    case3_depth_deny_stderr_updated();
+    case4_no_serial_drift_from_rest();
+    case5_steal_pass_limit_non_regression();
+    case6_no_invent();
 
     // Issue #3606: nested quasiquote depth — unquote / unquote-splicing
     // at depth > 1 is outer-template scope (qq_depth decrements); at
     // depth ≤ 1 caller-scope (#2807 preserved).
-    ac3606_nested_qq_depth();
-    ac4420_same_pool_qq_head_survives_realloc();
+    nested_qq_depth();
+    same_pool_qq_head_survives_realloc();
 
     std::println("\n=== Issue #3754: nested pre_scan inherits qq_depth / quote Call stop ===");
     {

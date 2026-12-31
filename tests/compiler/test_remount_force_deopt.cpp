@@ -431,7 +431,7 @@ static void ac5_stress() {
 }
 
 // ── #2894 dedicated: Defuse axis + success leaves prior fail unchanged ──
-static void ac2894_defuse_and_unchanged_on_success() {
+static void defuse_and_unchanged_on_success() {
     std::println("\n--- #2894: Defuse stamp + success leaves prior reason unchanged ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -485,7 +485,7 @@ static std::int64_t dummy_jit_fn(std::int64_t*, std::uint32_t) {
     return 42;
 }
 
-static void ac3504_env_gen_leave_native() {
+static void env_gen_leave_native() {
     std::println("\n--- #3504 AC1/AC3: aura_closure_call env_gen mismatch leaves native ---");
     aura_register_fn(/*func_id=*/0, dummy_jit_fn, /*local_count=*/4, /*arg_count=*/0,
                      /*env_count=*/0);
@@ -540,7 +540,7 @@ static void free_all_live_closures() {
 }
 
 // Issue #3548: remount budget spent, remounted==0 strips prior green face.
-static void ac3548_1_tick_last0_strips_stamper() {
+static void case1_tick_last0_strips_stamper() {
     std::println("\n--- #3548 AC1: residual tick budget>0 remounted==0 strips green ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -555,7 +555,7 @@ static void ac3548_1_tick_last0_strips_stamper() {
     apply_dev_audit_defaults();
 }
 
-static void ac3548_2_drain_last0_strips() {
+static void case2_drain_last0_strips() {
     std::println("\n--- #3548 AC2: pure-anon drain remounted==0 strips green ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -569,7 +569,7 @@ static void ac3548_2_drain_last0_strips() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3548_3_budget_zero_no_strip() {
+static void case3_budget_zero_no_strip() {
     std::println("\n--- #3548 AC3: budget==0 / max_n==0 no strip ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -583,7 +583,7 @@ static void ac3548_3_budget_zero_no_strip() {
     apply_dev_audit_defaults();
 }
 
-static void ac3548_4_soft_observe_only() {
+static void case4_soft_observe_only() {
     std::println("\n--- #3548 AC4: Soft observe only, no reject ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -599,7 +599,7 @@ static void ac3548_4_soft_observe_only() {
           "3548 AC4: Soft observe via existing atomic");
 }
 
-static void ac3548_5_source_cite_no_invent() {
+static void case5_source_cite_no_invent() {
     std::println("\n--- #3548 AC5: source-cite + no invent / no new query ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -611,7 +611,7 @@ static void ac3548_5_source_cite_no_invent() {
     CHECK(tma.find("remount_last_zero") != std::string::npos, "3548 AC5: reason");
     CHECK(rt.find("strip_green_face_on_remount_last_zero") != std::string::npos,
           "3548 AC5: tick/drain wire");
-    CHECK(t.find("ac3548_1_tick_last0_strips_stamper") != std::string::npos, "3548 AC5: AC1");
+    CHECK(t.find("case1_tick_last0_strips_stamper") != std::string::npos, "3548 AC5: AC1");
     CHECK(tma.find("schema-3548") == std::string::npos, "3548 AC5: no new query key");
     CHECK(read_file("tests/compiler/test_issue_3548.cpp").empty(), "3548 AC5: no invent");
     CHECK(read_file("tests/issues/test_issue_3548.cpp").empty(), "3548 AC5: no tests/issues");
@@ -620,7 +620,7 @@ static void ac3548_5_source_cite_no_invent() {
 }
 
 // ── Issue #4029: storm budget_skip also strips remount last-zero green ──
-static void ac4029_1_storm_budget_skip_strips_green() {
+static void case1_storm_budget_skip_strips_green() {
     std::println("\n--- #4029 AC1: storm/force-skip budget_skip strips prior green ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -643,7 +643,7 @@ static void ac4029_1_storm_budget_skip_strips_green() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac4029_2_soft_storm_no_strip() {
+static void case2_soft_storm_no_strip() {
     std::println("\n--- #4029 AC2: Soft/Off storm budget_skip strip no-op ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -661,18 +661,20 @@ static void ac4029_2_soft_storm_no_strip() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac4029_3_source_cite_no_invent() {
+static void case3_source_cite_no_invent() {
     std::println("\n--- #4029 AC3: source-cite storm strip + quiet #3548 unchanged ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto t = read_file("tests/compiler/test_remount_force_deopt.cpp");
     CHECK(rt.find("Issue #4029") != std::string::npos, "4029 AC3: cite");
     const auto storm = rt.find("g_residual_force_skip.load");
-    const auto strip4029 = rt.find("Issue #4029");
-    const auto quiet3548 = rt.find("Issue #3548: budget>0 && remounted==0 (incl. nslots==0)");
-    CHECK(storm != std::string::npos && strip4029 != std::string::npos && storm < strip4029,
+    const auto remount_strip_cite_pos = rt.find("Issue #4029");
+    const auto remount_quiet_cite_pos =
+        rt.find("Issue #3548: budget>0 && remounted==0 (incl. nslots==0)");
+    CHECK(storm != std::string::npos && remount_strip_cite_pos != std::string::npos &&
+              storm < remount_strip_cite_pos,
           "4029 AC3: strip after storm gate");
-    CHECK(quiet3548 != std::string::npos, "4029 AC3: quiet #3548 path retained");
-    CHECK(t.find("ac4029_1_storm_budget_skip_strips_green") != std::string::npos,
+    CHECK(remount_quiet_cite_pos != std::string::npos, "4029 AC3: quiet #3548 path retained");
+    CHECK(t.find("case1_storm_budget_skip_strips_green") != std::string::npos,
           "4029 AC3: AC1 present");
     CHECK(read_file("tests/compiler/test_issue_4029.cpp").empty(), "4029 AC3: no invent");
     CHECK(read_file("docs/design/4029-storm-budget-skip-strip.md").empty(),
@@ -680,7 +682,7 @@ static void ac4029_3_source_cite_no_invent() {
 }
 
 // ── Issue #3789: remount last==0 Quiet ≠ green for Agents ──
-static void ac3789_1_snapshot_deny_not_quiet_as_ok() {
+static void case1_snapshot_deny_not_quiet_as_ok() {
     std::println("\n--- #3789 AC1: after strip, evolution-snapshot deny (not Quiet-as-ok) ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -709,7 +711,7 @@ static void ac3789_1_snapshot_deny_not_quiet_as_ok() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac3789_2_soft_observe() {
+static void case2_soft_observe() {
     std::println("\n--- #3789 AC2: Soft observe-only (no strip latch) ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -721,7 +723,7 @@ static void ac3789_2_soft_observe() {
     CHECK(last_proof_would_allow_commit_v_read() == 1, "3789 AC2: Soft face stays green");
 }
 
-static void ac3789_3_source_cite_no_invent() {
+static void snapshot_deny_not_case3_source_cite_no_invent() {
     std::println("\n--- #3789 AC3: source-cite + no invent / no key rename ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto hh = read_file("src/compiler/type_linear_commit_health.hh");
@@ -736,7 +738,7 @@ static void ac3789_3_source_cite_no_invent() {
 }
 
 // ── Issue #4011: fold remount_last_zero_strip into commit_readiness_live_policy ──
-static void ac4011_1_live_policy_denies_after_strip() {
+static void case1_live_policy_denies_after_strip() {
     std::println("\n--- #4011 AC1: after remounted==0, live would_allow_commit==false ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -770,7 +772,7 @@ static void ac4011_1_live_policy_denies_after_strip() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4011_2_green_rebind_clears() {
+static void case2_green_rebind_clears() {
     std::println("\n--- #4011 AC2: next outermost green bind clears face and allows ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -799,7 +801,7 @@ static void ac4011_2_green_rebind_clears() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4011_3_soft_observe() {
+static void case3_soft_observe() {
     std::println("\n--- #4011 AC3: Soft observe only ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -817,7 +819,7 @@ static void ac4011_3_soft_observe() {
           "4011 AC3: Soft would_allow stays");
 }
 
-static void ac4011_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #4011 AC4: source-cite + no invent / no new query ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("kRemountLastZeroLivePolicyIssue = 4011") != std::string::npos,
@@ -843,7 +845,7 @@ static void ac4011_4_source_cite_no_invent() {
 // latch strip_green_face_on_remount_last_zero sets, and the live stamp
 // must not clear it before commit_readiness_live_policy reads it.
 
-static void ac4080_1_last0_rebind_live_health_denies() {
+static void case1_last0_rebind_live_health_denies() {
     std::println("\n--- #4080 AC1: last==0 rebind denies live commit health ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -882,7 +884,7 @@ static void ac4080_1_last0_rebind_live_health_denies() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4080_2_hygiene_save_keeps_elision_false() {
+static void case2_hygiene_save_keeps_elision_false() {
     std::println("\n--- #4080 AC2: save_hygiene_checkpoint does not restore elision ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -912,7 +914,7 @@ static void ac4080_2_hygiene_save_keeps_elision_false() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4080_3_soft_no_latch() {
+static void case3_soft_no_latch() {
     std::println("\n--- #4080 AC3: Soft last==0 does not arm the latch ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -932,7 +934,7 @@ static void ac4080_3_soft_no_latch() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4080_4_source_cite() {
+static void last0_rebind_live_case4_source_cite() {
     std::println("\n--- #4080 AC4: source-cite + no new query ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("Issue #4080") != std::string::npos, "4080 AC4: header cites #4080");
@@ -985,7 +987,7 @@ static void disarm_a() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4081_1_hygiene_save_leaves_latch() {
+static void case1_hygiene_save_leaves_latch() {
     std::println("\n--- #4081 AC1: hygiene save leaves the strip latch armed ---");
     using namespace aura::compiler::typed_audit;
     arm_production_face_a();
@@ -1013,7 +1015,7 @@ static void ac4081_1_hygiene_save_leaves_latch() {
     disarm_a();
 }
 
-static void ac4081_2_persist_commit_retires() {
+static void case2_persist_commit_retires() {
     std::println("\n--- #4081 AC2: outermost green commit retires the latch ---");
     using namespace aura::compiler::typed_audit;
     arm_production_face_a();
@@ -1048,7 +1050,7 @@ static void ac4081_2_persist_commit_retires() {
     disarm_a();
 }
 
-static void ac4081_3_soft_never_sets_latch() {
+static void case3_soft_never_sets_latch() {
     std::println("\n--- #4081 AC3: Soft strip does not set the latch ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -1072,7 +1074,7 @@ static void ac4081_3_soft_never_sets_latch() {
     g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
 }
 
-static void ac4081_4_source_cite() {
+static void case4_source_cite() {
     std::println("\n--- #4081 AC4: source-cite + no new query ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1110,7 +1112,7 @@ static void ac4081_4_source_cite() {
 // (void) call sites discard the bool; Agent polls evolution-snapshot
 // gauges. Reject is not an immediate commit-barrier. Quiet ≠ invalid/green.
 
-static void ac3578_1_rebind_reject_counter_stamper_unbound() {
+static void case1_rebind_reject_counter_stamper_unbound() {
     std::println("\n--- #3578 AC1: rebind reject → counter + stamper_bound==0 ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -1147,7 +1149,7 @@ static void ac3578_1_rebind_reject_counter_stamper_unbound() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3578_2_last0_green_quiet_unknown() {
+static void case2_last0_green_quiet_unknown() {
     std::println("\n--- #3578 AC2: last==0-green → Quiet=unknown; depth==0 warm eval lives ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -1173,7 +1175,7 @@ static void ac3578_2_last0_green_quiet_unknown() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3578_3_void_call_sites_observability_cite() {
+static void case3_void_call_sites_observability_cite() {
     std::println("\n--- #3578 AC3: four (void) call sites cite observability contract ---");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -1183,14 +1185,14 @@ static void ac3578_3_void_call_sites_observability_cite() {
           "3578 AC3: GC still (void)-discards rebind");
     CHECK(gc.find("not an") != std::string::npos && gc.find("commit-barrier") != std::string::npos,
           "3578 AC3: GC notes not an immediate commit-barrier");
-    std::size_t n3578 = 0;
+    std::size_t remount_slot_count = 0;
     for (std::size_t p = 0; (p = rt.find("Issue #3578", p)) != std::string::npos; p += 11)
-        ++n3578;
-    CHECK(n3578 >= 3, "3578 AC3: three jit-runtime remount sites cite #3578");
+        ++remount_slot_count;
+    CHECK(remount_slot_count >= 3, "3578 AC3: three jit-runtime remount sites cite #3578");
     CHECK(rt.find("Quiet=unknown") != std::string::npos, "3578 AC3: Quiet=unknown on remount path");
 }
 
-static void ac3578_4_linter_not_regressed() {
+static void case4_linter_not_regressed() {
     std::println("\n--- #3578 AC4: #3448 remount/quiet linter does not regress ---");
     const auto lint = read_file("scripts/coverage/modules/linear_zero_root_green_face_drop.py");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
@@ -1217,7 +1219,7 @@ static void ac3578_4_linter_not_regressed() {
 // (silent linear_fast_path_ok). Fix: share
 // strip_green_face_on_remount_last_zero at both densify call sites
 // (production/Full gated; Quiet outcome, no process-global Reject).
-static void ac3612_1_densify_pairing_fail_strips() {
+static void case1_densify_pairing_fail_strips() {
     std::println("\n--- #3612 AC1: densify pairing fail strips green face ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -1243,7 +1245,7 @@ static void ac3612_1_densify_pairing_fail_strips() {
     apply_dev_audit_defaults();
 }
 
-static void ac3612_2_soft_pairing_fail_no_strip() {
+static void case2_soft_pairing_fail_no_strip() {
     std::println("\n--- #3612 AC2: Soft pairing fail keeps face green, zero extra stores ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -1262,7 +1264,7 @@ static void ac3612_2_soft_pairing_fail_no_strip() {
           "3612 AC2: zero extra stores beyond current notes (AC3)");
 }
 
-static void ac3612_3_success_no_strip() {
+static void case3_success_no_strip() {
     std::println("\n--- #3612 AC3: successful pairing does not strip ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -1281,7 +1283,7 @@ static void ac3612_3_success_no_strip() {
     apply_dev_audit_defaults();
 }
 
-static void ac3612_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3612 AC4: source-cite both sites + linter + no invent ---");
     const auto env = read_file("src/compiler/evaluator_env.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1301,9 +1303,9 @@ static void ac3612_4_source_and_linter() {
     CHECK(mb.find("Issue #3612: pin-contract fail forces") < pos_soft,
           "3612 AC4: strip sites precede the Soft vacuous branch");
     // JIT #3548 ACs unchanged (issue AC2 regression guard).
-    CHECK(t.find("ac3548_1_tick_last0_strips_stamper") != std::string::npos,
+    CHECK(t.find("case1_tick_last0_strips_stamper") != std::string::npos,
           "3612 AC4: #3548 JIT tick AC retained");
-    CHECK(t.find("ac3548_4_soft_observe_only") != std::string::npos,
+    CHECK(t.find("case4_soft_observe_only") != std::string::npos,
           "3612 AC4: #3548 Soft AC retained");
     // Linter wired.
     CHECK(build.find("check_domain_gc") != std::string::npos, "3612 AC4: build.py wires linter");
@@ -1321,7 +1323,7 @@ static void ac3612_4_source_and_linter() {
 }
 
 // ── Issue #3785: sync covered remount honors residual storm gate ──
-static void ac3785_1_sync_remount_storm_gate() {
+static void case1_sync_remount_storm_gate() {
     std::println("\n--- #3785 AC1: sync covered remount storm/throttle gate ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3785") != std::string::npos, "ac3785_1: cites #3785");
@@ -1341,7 +1343,7 @@ static void ac3785_1_sync_remount_storm_gate() {
           "ac3785_1: storm gate before table lock");
 }
 
-static void ac3785_2_residual_predicates_shared() {
+static void case2_residual_predicates_shared() {
     std::println("\n--- #3785 AC2: same predicates as residual remount tick ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("aura_residual_live_closure_remount_tick") != std::string::npos,
@@ -1351,7 +1353,7 @@ static void ac3785_2_residual_predicates_shared() {
     CHECK(win.find("g_residual_force_skip") != std::string::npos, "ac3785_2: force-skip shared");
 }
 
-static void ac3785_3_shape_only_decoupled() {
+static void case3_shape_only_decoupled() {
     std::println("\n--- #3785 AC3/AC4: Shape-only storm remains decoupled ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("storm >= 2") != std::string::npos, "ac3785_3: Shape-only not gated");
@@ -1359,7 +1361,7 @@ static void ac3785_3_shape_only_decoupled() {
 }
 
 // ── Issue #3812: Soft Global × critical bypass remount gate ──
-static void ac3812_1_registry_storm_conjunct() {
+static void case1_registry_storm_conjunct() {
     std::println("\n--- #3812 AC1: registry Soft Global storm conjunct ---");
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(reg.find("Issue #3812") != std::string::npos, "ac3812_1: cites #3812");
@@ -1373,7 +1375,7 @@ static void ac3812_1_registry_storm_conjunct() {
     CHECK(gate != std::string::npos && gate < call, "ac3812_1: storm gate before remount call");
 }
 
-static void ac3812_2_hard_ceiling_and_critical_default_deny() {
+static void case2_hard_ceiling_and_critical_default_deny() {
     std::println("\n--- #3812 AC2: hard ceiling + critical default deny ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto fn = rt.find("aura_sync_remount_covered_named_live_closures");
@@ -1396,7 +1398,7 @@ static void ac3812_2_hard_ceiling_and_critical_default_deny() {
           "ac3812_2: full FIFO refuse under soft Global allow");
 }
 
-static void ac3812_3_shape_only_passthrough() {
+static void case3_shape_only_passthrough() {
     std::println("\n--- #3812 AC3: Shape-only reemit/remount pass-through ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("Shape-only storms therefore pass") != std::string::npos ||
@@ -1408,7 +1410,7 @@ static void ac3812_3_shape_only_passthrough() {
     CHECK(rt.find("test_issue_3812.cpp") == std::string::npos, "ac3812_3: no invent");
 }
 
-static void ac3887_call_time_dual_fresh_covers_post_steal_defuse() {
+static void call_time_dual_fresh_covers_post_steal_defuse() {
     std::println("\n--- #3887 AC1: call-time dual-fresh covers post-steal defuse bump ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto steal = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1437,7 +1439,7 @@ static void ac3887_call_time_dual_fresh_covers_post_steal_defuse() {
           "3887 AC: no docs/design/3887-*");
 }
 
-static void ac3812_4_soak_no_amplify() {
+static void case4_soak_no_amplify() {
     std::println("\n--- #3812 AC4: soft Global × critical does not amplify ---");
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1456,13 +1458,13 @@ static void ac3812_4_soak_no_amplify() {
 // that is not in object_remap fails remount. The next two calls stay off
 // native, and host_defuse is not published. A later successful remount
 // clears the belt. The explicit setter stays one-shot (#2128).
-static int g_ac4417_native_hits = 0;
-static std::int64_t ac4417_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    ++g_ac4417_native_hits;
+static int g_ac_native_hits = 0;
+static std::int64_t native_handle(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    ++g_ac_native_hits;
     return 4417;
 }
 
-static void ac4417_remount_fail_stays_off_native() {
+static void remount_fail_stays_off_native() {
     std::println("\n--- #4417: remount-fail MustDeopt stays across the consume ---");
     using namespace aura::compiler::typed_audit;
     struct Restore {
@@ -1499,8 +1501,8 @@ static void ac4417_remount_fail_stays_off_native() {
     const auto live_env = aura_get_aot_live_env_frame_version();
     const auto host_defuse = aura_get_aot_defuse_version();
 
-    g_ac4417_native_hits = 0;
-    aura_register_fn(/*func_id=*/441, ac4417_native, /*local_count=*/4, /*arg_count=*/0,
+    g_ac_native_hits = 0;
+    aura_register_fn(/*func_id=*/441, native_handle, /*local_count=*/4, /*arg_count=*/0,
                      /*env_count=*/0);
     const auto cid = aura_alloc_closure(/*func_id=*/441);
     CHECK(cid >= 0, "4417: alloc");
@@ -1531,10 +1533,10 @@ static void ac4417_remount_fail_stays_off_native() {
           "4417: frozen defuse is not rewritten on the fail path");
 
     CHECK(aura_closure_call(cid, nullptr, 0) == 0, "4417: first call stays off native");
-    CHECK(g_ac4417_native_hits == 0, "4417: first call does not enter the ScalarFn");
+    CHECK(g_ac_native_hits == 0, "4417: first call does not enter the ScalarFn");
     CHECK(aura_closure_get_must_deopt(cid) == 1, "4417: consume does not clear remount-fail");
     CHECK(aura_closure_call(cid, nullptr, 0) == 0, "4417: second call stays off native");
-    CHECK(g_ac4417_native_hits == 0, "4417: second call does not enter the ScalarFn");
+    CHECK(g_ac_native_hits == 0, "4417: second call does not enter the ScalarFn");
     CHECK(aura_closure_get_must_deopt(cid) == 1, "4417: belt still set after the second call");
 
     aura_closure_capture(cid, 0, 0);
@@ -1546,7 +1548,7 @@ static void ac4417_remount_fail_stays_off_native() {
     aura_closure_set_name(cid, "ac4417_heal");
     CHECK(aura_closure_call(cid, nullptr, 0) == 4417,
           "4417: success lets the next call enter native");
-    CHECK(g_ac4417_native_hits == 1, "4417: ScalarFn ran once after success");
+    CHECK(g_ac_native_hits == 1, "4417: ScalarFn ran once after success");
     aura_free_closure(cid);
 
     // host_defuse must not be stored when the closure's stamp was 0.
@@ -1620,18 +1622,18 @@ extern "C" void aura_register_fn_named(const char* name, std::int64_t func_id,
                                        std::int32_t local_count, std::int32_t arg_count,
                                        std::int32_t env_count);
 extern "C" void aura_note_jit_slot_installed_for_define(std::int64_t slot, const char* name);
-static int g_ac4418_victim_hits = 0;
-static int g_ac4418_def_hits = 0;
-static std::int64_t ac4418_victim_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    ++g_ac4418_victim_hits;
+static int g_ac_victim_hits = 0;
+static int g_ac_def_hits = 0;
+static std::int64_t victim_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    ++g_ac_victim_hits;
     return 441801;
 }
-static std::int64_t ac4418_def_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-    ++g_ac4418_def_hits;
+static std::int64_t def_native(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    ++g_ac_def_hits;
     return 441802;
 }
 
-static void ac4418_foreign_slot_stays_off_native() {
+static void foreign_slot_stays_off_native() {
     std::println("\n--- #4418: clobbered jit slot stays off native until retarget ---");
     using namespace aura::compiler::typed_audit;
     struct Restore {
@@ -1663,13 +1665,13 @@ static void ac4418_foreign_slot_stays_off_native() {
         aura_free_closure(once);
     }
 
-    g_ac4418_victim_hits = 0;
-    g_ac4418_def_hits = 0;
-    aura_register_fn(/*func_id=*/430, ac4418_victim_native, 0, 0, 0);
+    g_ac_victim_hits = 0;
+    g_ac_def_hits = 0;
+    aura_register_fn(/*func_id=*/430, victim_native, 0, 0, 0);
     const auto victim = aura_alloc_closure(/*func_id=*/430);
     CHECK(victim >= 0, "4418: victim alloc");
     aura_closure_set_must_deopt(victim, 0);
-    aura_register_fn_named("ac4418_other", 430, ac4418_def_native, 0, 0, 0);
+    aura_register_fn_named("ac4418_other", 430, def_native, 0, 0, 0);
     CHECK(aura_closure_get_must_deopt(victim) == 1, "4418: named install flags the other closure");
 
     aura_test_set_residual_remount_budget(1);
@@ -1679,34 +1681,34 @@ static void ac4418_foreign_slot_stays_off_native() {
     CHECK(aura_residual_remount_ok_total_v_read() > ok0, "4418: residual tick healed the victim");
     CHECK(aura_closure_get_must_deopt(victim) == 1, "4418: fresh remount does not clear the belt");
     CHECK(aura_closure_call(victim, nullptr, 0) == 0, "4418: first call stays off native");
-    CHECK(g_ac4418_victim_hits == 0, "4418: first call does not run the old body");
-    CHECK(g_ac4418_def_hits == 0, "4418: first call does not run the new body");
+    CHECK(g_ac_victim_hits == 0, "4418: first call does not run the old body");
+    CHECK(g_ac_def_hits == 0, "4418: first call does not run the new body");
     CHECK(aura_closure_get_must_deopt(victim) == 1, "4418: consume does not clear the belt");
     CHECK(aura_closure_call(victim, nullptr, 0) == 0, "4418: second call stays off native");
-    CHECK(g_ac4418_victim_hits == 0, "4418: second call does not run the old body");
-    CHECK(g_ac4418_def_hits == 0, "4418: second call does not run the new body");
+    CHECK(g_ac_victim_hits == 0, "4418: second call does not run the old body");
+    CHECK(g_ac_def_hits == 0, "4418: second call does not run the new body");
 
     aura_closure_set_must_deopt(victim, 0);
     CHECK(aura_closure_get_must_deopt(victim) == 0, "4418: setter can zero MustDeopt");
     CHECK(aura_closure_call(victim, nullptr, 0) == 0,
           "4418: setter does not open the clobbered slot");
-    CHECK(g_ac4418_def_hits == 0, "4418: setter path does not run the new body");
-    CHECK(g_ac4418_victim_hits == 0, "4418: setter path does not run the old body");
+    CHECK(g_ac_def_hits == 0, "4418: setter path does not run the new body");
+    CHECK(g_ac_victim_hits == 0, "4418: setter path does not run the old body");
 
     const auto owner = aura_alloc_closure(/*func_id=*/430);
     CHECK(owner >= 0, "4418: owner alloc");
     aura_closure_set_name(owner, "ac4418_other");
     aura_closure_set_must_deopt(owner, 0);
-    aura_register_fn_named("ac4418_other", 430, ac4418_def_native, 0, 0, 0);
+    aura_register_fn_named("ac4418_other", 430, def_native, 0, 0, 0);
     CHECK(aura_closure_get_must_deopt(owner) == 0, "4418: same-name owner is not flagged");
     CHECK(aura_closure_get_must_deopt(victim) == 1, "4418: victim stays flagged");
     CHECK(aura_closure_call(victim, nullptr, 0) == 0, "4418: victim still stays off native");
-    CHECK(g_ac4418_def_hits == 0, "4418: victim still does not run the new body");
+    CHECK(g_ac_def_hits == 0, "4418: victim still does not run the new body");
     CHECK(aura_closure_call(owner, nullptr, 0) == 441802, "4418: owner runs the installed body");
-    CHECK(g_ac4418_def_hits == 1, "4418: owner call entered the new ScalarFn");
-    CHECK(g_ac4418_victim_hits == 0, "4418: owner call did not enter the old ScalarFn");
+    CHECK(g_ac_def_hits == 1, "4418: owner call entered the new ScalarFn");
+    CHECK(g_ac_victim_hits == 0, "4418: owner call did not enter the old ScalarFn");
 
-    aura_register_fn(/*func_id=*/431, ac4418_victim_native, 0, 0, 0);
+    aura_register_fn(/*func_id=*/431, victim_native, 0, 0, 0);
     const auto noted = aura_alloc_closure(/*func_id=*/431);
     CHECK(noted >= 0, "4418: direct-note alloc");
     aura_closure_set_must_deopt(noted, 0);
@@ -1728,9 +1730,9 @@ static void ac4418_foreign_slot_stays_off_native() {
     aura_residual_live_closure_remount_tick(1);
     CHECK(aura_residual_remount_ok_total_v_read() > ok1, "4418: direct-note residual walked");
     CHECK(aura_closure_get_must_deopt(noted) == 1, "4418: direct-note remount keeps MustDeopt");
-    const auto hits_before = g_ac4418_victim_hits;
+    const auto hits_before = g_ac_victim_hits;
     CHECK(aura_closure_call(noted, nullptr, 0) == 0, "4418: direct-note call stays off native");
-    CHECK(g_ac4418_victim_hits == hits_before, "4418: direct-note call does not run the slot");
+    CHECK(g_ac_victim_hits == hits_before, "4418: direct-note call does not run the slot");
 
     aura_free_closure(victim);
     aura_free_closure(owner);
@@ -1792,7 +1794,7 @@ static void ac4418_foreign_slot_stays_off_native() {
 }
 
 // Issue #4246: production bare remount wraps remount_or_force_deopt.
-static void ac4246_bare_remount_production_wraps() {
+static void bare_remount_production_wraps() {
     std::println("\n--- #4246 AC: production bare remount → MustDeopt path ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #4246") != std::string::npos, "4246: runtime cites #4246");
@@ -1811,59 +1813,59 @@ int run_test_remount_force_deopt() {
     ac3_empty_densify_zero_cost();
     ac4_source_cite();
     ac5_stress();
-    ac2894_defuse_and_unchanged_on_success();
-    ac3504_env_gen_leave_native();
-    ac3548_1_tick_last0_strips_stamper();
-    ac3548_2_drain_last0_strips();
-    ac3548_3_budget_zero_no_strip();
-    ac3548_4_soft_observe_only();
-    ac3548_5_source_cite_no_invent();
+    defuse_and_unchanged_on_success();
+    env_gen_leave_native();
+    case1_tick_last0_strips_stamper();
+    case2_drain_last0_strips();
+    case3_budget_zero_no_strip();
+    case4_soft_observe_only();
+    case5_source_cite_no_invent();
     std::println("\n=== Issue #4029: storm budget_skip strips remount last-zero green ===");
-    ac4029_1_storm_budget_skip_strips_green();
-    ac4029_2_soft_storm_no_strip();
-    ac4029_3_source_cite_no_invent();
-    ac3578_1_rebind_reject_counter_stamper_unbound();
-    ac3789_1_snapshot_deny_not_quiet_as_ok();
-    ac3789_2_soft_observe();
-    ac3789_3_source_cite_no_invent();
-    ac4011_1_live_policy_denies_after_strip();
-    ac4011_2_green_rebind_clears();
-    ac4011_3_soft_observe();
-    ac4011_4_source_cite_no_invent();
+    case1_storm_budget_skip_strips_green();
+    case2_soft_storm_no_strip();
+    case3_source_cite_no_invent();
+    case1_rebind_reject_counter_stamper_unbound();
+    case1_snapshot_deny_not_quiet_as_ok();
+    case2_soft_observe();
+    snapshot_deny_not_case3_source_cite_no_invent();
+    case1_live_policy_denies_after_strip();
+    case2_green_rebind_clears();
+    case3_soft_observe();
+    case4_source_cite_no_invent();
     std::println("\n=== Issue #4080: last==0 rebind arms remount-last-zero live deny ===");
-    ac4080_1_last0_rebind_live_health_denies();
-    ac4080_2_hygiene_save_keeps_elision_false();
-    ac4080_3_soft_no_latch();
-    ac4080_4_source_cite();
+    case1_last0_rebind_live_health_denies();
+    case2_hygiene_save_keeps_elision_false();
+    case3_soft_no_latch();
+    last0_rebind_live_case4_source_cite();
     std::println("\n=== Issue #4081: hygiene save must not retire remount-last-zero ===");
-    ac4081_1_hygiene_save_leaves_latch();
-    ac4081_2_persist_commit_retires();
-    ac4081_3_soft_never_sets_latch();
-    ac4081_4_source_cite();
-    ac3578_2_last0_green_quiet_unknown();
-    ac3578_3_void_call_sites_observability_cite();
-    ac3578_4_linter_not_regressed();
-    ac3612_1_densify_pairing_fail_strips();
-    ac3612_2_soft_pairing_fail_no_strip();
-    ac3612_3_success_no_strip();
-    ac3612_4_source_and_linter();
+    case1_hygiene_save_leaves_latch();
+    case2_persist_commit_retires();
+    case3_soft_never_sets_latch();
+    case4_source_cite();
+    case2_last0_green_quiet_unknown();
+    case3_void_call_sites_observability_cite();
+    case4_linter_not_regressed();
+    case1_densify_pairing_fail_strips();
+    case2_soft_pairing_fail_no_strip();
+    case3_success_no_strip();
+    case4_source_and_linter();
     std::println("\n=== Issue #3785: sync covered remount storm gate ===");
-    ac3785_1_sync_remount_storm_gate();
-    ac3785_2_residual_predicates_shared();
-    ac3785_3_shape_only_decoupled();
+    case1_sync_remount_storm_gate();
+    case2_residual_predicates_shared();
+    case3_shape_only_decoupled();
     std::println("\n=== Issue #3812: Soft Global critical-bypass remount gate ===");
-    ac3812_1_registry_storm_conjunct();
-    ac3812_2_hard_ceiling_and_critical_default_deny();
-    ac3812_3_shape_only_passthrough();
-    ac3812_4_soak_no_amplify();
+    case1_registry_storm_conjunct();
+    case2_hard_ceiling_and_critical_default_deny();
+    case3_shape_only_passthrough();
+    case4_soak_no_amplify();
     std::println("\n=== Issue #3887: steal-mid AOT revalidate deferred; call-time dual-fresh ===");
-    ac3887_call_time_dual_fresh_covers_post_steal_defuse();
+    call_time_dual_fresh_covers_post_steal_defuse();
     std::println("\n=== Issue #4246: bare remount production MustDeopt wrap ===");
-    ac4246_bare_remount_production_wraps();
+    bare_remount_production_wraps();
     std::println("\n=== Issue #4417: remount-fail MustDeopt stays off native ===");
-    ac4417_remount_fail_stays_off_native();
+    remount_fail_stays_off_native();
     std::println("\n=== Issue #4418: clobbered jit slot stays off native ===");
-    ac4418_foreign_slot_stays_off_native();
+    foreign_slot_stays_off_native();
     if (g_failed)
         return 1;
     std::println(

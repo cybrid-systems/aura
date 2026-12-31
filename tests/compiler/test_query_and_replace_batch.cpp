@@ -74,7 +74,7 @@ static std::uint64_t load_u64(std::atomic<std::uint64_t>& a) {
 
 // Hash-ref helper: read a key from the query:query-and-replace-batch-stats
 // hash surface. Returns -1 if the key is missing or not an int.
-static std::int64_t href2527(CompilerService& cs, std::string_view key) {
+static std::int64_t hash_ref_count(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:query-and-replace-batch-stats\") \"{}\") ", key));
     if (!r || !is_int(*r))
@@ -88,7 +88,7 @@ static auto Ev = [](CompilerService& cs, std::string_view code) {
 };
 
 // AC1: single Guard + atomic-batch wrapping. Failure rolls back fully.
-static void ac2527_1_no_match_returns_success() {
+static void case1_no_match_returns_success() {
     aura::compiler::reset_tree_walker_fallback_policy_for_test();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -133,7 +133,7 @@ static void ac2527_1_no_match_returns_success() {
 
 // AC1: AC1 also covers single-Guard path. We verify the size counter is
 // bumped exactly once per call (delta = 1).
-static void ac2527_1_size_counter_bumps() {
+static void case1_size_counter_bumps() {
     CompilerService cs;
     if (!Ev(cs, "(define x 1)").has_value() || !cs.eval("(eval-current)").has_value()) {
         ++g_failed;
@@ -161,7 +161,7 @@ static void ac2527_1_size_counter_bumps() {
 
 // AC2: multi-ref case (N≥10) runs under single Guard + single atomic batch.
 // We verify the hygiene-preserved counter is bumped correctly per match.
-static void ac2527_2_basic_success_path() {
+static void case2_basic_success_path() {
     CompilerService cs;
     if (!Ev(cs, "(define a 1) (define b 2) (define c 3) "
                 "(define d 4) (define e 5) (define f 6) "
@@ -189,7 +189,7 @@ static void ac2527_2_basic_success_path() {
 }
 
 // AC3: bad-arg on empty args.
-static void ac2527_3_bad_arg_empty() {
+static void case3_bad_arg_empty() {
     CompilerService cs;
     if (!Ev(cs, "(define x 1)").has_value() || !cs.eval("(eval-current)").has_value()) {
         ++g_failed;
@@ -204,7 +204,7 @@ static void ac2527_3_bad_arg_empty() {
 }
 
 // AC3: bad-arg on !is_string(template).
-static void ac2527_4_bad_arg_template_not_string() {
+static void case4_bad_arg_template_not_string() {
     CompilerService cs;
     if (!Ev(cs, "(define x 1)").has_value() || !cs.eval("(eval-current)").has_value()) {
         ++g_failed;
@@ -220,7 +220,7 @@ static void ac2527_4_bad_arg_template_not_string() {
 }
 
 // AC4: bad-arg on bad :hygiene-keep mode.
-static void ac2527_5_bad_hygiene_mode() {
+static void case5_bad_hygiene_mode() {
     CompilerService cs;
     if (!Ev(cs, "(define x 1)").has_value() || !cs.eval("(eval-current)").has_value()) {
         ++g_failed;
@@ -238,7 +238,7 @@ static void ac2527_5_bad_hygiene_mode() {
 
 // AC5: source-cite — verify the 3 new atomic counters are present in the
 // metrics struct (compile-time guarantee from the include).
-static void ac2527_6_three_counters_present() {
+static void case6_three_counters_present() {
     CompilerMetrics m;
     (void)load_u64(m.query_replace_batch_size);
     (void)load_u64(m.query_replace_batch_partial_fail_total);
@@ -248,7 +248,7 @@ static void ac2527_6_three_counters_present() {
 
 // AC5: query surface keys — schema-2527 / issue-2527 / 3 counter keys
 // + wired key all surface via query:query-and-replace-batch-stats.
-static void ac2527_7_query_surface_keys() {
+static void case7_query_surface_keys() {
     CompilerService cs;
     if (!Ev(cs, "(define x 1)").has_value() || !cs.eval("(eval-current)").has_value()) {
         CHECK(false, "AC7: set-code/eval");
@@ -271,7 +271,7 @@ static void ac2527_7_query_surface_keys() {
 // AC7: docs / Agent contract — the new primitive is the preferred
 // multi-round edit primitive. Verify the source doc-comment is present
 // in the production file by reading the source file directly.
-static void ac2527_8_source_doc_comment() {
+static void case8_source_doc_comment() {
     std::ifstream in(src_path("src/compiler/evaluator_primitives_mutate.cpp"));
     if (!in) {
         ++g_failed;
@@ -290,7 +290,7 @@ static void ac2527_8_source_doc_comment() {
 }
 
 // Issue #3509: batch default-denies MacroIntroduced (source-cite + helper).
-static void ac3509_batch_hygiene_gate_source() {
+static void batch_hygiene_gate_source() {
     std::ifstream in(src_path("src/compiler/evaluator_primitives_mutate.cpp"));
     if (!in) {
         ++g_failed;
@@ -316,7 +316,7 @@ static void ac3509_batch_hygiene_gate_source() {
 // after the abort, and the boundary's dual-topology restore happens to reclaim
 // them; put the batch and the follow-up query in ONE top-level (begin ...) and
 // the orphans are live and servable while the boundary is still open.
-static void ac4926_1_batch_abort_frees_parse_orphans() {
+static void case1_batch_abort_frees_parse_orphans() {
     std::println("\n--- #4926 AC1: batch abort frees template parse orphans ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -362,17 +362,17 @@ int run_test_query_and_replace_batch() {
     std::print("=== Issue #2527: mutate:query-and-replace-batch ===\n");
     aura::compiler::reset_tree_walker_fallback_policy_for_test();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
-    ac2527_1_no_match_returns_success();
-    ac2527_1_size_counter_bumps();
-    ac2527_2_basic_success_path();
-    ac2527_3_bad_arg_empty();
-    ac2527_4_bad_arg_template_not_string();
-    ac2527_5_bad_hygiene_mode();
-    ac2527_6_three_counters_present();
-    ac2527_7_query_surface_keys();
-    ac2527_8_source_doc_comment();
-    ac3509_batch_hygiene_gate_source();
-    ac4926_1_batch_abort_frees_parse_orphans();
+    case1_no_match_returns_success();
+    case1_size_counter_bumps();
+    case2_basic_success_path();
+    case3_bad_arg_empty();
+    case4_bad_arg_template_not_string();
+    case5_bad_hygiene_mode();
+    case6_three_counters_present();
+    case7_query_surface_keys();
+    case8_source_doc_comment();
+    batch_hygiene_gate_source();
+    case1_batch_abort_frees_parse_orphans();
     std::print("=== Total: {} passed, {} failed ===\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

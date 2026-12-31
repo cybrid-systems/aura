@@ -59,30 +59,30 @@ def main() -> int:
     must("Issue #3253", "AC1 cite", impl)
     must("try_instance_repair_before_full", "AC1 repair", impl)
     must("handoff_locality_residual_to_pending", "AC1 merge", impl)
-    must("ac3253_1_production_repair_solved_injected_dirty_rejects", "AC1 test", t)
+    must("case1_production_repair_solved_injected_dirty_rejects", "AC1 test", t)
 
     must("force_reason=*/16", "AC2 stamp", mb)
     must("dirty_count_ == 0", "AC2 drain dirty", impl)
     must("pending_full_solve_residual", "AC2 face", aud)
-    must("ac3253_2_stamp_gate_dirty_residual", "AC2 test", t)
+    must("case2_stamp_gate_dirty_residual", "AC2 test", t)
 
     must("Constraint::INSTANCE", "AC3 INSTANCE", impl)
     must("Constraint::SUBTYPE", "AC3 SUBTYPE", impl)
     must("drop_var_to_constraints_entry_for_test", "AC3 hook", ixx)
-    must("ac3253_3_densify_remount_reindex", "AC3 test", t)
+    must("case3_densify_remount_reindex", "AC3 test", t)
 
     must("AC4: zero cost", "AC4", impl)
-    must("ac3253_4_soft_zero_extra", "AC4 test", t)
+    must("case4_soft_zero_extra", "AC4 test", t)
 
     must("ir_typed_entry_commit_readiness_ok", "AC5 ir", aud)
     must("linear_move_drop_elision_ok", "AC5 linear", aud)
-    must("ac3253_5_ir_jit_commit_readiness", "AC5 test", t)
+    must("case5_ir_jit_commit_readiness", "AC5 test", t)
 
     must_key("schema-pending-full-solve-residual-wired-compat", "AC6 schema", q)
     must_key("repair-solved-residual-wired", "AC6 wired", q)
     must_key("schema-pending-full-solve-residual", "AC6 3031", q)
     must("check_domain_gc", "AC6 build", wired_text)
-    must("ac3253_6_source_and_linter", "AC6 test", t)
+    must("ProdScope_case6_source_and_linter", "AC6 test", t)
     if (ROOT / "tests" / "compiler" / "test_issue_3253.cpp").is_file():
         fails.append("AC6: test_issue_3253.cpp present (forbidden #81967)")
     if _read("docs/design/3253-repair-solved-residual.md"):

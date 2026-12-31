@@ -89,7 +89,7 @@ static SolveResult solve_delta_with(ConstraintSystem& cs, Constraint c) {
 
 // ── #798 ACs ──
 
-static void ac798_1_schema() {
+static void case1_schema() {
     std::println("\n--- AC1: query:type-incremental-fidelity-stats (schema 798) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:type-incremental-fidelity-stats\")");
@@ -102,7 +102,7 @@ static void ac798_1_schema() {
     CHECK(blame_chain(cs) >= 0, "blame-chain-length non-negative");
 }
 
-static void ac798_2_cross_delta_blame() {
+static void case2_cross_delta_blame() {
     std::println("\n--- AC2: cross-delta-blame-complete bumps on direct path ---");
     CompilerService cs;
     const auto b0 = cross_delta_blame(cs);
@@ -110,7 +110,7 @@ static void ac798_2_cross_delta_blame() {
     CHECK(cross_delta_blame(cs) == b0 + 2, "cross-delta-blame-complete bumps by 2");
 }
 
-static void ac798_3_reverify_truncated() {
+static void case3_reverify_truncated() {
     std::println("\n--- AC3: reverify-truncated-under-guard bumps on direct path ---");
     CompilerService cs;
     const auto r0 = reverify_truncated(cs);
@@ -118,7 +118,7 @@ static void ac798_3_reverify_truncated() {
     CHECK(reverify_truncated(cs) == r0 + 1, "reverify-truncated-under-guard bumps by 1");
 }
 
-static void ac798_4_epoch_sync() {
+static void case4_epoch_sync() {
     std::println("\n--- AC4: epoch-sync-hits bumps on direct path ---");
     CompilerService cs;
     const auto e0 = epoch_sync(cs);
@@ -126,7 +126,7 @@ static void ac798_4_epoch_sync() {
     CHECK(epoch_sync(cs) == e0 + 2, "epoch-sync-hits bumps by 2");
 }
 
-static void ac798_5_blame_chain() {
+static void case5_blame_chain() {
     std::println("\n--- AC5: blame-chain-length bumps on direct path ---");
     CompilerService cs;
     const auto c0 = blame_chain(cs);
@@ -134,7 +134,7 @@ static void ac798_5_blame_chain() {
     CHECK(blame_chain(cs) == c0 + 3, "blame-chain-length bumps by 3");
 }
 
-static void ac798_6_production() {
+static void case6_production() {
     std::println("\n--- AC6: ConstraintSystem cross-delta blame + Guard epoch sync ---");
     CompilerService cs;
     TypeRegistry reg;
@@ -168,7 +168,7 @@ static void ac798_6_production() {
           "epoch_sync_hits bumped under MutationBoundaryGuard");
 }
 
-static void ac798_7_monotonic() {
+static void case7_monotonic() {
     std::println("\n--- AC7: aggregate counters monotonic after bump matrix ---");
     CompilerService cs;
     const auto agg7a =
@@ -182,7 +182,7 @@ static void ac798_7_monotonic() {
     CHECK(agg7b >= agg7a + 4, "aggregate fidelity counters monotonic");
 }
 
-static void ac798_8_regression() {
+static void case8_regression() {
     std::println("\n--- AC8: query regression ---");
     CompilerService cs;
     auto inc608 = cs.eval("(engine:metrics \"query:type-incremental-stats\")");
@@ -193,7 +193,7 @@ static void ac798_8_regression() {
 
 // ── #1923 ACs ──
 
-static void ac1923_1_source() {
+static void case1_source() {
     std::println("\n--- AC9: #1923 partial memo + leaf locality wiring ---");
     std::string impl, ixx;
     for (const char* p :
@@ -221,7 +221,7 @@ static void ac1923_1_source() {
           "targeted counter");
 }
 
-static void ac1923_2_schema() {
+static void case2_schema() {
     std::println("\n--- AC10: query:type-incremental-fidelity-stats "
                  "schema-memo-hit-rate-target-bp-compat ---");
     CompilerService cs;
@@ -253,7 +253,7 @@ static void ac1923_2_schema() {
           "targeted");
 }
 
-static void ac1923_3_stress() {
+static void case3_stress() {
     std::println("\n--- AC11: multi-round nested mutate stress ---");
     CompilerService cs;
     static constexpr const char* kNestedCode = R"AURA(
@@ -306,7 +306,7 @@ static void ac1923_3_stress() {
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");
 }
 
-static void ac1923_4_ratio_gate() {
+static void case4_ratio_gate() {
     std::println("\n--- AC12: recheck ratio target surface ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (p x) (+ x 1)) (define (q y) (* y 2)) "
@@ -327,7 +327,7 @@ static void ac1923_4_ratio_gate() {
         CHECK(ratio < 5000, std::format("ratio {} < 50% (no full cascade)", ratio));
 }
 
-static void ac1923_5_memo() {
+static void case5_memo() {
     std::println("\n--- AC13: predicate memo metrics ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (t x) (if (number? x) (+ x 1) 0))\")").has_value(),
@@ -347,7 +347,7 @@ static void ac1923_5_memo() {
           "targeted invalidations");
 }
 
-static void ac1923_6_solve_delta() {
+static void case6_solve_delta() {
     std::println("\n--- AC14: solve-delta locality metrics ---");
     CompilerService cs;
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "solve-delta-locality-hits") >= 0,
@@ -359,7 +359,7 @@ static void ac1923_6_solve_delta() {
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "let-poly-wired") == 1, "let-poly");
 }
 
-static void ac1923_7_lineage() {
+static void case7_lineage() {
     std::println("\n--- AC15: #1617 lineage ---");
     CompilerService cs;
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema") == 1617, "schema 1617");
@@ -370,7 +370,7 @@ static void ac1923_7_lineage() {
           "let-poly dirty");
 }
 
-static void ac1923_8_no_crash() {
+static void case8_no_crash() {
     std::println("\n--- AC16: typecheck path under stress ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (u x) x)\")").has_value(), "set-code");
@@ -386,7 +386,7 @@ static void ac1923_8_no_crash() {
           "schema ok");
 }
 
-static void ac2993_metrics_tier() {
+static void metrics_tier() {
     std::println("\n--- #2993: typecheck metrics tier ---");
     CompilerService cs;
     CHECK(href(cs, "query:type-incremental-fidelity-stats", "schema-marker-compat-q") == 2993,
@@ -408,23 +408,23 @@ static void ac2993_metrics_tier() {
 #ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     std::println("=== typechecker_incremental pair: #798 + #1923 ===\n");
-    ac798_1_schema();
-    ac798_2_cross_delta_blame();
-    ac798_3_reverify_truncated();
-    ac798_4_epoch_sync();
-    ac798_5_blame_chain();
-    ac798_6_production();
-    ac798_7_monotonic();
-    ac798_8_regression();
-    ac1923_1_source();
-    ac1923_2_schema();
-    ac1923_3_stress();
-    ac1923_4_ratio_gate();
-    ac1923_5_memo();
-    ac1923_6_solve_delta();
-    ac1923_7_lineage();
-    ac1923_8_no_crash();
-    ac2993_metrics_tier();
+    case1_schema();
+    case2_cross_delta_blame();
+    case3_reverify_truncated();
+    case4_epoch_sync();
+    case5_blame_chain();
+    case6_production();
+    case7_monotonic();
+    case8_regression();
+    case1_source();
+    case2_schema();
+    case3_stress();
+    case4_ratio_gate();
+    case5_memo();
+    case6_solve_delta();
+    case7_lineage();
+    case8_no_crash();
+    metrics_tier();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

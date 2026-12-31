@@ -212,7 +212,7 @@ static void ac6_7_no_invent_docs() {
 // Issue #3440: persist-reject under outermost && success must flip
 // success so the existing !success abort_restore SSOT runs. Do not
 // invent a second restore.
-static void ac3440_persist_reject_flips_success_into_abort_restore() {
+static void persist_reject_flips_success_into_abort_restore() {
     std::println("\n--- #3440 AC1: persist-reject notes restore + dtor flips success ---");
     const auto audit_h = read_file("src/compiler/typed_mutation_audit.h");
     const auto boundary_cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -342,7 +342,7 @@ int run_test_occurrence_abort_restore() {
     ac4_counters_and_helpers();
     ac5_no_second_model();
     ac6_7_no_invent_docs();
-    ac3440_persist_reject_flips_success_into_abort_restore();
+    persist_reject_flips_success_into_abort_restore();
 
     std::println("\n=== #3158 result: passed={} failed={} ===", aura::test::g_passed,
                  aura::test::g_failed);

@@ -78,8 +78,8 @@ def main() -> int:
     must("maybe_coverage_verify_min_dirty(ReemitReason::ResidualForceHeal)", "AC4 reuse heal", cpp)
     must("aura_production_defaults_active_probe() == 0", "AC2 Soft skip", cpp)
 
-    must("ac3248_1_fail", "AC1 fail-exit test", rec)
-    must("ac3248_2_soft", "AC2 Soft test", rec)
+    must("case1_fail_exits_auto_heal", "AC1 fail-exit test", rec)
+    must("case2_soft_fail_zero_extra", "AC2 Soft test", rec)
     must("does not double-heal", "AC1 cap", rec)
     must("Playbook stays observe-only", "AC3 playbook", bnd)
     must("check_domain_misc", "AC5 wiring", wired_text)

@@ -84,7 +84,7 @@ static bool setup_macro_ws(CompilerService& cs) {
 
 // ── #1609 ACs (function-style) ──
 
-static void ac1609_1_default_skip() {
+static void case1_default_skip() {
     std::println("\n--- AC7: default skips MacroIntroduced (#1609 AC1) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -97,7 +97,7 @@ static void ac1609_1_default_skip() {
     CHECK(cs.evaluator().get_macro_introduced_skipped_in_query() >= 0, "skip counter readable");
 }
 
-static void ac1609_2_hygiene_index() {
+static void case2_hygiene_index() {
     std::println("\n--- AC8: user-only tag_arity hygiene index (#1609 AC2) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -108,7 +108,7 @@ static void ac1609_2_hygiene_index() {
     CHECK(served1 >= served0, "hygiene index serve non-decreasing");
 }
 
-static void ac1609_3_authoritative_stats() {
+static void case3_authoritative_stats() {
     std::println("\n--- AC9: query:pattern-hygiene-stats schema 1609 (#1609 AC3) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -130,7 +130,7 @@ static void ac1609_3_authoritative_stats() {
     CHECK(mh && is_hash(*mh), "macro-hygiene-stats hash");
 }
 
-static void ac1609_4_mutate_requery() {
+static void case4_mutate_requery() {
     std::println("\n--- AC10: mutate + re-query hygiene holds (#1609 AC4) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -143,7 +143,7 @@ static void ac1609_4_mutate_requery() {
     CHECK(all >= after, "hygiene still holds after mutate");
 }
 
-static void ac1609_5_stress() {
+static void case5_stress() {
     std::println("\n--- AC11: 200× pattern under macro workspace (#1609 AC5) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -158,7 +158,7 @@ static void ac1609_5_stress() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval ok after stress");
 }
 
-static void ac1609_6_recursive_skips() {
+static void case6_recursive_skips() {
     std::println("\n--- AC12: recursive matcher skips readable (#1609 AC6) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -319,12 +319,12 @@ int main() {
     }
 
     // ── #1609 ACs (function-style) ──
-    ac1609_1_default_skip();
-    ac1609_2_hygiene_index();
-    ac1609_3_authoritative_stats();
-    ac1609_4_mutate_requery();
-    ac1609_5_stress();
-    ac1609_6_recursive_skips();
+    case1_default_skip();
+    case2_hygiene_index();
+    case3_authoritative_stats();
+    case4_mutate_requery();
+    case5_stress();
+    case6_recursive_skips();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

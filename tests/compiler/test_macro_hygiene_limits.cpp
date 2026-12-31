@@ -373,7 +373,7 @@ static void ac6_source_wiring() {
 
 // ── Issue #3029: stable Agent reason strings for ceiling / depth / pass ──
 
-static void ac3029_depth_reason() {
+static void depth_reason() {
     std::println("\n--- #3029 AC: depth-limit sets hygiene-depth-limit ---");
     reset_all();
     CHECK(set_hygiene_depth_cap(1), "cap=1");
@@ -394,7 +394,7 @@ static void ac3029_depth_reason() {
     reset_all();
 }
 
-static void ac3029_ceiling_reason() {
+static void ceiling_reason() {
     std::println("\n--- #3029 AC: gensym ceiling sets hygiene-gensym-ceiling ---");
     reset_all();
     aura_test_set_max_gensym_map_size_for_test(1);
@@ -413,7 +413,7 @@ static void ac3029_ceiling_reason() {
     aura_test_set_max_gensym_map_size_for_test(0);
 }
 
-static void ac3029_pass_reason() {
+static void pass_reason() {
     std::println("\n--- #3029 AC: pass-limit sets hygiene-pass-limit ---");
     reset_all();
     CHECK(set_hygiene_pass_cap(1), "pass cap=1");
@@ -530,7 +530,7 @@ static void fill_gensym_two_pass_macros(FlatAST& flat, StringPool& pool) {
     flat.root = flat.add_call(d1call, call_args);
 }
 
-static void ac3651_1_gensym_ceiling_restore() {
+static void case1_gensym_ceiling_restore() {
     std::println("\n--- #3651 AC1: gensym-ceiling after pass-0 splice restores ---");
     reset_all();
     grant_self_evo_production();
@@ -554,7 +554,7 @@ static void ac3651_1_gensym_ceiling_restore() {
     reset_all();
 }
 
-static void ac3651_2_deny_codes_widened_predicate() {
+static void case2_deny_codes_widened_predicate() {
     std::println("\n--- #3651 AC2: steal/cap codes covered by the widened guard ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     // The widened guard covers every inner deny code via the predicate
@@ -603,7 +603,7 @@ static void ac3651_2_deny_codes_widened_predicate() {
     reset_all();
 }
 
-static void ac3651_3_depth_pass_still_restore() {
+static void case3_depth_pass_still_restore() {
     std::println("\n--- #3651 AC3: depth-limit / pass-limit still restore (#3062 belt) ---");
     reset_all();
     grant_self_evo_production();
@@ -640,7 +640,7 @@ static void ac3651_3_depth_pass_still_restore() {
     reset_all();
 }
 
-static void ac3651_4_soft_half_write() {
+static void case4_soft_half_write() {
     std::println("\n--- #3651 AC4: Soft/Off keeps the historical half-write ---");
     reset_all();
     CHECK(set_hygiene_pass_cap(1), "3651 AC4 pass cap=1");
@@ -655,7 +655,7 @@ static void ac3651_4_soft_half_write() {
     reset_all();
 }
 
-static void ac3651_5_source_wiring() {
+static void case5_source_wiring() {
     std::println("\n--- #3651 AC5/AC6: source wiring + single-clone paths intact ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     CHECK(cpp.find("Issue #3651: the deny codes are wider than depth-limit") != std::string::npos,
@@ -685,7 +685,7 @@ static void ac3651_5_source_wiring() {
     reset_all();
 }
 
-static void ac3062_no_boundary_refuse_partial() {
+static void no_boundary_refuse_partial() {
     std::println("\n--- #3062 AC1: no-boundary production refuse half-expand ---");
     reset_all();
     grant_self_evo_production();
@@ -707,7 +707,7 @@ static void ac3062_no_boundary_refuse_partial() {
     reset_all();
 }
 
-static void ac3062_boundary_restore() {
+static void boundary_restore() {
     std::println("\n--- #3062 AC2: MutationBoundary restore to original_root ---");
     reset_all();
     grant_self_evo_production();
@@ -734,7 +734,7 @@ static void ac3062_boundary_restore() {
     reset_all();
 }
 
-static void ac3062_soft_off_half_expand() {
+static void soft_off_half_expand() {
     std::println("\n--- #3062 AC3: Soft/Off still half-expands (zero-cost) ---");
     reset_all();
     CHECK(set_hygiene_pass_cap(1), "3062 AC3 pass cap=1");
@@ -750,7 +750,7 @@ static void ac3062_soft_off_half_expand() {
     reset_all();
 }
 
-static void ac3062_source_wiring() {
+static void boundary_restore_source_wiring() {
     std::println("\n--- #3062 AC4: source wiring + counters remain accurate ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     const auto fib = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -769,7 +769,7 @@ static void ac3062_source_wiring() {
     reset_all();
 }
 
-static void ac3470_inner_unwrap_depth_source() {
+static void inner_unwrap_depth_source() {
     std::println("\n--- #3470: inner unwrap depth-limit source ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     auto pos = cpp.find("aura::ast::NodeId expand_inner_macros");
@@ -786,7 +786,7 @@ static void ac3470_inner_unwrap_depth_source() {
     reset_all();
 }
 
-static void ac3508_expand_all_splices_non_root() {
+static void expand_all_splices_non_root() {
     std::println("\n--- #3508: macro_expand_all splices non-root Calls ---");
     reset_all();
     StringPool pool;
@@ -845,7 +845,7 @@ static void ac3508_expand_all_splices_non_root() {
     reset_all();
 }
 
-static void ac3029_query_and_linter() {
+static void query_and_linter() {
     std::println("\n--- #3029 AC: query keys + linter ---");
     CompilerService cs;
     CHECK(href(cs, "query:macro-hygiene-stats", "schema-hygiene-limit-reason-wired-compat") == 3029,
@@ -879,7 +879,7 @@ static bool ring_has_reason_b(std::string_view needle) {
     return false;
 }
 
-static void ac3543_four_fail_modes_emit_se() {
+static void four_fail_modes_emit_se() {
     std::println("\n--- #3543 AC1: Restricted emit SE for 4 hygiene fail modes ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     reset_all();
@@ -903,7 +903,7 @@ static void ac3543_four_fail_modes_emit_se() {
     reset_all();
 }
 
-static void ac3543_depth_clone_emits() {
+static void depth_clone_emits() {
     std::println("\n--- #3543 AC2: Restricted depth-limit clone emits hygiene-depth-limit ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     reset_all();
@@ -934,7 +934,7 @@ static void ac3543_depth_clone_emits() {
     reset_all();
 }
 
-static void ac3543_soft_no_se() {
+static void soft_no_se() {
     std::println("\n--- #3543 AC3: Soft/Off fail stamps reason, no SE ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     reset_all();
@@ -950,12 +950,12 @@ static void ac3543_soft_no_se() {
     reset_all();
 }
 
-static void ac3543_soft_no_abort() {
+static void soft_no_abort() {
     std::println("\n--- #3543 AC4: fail path returns (no abort) ---");
     CHECK(true, "3543 AC4: AC1/AC2 returned");
 }
 
-static void ac3543_source_query() {
+static void source_query() {
     std::println("\n--- #3543 AC5: source-cite + schema-hygiene-limit-reason-wired-compat-b ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     const auto ixx = read_file("src/compiler/macro_expansion.ixx");
@@ -988,7 +988,7 @@ static void ac3543_source_query() {
 }
 
 // ── Issue #3735: hygiene SE must not invent mid=1 after join refuse-0 ──
-static void ac3735_hygiene_se_keeps_join_mid() {
+static void hygiene_se_keeps_join_mid() {
     std::println("\n--- #3735 AC1: Restricted+Full no-boundary hygiene SE at mid=0 ---");
     using aura::core::security_event::g_security_event_ring;
     using aura::core::security_event::kSecurityEventRingSize;
@@ -1079,7 +1079,7 @@ static void ac3735_hygiene_se_keeps_join_mid() {
     reset_all();
 }
 
-static void ac3735_soft_and_source() {
+static void soft_and_source() {
     std::println("\n--- #3735 AC4: Soft/Off no hygiene SE; no invent ---");
     using aura::core::security_event::reset_security_event_ring_for_test;
     reset_all();
@@ -1103,7 +1103,7 @@ static void ac3735_soft_and_source() {
 
 // ── Issue #3608: no-Evaluator production expand rollback (truncate brick) ──
 
-static void ac3608_1_depth_no_evaluator_size_unchanged() {
+static void case1_depth_no_evaluator_size_unchanged() {
     std::println("\n--- #3608 AC1: no-Evaluator depth deny leaves target unchanged ---");
     reset_all();
     grant_self_evo_production();
@@ -1128,7 +1128,7 @@ static void ac3608_1_depth_no_evaluator_size_unchanged() {
     reset_all();
 }
 
-static void ac3608_2_gensym_no_evaluator_size_unchanged() {
+static void case2_gensym_no_evaluator_size_unchanged() {
     std::println("\n--- #3608 AC2: no-Evaluator gensym ceiling leaves target unchanged ---");
     reset_all();
     grant_self_evo_production();
@@ -1150,7 +1150,7 @@ static void ac3608_2_gensym_no_evaluator_size_unchanged() {
     aura_test_set_max_gensym_map_size_for_test(0);
 }
 
-static void ac3608_3_owned_path_preserved() {
+static void case3_owned_path_preserved() {
     std::println("\n--- #3608 AC3: owned #3062 checkpoint path unchanged ---");
     reset_all();
     grant_self_evo_production();
@@ -1174,7 +1174,7 @@ static void ac3608_3_owned_path_preserved() {
     reset_all();
 }
 
-static void ac3608_4_boundary_ssot() {
+static void case4_boundary_ssot() {
     std::println("\n--- #3608 AC4: boundary-active keeps boundary as SSOT ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     CHECK(cpp.find("if (aura_evaluator_mutation_boundary_depth() > 0)") != std::string::npos,
@@ -1184,7 +1184,7 @@ static void ac3608_4_boundary_ssot() {
     reset_all();
 }
 
-static void ac3608_5_soft_half_write_preserved() {
+static void case5_soft_half_write_preserved() {
     std::println(
         "\n--- #3608 AC5: Soft/Off keeps historical half-write (no save, no truncate) ---");
     reset_all();
@@ -1203,7 +1203,7 @@ static void ac3608_5_soft_half_write_preserved() {
     reset_all();
 }
 
-static void ac3608_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3608 AC6: source wiring + linter + no docs/design ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     const auto ast = read_file("src/core/ast.ixx");
@@ -1228,7 +1228,7 @@ static void ac3608_6_source_and_linter() {
 } // namespace
 
 // ── Issue #3684: inner-expand deny helper covers 8/9/10; splice refused ──
-static void ac3684_deny_codes() {
+static void deny_codes() {
     std::println("\n--- #3684: deny helpers split (#3685): own-walk vs pass-loop ---");
     reset_all();
     // Base helper: own-walk codes only — a sibling thread's
@@ -1257,7 +1257,7 @@ static void ac3684_deny_codes() {
     reset_all();
 }
 
-static void ac3684_inner_depth_restore() {
+static void inner_depth_restore() {
     std::println("\n--- #3684: production refuses to splice a half-expanded clone ---");
     reset_all();
     grant_self_evo_production();
@@ -1304,7 +1304,7 @@ static void ac3684_inner_depth_restore() {
     reset_all();
 }
 
-static void ac3890_clone_success_inner_deny_truncates() {
+static void clone_success_inner_deny_truncates() {
     std::println("\n--- #3890 AC1: clone-success then inner-deny truncates when no Guard ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     CHECK(cpp.find("Issue #3890") != std::string::npos, "3890 AC: cpp cites #3890");
@@ -1345,7 +1345,7 @@ static void ac3890_clone_success_inner_deny_truncates() {
     reset_all();
 }
 
-static void ac3753_reexpand_call_inner_deny_no_splice() {
+static void reexpand_call_inner_deny_no_splice() {
     std::println("\n--- #3753 AC2: reexpand_call inner deny does not splice ---");
     reset_all();
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -1361,7 +1361,7 @@ static void ac3753_reexpand_call_inner_deny_no_splice() {
           "3753 AC2: Soft half-write remains (one sandbox load)");
     CHECK(win.find("return false") != std::string::npos,
           "3753 AC2: deny returns false — no parent splice");
-    // expand_inner production deny itself is ac3684_inner_depth_restore
+    // expand_inner production deny itself is inner_depth_restore
     // (returns original call root, reason hygiene-depth-limit).
     reset_all();
 }
@@ -1370,7 +1370,7 @@ static void ac3753_reexpand_call_inner_deny_no_splice() {
 // exit_mutation_boundary pops the stack before the cascade, so depth is
 // 0 while panic_safe_source_ is still the pre-body checkpoint. Restore
 // is owned by the Guard dtor.
-static void ac4077_arm_production(CompilerService& cs) {
+static void arm_production(CompilerService& cs) {
     using aura::compiler::typed_audit::apply_production_audit_defaults;
     apply_production_audit_defaults();
     grant_self_evo_production();
@@ -1384,7 +1384,7 @@ static void ac4077_arm_production(CompilerService& cs) {
     (void)cs;
 }
 
-static void ac4077_guard_checkpoint_survives_inner_deny() {
+static void guard_checkpoint_survives_inner_deny() {
     std::println("\n--- #4077 AC1: inner depth deny keeps the committed flat ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     reset_all();
@@ -1408,7 +1408,7 @@ static void ac4077_guard_checkpoint_survives_inner_deny() {
         }
     }
     CHECK(lit != NULL_NODE && ws->get(lit).int_value == 10, "4077 AC1: literal 10");
-    ac4077_arm_production(cs);
+    arm_production(cs);
     const auto restores0 = ev.get_panic_checkpoint_restore_count();
     const auto seq0 = ev.mutation_audit_seq();
     bool ok = true;
@@ -1467,7 +1467,7 @@ static void ac4077_guard_checkpoint_survives_inner_deny() {
     apply_dev_audit_defaults();
 }
 
-static void ac4077_guard_failure_restores_once() {
+static void guard_failure_restores_once() {
     std::println("\n--- #4077 AC3: Guard success==false restores once ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     reset_all();
@@ -1491,7 +1491,7 @@ static void ac4077_guard_failure_restores_once() {
         }
     }
     CHECK(lit != NULL_NODE, "4077 AC3: literal");
-    ac4077_arm_production(cs);
+    arm_production(cs);
     ev.set_auto_rollback_on_panic(true);
     const auto restores0 = ev.get_panic_checkpoint_restore_count();
     bool ok = true;
@@ -1527,7 +1527,7 @@ static void ac4077_guard_failure_restores_once() {
     apply_dev_audit_defaults();
 }
 
-static void ac4077_soft_does_not_restore() {
+static void soft_does_not_restore() {
     std::println("\n--- #4077 AC4: Soft inner deny does not restore ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     reset_all();
@@ -1566,7 +1566,7 @@ static void ac4077_soft_does_not_restore() {
     apply_dev_audit_defaults();
 }
 
-static void ac4077_source_cite() {
+static void source_cite() {
     std::println("\n--- #4077: source-cite owned restore only ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     const auto fib = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1585,7 +1585,7 @@ static void ac4077_source_cite() {
           "4077: no docs/design/4077-* per #1655");
 }
 
-static void ac3888_sticky_mi_then_ceiling_still_observable() {
+static void sticky_mi_then_ceiling_still_observable() {
     std::println("\n--- #3888 AC1: MI then gensym ceiling stays observable ---");
     reset_all();
     g_macro_hygiene_last_limit_reason.store(0, std::memory_order_relaxed);
@@ -1704,7 +1704,7 @@ static bool merr_mentions(Evaluator& ev, const aura::compiler::types::EvalValue&
     return pi2 < ev.pairs().size() && look(ev.pairs()[pi2].car);
 }
 
-static void ac4078_production_same_flat_rollback() {
+static void production_same_flat_rollback() {
     std::println("\n--- #4078 AC1/AC3: production deny restores the caller's flat ---");
     reset_all();
     grant_self_evo_production();
@@ -1732,11 +1732,11 @@ static void ac4078_production_same_flat_rollback() {
     reset_all();
 }
 
-static void ac4078_workspace_same_tree() {
+static void workspace_same_tree() {
     std::println("\n--- #4078 AC1: workspace and the caller pointer are the same tree ---");
     reset_all();
     CompilerService cs;
-    ac4077_arm_production(cs);
+    arm_production(cs);
     CHECK(set_hygiene_pass_cap(1), "4078 AC1 owned pass cap=1");
     auto& ev = cs.evaluator();
     {
@@ -1783,7 +1783,7 @@ static void ac4078_workspace_same_tree() {
     reset_all();
 }
 
-static void ac4078_eval_skips_half_tree() {
+static void eval_skips_half_tree() {
     std::println("\n--- #4078 AC2: eval / eval-current do not run the half tree ---");
     // Issue #4759: a legacy defmacro no longer runs through the static
     // macro_expand_all pass - the walker arm expands it - so it cannot spend a
@@ -1809,7 +1809,7 @@ static void ac4078_eval_skips_half_tree() {
         reset_all();
         CompilerService cs;
         CHECK(cs.eval(std::string("(set-code \"") + src + "\")").has_value(), "4078 AC2: set-code");
-        ac4077_arm_production(cs);
+        arm_production(cs);
         CHECK(set_hygiene_pass_cap(1), "4078 AC2 eval-current pass cap=1");
         auto r = cs.eval("(eval-current)");
         CHECK(r.has_value(), "4078 AC2: eval-current returns a value");
@@ -1823,7 +1823,7 @@ static void ac4078_eval_skips_half_tree() {
     }
 }
 
-static void ac4078_soft_half_expand() {
+static void soft_half_expand() {
     std::println("\n--- #4078 AC4: Soft/Off keeps the historical half-expand ---");
     reset_all();
     CHECK(set_hygiene_pass_cap(1), "4078 AC4 pass cap=1");
@@ -1903,7 +1903,7 @@ extern "C" void aura_test_disarm_inner_claim(void) noexcept;
 extern "C" int aura_test_inner_claim_taken(void) noexcept;
 extern "C" void aura_test_set_max_gensym_map_size_for_test(std::uint32_t n) noexcept;
 
-static void ac4101_arm(Evaluator& ev) {
+static void bind_flat_arm(Evaluator& ev) {
     MacroSelfEvoPolicy pol;
     pol.max_expansion_passes = 32;
     pol.max_depth = 256;
@@ -1917,14 +1917,14 @@ static void ac4101_arm(Evaluator& ev) {
     set_mode(SandboxMode::Restricted);
 }
 
-static void ac4101_bind_flat(Evaluator& ev, FlatAST& flat, StringPool& pool) {
+static void bind_flat(Evaluator& ev, FlatAST& flat, StringPool& pool) {
     ev.set_workspace_flat(&flat);
     ev.set_workspace_pool(&pool);
     ev.set_current_flat(&flat);
     ev.set_current_pool(&pool);
 }
 
-static void ac4101_unbind_flat(Evaluator& ev) {
+static void unbind_flat(Evaluator& ev) {
     ev.set_workspace_flat(nullptr);
     ev.set_workspace_pool(nullptr);
     ev.set_current_flat(nullptr);
@@ -1934,20 +1934,19 @@ static void ac4101_unbind_flat(Evaluator& ev) {
 // Caller flat and current_flat_ are the tree eval_flat truncated.
 // workspace_flat_ stays that pointer unless panic set-code reparses
 // current-source into a new flat (gensym ceiling restore).
-static void ac4101_check_caller(Evaluator& ev, const FlatAST& flat, std::size_t size0,
-                                const char* what) {
+static void check_caller(Evaluator& ev, const FlatAST& flat, std::size_t size0, const char* what) {
     CHECK(flat.size() == size0, what);
     CHECK(ev.current_flat() == &flat && ev.current_flat()->size() == size0, what);
     if (ev.workspace_flat() == &flat)
         CHECK(ev.workspace_flat()->size() == size0, what);
 }
 
-static void ac4101_depth_truncates_and_hides_tail_def() {
+static void depth_truncates_and_hides_tail_def() {
     std::println("\n--- #4101: depth deny truncates the clone and returns the reason ---");
     reset_all();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    ac4101_arm(ev);
+    bind_flat_arm(ev);
     StringPool pool;
     FlatAST flat;
     auto x = pool.intern("x");
@@ -1964,7 +1963,7 @@ static void ac4101_depth_truncates_and_hides_tail_def() {
     auto mdef = flat.add_macrodef(mname, {x}, body, false, true);
     auto call = flat.add_call(flat.add_variable(mname),
                               std::vector<aura::ast::NodeId>{flat.add_literal(1)});
-    ac4101_bind_flat(ev, flat, pool);
+    bind_flat(ev, flat, pool);
     auto reg = ev.eval_flat(flat, pool, mdef, ev.top_env());
     CHECK(reg.has_value(), "4101: macrodef registers");
     const auto size0 = flat.size();
@@ -1980,7 +1979,7 @@ static void ac4101_depth_truncates_and_hides_tail_def() {
     auto r = ev.eval_flat(flat, pool, call, ev.top_env());
     CHECK(eval_error_has(r, "hygiene-depth-limit"), "4101: call returns hygiene-depth-limit");
     CHECK(ev.workspace_flat() == &flat, "4101: workspace flat is the caller flat");
-    ac4101_check_caller(ev, flat, size0, "4101: workspace and current flats are the pre-call size");
+    check_caller(ev, flat, size0, "4101: workspace and current flats are the pre-call size");
     CHECK(count_macrodefs(flat) == defs0, "4101: refused clone's MacroDef is not left for phase-1");
     CHECK(count_named(flat, pool, "tail4101") == tails0,
           "4101: refused clone does not keep a second tail4101");
@@ -1990,16 +1989,16 @@ static void ac4101_depth_truncates_and_hides_tail_def() {
     (void)macro_expand_all(flat, pool, call, 4);
     CHECK(flat.size() == size0, "4101: following macro_expand_all does not keep a refused tail");
     CHECK(count_macrodefs(flat) == defs0, "4101: phase-1 does not see a clone-only MacroDef");
-    ac4101_unbind_flat(ev);
+    unbind_flat(ev);
     reset_all();
 }
 
-static void ac4101_gensym_ceiling_truncates() {
+static void gensym_ceiling_truncates() {
     std::println("\n--- #4101: gensym ceiling on the clone returns the reason ---");
     reset_all();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    ac4101_arm(ev);
+    bind_flat_arm(ev);
     StringPool pool;
     FlatAST flat;
     auto x = pool.intern("x");
@@ -2011,24 +2010,24 @@ static void ac4101_gensym_ceiling_truncates() {
     auto gdef = flat.add_macrodef(g, {x}, outer, false, true);
     auto call =
         flat.add_call(flat.add_variable(g), std::vector<aura::ast::NodeId>{flat.add_literal(7)});
-    ac4101_bind_flat(ev, flat, pool);
+    bind_flat(ev, flat, pool);
     CHECK(ev.eval_flat(flat, pool, gdef, ev.top_env()).has_value(), "4101: gensym macrodef");
     const auto size0 = flat.size();
     aura_test_set_max_gensym_map_size_for_test(1);
     auto r = ev.eval_flat(flat, pool, call, ev.top_env());
     CHECK(eval_error_has(r, "hygiene-gensym-ceiling"), "4101: call returns hygiene-gensym-ceiling");
-    ac4101_check_caller(ev, flat, size0, "4101: gensym deny truncates to the pre-call size");
+    check_caller(ev, flat, size0, "4101: gensym deny truncates to the pre-call size");
     aura_test_set_max_gensym_map_size_for_test(0);
-    ac4101_unbind_flat(ev);
+    unbind_flat(ev);
     reset_all();
 }
 
-static void ac4101_same_flat_inner_skips_eval() {
+static void same_flat_inner_skips_eval() {
     std::println("\n--- #4101: same-flat refuse skips eval and truncates ---");
     reset_all();
     CompilerService cs;
     auto& ev = cs.evaluator();
-    ac4101_arm(ev);
+    bind_flat_arm(ev);
     StringPool pool;
     FlatAST flat;
     auto x = pool.intern("x");
@@ -2039,7 +2038,7 @@ static void ac4101_same_flat_inner_skips_eval() {
     auto sdef = flat.add_macrodef(sname, {x}, body, false, true);
     auto call = flat.add_call(flat.add_variable(sname),
                               std::vector<aura::ast::NodeId>{flat.add_literal(2)});
-    ac4101_bind_flat(ev, flat, pool);
+    bind_flat(ev, flat, pool);
     CHECK(ev.eval_flat(flat, pool, sdef, ev.top_env()).has_value(), "4101: same-flat macrodef");
     const auto size0 = flat.size();
     CHECK(aura_test_claim_same_flat_clone(&flat) == 1, "4101: flat claimed");
@@ -2049,13 +2048,13 @@ static void ac4101_same_flat_inner_skips_eval() {
     CHECK(!r.has_value() || !(is_int(*r) && as_int(*r) == 3),
           "4101: same-flat refuse does not eval the clone to 3");
     CHECK(ev.workspace_flat() == &flat, "4101: same-flat workspace stays the caller flat");
-    ac4101_check_caller(ev, flat, size0, "4101: same-flat refuse truncates to the pre-call size");
+    check_caller(ev, flat, size0, "4101: same-flat refuse truncates to the pre-call size");
     aura_test_release_same_flat_clone(&flat);
-    ac4101_unbind_flat(ev);
+    unbind_flat(ev);
     reset_all();
 }
 
-static void ac4101_soft_still_evals() {
+static void soft_still_evals() {
     std::println("\n--- #4101: Soft/Off still evals; reexpand truncate stays ---");
     reset_all();
     CompilerService cs;
@@ -2070,11 +2069,11 @@ static void ac4101_soft_still_evals() {
     auto idef = flat.add_macrodef(iname, {x}, body, false, true);
     auto call = flat.add_call(flat.add_variable(iname),
                               std::vector<aura::ast::NodeId>{flat.add_literal(2)});
-    ac4101_bind_flat(ev, flat, pool);
+    bind_flat(ev, flat, pool);
     CHECK(ev.eval_flat(flat, pool, idef, ev.top_env()).has_value(), "4101: soft macrodef");
     auto r = ev.eval_flat(flat, pool, call, ev.top_env());
     CHECK(r.has_value() && is_int(*r) && as_int(*r) == 3, "4101: Soft evals the hygienic body");
-    ac4101_unbind_flat(ev);
+    unbind_flat(ev);
 
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto arm = eef.find("Issue #4101: clone_ckpt is the size before the");
@@ -2164,7 +2163,7 @@ static aura::ast::NodeId add_sibling_root(FlatAST& flat, StringPool& pool, const
     return flat.add_call(flat.add_variable(pool.intern(head)), root_args);
 }
 
-static void ac4151_sibling_deny_rolls_back_splice() {
+static void sibling_deny_rolls_back_splice() {
     std::println("\n--- #4151 AC1: later sibling deny rolls the earlier splice back ---");
     reset_all();
     grant_self_evo_production();
@@ -2207,7 +2206,7 @@ static void ac4151_sibling_deny_rolls_back_splice() {
     reset_all();
 }
 
-static void ac4151_soft_keeps_sibling_splice() {
+static void soft_keeps_sibling_splice() {
     std::println("\n--- #4151 AC2: Soft/Off keeps the historical sibling half-expand ---");
     reset_all();
     aura_test_reset_macro_hygiene_last_limit_reason_full();
@@ -2242,7 +2241,7 @@ static void ac4151_soft_keeps_sibling_splice() {
     reset_all();
 }
 
-static void ac4151_nested_cascade_rolls_back() {
+static void nested_cascade_rolls_back() {
     std::println("\n--- #4151 AC3: nested deny cascade rolls every level back ---");
     reset_all();
     grant_self_evo_production();
@@ -2290,7 +2289,7 @@ static void ac4151_nested_cascade_rolls_back() {
     reset_all();
 }
 
-static void ac4151_full_expand_unaffected() {
+static void full_expand_unaffected() {
     std::println("\n--- #4151 AC4: successful full expand still splices (no over-block) ---");
     reset_all();
     grant_self_evo_production();
@@ -2331,7 +2330,7 @@ static void ac4151_full_expand_unaffected() {
     reset_all();
 }
 
-static void ac4151_source_wiring() {
+static void full_expand_unaffected_source_wiring() {
     std::println("\n--- #4151 AC5: source wiring + no new artifacts ---");
     const auto cpp = read_file("src/compiler/macro_expansion.cpp");
     CHECK(cpp.find("Issue #4151") != std::string::npos, "4151: cpp cites #4151");
@@ -2360,7 +2359,7 @@ extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 // — the inner m1/m2 guard then fails the claim and stamps fiber reason 8
 // (same-flat-clone-reject). Returns true when the deny was observed; false
 // when the watcher missed the window (caller retries on a fresh workspace).
-static bool ac4511_one_attempt() {
+static bool one_attempt() {
     reset_all();
     // Clear global + per-fiber sticky deny slots — a prior attempt's reason 8
     // must not arm deny_all before the watcher claims (ac4151 pattern).
@@ -2508,17 +2507,17 @@ static bool ac4511_one_attempt() {
     return true;
 }
 
-static void ac4511_reexpand_same_flat_no_splice() {
+static void reexpand_same_flat_no_splice() {
     std::println("\n--- #4511 AC1/AC2: same-flat inner clone refuses the reexpand splice ---");
     bool denied = false;
     for (int attempt = 0; attempt < 32 && !denied; ++attempt)
-        denied = ac4511_one_attempt();
+        denied = one_attempt();
     CHECK(denied, "4511: watcher landed the second-fiber claim and the refuse held");
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     reset_all();
 }
 
-static void ac4511_reexpand_soft_still_half_writes() {
+static void reexpand_soft_still_half_writes() {
     std::println("\n--- #4511 AC4: Soft/Off keeps the historical reexpand splice ---");
     reset_all();
     CompilerService cs;
@@ -2558,7 +2557,7 @@ static void ac4511_reexpand_soft_still_half_writes() {
 // Fiber-stamped 8 on a standalone expand_inner_macros: the widened deny_all
 // consult must refuse the sibling splice pre-fix code published (#4151's
 // narrow predicate kept the earlier sibling's committed expansion).
-static void ac4511_child_walk_deny_all_predicate() {
+static void child_walk_deny_all_predicate() {
     std::println("\n--- #4511 AC5: child walk + macro arm consult deny_all (8/9/10) ---");
     reset_all();
     grant_self_evo_production();
@@ -2599,7 +2598,7 @@ static void ac4511_child_walk_deny_all_predicate() {
     reset_all();
 }
 
-static void ac4511_child_walk_soft_keeps_splice() {
+static void child_walk_soft_keeps_splice() {
     std::println("\n--- #4511 AC4: Soft/Off child walk keeps the sibling splice ---");
     reset_all();
     StringPool pool;
@@ -2633,7 +2632,7 @@ static void ac4511_child_walk_soft_keeps_splice() {
     reset_all();
 }
 
-static void ac4511_blocks_eval_8_9_10() {
+static void blocks_eval_8_9_10() {
     std::println("\n--- #4511 AC3: expand-deny blocks eval on 8/9/10 (production face) ---");
     reset_all();
     grant_self_evo_production();
@@ -2656,7 +2655,7 @@ static void ac4511_blocks_eval_8_9_10() {
     CHECK(aura_hygiene_expand_deny_blocks_eval() == 0, "4511: reset clears the deny");
 }
 
-static void ac4511_source_wiring() {
+static void source_wiring() {
     std::println("\n--- #4511 AC6: source wiring + no new artifacts ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -2707,7 +2706,7 @@ static void ac4511_source_wiring() {
 // Issue #4292: a production expand_inner_macros with no live checkpoint
 // installs one for that frame. Nested frames do not re-claim. Soft does
 // not save. Success commits; deny restores once.
-static void ac4292_inner_owns_checkpoint_when_idle() {
+static void inner_owns_checkpoint_when_idle() {
     std::println("\n--- #4292: inner expand owns an idle ExpandCheckpoint ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     reset_all();
@@ -2840,7 +2839,7 @@ static void ac4292_inner_owns_checkpoint_when_idle() {
 // Issue #4309: production deny still returns the original root or
 // NULL_NODE, stamps the existing reason, and leaves no kMacroExpansion
 // on a caller argument that subst would otherwise walk.
-static void ac4309_deny_leaves_caller_arg() {
+static void deny_leaves_caller_arg() {
     std::println("\n--- #4309: production deny does not dirty caller arguments ---");
     constexpr auto kExp = static_cast<std::uint8_t>(FlatAST::MacroDirtyReason::kMacroExpansion);
     // expected_parent is the pre-expand parent. Pass-limit rollback
@@ -2984,7 +2983,7 @@ static void arm_restricted_no_mse() {
     set_mode(SandboxMode::Restricted);
 }
 
-static void ac4389_capability_deny_stamps_fiber() {
+static void capability_deny_stamps_fiber() {
     std::println("\n--- #4389: hygienic MacroSelfEvo deny stamps the fiber slot ---");
     reset_all();
 
@@ -3116,7 +3115,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         auto def = flat.add_macrodef(d, {y}, body, false, true);
         auto call = flat.add_call(flat.add_variable(d),
                                   std::vector<aura::ast::NodeId>{flat.add_literal(2)});
-        ac4101_bind_flat(ev, flat, pool);
+        bind_flat(ev, flat, pool);
         CHECK(ev.eval_flat(flat, pool, def, ev.top_env()).has_value(), "4389: define registers");
         const auto size0 = flat.size();
         arm_restricted_no_mse();
@@ -3128,7 +3127,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         CHECK(flat.size() == size0, "4389: eval_flat clone wrote nothing");
         CHECK(own_fiber_limit_reason() == kHygieneLimitReasonCapabilityDeny,
               "4389: eval_flat deny left fiber 7");
-        ac4101_unbind_flat(ev);
+        unbind_flat(ev);
     }
 
     // CompilerService::eval of define-hygienic-macro stops before the call.
@@ -3231,7 +3230,7 @@ static std::string describe_eval_a(const aura::compiler::EvalResult& r) {
     return std::format("other {:#x}", static_cast<std::uint64_t>((*r).val));
 }
 
-static void ac4390_legacy_eval_macro_denies_without_mse() {
+static void legacy_eval_macro_denies_without_mse() {
     std::println("\n--- #4390: defmacro / preserved / eval_data_as_code deny ---");
     const char* repro = "(defmacro (bad4390 x) `(let ((tmp ,x)) tmp)) (let ((tmp 1)) (bad4390 2))";
     const char* preserved = "(define-hygienic-macro* (id4390 &x) x) (id4390 7)";
@@ -3353,7 +3352,7 @@ static void ac4390_legacy_eval_macro_denies_without_mse() {
 // cloned the macro body, inner-expanded it and restamped the whole flat on
 // every call. The memo is authorization-independent: only the clone work is
 // reused, while the per-call MacroSelfEvo consult stays.
-static void ac4902_memo_reuse_under_restricted() {
+static void memo_reuse_under_restricted() {
     reset_all();
     using aura::compiler::macro_exp::g_clone_macro_body_concurrent_top_level_total;
     // The service must exist before the grants: constructing an Evaluator
@@ -3395,7 +3394,7 @@ static void ac4902_memo_reuse_under_restricted() {
 extern "C" std::uint64_t aura_test_fill_live_slot_cache_calls_for_test(void) noexcept;
 extern "C" void aura_test_reset_fill_live_slot_cache_calls_for_test(void) noexcept;
 
-static void ac5530_one_fill_for_fifty_calls() {
+static void one_fill_for_fifty_calls() {
     std::println("\n--- #5530: 50 call sites fill the live-slot cache once ---");
     reset_all();
     CompilerService cs;
@@ -3444,88 +3443,88 @@ int run_test_macro_hygiene_limits() {
     ac5_concurrent_process_wide();
     ac6_source_wiring();
     std::println("\n=== Issue #3029: stable hygiene limit reasons ===");
-    ac3029_depth_reason();
-    ac3029_ceiling_reason();
-    ac3029_pass_reason();
-    ac3684_deny_codes();
-    ac3684_inner_depth_restore();
-    ac3890_clone_success_inner_deny_truncates();
-    ac3753_reexpand_call_inner_deny_no_splice();
-    ac3029_query_and_linter();
+    depth_reason();
+    ceiling_reason();
+    pass_reason();
+    deny_codes();
+    inner_depth_restore();
+    clone_success_inner_deny_truncates();
+    reexpand_call_inner_deny_no_splice();
+    query_and_linter();
     std::println("\n=== Issue #3062: no-boundary pass-limit refuse-partial ===");
-    ac3062_no_boundary_refuse_partial();
+    no_boundary_refuse_partial();
     std::println("\n=== Issue #3651: expand_all restores on every inner deny code ===");
-    ac3651_1_gensym_ceiling_restore();
-    ac3651_2_deny_codes_widened_predicate();
-    ac3651_3_depth_pass_still_restore();
-    ac3651_4_soft_half_write();
-    ac3651_5_source_wiring();
-    ac3062_boundary_restore();
-    ac3062_soft_off_half_expand();
-    ac3062_source_wiring();
+    case1_gensym_ceiling_restore();
+    case2_deny_codes_widened_predicate();
+    case3_depth_pass_still_restore();
+    case4_soft_half_write();
+    case5_source_wiring();
+    boundary_restore();
+    soft_off_half_expand();
+    boundary_restore_source_wiring();
     std::println("\n=== Issue #3470: inner qq-unwrap depth-limit refuse-partial ===");
-    ac3470_inner_unwrap_depth_source();
+    inner_unwrap_depth_source();
     std::println("\n=== Issue #3508: macro_expand_all splices non-root Calls ===");
-    ac3508_expand_all_splices_non_root();
+    expand_all_splices_non_root();
     std::println("\n=== Issue #3543: typed MacroHygiene SE on hygiene fail ===");
-    ac3543_four_fail_modes_emit_se();
-    ac3543_depth_clone_emits();
-    ac3543_soft_no_se();
-    ac3543_soft_no_abort();
-    ac3543_source_query();
+    four_fail_modes_emit_se();
+    depth_clone_emits();
+    soft_no_se();
+    soft_no_abort();
+    source_query();
     std::println("\n=== Issue #3608: no-Evaluator production expand rollback ===");
-    ac3608_1_depth_no_evaluator_size_unchanged();
-    ac3608_2_gensym_no_evaluator_size_unchanged();
-    ac3608_3_owned_path_preserved();
-    ac3608_4_boundary_ssot();
-    ac3608_5_soft_half_write_preserved();
-    ac3608_6_source_and_linter();
+    case1_depth_no_evaluator_size_unchanged();
+    case2_gensym_no_evaluator_size_unchanged();
+    case3_owned_path_preserved();
+    case4_boundary_ssot();
+    case5_soft_half_write_preserved();
+    case6_source_and_linter();
     std::println("\n=== Issue #3735: hygiene SE keeps join mid (no phantom 1) ===");
-    ac3735_hygiene_se_keeps_join_mid();
-    ac3735_soft_and_source();
+    hygiene_se_keeps_join_mid();
+    soft_and_source();
     std::println("\n=== Issue #3888: sticky MI/rest does not mask ceiling belts ===");
-    ac3888_sticky_mi_then_ceiling_still_observable();
+    sticky_mi_then_ceiling_still_observable();
     std::println("\n=== Issue #4077: inner deny must not consume the Guard checkpoint ===");
-    ac4077_guard_checkpoint_survives_inner_deny();
-    ac4077_guard_failure_restores_once();
-    ac4077_soft_does_not_restore();
-    ac4077_source_cite();
+    guard_checkpoint_survives_inner_deny();
+    guard_failure_restores_once();
+    soft_does_not_restore();
+    source_cite();
     std::println("\n=== Issue #4078: pass-limit restore must roll back the caller's flat ===");
-    ac4078_production_same_flat_rollback();
-    ac4078_workspace_same_tree();
-    ac4078_eval_skips_half_tree();
-    ac4078_soft_half_expand();
+    production_same_flat_rollback();
+    workspace_same_tree();
+    eval_skips_half_tree();
+    soft_half_expand();
     std::println("\n=== Issue #4101: eval_flat hygienic deny truncates the caller flat ===");
-    ac4101_depth_truncates_and_hides_tail_def();
-    ac4101_gensym_ceiling_truncates();
-    ac4101_same_flat_inner_skips_eval();
-    ac4101_soft_still_evals();
+    depth_truncates_and_hides_tail_def();
+    gensym_ceiling_truncates();
+    same_flat_inner_skips_eval();
+    soft_still_evals();
     std::println("\n=== Issue #4151: non-macro child walk rolls back sibling half-expand ===");
-    ac4151_sibling_deny_rolls_back_splice();
-    ac4151_soft_keeps_sibling_splice();
-    ac4151_nested_cascade_rolls_back();
-    ac4151_full_expand_unaffected();
-    ac4151_source_wiring();
+    sibling_deny_rolls_back_splice();
+    soft_keeps_sibling_splice();
+    nested_cascade_rolls_back();
+    full_expand_unaffected();
+    full_expand_unaffected_source_wiring();
     std::println(
         "\n=== Issue #4511: reexpand / child walk refuse same-flat + concurrent-top-level ===");
-    ac4511_reexpand_same_flat_no_splice();
-    ac4511_reexpand_soft_still_half_writes();
-    ac4511_child_walk_deny_all_predicate();
-    ac4511_child_walk_soft_keeps_splice();
-    ac4511_blocks_eval_8_9_10();
-    ac4511_source_wiring();
+    reexpand_same_flat_no_splice();
+    reexpand_soft_still_half_writes();
+    child_walk_deny_all_predicate();
+    child_walk_soft_keeps_splice();
+    blocks_eval_8_9_10();
+    source_wiring();
     std::println("\n=== Issue #4292: inner expand owns an idle ExpandCheckpoint ===");
-    ac4292_inner_owns_checkpoint_when_idle();
+    inner_owns_checkpoint_when_idle();
     std::println("\n=== Issue #4309: subst must not dirty caller arguments ---");
-    ac4309_deny_leaves_caller_arg();
+    deny_leaves_caller_arg();
     std::println("\n=== Issue #4389: hygienic MacroSelfEvo deny stamps the fiber ===");
-    ac4389_capability_deny_stamps_fiber();
+    capability_deny_stamps_fiber();
     std::println("\n=== Issue #4390: legacy eval expansion needs MacroSelfEvo ===");
-    ac4390_legacy_eval_macro_denies_without_mse();
+    legacy_eval_macro_denies_without_mse();
     std::println("\n=== Issue #4902: hygienic call memo under Restricted + MacroSelfEvo ===");
-    ac4902_memo_reuse_under_restricted();
+    memo_reuse_under_restricted();
     std::println("\n=== Issue #5530: one live-slot fill per mutation ===");
-    ac5530_one_fill_for_fifty_calls();
+    one_fill_for_fifty_calls();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

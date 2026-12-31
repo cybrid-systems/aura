@@ -193,9 +193,10 @@ int run_test_shape_high_mutation_storm() {
         const auto hm = href(cs, "query:shape-storm-health", "high-mutation-default");
         CHECK(hm == 0 || hm == 1, "AC5: high-mutation-default 0|1");
         // Also folded into shape-profiler-stats
-        const auto s2433 =
+        const auto shape_profiler_stats_text =
             href(cs, "query:shape-profiler-stats", "schema-shape-storm-force-reason-compat");
-        CHECK(s2433 == 2433, "AC5: shape-profiler-stats schema-shape-storm-force-reason-compat");
+        CHECK(shape_profiler_stats_text == 2433,
+              "AC5: shape-profiler-stats schema-shape-storm-force-reason-compat");
     }
 
     std::println("\n=== #2433 results: {} passed, {} failed ===", g_passed, g_failed);

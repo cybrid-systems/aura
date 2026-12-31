@@ -44,9 +44,9 @@ def main() -> int:
 
     must("g_residual_force_skip", "AC2 force-skip", win)
 
-    must("ac3785_1", "AC4 tests", test)
-    must("ac3785_2", "AC4 tests", test)
-    must("ac3785_3", "AC4 tests", test)
+    must("case1_sync_remount_storm_gate", "AC4 tests", test)
+    must("case2_residual_predicates_shared", "AC4 tests", test)
+    must("case3_shape_only_decoupled", "AC4 tests", test)
     must("check_domain_misc", "AC4 build", wired_text)
     # Sequence positions were a property of the deleted cmd_lint chain
     # (#5246); the checks below are gated by run_checks.py discovery.

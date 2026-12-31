@@ -500,7 +500,7 @@ static void jit_frame_deopt() {
     // batch's own strong-bridge SO + handle dlsym (#2012 precedent) —
     // and route every assertion through the resolved pointers so none
     // can pass vacuously on the weak face.
-    struct StrongBridge4600 {
+    struct StrongBridge {
         aura_jit_deopt_frame_fn deopt_frame = nullptr;
         void (*set_host)(aura_jit_deopt_frame_fn) noexcept = nullptr;
         void (*note_sentinel)(void) noexcept = nullptr;
@@ -622,7 +622,7 @@ static void jit_osr_tail() {
     // tests/python/test_regression.py (exec_jit is LLVM-only). Same
     // link-profile rule as jit_frame_deopt: resolve the STRONG
     // bridge by handle (the batch's light JIT SO prepends weak stubs).
-    struct StrongOsr4600 {
+    struct StrongOsr {
         int (*osr_enter)(const char*, const std::int64_t*, std::uint32_t, std::uint32_t,
                          std::int64_t*) = nullptr;
         void (*set_host)(aura_jit_osr_fn) noexcept = nullptr;

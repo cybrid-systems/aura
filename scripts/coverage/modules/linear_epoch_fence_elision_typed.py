@@ -103,7 +103,7 @@ def main() -> int:
     must_not("schema-3446", "AC5 no schema in jit", jit)
     must("3446 AC5", "AC5 test", test)
     must("check_domain_compiler", "AC5 wiring", wired_text)
-    must("ac3446_linear_epoch_fence_elision_typed", "AC5 occurrence", occ)
+    must("linear_epoch_fence_elision_typed", "AC5 occurrence", occ)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_jit", "AC5: #3446 linter must run (both gated)", wired_text)

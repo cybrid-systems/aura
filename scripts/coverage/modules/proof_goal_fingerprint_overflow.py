@@ -60,7 +60,7 @@ def main() -> int:
     must("AuditStrategy::Full", "AC2 Full gate", fn_win)
     must("force_reason_code = 16", "AC2 force_reason 16", fn_win)
     must("kTypeLinearProofOutcomeReject", "AC2 Reject", fn_win)
-    must("ac3418_fingerprint_cap_overflow_rejects", "AC2 persist-rehydrate test", treh)
+    must("fingerprint_cap_overflow_rejects", "AC2 persist-rehydrate test", treh)
     must("Soft overflow still mixes 16", "AC2 Soft fixture", treh)
 
     must("Issue #3418", "AC3 persist cite", emb)
@@ -88,7 +88,7 @@ def main() -> int:
     must("check_domain_gc", "AC5: #3418 linter must run (both gated)", wired_text)
     must("check_domain_misc", "AC5: #3418 linter must run (both gated)", wired_text)
     must("3418", "AC5 commit-health suite", thlth)
-    must("ac3418_source_and_linter", "AC5 persist-rehydrate linter AC", treh)
+    must("source_and_linter", "AC5 persist-rehydrate linter AC", treh)
     if (ROOT / "tests" / "compiler" / "test_issue_3418.cpp").is_file():
         fails.append("AC5: tests/compiler/test_issue_3418.cpp present (forbidden)")
     if (ROOT / "tests" / "issues" / "test_issue_3418.cpp").is_file():

@@ -148,7 +148,7 @@ def main() -> int:
     must("mutate_dispatch_try_acquire", "AC4 sole acquire", disp)
     must("mark_outermost_mutation_failed", "AC4 nested fail", bound)
 
-    must("ac3423_1_acquire_before_fn", "AC5 test", t)
+    must("case1_acquire_before_fn", "AC5 test", t)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

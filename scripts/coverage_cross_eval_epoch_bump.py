@@ -110,12 +110,12 @@ def main() -> int:
     must("schema-reemit-cross-eval-filter-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
-    must("ac2713_1_cross_eval_bump_under_multi_eval", "AC6", t)
-    must("ac2713_2_single_eval_zero_cost", "AC6", t)
-    must("ac2713_3_last_owner_stamped", "AC6", t)
-    must("ac2713_4_epoch_advance_unchanged", "AC6", t)
-    must("ac2713_5_query_keys_added", "AC6", t)
-    must("ac2713_6_source_and_linter", "AC6", t)
+    must("case1_cross_eval_bump_under_multi_eval", "AC6", t)
+    must("case2_single_eval_zero_cost", "AC6", t)
+    must("case3_last_owner_stamped", "AC6", t)
+    must("case4_epoch_advance_unchanged", "AC6", t)
+    must("case5_query_keys_added", "AC6", t)
+    must("query_keys_added_case6_source_and_linter", "AC6", t)
     must("check_domain_misc", "AC6", wired_text)
     if _read("docs/design/cross_eval_epoch_bump_2713.md"):
         fails.append("AC6: docs/design/2713-* exists (forbidden per #1655)")

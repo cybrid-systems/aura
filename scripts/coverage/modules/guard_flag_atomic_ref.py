@@ -58,7 +58,7 @@ def main() -> int:
     must("bool* success_flag = nullptr", "AC1 try_acquire API", ixx)
     if "if (flag_ && *flag_)" in cpp:
         fails.append("AC1: load-then-store RMW still present")
-    must("ac3268_1_cancel_exchange", "AC1 test", test)
+    must("case1_cancel_exchange", "AC1 test", test)
 
     mpos = cpp.find("MutationBoundaryGuard::MutationBoundaryGuard(MutationBoundaryGuard&& o) noexcept")
     mwin = cpp[mpos : mpos + 5000] if mpos >= 0 else ""
@@ -67,7 +67,7 @@ def main() -> int:
         fails.append("AC2: region_lock_ copied, not moved")
     must("std::unique_lock<std::mutex> region_lock_", "AC2 type", ixx)
     must("Moved-from owns nothing", "AC2 moved-from comment", ixx)
-    must("ac3268_2_region_lock_move", "AC2 test", test)
+    must("case2_region_lock_move", "AC2 test", test)
 
     must("g_tls_outermost_guard = this", "AC3 TLS", mwin)
     must("this ctor is noexcept", "AC3 noexcept comment", mwin)
@@ -75,7 +75,7 @@ def main() -> int:
     tls = mwin.find("g_tls_outermost_guard = this")
     if reset < 0 or tls < 0 or reset > tls:
         fails.append("AC3: TLS assign must stay after source reset")
-    must("ac3268_3_tls_noexcept", "AC3 test", test)
+    must("case3_tls_noexcept", "AC3 test", test)
 
     must("success_flag_exchange_false(flag_)", "AC4 mark_failed path", ixx)
     # #4519-era TSan hardening (559b9d8d2) made the flag an atomic_ref:
@@ -87,9 +87,9 @@ def main() -> int:
     must("outermost_mutation_success_flag_.load(std::memory_order_acquire)", "AC4 fiber atomic load", fib_nows)
     must("MutationBoundaryGuard::success_flag_load(", "AC4 workspace", tree)
     must("outermost_mutation_success_flag_.load(std::memory_order_acquire)", "AC4 workspace atomic load", tree_nows)
-    must("ac3268_4_stack_bool_api", "AC4 test", test)
+    must("case4_stack_bool_api", "AC4 test", test)
 
-    must("ac3268_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

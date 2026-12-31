@@ -141,12 +141,12 @@ def main() -> int:
     must_key("signature-stamped-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
-    must("ac2717_1_boundary_success_and_reject_stamp", "AC6", t)
-    must("ac2717_2_composite_txn_commit_stamps", "AC6", t)
-    must("ac2717_3_soft_quiet_path_cheap", "AC6", t)
-    must("ac2717_4_drift_detection_via_defuse_or_epoch_stamp", "AC6", t)
-    must("ac2717_5_additive_no_regression", "AC6", t)
-    must("ac2717_6_source_and_linter", "AC6", t)
+    must("case1_boundary_success_and_reject_stamp", "AC6", t)
+    must("case2_composite_txn_commit_stamps", "AC6", t)
+    must("case3_soft_quiet_path_cheap", "AC6", t)
+    must("case4_drift_detection_via_defuse_or_epoch_stamp", "AC6", t)
+    must("case5_additive_no_regression", "AC6", t)
+    must("additive_no_regression_case6_source_and_linter", "AC6", t)
     must("check_domain_compiler", "AC6", wired_text)
     if _read("docs/design/2717-type-linear-commit-proof-stamp.md"):
         fails.append("AC6: docs/design/2717-* exists (forbidden per #1655)")

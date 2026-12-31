@@ -98,7 +98,7 @@ def main() -> int:
         fails.append("AC1: make_query_result_hash missing :as-query-result restamp-lag")
 
     must("case1_production_export_uniform", "AC1 test", t)
-    must("ac3198_export_ref_fail_closed", "AC1 provenance batch", batch)
+    must("export_ref_fail_closed", "AC1 provenance batch", batch)
 
     # AC2
     must("case2_soft_shape_unchanged", "AC2 test", t)

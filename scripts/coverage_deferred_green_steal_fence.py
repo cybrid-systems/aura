@@ -161,12 +161,12 @@ def main() -> int:
 
     # ── AC5: runtime doors + wiring + allowlist + no invent ──
     acs = [
-        "ac4152_1_gen_advance_refuses",
-        "ac4152_2_last_look_drift_refuses",
-        "ac4152_3_happy_commits_and_rebinds",
-        "ac4152_4_soft_no_defer_no_fence",
-        "ac4152_5_guard_happy_no_false_refuse",
-        "ac4152_6_source_cite_fence_order",
+        "case1_gen_advance_refuses",
+        "case2_last_look_drift_refuses",
+        "case3_happy_commits_and_rebinds",
+        "case4_soft_no_defer_no_fence",
+        "case5_guard_happy_no_false_refuse",
+        "case6_source_cite_fence_order",
     ]
     runner = test.find("int run_test_type_linear_commit_health()")
     check(runner != -1, "AC5: dispatched runner present")

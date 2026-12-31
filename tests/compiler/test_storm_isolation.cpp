@@ -232,7 +232,7 @@ static void ac_source_cite() {
 //      + schema-storm-isolation-per-region-default-wired-compat /
 //      signature-storm-isolation-per-region-default-wired-compat lineage.
 // AC5: unit smoke — bump overflow counter via C ABI + verify counter.
-static void ac2274_per_region_default() {
+static void per_region_default() {
     std::println("\n--- AC #2274: production default PerRegion + cap overflow ---");
     auto hur_h = read_file("src/compiler/hot_update_registry.hh");
     auto hur_cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -269,7 +269,7 @@ static void ac2274_per_region_default() {
 }
 
 // ── #2683 AC1/AC4: production default PerEval + env override Global ──
-static void ac2683_pereval_default_isolation() {
+static void pereval_default_isolation() {
     std::println("\n--- #2683 AC1/AC4: production default PerEval + env override ---");
     // Without env override → weak default returns 2 (PerEval) so concurrent
     // evals under HighMutation preset do NOT cross-invalidate via
@@ -285,7 +285,7 @@ static void ac2683_pereval_default_isolation() {
 // ── #2683 AC5: per-eval + global bump counters + query surface ──
 // Counter reads use aura::compiler::shape::* atomics (shape_profiler.h)
 // from evaluator_primitives_obs_jit (not aura::compiler:: top-level).
-static void ac2683_counters_and_query_wired() {
+static void counters_and_query_wired() {
     std::println("\n--- #2683 AC5: counters + query surface ---");
     // Both new query keys wired alongside existing #2236 / #2274 schema.
     CompilerService cs;
@@ -306,7 +306,7 @@ static void ac2683_counters_and_query_wired() {
 }
 
 // ── #2683 AC6: source-cite + no regression ──
-static void ac2683_source_cite() {
+static void source_cite() {
     std::println("\n--- #2683 AC6: source-cite + no regression ---");
     const auto hh = read_file("src/compiler/shape_profiler.h");
     const auto cpp = read_file("src/compiler/shape_profiler.cpp");
@@ -358,11 +358,11 @@ int run_test_storm_isolation() {
     ac_query_surface();
     ac_source_cite();
     std::println("\n=== AC #2274: production default PerRegion + cap overflow ===");
-    ac2274_per_region_default();
+    per_region_default();
     std::println("\n=== AC #2683: production default PerEval deopt-storm isolation ===");
-    ac2683_pereval_default_isolation();
-    ac2683_counters_and_query_wired();
-    ac2683_source_cite();
+    pereval_default_isolation();
+    counters_and_query_wired();
+    source_cite();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

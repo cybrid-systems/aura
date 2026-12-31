@@ -120,11 +120,11 @@ def main() -> int:
 
     # ── AC5: Source-cite + extend existing test, no docs/design/*, no test_issue_* ─
     must("kOccurrenceRecoverNotSolvedIssue = 3108", "AC5 issue stamp", h)
-    must("ac3108_1_recover_regate_wired", "AC5 AC1 test function", test)
-    must("ac3108_2_production_rejects_via_existing_path", "AC5 AC2 test function", test)
-    must("ac3108_3_soft_observe_only", "AC5 AC3 test function", test)
-    must("ac3108_4_additive_counter_only", "AC5 AC4 test function", test)
-    must("ac3108_5_source_and_linter", "AC5 AC5 test function", test)
+    must("case1_recover_regate_wired", "AC5 AC1 test function", test)
+    must("case2_production_rejects_via_existing_path", "AC5 AC2 test function", test)
+    must("case3_soft_observe_only", "AC5 AC3 test function", test)
+    must("recover_regate_wired_case4_additive_counter_only", "AC5 AC4 test function", test)
+    must("recover_regate_wired_case5_source_and_linter", "AC5 AC5 test function", test)
     # Linter gated by run_checks.py
     must("check_domain_misc", "AC5 gate wiring", wired_text)
     must("check_domain_misc", "AC5 linter error message", wired_text)

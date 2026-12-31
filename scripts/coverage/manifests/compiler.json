@@ -7427,10 +7427,10 @@
           "ac": "AC6",
           "path": "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
           "contains": [
-            "ac2641_1_production_default_persist",
-            "ac2641_3_env_zero_forces_off",
-            "ac2641_4_rehydrate_miss_counter",
-            "ac2641_6_source_cite"
+            "case1_production_default_persist",
+            "case3_env_zero_forces_off",
+            "case4_rehydrate_miss_counter",
+            "case6_source_cite"
           ]
         }
       ]
@@ -9791,12 +9791,12 @@
           "ac": "AC7",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac2758_1_counts_from_real_walks",
-            "ac2758_2_quiet_path_zeros",
-            "ac2758_3_last_counts_queryable",
-            "ac2758_4_additive_no_regression",
-            "ac2758_5_source_and_linter",
-            "ac2717_1_boundary_success_and_reject_stamp"
+            "case1_counts_from_real_walks",
+            "case2_quiet_path_zeros",
+            "case3_last_counts_queryable",
+            "last_counts_queryable_case4_additive_no_regression",
+            "last_counts_queryable_case5_source_and_linter",
+            "case1_boundary_success_and_reject_stamp"
           ]
         },
         {
@@ -10181,12 +10181,12 @@
           "ac": "AC4",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac2842_1_stamp_freezes_goal_truth",
-            "ac2842_2_fingerprint_differs_on_content_change",
-            "ac2842_3_quiet_path_zeros",
-            "ac2842_4_additive_no_regression",
-            "ac2842_5_source_and_linter",
-            "ac2758_1_counts_from_real_walks"
+            "case1_stamp_freezes_goal_truth",
+            "case2_fingerprint_differs_on_content_change",
+            "case3_quiet_path_zeros",
+            "case4_additive_no_regression",
+            "case5_source_and_linter",
+            "case1_counts_from_real_walks"
           ]
         },
         {
@@ -10679,11 +10679,11 @@
           "ac": "AC4",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac2897_1_query_keys",
-            "ac2897_2_matches_ssot",
-            "ac2897_3_quiet_cheap",
-            "ac2897_4_additive",
-            "ac2897_5_source_cite"
+            "case1_query_keys",
+            "case2_matches_ssot",
+            "case3_quiet_cheap",
+            "case4_additive",
+            "additive_case5_source_cite"
           ]
         },
         {
@@ -10882,11 +10882,11 @@
           "ac": "AC5",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac2900_1_soft_allow_timeout_export",
-            "ac2900_2_production_still_escalates",
-            "ac2900_3_default_budget_unchanged",
-            "ac2900_4_additive_query",
-            "ac2900_5_source_cite"
+            "case1_soft_allow_timeout_export",
+            "case2_production_still_escalates",
+            "case3_default_budget_unchanged",
+            "case4_additive_query",
+            "additive_query_case5_source_cite"
           ]
         },
         {
@@ -11012,11 +11012,11 @@
           "ac": "AC2",
           "path": "tests/compiler/test_partial_cone_commit_gate.cpp",
           "contains": [
-            "ac2909_1_production_force_recover_or_reject",
-            "ac2909_2_soft_observe_only",
-            "ac2909_3_quiet_zero_cost",
-            "ac2909_5_source_cite",
-            "ac2909_6_linter_and_no_design"
+            "case1_production_force_recover_or_reject",
+            "case2_soft_observe_only",
+            "case3_quiet_zero_cost",
+            "case5_source_cite",
+            "case6_linter_and_no_design"
           ]
         },
         {
@@ -11085,11 +11085,11 @@
           "ac": "AC2",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac2911_1_production_reject_on_drift",
-            "ac2911_2_soft_observe_and_recover",
-            "ac2911_3_quiet_zero_cost",
-            "ac2911_5_source_cite",
-            "ac2911_6_linter_and_decision_table"
+            "case1_production_reject_on_drift",
+            "case2_soft_observe_and_recover",
+            "case3_quiet_zero_cost",
+            "production_reject_on_case5_source_cite",
+            "case6_linter_and_decision_table"
           ]
         },
         {
@@ -11254,11 +11254,11 @@
           "ac": "AC6",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac2913_1_production_escalate",
-            "ac2913_2_soft_observe_and_quiet",
-            "ac2913_3_commit_readiness_after_escalate",
-            "ac2913_4_additive_schema",
-            "ac2913_5_source_cite"
+            "case1_production_escalate",
+            "case2_soft_observe_and_quiet",
+            "case3_commit_readiness_after_escalate",
+            "additive_schema_case4_additive_schema",
+            "additive_schema_case5_source_cite"
           ]
         },
         {
@@ -11747,7 +11747,7 @@
             "2951 AC2",
             "2951 AC3",
             "2951 AC4",
-            "ac2951"
+            "case1_hard_owner_scoped_no_joint_advance"
           ]
         },
         {
@@ -11885,11 +11885,11 @@
           "ac": "AC2",
           "path": "tests/compiler/test_partial_cone_commit_gate.cpp",
           "contains": [
-            "ac2962_1_recover_non_solved_hard_reject",
-            "ac2962_3_soft_quiet",
+            "case1_recover_non_solved_hard_reject",
+            "case3_soft_quiet",
             "quiet no force-closure attempt",
-            "ac2962_4_schema_and_source",
-            "ac2962_5_linter_no_design"
+            "case4_schema_and_source",
+            "case5_linter_no_design"
           ]
         },
         {
@@ -11962,11 +11962,11 @@
           "ac": "AC3",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac2963_1_production_repair_resolves",
-            "ac2963_2_soft_quiet_zero_cost",
-            "ac2963_3_quiet_no_timeout_zero",
-            "ac2963_5_source_cite",
-            "ac2963_6_large_cs_small_dirty_repair_hit"
+            "case1_production_repair_resolves",
+            "case2_soft_quiet_zero_cost",
+            "case3_quiet_no_timeout_zero",
+            "case5_source_cite",
+            "case6_large_cs_small_dirty_repair_hit"
           ]
         },
         {
@@ -12616,12 +12616,12 @@
           "ac": "AC5",
           "path": "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
           "contains": [
-            "ac2981_1_prod_miss_rejects_proof",
-            "ac2981_2_soft_observe_only",
-            "ac2981_3_quiet_zero_extra",
-            "ac2981_4_same_txn_order",
-            "ac2981_5_additive_schema",
-            "ac2981_6_source_and_linter"
+            "case1_prod_miss_rejects_proof",
+            "same_txn_order_case2_soft_observe_only",
+            "case3_quiet_zero_extra",
+            "case4_same_txn_order",
+            "case5_additive_schema",
+            "same_txn_order_case6_source_and_linter"
           ]
         },
         {
@@ -12646,7 +12646,7 @@
           "ac": "AC8",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac2981_2_health_schema"
+            "case2_health_schema"
           ]
         },
         {
@@ -12700,12 +12700,12 @@
           "ac": "AC3",
           "path": "tests/compiler/test_reload_recovery_query.cpp",
           "contains": [
-            "ac2982_1_staging_eligible_retry",
-            "ac2982_2_dlopen_no_auto_retry",
-            "ac2982_3_version_env_unchanged",
-            "ac2982_4_soft_zero_extra",
-            "ac2982_5_query_keys",
-            "ac2982_6_source_and_linter"
+            "case1_staging_eligible_retry",
+            "case2_dlopen_no_auto_retry",
+            "case3_version_env_unchanged",
+            "query_keys_case4_soft_zero_extra",
+            "case5_query_keys",
+            "case6_source_and_linter"
           ]
         },
         {
@@ -12846,12 +12846,12 @@
           "ac": "AC3",
           "path": "tests/compiler/test_mutation_concurrency_health.cpp",
           "contains": [
-            "ac2985_1_prod_hard_reason_rejects",
-            "ac2985_2_under_budget_rejects",
-            "ac2985_3_happy_zero_extra",
-            "ac2985_4_additive_query",
-            "ac2985_5_inject_clear_resumes",
-            "ac2985_6_source_and_linter"
+            "case1_prod_hard_reason_rejects",
+            "case2_under_budget_rejects",
+            "case3_happy_zero_extra",
+            "case4_additive_query",
+            "case5_inject_clear_resumes",
+            "case6_source_and_linter"
           ]
         },
         {
@@ -12902,11 +12902,11 @@
           "ac": "AC2",
           "path": "tests/compiler/test_post_mutate_push_cascade.cpp",
           "contains": [
-            "ac2988_1_rebind_eval_fresh",
-            "ac2988_4_atomic_batch_suppress",
-            "ac2988_2_query_stats",
-            "ac2988_5_multi_round",
-            "ac2988_6_source_and_linter"
+            "case1_rebind_eval_fresh",
+            "case4_atomic_batch_suppress",
+            "case2_query_stats",
+            "case5_multi_round",
+            "case6_source_and_linter"
           ]
         },
         {
@@ -13016,11 +13016,11 @@
           "ac": "AC5",
           "path": "tests/compiler/test_workspace_region_concurrency.cpp",
           "contains": [
-            "ac2990_2_scoped_parallel_disjoint",
-            "ac2990_3_overlap_fallback",
-            "ac2990_4_stats_and_health",
-            "ac2990_1_single_writer_default",
-            "ac2990_5_throughput_and_linter"
+            "case2_scoped_parallel_disjoint",
+            "case3_overlap_fallback",
+            "case4_stats_and_health",
+            "case1_single_writer_default",
+            "case5_throughput_and_linter"
           ]
         },
         {
@@ -13298,7 +13298,7 @@
           "ac": "AC9",
           "path": "tests/compiler/test_typechecker_incremental_batch.cpp",
           "contains": [
-            "ac2993_metrics_tier"
+            "metrics_tier"
           ]
         },
         {
@@ -13347,14 +13347,14 @@
           "ac": "AC3",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac2994_1_default_budget_escalate",
-            "ac2994_2_budget_allow_pending_handoff",
+            "case1_default_budget_escalate",
+            "case2_budget_allow_pending_handoff",
             "force_locality_pruned_for_test",
-            "ac2994_3_budget_over_escalate",
-            "ac2994_4_soft_no_budget_counters",
-            "ac2994_5_quiet_zero_cost",
-            "ac2994_6_is_default_and_schema",
-            "ac2994_7_source_cite"
+            "case3_budget_over_escalate",
+            "case4_soft_no_budget_counters",
+            "case5_quiet_zero_cost",
+            "case6_is_default_and_schema",
+            "case7_source_cite"
           ]
         },
         {
@@ -13893,12 +13893,12 @@
           "ac": "AC4",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac3031_1_production_drain_escalate_reject",
-            "ac3031_2_soft_observe_allow",
-            "ac3031_3_quiet_zero_cost",
-            "ac3031_4_commit_readiness_hermetic",
-            "ac3031_5_schema",
-            "ac3031_6_source_and_linter"
+            "case1_production_drain_escalate_reject",
+            "case2_soft_observe_allow",
+            "commit_readiness_hermetic_case3_quiet_zero_cost",
+            "case4_commit_readiness_hermetic",
+            "case5_schema",
+            "commit_readiness_hermetic_case6_source_and_linter"
           ]
         },
         {
@@ -13914,7 +13914,7 @@
           "ac": "AC6",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac3031_health_schema"
+            "health_schema_secondary"
           ]
         },
         {
@@ -13988,19 +13988,19 @@
           "ac": "AC5",
           "path": "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
           "contains": [
-            "ac3032_1_prod_miss_invalidates_fast_path",
-            "ac3032_2_soft_observe_only",
-            "ac3032_3_quiet_zero_cost",
-            "ac3032_4_success_bind",
-            "ac3032_5_schema",
-            "ac3032_6_source_and_linter"
+            "case1_prod_miss_invalidates_fast_path",
+            "case2_soft_observe_only",
+            "case3_quiet_zero_cost",
+            "case4_success_bind",
+            "case5_schema",
+            "success_bind_case6_source_and_linter"
           ]
         },
         {
           "ac": "AC6",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac3032_health_schema"
+            "health_schema_extra"
           ]
         },
         {
@@ -14683,7 +14683,7 @@
           "ac": "AC4",
           "path": "tests/compiler/test_shape_storm_partial_relower.cpp",
           "contains": [
-            "ac3070_hysteresis_and_forced_thr",
+            "hysteresis_and_forced_thr",
             "cooldown force-full after Shape→None",
             "forced-wide not kept under Global"
           ]
@@ -14700,7 +14700,7 @@
           "ac": "AC6",
           "path": "tests/compiler/test_named_closure_stable_id_at_create.cpp",
           "contains": [
-            "ac3070_1_peer_soft_stale_no_epoch_force",
+            "case1_peer_soft_stale_no_epoch_force",
             "no global epoch force"
           ]
         },
@@ -14856,11 +14856,11 @@
           "ac": "AC3",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac3081_1_soft_timeout_clears_authority",
-            "ac3081_2_query_type_not_authoritative",
-            "ac3081_3_production_unchanged",
-            "ac3081_4_solved_zero_cost",
-            "ac3081_5_source_and_linter"
+            "case1_soft_timeout_clears_authority",
+            "case2_query_type_not_authoritative",
+            "solved_zero_cost_case3_production_unchanged",
+            "case4_solved_zero_cost",
+            "solved_zero_cost_case5_source_and_linter"
           ]
         },
         {
@@ -15454,7 +15454,7 @@
           "ac": "AC6",
           "path": "tests/compiler/test_mutation_hold_hard_timeout.cpp",
           "contains": [
-            "ac3118_source_cite"
+            "source_cite"
           ]
         },
         {
@@ -15977,20 +15977,20 @@
           "ac": "AC4",
           "path": "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
           "contains": [
-            "ac3032_1_prod_miss_invalidates_fast_path",
-            "ac3032_2_soft_observe_only",
-            "ac3032_3_quiet_zero_cost",
-            "ac3032_4_success_bind",
-            "ac3032_5_schema",
-            "ac3032_6_source_and_linter",
-            "ac3063_1_prod_success_blocks_elide",
-            "ac3063_2_soft_zero_extra",
-            "ac3063_3_schema",
-            "ac3063_4_source_and_linter",
-            "ac3085_1_densify_miss_blocks_elision",
-            "ac3099_1_re_sample_in_try_skip",
-            "ac3099_2_no_new_query_key",
-            "ac3130_linear_move_drop_elision_gates_commit_readiness"
+            "case1_prod_miss_invalidates_fast_path",
+            "case2_soft_observe_only",
+            "case3_quiet_zero_cost",
+            "case4_success_bind",
+            "case5_schema",
+            "success_bind_case6_source_and_linter",
+            "case1_prod_success_blocks_elide",
+            "prod_success_blocks_case2_soft_zero_extra",
+            "prod_success_blocks_case3_schema",
+            "prod_success_blocks_case4_source_and_linter",
+            "case1_densify_miss_blocks_elision",
+            "case1_re_sample_in_try_skip",
+            "case2_no_new_query_key",
+            "linear_move_drop_elision_gates_commit_readiness"
           ]
         },
         {
@@ -16546,12 +16546,12 @@
           "ac": "AC6",
           "path": "tests/compiler/test_solve_delta_unresolved_export.cpp",
           "contains": [
-            "ac3190_1_outermost_drain_production",
-            "ac3190_2_outermost_drain_soft",
-            "ac3190_3_quiet_zero_cost",
-            "ac3190_4_lockless_batch_covered",
-            "ac3190_5_existing_surfaces_preserved",
-            "ac3190_6_source_and_linter"
+            "case1_outermost_drain_production",
+            "case2_outermost_drain_soft",
+            "outermost_drain_soft_case3_quiet_zero_cost",
+            "case4_lockless_batch_covered",
+            "outermost_drain_soft_case5_existing_surfaces_preserved",
+            "outermost_drain_soft_case6_source_and_linter"
           ]
         }
       ]
@@ -16639,7 +16639,7 @@
           "path": "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
           "contains": [
             "last_proof_goal_fingerprint_v_read",
-            "ac3225_occurrence_persist_seqlock"
+            "occurrence_persist_seqlock"
           ]
         },
         {
@@ -16786,8 +16786,8 @@
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
             "linear_move_drop_elision_ok",
-            "ac3227_1_prod_rebind_blocks_elision",
-            "ac3227_2_soft_and_quiet"
+            "case1_prod_rebind_blocks_elision",
+            "case2_soft_and_quiet"
           ]
         },
         {
@@ -19858,7 +19858,7 @@
           "ac": "AC3",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac3591_3_epoch_arm_and_soft",
+            "case3_epoch_arm_and_soft",
             "no schema-3591"
           ]
         },
@@ -20106,7 +20106,7 @@
           "ac": "AC4-tests",
           "path": "tests/compiler/test_residual_force_auto_heal.cpp",
           "contains": [
-            "ac3814_sticky_force_empty_residual_heal"
+            "sticky_force_empty_residual_heal"
           ]
         },
         {
@@ -20561,14 +20561,14 @@
           "ac": "AC2",
           "path": "tests/compiler/test_query_result_full_provenance.cpp",
           "contains": [
-            "test_ac3827_2_soft_children_int_fails_prod_as_stable"
+            "test_2_soft_children_int_fails_prod_as_stable"
           ]
         },
         {
           "ac": "AC3",
           "path": "tests/compiler/test_query_result_full_provenance.cpp",
           "contains": [
-            "test_ac3827_3_children_stable_stays_green"
+            "test_3_children_stable_stays_green"
           ]
         },
         {
@@ -20614,7 +20614,7 @@
           "ac": "AC3",
           "path": "tests/compiler/test_mutate_batch.cpp",
           "contains": [
-            "test_ac3828_"
+            "test_1_add_mutate_ssot_source"
           ]
         },
         {
@@ -21770,7 +21770,7 @@
           "contains": [
             "3887 AC1: captured defuse behind current → not fresh",
             "3887 AC1: post-steal-shaped defuse bump leaves native at call-time",
-            "ac3887_call_time_dual_fresh_covers_post_steal_defuse"
+            "call_time_dual_fresh_covers_post_steal_defuse"
           ]
         },
         {
@@ -21802,7 +21802,7 @@
             "3888 AC1: ceiling does not clobber sticky MI (no second lattice)",
             "3888 AC1: fiber stamps ceiling under sticky MI",
             "3888 AC1: belt sees fiber ceiling under sticky MI",
-            "ac3888_sticky_mi_then_ceiling_still_observable"
+            "sticky_mi_then_ceiling_still_observable"
           ]
         },
         {
@@ -21863,7 +21863,7 @@
           "path": "tests/compiler/test_macro_hygiene_limits.cpp",
           "contains": [
             "3890 AC1: no MI clone residue outside Guard",
-            "ac3890_clone_success_inner_deny_truncates"
+            "clone_success_inner_deny_truncates"
           ]
         },
         {
@@ -22055,7 +22055,7 @@
           "contains": [
             "3895 AC1: production stable-ref is schema-2 hash",
             "3895 AC2: match_count==1 (not phantom gen-as-NodeId)",
-            "ac3895_1_prod_stable_ref_singleton_match"
+            "test_1_prod_stable_ref_singleton_match"
           ]
         },
         {
@@ -22086,7 +22086,7 @@
           "contains": [
             "3896 AC1: production finishes via maybe_result",
             "3896 AC2: Soft query:root is bare int (not hash)",
-            "ac3896_1_prod_root_schema2_source"
+            "test_1_prod_root_schema2_source"
           ]
         },
         {
@@ -22295,9 +22295,9 @@
           "contains": [
             "4029 AC1: storm/force-skip budget_skip strips prior green",
             "4029 AC2: Soft/Off storm budget_skip strip no-op",
-            "ac4029_1_storm_budget_skip_strips_green",
-            "ac4029_2_soft_storm_no_strip",
-            "ac4029_3_source_cite_no_invent"
+            "case1_storm_budget_skip_strips_green",
+            "case2_soft_storm_no_strip",
+            "case3_source_cite_no_invent"
           ]
         },
         {
@@ -22798,7 +22798,7 @@
           "ac": "AC6-runtime-caller-edge-and-deny-rollback",
           "path": "tests/compiler/test_macro_cross_flat_hygiene.cpp",
           "contains": [
-            "ac4649_expand_keeps_caller_edge",
+            "expand_keeps_caller_edge",
             "caller slot still holds the caller arg",
             "caller parent unchanged",
             "caller gains no kMacroExpansion",
@@ -22843,11 +22843,11 @@
           "ac": "AC3-runtime-contract",
           "path": "tests/compiler/test_type_linear_commit_health.cpp",
           "contains": [
-            "ac4650_1_latched_stamp_cannot_regreen",
-            "ac4650_2_latch_retire_is_deferred_green_only",
-            "ac4650_3_soft_no_veto",
-            "ac4650_4_join_lcp_deny_drops_green",
-            "ac4650_5_source_cite"
+            "case1_latched_stamp_cannot_regreen",
+            "case2_latch_retire_is_deferred_green_only",
+            "case3_soft_no_veto",
+            "case4_join_lcp_deny_drops_green",
+            "case5_source_cite"
           ]
         },
         {
@@ -22884,9 +22884,9 @@
           "ac": "AC3-runtime-and-source-cite-tests",
           "path": "tests/compiler/test_query_result_full_provenance.cpp",
           "contains": [
-            "test_ac4651_1_generation_zero_match_is_stale",
-            "test_ac4651_2_prod_held_hash_generation_zero_goes_stale",
-            "test_ac4651_3_source_cite"
+            "test_1_generation_zero_match_is_stale",
+            "test_2_prod_held_hash_generation_zero_goes_stale",
+            "reset_mutation_concurrency_test_ac_3_source_cite"
           ]
         },
         {
@@ -23006,9 +23006,9 @@
           "ac": "AC3",
           "path": "tests/compiler/test_query_result_full_provenance.cpp",
           "contains": [
-            "test_ac4654_1_node_zero_match_same_occupancy_checks",
-            "test_ac4654_2_prod_node_zero_query_mutate_loop_goes_stale",
-            "test_ac4654_3_source_cite"
+            "test_1_node_zero_match_same_occupancy_checks",
+            "test_2_prod_node_zero_query_mutate_loop_goes_stale",
+            "test_3_source_cite"
           ]
         },
         {
@@ -23080,10 +23080,10 @@
           "ac": "AC3-test-runtime",
           "path": "tests/compiler/test_rollback_by_marker.cpp",
           "contains": [
-            "ac4664_rollback_row_carries_tenant_and_mid",
-            "ac4664_row_stays_permissive_with_same_shape",
-            "ac4664_soft_off_has_no_audit_arm",
-            "ac4664_refuse_row_stays_distinguishable",
+            "rollback_row_carries_tenant_and_mid",
+            "row_stays_permissive_with_same_shape",
+            "soft_off_has_no_audit_arm",
+            "refuse_row_stays_distinguishable",
             "4664 AC1: row tenant is the capability tenant",
             "4664 AC1: row mid is non-zero (joinable)",
             "4664 AC1: row mid joins to the mutation that cleared the marker",
@@ -23210,11 +23210,11 @@
           "ac": "AC-test",
           "path": "tests/compiler/test_outermost_persist_fail_closed.cpp",
           "contains": [
-            "ac4666_reject_rewinds_type_cone",
-            "ac4666_coerced_node_rederives_from_live_type",
-            "ac4666_abort_path_still_rewinds",
-            "ac4666_soft_unchanged",
-            "ac4666_source_cites"
+            "reject_rewinds_type_cone",
+            "coerced_node_rederives_from_live_type",
+            "abort_path_still_rewinds",
+            "soft_unchanged",
+            "grow_cone_source_cites"
           ]
         },
         {
@@ -23357,11 +23357,11 @@
           "ac": "AC-test",
           "path": "tests/compiler/test_outermost_persist_fail_closed.cpp",
           "contains": [
-            "ac4672_outermost_abort_force_dirties_coerced_nodes",
-            "ac4672_capture_precedes_the_exit_call",
-            "ac4672_success_path_still_discards_the_tracker",
-            "ac4672_soft_stays_observe_only",
-            "ac4672_reject_path_does_not_double_take"
+            "outermost_abort_force_dirties_coerced_nodes",
+            "capture_precedes_the_exit_call",
+            "success_path_still_discards_the_tracker",
+            "soft_stays_observe_only",
+            "reject_path_does_not_double_take"
           ]
         },
         {
@@ -23460,9 +23460,9 @@
           "ac": "AC-test",
           "path": "tests/compiler/test_outermost_persist_fail_closed.cpp",
           "contains": [
-            "ac4685_source_cites",
-            "ac4685_nonempty_vacuous_provenance_denies",
-            "ac4685_empty_workspace_stays_success"
+            "source_cites",
+            "nonempty_vacuous_provenance_denies",
+            "empty_workspace_stays_success"
           ]
         },
         {
@@ -23509,9 +23509,9 @@
           "ac": "AC4-runtime-4687",
           "path": "tests/compiler/test_macro_cross_flat_hygiene.cpp",
           "contains": [
-            "ac4687_live_slot_helper",
-            "ac4687_service_repro",
-            "ac4687_source_both_splice_sites",
+            "live_slot_helper",
+            "service_repro",
+            "source_both_splice_sites",
             "no live (m) Call under the live root",
             "live (list ...) slot lists the expanded literal 1"
           ]
@@ -24923,7 +24923,7 @@
           "ac": "AC3",
           "path": "tests/compiler/test_rebind_same_body.cpp",
           "contains": [
-            "ac5147_same_body_keeps_bridge",
+            "same_body_keeps_bridge",
             "does not bump bridge"
           ]
         }

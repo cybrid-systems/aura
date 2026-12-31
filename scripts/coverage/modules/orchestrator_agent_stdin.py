@@ -71,11 +71,11 @@ def main() -> int:
         fails.append(f"AC1: export must appear before first require in std/orch.aura (exp={exp}, req={req})")
 
     # AC2 — tests.
-    must("ac2768_1_orchestrator_export_first", "AC2", t)
-    must("ac2768_2_spawn_ask_list_epoch", "AC2", t)
-    must("ac2768_3_status_stop_restart", "AC2", t)
-    must("ac2768_4_parallel_with_yield_smoke", "AC2", t)
-    must("ac2768_5_linter", "AC2", t)
+    must("case1_orchestrator_export_first", "AC2", t)
+    must("case2_spawn_ask_list_epoch", "AC2", t)
+    must("case3_status_stop_restart", "AC2", t)
+    must("case4_parallel_with_yield_smoke", "AC2", t)
+    must("status_stop_restart_case5_linter", "AC2", t)
     must("agent:status", "AC2", t)
     must("orch:restart", "AC2", t)
     must("orch:registry-epoch", "AC2", t)

@@ -73,7 +73,7 @@ def main() -> int:
         fails.append("AC1: dtor must not call append_occurrence_snapshot directly")
     if nested_inflight < 0 or "note_type_export_inflight" not in mb[nested_inflight : nested_inflight + 800]:
         fails.append("AC1: !outermost path must note_type_export_inflight")
-    must("ac3082_1_nested_success_never_persists", "AC1 test", test)
+    must("case1_nested_success_never_persists", "AC1 test", test)
 
     must("copy_infer_type_export_authority", "AC2 helper", ev)
     must("copy_infer_type_export_authority", "AC2 typecheck", tc)
@@ -82,7 +82,7 @@ def main() -> int:
     must("if (!outermost)", "AC2 nested enter", mb)
     must("in-flight", "AC2 query", prim)
     must("type_export_authoritative", "AC2 query gate", prim)
-    must("ac3082_2_nested_query_inflight", "AC2 test", test)
+    must("case2_nested_query_inflight", "AC2 test", test)
 
     persist_pos = mb.find("maybe_persist_occurrence_snapshot")
     stamp_pos = mb.find("build_type_linear_commit_proof_from_live", persist_pos if persist_pos >= 0 else 0)
@@ -96,15 +96,15 @@ def main() -> int:
         or not (persist_pos < stamp_pos < ens_pos < grant_pos)
     ):
         fails.append("AC3: order must stay persist → stamp → ensure → grant")
-    must("ac3082_3_outermost_persist_unchanged", "AC3 test", test)
+    must("case3_outermost_persist_unchanged", "AC3 test", test)
 
     must("Soft / env=0", "AC4 persist zero", mb)
-    must("ac3082_4_soft_no_nested_zero_extra", "AC4 test", test)
+    must("case4_soft_no_nested_zero_extra", "AC4 test", test)
 
     must("discard_provisional_occurrence_snapshot", "AC5 outer abort", mb)
     must("outermost && !success", "AC5 outer abort", mb)
-    must("ac3082_5_nested_fail_inflight_outer_abort_discards", "AC5 test", test)
-    must("ac3082_6_schema_and_linter", "AC5 schema test", test)
+    must("case5_nested_fail_inflight_outer_abort_discards", "AC5 test", test)
+    must("case6_schema_and_linter", "AC5 schema test", test)
     must_key("schema-aura-compiler-typed-audit-k-nested-occurrence-provisional", "AC5 schema", q)
     must_key("nested-occurrence-provisional-wired", "AC5 wired", q)
     must("check_domain_misc", "AC5 wiring", wired_text)

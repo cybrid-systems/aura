@@ -152,7 +152,7 @@ static void set_lib_path() {
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
 }
 
-static void ac2865_1_require_tcp_listen() {
+static void case1_require_tcp_listen() {
     std::println("\n--- #2865 AC1: require std/socket → tcp-listen returns integer ---");
     set_lib_path();
     CompilerService cs;
@@ -168,7 +168,7 @@ static void ac2865_1_require_tcp_listen() {
           "2865 AC1: (require std/socket) (integer? (tcp-listen 0))");
 }
 
-static void ac2865_2_require_loopback() {
+static void case2_require_loopback() {
     std::println("\n--- #2865 AC2: require-path loopback echo ---");
     set_lib_path();
     CompilerService cs;
@@ -195,7 +195,7 @@ static void ac2865_2_require_loopback() {
     CHECK(eval_bool(cs, prog), "2865 AC2: require-path fiber loopback echo:ping");
 }
 
-static void ac2865_3_no_recursive_wrappers() {
+static void case3_no_recursive_wrappers() {
     std::println("\n--- #2865 AC3: no recursive procedure wrappers ---");
     const auto sock = read_file("lib/std/socket.aura");
     CHECK(!sock.empty(), "2865 AC3: socket.aura present");
@@ -264,7 +264,7 @@ static void ac_optional_ipv4_host() {
           "require std/socket accepts (tcp-listen port host)");
 }
 
-static void ac2865_4_linter() {
+static void case4_linter() {
     std::println("\n--- #2865 AC4: linter + no docs/design ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_serve") != std::string::npos, "2865 AC4: build.py wires linter");
@@ -284,10 +284,10 @@ int run_test_tcp_listen_accept() {
     ac3b_accept_timeout_idle();
     ac4_stdlib_docs();
     ac5_linter();
-    ac2865_1_require_tcp_listen();
-    ac2865_2_require_loopback();
-    ac2865_3_no_recursive_wrappers();
-    ac2865_4_linter();
+    case1_require_tcp_listen();
+    case2_require_loopback();
+    case3_no_recursive_wrappers();
+    case4_linter();
     ac_optional_ipv4_host();
     std::println("\n=== #2771+#2865: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

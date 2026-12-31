@@ -95,9 +95,9 @@ def main() -> int:
     must("g_3292_" not in pcv, "G4: no new g_3292_* runtime counter in source")
 
     # ── G5: src-aligned suite home (#81967) ──
-    must("ac3292_1_layout_stamps_present" in test, "G5: AC1 test present")
-    must("ac3292_2_offsets_pinned" in test, "G5: AC2 test present")
-    must("ac3292_3_no_new_runtime" in test, "G5: AC3 test present")
+    must("case1_layout_stamps_present" in test, "G5: AC1 test present")
+    must("case2_offsets_pinned" in test, "G5: AC2 test present")
+    must("case3_no_new_runtime" in test, "G5: AC3 test present")
     must(not _read("tests/compiler/test_issue_3292.cpp"), "G5: no tests/compiler/test_issue_3292.cpp per #81967")
     must(not _read("tests/issues/test_issue_3292.cpp"), "G5: no tests/issues/test_issue_3292.cpp per #81967")
 

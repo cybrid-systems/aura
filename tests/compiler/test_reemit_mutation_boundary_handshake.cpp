@@ -291,7 +291,7 @@ static void ac5_docs() {
 
 // AC1: deferred reemit pending → outermost exit triggers one reemit;
 //      deferred flag cleared. Counters bump on_boundary_exit + success.
-static void ac2604_deferred_triggers_reemit() {
+static void deferred_triggers_reemit() {
     std::println("\n--- #2604 AC1: deferred reemit triggers auto-drain ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -322,7 +322,7 @@ static void ac2604_deferred_triggers_reemit() {
 }
 
 // AC2: only last_region_mask_from_dirty set → same auto pass.
-static void ac2604_mask_only_triggers_reemit() {
+static void mask_only_triggers_reemit() {
     std::println("\n--- #2604 AC2: mask-only path triggers auto-drain ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -340,7 +340,7 @@ static void ac2604_mask_only_triggers_reemit() {
 }
 
 // AC3: storm throttle active → skip body, bump throttled counter.
-static void ac2604_storm_throttle_bumps_throttled() {
+static void storm_throttle_bumps_throttled() {
     std::println("\n--- #2604 AC3: storm throttle → bump throttled ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -357,7 +357,7 @@ static void ac2604_storm_throttle_bumps_throttled() {
 }
 
 // AC4: common path (no deferred, mask=0) → zero extra work.
-static void ac2604_soft_zero_cost() {
+static void soft_zero_cost() {
     std::println("\n--- #2604 AC4: soft path → zero extra work ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -386,7 +386,7 @@ static void ac2604_soft_zero_cost() {
 }
 
 // AC5: source-cite + schema-reemit-auto-drain-wired-compat cross-link + linter gate.
-static void ac2604_source_and_schema() {
+static void source_and_schema() {
     std::println("\n--- #2604 AC5: source-cite + schema-reemit-auto-drain-wired-compat ---");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto eval_cpp = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -431,11 +431,11 @@ int run_test_reemit_mutation_boundary_handshake() {
     ac4_existing_reemit_wiring();
     ac5_docs();
     // Issue #2604: outermost exit auto-drain deferred reemit.
-    ac2604_deferred_triggers_reemit();
-    ac2604_mask_only_triggers_reemit();
-    ac2604_storm_throttle_bumps_throttled();
-    ac2604_soft_zero_cost();
-    ac2604_source_and_schema();
+    deferred_triggers_reemit();
+    mask_only_triggers_reemit();
+    storm_throttle_bumps_throttled();
+    soft_zero_cost();
+    source_and_schema();
     aura_hot_update_reset_reemit_boundary_handshake_for_test();
     aura_set_reemit_candidate_fn(nullptr, nullptr);
     aura_set_aot_emit_fn(nullptr, nullptr);

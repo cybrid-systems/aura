@@ -342,7 +342,7 @@ static void ac_channel_backlog_mark() {
 // the time cooldown ended. One slow cycle then left a 2–3× RSS high-water.
 // The cap is frozen from the pre-snooze trigger; stepping the window in
 // 128-alloc increments must not walk the trigger past it.
-void ac5789_cooldown_snooze_keeps_hard_cap() {
+void cooldown_snooze_keeps_hard_cap() {
     std::println("── #5789: cooldown snooze keeps the hard-pressure cap ──");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -376,7 +376,7 @@ void ac5789_cooldown_snooze_keeps_hard_cap() {
 // 384 ms), which is the "next pump after a big spec install" spike. One
 // call now takes one bounded slice; the cycle stays open for the next
 // safepoint, where the assist stride schedules the following slice.
-void ac5917_empty_freelist_is_one_slice() {
+void empty_freelist_is_one_slice() {
     std::println("── #5917: empty freelist takes one slice, not a whole cycle ──");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -431,8 +431,8 @@ int run_test_tw_plain_park_reclaim() {
     ac_nested_channel_survives();
     ac_channel_backlog_mark();
     ac1_park_and_reclaim();
-    ac5789_cooldown_snooze_keeps_hard_cap();
-    ac5917_empty_freelist_is_one_slice();
+    cooldown_snooze_keeps_hard_cap();
+    empty_freelist_is_one_slice();
     ac4_no_park_without_wait();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

@@ -51,14 +51,14 @@ def main() -> int:
     must("residual-force-mask", "AC1 recovery query", mut)
     must("residual-force-mask", "AC1 playbook query", mut)
     must("3026 AC1", "AC1 test", test)
-    must("ac3026_1_residual_visible_until_covered", "AC1 test fn", test)
+    must("case1_residual_visible_until_covered", "AC1 test fn", test)
 
     # AC2
     must("playbook_hint_min_dirty_reemit", "AC2 hint", hh)
     must("playbook-hint-min-dirty-reemit", "AC2 query hint", mut)
     must("min-dirty residual", "AC2 playbook comment", hh)
     must("3026 AC2", "AC2 test", test)
-    must("ac3026_2_agent_min_dirty_reemit_clears", "AC2 test fn", test)
+    must("case2_agent_min_dirty_reemit_clears", "AC2 test fn", test)
 
     # AC3 observe-only + playbook table unchanged
     start = cpp.find("void HotUpdateRegistry::observe_residual_force_stale()")
@@ -92,7 +92,7 @@ def main() -> int:
     must("aura_production_defaults_active_probe() == 0", "AC4 Soft skip", cpp)
     must("kStaleExits", "AC4 rate limit", cpp)
     must("3026 AC4", "AC4 test", test)
-    must("ac3026_4_soft_zero_extra", "AC4 test fn", test)
+    must("case4_soft_zero_extra", "AC4 test fn", test)
 
     # AC5 wiring / no invent
     must("schema-schema-u", "AC5 schema query", mut)
@@ -107,7 +107,7 @@ def main() -> int:
         fails.append("AC5: registry observe stub shadowing is back in aura_jit_bridge_stub.cpp (#3607 removed it)")
     must("check_domain_orch", "AC5 build", wired_text)
     must("check_domain_orch.py", "AC5 build cmd", wired_text)
-    must("ac3026_5_source_and_linter", "AC5 test fn", test)
+    must("case5_source_and_linter", "AC5 test fn", test)
     cite = hh.find("Issue #3026")
     if cite >= 0 and "AgentRegistry" in hh[cite : cite + 2500]:
         fails.append("AC5: must not introduce AgentRegistry")

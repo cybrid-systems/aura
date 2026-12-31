@@ -233,26 +233,26 @@ def main() -> int:
     rows.append({"ac": "AC5_steal_pass_limit_non_regression", "ok": ac5_ok, "try_restore_count": ac5_count})
 
     # ── AC6: test extension ──
-    ac6_ac1 = "ac3183_1_ceiling_deny_rolls_back_flatast" in test
-    ac6_ac2 = "ac3183_2_rest_path_shares_ceiling" in test
-    ac6_ac3 = "ac3183_3_depth_deny_stderr_updated" in test
-    ac6_ac4 = "ac3183_4_no_serial_drift_from_rest" in test
-    ac6_ac5 = "ac3183_5_steal_pass_limit_non_regression" in test
-    ac6_ac6 = "ac3183_6_no_invent" in test
-    ac6_called_in_run = "ac3183_1_ceiling_deny_rolls_back_flatast();" in test and "ac3183_6_no_invent();" in test
+    ac6_ac1 = "case1_ceiling_deny_rolls_back_flatast" in test
+    ac6_ac2 = "case2_rest_path_shares_ceiling" in test
+    ac6_ac3 = "case3_depth_deny_stderr_updated" in test
+    ac6_ac4 = "case4_no_serial_drift_from_rest" in test
+    ac6_ac5 = "case5_steal_pass_limit_non_regression" in test
+    ac6_ac6 = "case6_no_invent" in test
+    ac6_called_in_run = "case1_ceiling_deny_rolls_back_flatast();" in test and "case6_no_invent();" in test
     ac6_ok = ac6_ac1 and ac6_ac2 and ac6_ac3 and ac6_ac4 and ac6_ac5 and ac6_ac6 and ac6_called_in_run
     if not ac6_ac1:
-        fails.append("AC6: test file missing ac3183_1_ceiling_deny_rolls_back_flatast")
+        fails.append("AC6: test file missing case1_ceiling_deny_rolls_back_flatast")
     if not ac6_ac2:
-        fails.append("AC6: test file missing ac3183_2_rest_path_shares_ceiling")
+        fails.append("AC6: test file missing case2_rest_path_shares_ceiling")
     if not ac6_ac3:
-        fails.append("AC6: test file missing ac3183_3_depth_deny_stderr_updated")
+        fails.append("AC6: test file missing case3_depth_deny_stderr_updated")
     if not ac6_ac4:
-        fails.append("AC6: test file missing ac3183_4_no_serial_drift_from_rest")
+        fails.append("AC6: test file missing case4_no_serial_drift_from_rest")
     if not ac6_ac5:
-        fails.append("AC6: test file missing ac3183_5_steal_pass_limit_non_regression")
+        fails.append("AC6: test file missing case5_steal_pass_limit_non_regression")
     if not ac6_ac6:
-        fails.append("AC6: test file missing ac3183_6_no_invent")
+        fails.append("AC6: test file missing case6_no_invent")
     if not ac6_called_in_run:
         fails.append("AC6: test file missing calls to ac3183_* in run_test_unquote_splicing_hygiene")
     rows.append(

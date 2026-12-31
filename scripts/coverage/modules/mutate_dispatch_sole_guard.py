@@ -146,7 +146,7 @@ def main() -> int:
     if residual != 0:
         fails.append(f"AC5: expected 0 residual try_acquire, found {residual}")
 
-    must("ac3074_1_structural_routes_dispatch", "AC5", t)
+    must("case1_structural_routes_dispatch", "AC5", t)
     must("mutate_dispatch_note(MutateKind::SetBody", "AC5 1964", test_src)
     must("check_domain_compiler", "AC5", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3074.cpp").is_file():

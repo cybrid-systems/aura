@@ -169,23 +169,23 @@ def main() -> int:
     # AC6: test file coverage — #2670 ACs present + main() invokes them.
     test_text = _read("tests/compiler/test_named_closure_stable_id_at_create.cpp")
     for ac_fn in (
-        "ac2670_distinct_sids_per_eval",
-        "ac2670_single_workspace_unchanged",
-        "ac2670_named_set_name_isolates",
-        "ac2670_clear_for_eval_isolates",
-        "ac2670_query_counters_advance",
-        "ac2670_schema_and_source",
+        "distinct_sids_per_eval",
+        "single_workspace_unchanged",
+        "named_set_name_isolates",
+        "clear_for_eval_isolates",
+        "query_counters_advance",
+        "schema_and_source",
     ):
         if ac_fn not in test_text:
             failures.append(f"AC6: test missing {ac_fn} function")
     if "run_test_named_closure_stable_id_at_create" in test_text:
         for ac_fn in (
-            "ac2670_distinct_sids_per_eval",
-            "ac2670_single_workspace_unchanged",
-            "ac2670_named_set_name_isolates",
-            "ac2670_clear_for_eval_isolates",
-            "ac2670_query_counters_advance",
-            "ac2670_schema_and_source",
+            "distinct_sids_per_eval",
+            "single_workspace_unchanged",
+            "named_set_name_isolates",
+            "clear_for_eval_isolates",
+            "query_counters_advance",
+            "schema_and_source",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: main() does not call {ac_fn}()")

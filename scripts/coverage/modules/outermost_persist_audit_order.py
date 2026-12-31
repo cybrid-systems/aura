@@ -87,7 +87,7 @@ def main() -> int:
     must("kTypeLinearProofOutcomeReject", "AC1 deny publish", win)
     must("aura_clear_occurrence_persist_buffer(ev_)", "AC1 deny clear persist", win)
     must("clear_type_export_authority", "AC1 deny clear grant", win)
-    must("ac3653_1_audit_deny_pre_persist_no_write", "AC1 runtime", health)
+    must("case1_audit_deny_pre_persist_no_write", "AC1 runtime", health)
 
     if not (
         gate_a >= 0
@@ -106,18 +106,18 @@ def main() -> int:
         fails.append("AC2: #3158 restore site count != 5 (4 abort + persist-reject #3687)")
     must_not("abort_restore_3653", "AC2 no second restore", dtor)
     must_not("abort_restore_dual_topology_3653", "AC2 no second restore (full)", dtor)
-    must("ac3653_2_source_order_audit_before_persist", "AC2 health order", health)
+    must("case2_source_order_audit_before_persist", "AC2 health order", health)
     must("drain_pending_full_solve_before_commit", "AC2 3614 drain kept", dtor)
     must("enforce_linear_boundary_consistency", "AC2 3614 walk kept", dtor)
 
     if _count(dtor, "note_occurrence_commit_snapshot_written(") != 1:
         fails.append("AC3: sole snapshot writer count != 1")
-    must("ac3653_3_happy_persist_stamped", "AC3 happy", health)
+    must("case3_happy_persist_stamped", "AC3 happy", health)
     must("finish_mutate_hard_gate", "AC3 hard-gate impl", tc)
     must("boundary_solve_proof_gate", "AC3 proof-gate impl", tc)
     must("stage_expected_occurrence_snapshot_fp", "AC3 composite stages fp", tc)
 
-    must("ac3653_4_soft_zero_cost_no_extra_walk", "AC4 Soft", health)
+    must("case4_soft_zero_cost_no_extra_walk", "AC4 Soft", health)
     must("production_defaults_active()", "AC4 Soft skip face", win)
 
     must("check_domain_misc", "AC5 prev linter", wired_text)
@@ -130,7 +130,7 @@ def main() -> int:
         "AC5: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    must("ac3653_audit_before_persist_source", "AC5 persist-rehydrate", occ)
+    must("audit_before_persist_source", "AC5 persist-rehydrate", occ)
     must("query:type-linear-commit-health", "AC5 health key retained", qr)
     must("query:type-linear-evolution-snapshot", "AC5 evolution key retained", qr)
     must_not("schema-3653", "AC5 no new query key", q + qr)

@@ -60,7 +60,7 @@ struct AuditStateGuard {
 } // namespace
 
 // ── Issue #3625: Production RenderFastExit is metrics-only — never an audit skip ──
-static void ac3625_1_production_render_still_audits() {
+static void case1_production_render_still_audits() {
     std::println("\n--- #3625 AC1: production + render hotpath → invariant audit still runs ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     // Production face (Full strategy, the real deployment pairing): the
@@ -91,7 +91,7 @@ static void ac3625_1_production_render_still_audits() {
             metrics ? metrics->render_fast_exit_skipped_audit_total.load(std::memory_order_relaxed)
                     : 0;
         CHECK(considered1 > considered0,
-              "ac3625_1_production_render_still_audits: audits_considered increments (audit ran)");
+              "case1_production_render_still_audits: audits_considered increments (audit ran)");
         CHECK(skip1 == skip0,
               "3625 AC1: render fast did NOT skip the invariant suite under Production/Full");
         cs.evaluator().exit_render_hotpath();
@@ -99,7 +99,7 @@ static void ac3625_1_production_render_still_audits() {
     apply_dev_audit_defaults();
 }
 
-static void ac3625_2_soft_render_fast_still_skips() {
+static void case2_soft_render_fast_still_skips() {
     std::println("\n--- #3625 AC2: Soft + render hotpath keeps the fast-exit skip ---");
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Sampled);
@@ -116,13 +116,13 @@ static void ac3625_2_soft_render_fast_still_skips() {
     const auto rf1 = metrics ? metrics->render_fast_exit_total.load(std::memory_order_relaxed) : 0;
     const auto skip1 =
         metrics ? metrics->render_fast_exit_skipped_audit_total.load(std::memory_order_relaxed) : 0;
-    CHECK(rf1 > rf0, "ac3625_2_soft_render_fast_still_skips: Soft render fast path armed");
-    CHECK(skip1 > skip0, "ac3625_2_soft_render_fast_still_skips: Soft fast-exit skip retained");
+    CHECK(rf1 > rf0, "case2_soft_render_fast_still_skips: Soft render fast path armed");
+    CHECK(skip1 > skip0, "case2_soft_render_fast_still_skips: Soft fast-exit skip retained");
     cs.evaluator().exit_render_hotpath();
     apply_dev_audit_defaults();
 }
 
-static void ac3625_3_suppress_counters_unchanged() {
+static void case3_suppress_counters_unchanged() {
     std::println("\n--- #3625 AC3: #2311 linear/match suppress stays ahead of the gate ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto suppress_pos =
@@ -130,15 +130,14 @@ static void ac3625_3_suppress_counters_unchanged() {
     const auto gate_pos = mb.find("Issue #3625 (#2311/#3322 residual)");
     CHECK(suppress_pos != std::string::npos, "3625 AC3: #2311 suppress counter block present");
     CHECK(gate_pos != std::string::npos, "3625 AC3: #3625 strategy gate present");
-    CHECK(
-        suppress_pos < gate_pos,
-        "ac3625_3_suppress_counters_unchanged: linear/match suppress still fires before the gate");
+    CHECK(suppress_pos < gate_pos,
+          "case3_suppress_counters_unchanged: linear/match suppress still fires before the gate");
     CHECK(mb.find("render_fast_exit_suppressed_linear_total") != std::string::npos &&
               mb.find("render_fast_exit_suppressed_match_total") != std::string::npos,
           "3625 AC3: per-cause counters retained");
 }
 
-static void ac3625_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3625 AC4: source-cite + linter ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto t = read_file("tests/compiler/test_typed_mutation_audit_decision.cpp");
@@ -163,7 +162,7 @@ static void ac3625_4_source_and_linter() {
     CHECK(mb.find("Issue #3614") != std::string::npos, "3625 AC4: #3614 persist order untouched");
     CHECK(mb.find("consume_outermost_audit_rollback_needs_fail") != std::string::npos,
           "3625 AC4: #3517 rollback machinery retained");
-    CHECK(t.find("ac3625_1_production_render_still_audits") != std::string::npos,
+    CHECK(t.find("case1_production_render_still_audits") != std::string::npos,
           "3625 AC4: runtime AC1");
     CHECK(!lint.empty() && lint.find("3625") != std::string::npos, "3625 AC4: linter");
     CHECK(build.find("check_domain_core") != std::string::npos, "3625 AC4: build.py");
@@ -363,10 +362,10 @@ int run_test_typed_mutation_audit_decision() {
     // ── Issue #3625: Production RenderFastExit is metrics-only — never an
     // audit skip (#2311/#3322 residual); Soft keeps the hotpath skip.
     std::println("\n=== Issue #3625: production render fast never skips the invariant audit ===");
-    ac3625_1_production_render_still_audits();
-    ac3625_2_soft_render_fast_still_skips();
-    ac3625_3_suppress_counters_unchanged();
-    ac3625_4_source_and_linter();
+    case1_production_render_still_audits();
+    case2_soft_render_fast_still_skips();
+    case3_suppress_counters_unchanged();
+    case4_source_and_linter();
 
     // ── Issue #3872: production + live mutate session always hard-gates ──
     {

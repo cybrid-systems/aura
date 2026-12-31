@@ -55,7 +55,7 @@ ACs:
        window + owner stamp), the release (free the block, reset the
        owner stamp, free the slot) and the runtime doors.
   AC4  Runtime door: tests/compiler/test_pmr_alloc_fiber_safe.cpp
-       defines ac4613_pair_vector_hash_reclaim (flat pair / vector /
+       defines pair_vector_hash_reclaim (flat pair / vector /
        hash heaps across 20k dropped objects + the survival program for
        a live vector, a live list and a live hash) and registers it in
        run_test_pmr_alloc_fiber_safe; no tests/**/test_issue_4613*.cpp;
@@ -297,13 +297,13 @@ def main() -> int:
 
     # ── AC4: the runtime door ────────────────────────────────────────
     must(
-        "static void ac4613_pair_vector_hash_reclaim()" in tst,
-        "AC4: ac4613_pair_vector_hash_reclaim defined",
+        "static void pair_vector_hash_reclaim()" in tst,
+        "AC4: pair_vector_hash_reclaim defined",
     )
     must(
-        "ac4613_pair_vector_hash_reclaim();"
+        "pair_vector_hash_reclaim();"
         in _between(tst, "int run_test_pmr_alloc_fiber_safe()", "#ifndef AURA_ISSUE_BATCH_MEMBER"),
-        "AC4: ac4613_pair_vector_hash_reclaim registered in run_test_pmr_alloc_fiber_safe",
+        "AC4: pair_vector_hash_reclaim registered in run_test_pmr_alloc_fiber_safe",
     )
     must(
         "the pair heap stays flat across 20k vector->list calls" in tst,

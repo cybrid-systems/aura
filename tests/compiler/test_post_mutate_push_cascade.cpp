@@ -158,7 +158,7 @@ static void ac6_latency_tracks() {
     CHECK(href(cs, "post_mutate_incremental_latency_us_total") >= 0, "latency us total");
 }
 
-static void ac2988_1_rebind_eval_fresh() {
+static void case1_rebind_eval_fresh() {
     std::println("\n--- #2988 AC1: rebind then eval-current is not stale ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1)) (f 10)\")").has_value(), "set-code");
@@ -170,7 +170,7 @@ static void ac2988_1_rebind_eval_fresh() {
     CHECK(r1 && is_int(*r1) && as_int(*r1) == 15, "f 10 → 15 after rebind (no stale JIT)");
 }
 
-static void ac2988_2_query_stats() {
+static void case2_query_stats() {
     std::println("\n--- #2988 AC2: query:mutate-invalidate-stats ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -189,7 +189,7 @@ static void ac2988_2_query_stats() {
           "2988 AC2: schema-post-mutate-push-cascade-wired-compat retained");
 }
 
-static void ac2988_3_counters_advance() {
+static void case3_counters_advance() {
     std::println("\n--- #2988 AC3: invalidate counters advance ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (g x) x) (g 1)\")").has_value(), "set-code");
@@ -203,7 +203,7 @@ static void ac2988_3_counters_advance() {
     CHECK(href_inv(cs, "binding-gen-bumps") >= b0, "2988 AC3: binding-gen non-decreasing");
 }
 
-static void ac2988_4_atomic_batch_suppress() {
+static void case4_atomic_batch_suppress() {
     std::println("\n--- #2988 AC4: atomic-batch suppress extra bumps ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("atomic_batch_active()") != std::string::npos, "2988 AC4: suppress gate");
@@ -212,7 +212,7 @@ static void ac2988_4_atomic_batch_suppress() {
           "2988 AC4: coarse fallback env");
 }
 
-static void ac2988_5_multi_round() {
+static void case5_multi_round() {
     std::println("\n--- #2988 AC5: multi-round mutate → eval ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) x) (h 0)\")").has_value(), "set-code");
@@ -225,13 +225,13 @@ static void ac2988_5_multi_round() {
     }
 }
 
-static void ac2988_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2988 AC6: source-cite + linter ---");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto t = read_file("tests/compiler/test_post_mutate_push_cascade.cpp");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("2988") != std::string::npos, "2988 AC6: linter");
-    CHECK(t.find("ac2988_1_rebind_eval_fresh") != std::string::npos, "2988 AC6: AC1 test");
+    CHECK(t.find("case1_rebind_eval_fresh") != std::string::npos, "2988 AC6: AC1 test");
     CHECK(build.find("check_mutate_invalidate_incremental_2988") != std::string::npos,
           "2988 AC6: build.py");
     CHECK(read_file("docs/design/2988-mutate-invalidate.md").empty(), "2988 AC6: no docs/design/");
@@ -251,12 +251,12 @@ int main() {
     ac5_scoped_not_empty_no_op();
     ac6_latency_tracks();
     std::println("\n=== Issue #2988: mutate success invalidate close-loop ===");
-    ac2988_1_rebind_eval_fresh();
-    ac2988_2_query_stats();
-    ac2988_3_counters_advance();
-    ac2988_4_atomic_batch_suppress();
-    ac2988_5_multi_round();
-    ac2988_6_source_and_linter();
+    case1_rebind_eval_fresh();
+    case2_query_stats();
+    case3_counters_advance();
+    case4_atomic_batch_suppress();
+    case5_multi_round();
+    case6_source_and_linter();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

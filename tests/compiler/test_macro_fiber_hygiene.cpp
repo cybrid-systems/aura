@@ -202,18 +202,19 @@ static void ac4_sibling_keep() {
     CHECK(sib_d, "#2096 sibling helper intact (macro_expand_mutate_restamp_total)");
     CHECK(sib_e, "#2098 sibling helper intact (macro_schema_cache_dirty_stamped_total)");
 
-    auto sib2019file = read_file("tests/compiler/test_macro_restamp_after_flat.cpp");
-    auto sib2096file = read_file("tests/compiler/test_macro_intro_restamp.cpp");
-    auto sib2098file = read_file("tests/compiler/test_macro_schema_dirty_propagate.cpp");
-    CHECK(!sib2019file.empty(), "#2019 sibling test readable");
-    CHECK(!sib2096file.empty(), "#2096 sibling test readable");
-    CHECK(!sib2098file.empty(), "#2098 sibling test readable");
-    CHECK(sib2019file.find("#2019") != std::string::npos,
+    auto macro_restamp_sibling_source =
+        read_file("tests/compiler/test_macro_restamp_after_flat.cpp");
+    auto macro_intro_restamp_sibling_source =
+        read_file("tests/compiler/test_macro_intro_restamp.cpp");
+    auto sibfile = read_file("tests/compiler/test_macro_schema_dirty_propagate.cpp");
+    CHECK(!macro_restamp_sibling_source.empty(), "#2019 sibling test readable");
+    CHECK(!macro_intro_restamp_sibling_source.empty(), "#2096 sibling test readable");
+    CHECK(!sibfile.empty(), "#2098 sibling test readable");
+    CHECK(macro_restamp_sibling_source.find("#2019") != std::string::npos,
           "#2019 sibling test contains #2019 doc-cite");
-    CHECK(sib2096file.find("#2096") != std::string::npos,
+    CHECK(macro_intro_restamp_sibling_source.find("#2096") != std::string::npos,
           "#2096 sibling test contains #2096 doc-cite");
-    CHECK(sib2098file.find("#2098") != std::string::npos,
-          "#2098 sibling test contains #2098 doc-cite");
+    CHECK(sibfile.find("#2098") != std::string::npos, "#2098 sibling test contains #2098 doc-cite");
 }
 
 // AC5: query:macro-fiber-hygiene primitive surface — soft-eval (runtime symbol
@@ -483,7 +484,7 @@ static void ac12_self_evo_enforcement() {
 extern "C" void aura_evaluator_note_steal_abort_mid_expand(void) noexcept;
 
 // Issue #3341: per-fiber last_limit_reason + steal-abort-mid-expand Agent string.
-static void ac3341_per_fiber_last_limit_reason() {
+static void per_fiber_last_limit_reason() {
     std::println("\n--- #3341: per-fiber last_limit_reason + steal-abort-mid-expand ---");
     using aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason;
     using aura::compiler::macro_exp::get_fiber_hygiene_metrics;
@@ -541,7 +542,7 @@ static void ac3341_per_fiber_last_limit_reason() {
 }
 
 // Issue #3575: per-fiber hygiene map is bounded; LRU-evict idle slots.
-static void ac3575_fiber_hygiene_map_cap() {
+static void fiber_hygiene_map_cap() {
     std::println("\n--- #3575: per-fiber hygiene map cap + LRU eviction ---");
     using aura::compiler::macro_exp::fiber_hygiene_stats_map_size;
     using aura::compiler::macro_exp::g_fiber_hygiene_stats_evicted_total;
@@ -602,7 +603,7 @@ static void ac3575_fiber_hygiene_map_cap() {
 // pointer swapped at resume/detach). These ACs drive the REAL accessors —
 // the same ones the evaluator now uses — across an attach/detach switch that
 // simulates exactly that yield/resume handoff.
-static void ac4716_fiber_execution_context() {
+static void fiber_execution_context() {
     std::println("\n=== Issue #4716: fiber-local evaluator execution context ===");
     const auto passed0 = g_passed;
     const auto failed0 = g_failed;
@@ -824,7 +825,7 @@ static void ac4716_fiber_execution_context() {
 
 // Issue #6197: yield-hook evaluator stack + named-let/park state live in the
 // fiber Context, follow worker migration, and nested scopes save/restore.
-static void ac6197_fiber_local_runtime_state() {
+static void fiber_local_runtime_state() {
     std::println("\n=== Issue #6197: fiber-local yield hook + accelerator/park state ===");
     namespace fc = aura::core::fiber_ctx;
     const auto passed0 = g_passed;
@@ -903,10 +904,10 @@ int main() {
     ac7_runtime_caps_and_per_fiber();
     ac8_concurrent_and_global_counters();
     ac12_self_evo_enforcement();
-    ac3341_per_fiber_last_limit_reason();
-    ac3575_fiber_hygiene_map_cap();
-    ac4716_fiber_execution_context();
-    ac6197_fiber_local_runtime_state();
+    per_fiber_last_limit_reason();
+    fiber_hygiene_map_cap();
+    fiber_execution_context();
+    fiber_local_runtime_state();
     if (g_failed)
         return 1;
     std::println("macro fiber hygiene (#2097 + #2174 + #2241 + #2243 + #3341 + #3575): OK ({} "

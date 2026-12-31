@@ -87,7 +87,7 @@ def main() -> int:
     must("AC3021: densify scan fail gates would_allow_commit", "AC3 test", trunc_t)
 
     # ── AC4: tests ──
-    must("ac3021_freed_reapply_canary", "AC4 canary", scan_t)
+    must("freed_reapply_canary", "AC4 canary", scan_t)
     must("AC3021: freed/tombstone re-apply rejected", "AC4 apply reject", scan_t)
     must("envframe_apply_protocol", "AC4 truncate suite", trunc_t)
     must("AC3021: steal×compact FiberSteal Guard", "AC4 steal", trunc_t)

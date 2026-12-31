@@ -52,11 +52,11 @@ def main() -> int:
     must("kNestedAbortAuthorityFaceIssue = 3193", "AC1 lineage", aud)
     must("g_abort_authority_in_flight.fetch_add", "AC1 nested count", aud)
     must("compare_exchange_weak", "AC1 last-end", aud)
-    must("ac3232_1_nested_hold_keeps_block", "AC1 test", t)
+    must("case1_nested_hold_keeps_block", "AC1 test", t)
 
     must("g_abort_authority_hold_observe_total", "AC2 observe", aud)
     must("observe-only", "AC2", aud)
-    must("ac3232_2_soft_nested_observe_quiet", "AC2 test", t)
+    must("case2_soft_nested_observe_quiet", "AC2 test", t)
 
     must("AbortAuthorityHold abort_authority", "AC3 abort sites", mb)
     if mb.count("AbortAuthorityHold abort_authority") < 3:
@@ -78,9 +78,9 @@ def main() -> int:
     must("Issue #3232", "AC3 rehydrate cite", impl)
     must("Issue #3232", "AC3 densify cite", ixx)
     must("Issue #3232", "AC3 steal cite", steal)
-    must("ac3232_3_source_cite_dual_restore_rehydrate", "AC3 test", t)
+    must("case3_source_cite_dual_restore_rehydrate", "AC3 test", t)
 
-    must("ac3193_1_prod_hold_blocks_rehydrate", "AC4 3193 preserved", t)
+    must("case1_prod_hold_blocks_rehydrate", "AC4 3193 preserved", t)
     must("schema-aura-compiler-typed-audit-k-nested-abort-authority-face", "AC4 3193 schema", qs)
     must(
         "schema-aura-compiler-typed-audit-k-nested-abort-authority-face-residual",

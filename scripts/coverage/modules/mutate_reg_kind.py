@@ -56,7 +56,7 @@ def main() -> int:
         if "GUARD_EXEMPT" not in win or "MetadataGuardExempt" not in win:
             fails.append(f'AC1: raw add("mutate: at mutate.cpp:{i} is not EXEMPT')
     must("AC3452: raw add", "AC1 3074 extra", linter_src)
-    must("ac3452_1_raw_add_exempt_only", "AC1 test", t)
+    must("case1_raw_add_exempt_only", "AC1 test", t)
 
     for name in (
         "mutate:replace-type",
@@ -85,22 +85,22 @@ def main() -> int:
             fails.append(f"AC2: missing {name}")
         elif not via:
             fails.append(f"AC2: {name} is not through add_mutate")
-    must("ac3452_2_structural_add_mutate", "AC2 test", t)
+    must("case2_structural_add_mutate", "AC2 test", t)
 
     must("/*guard_exempt=*/true", "AC3 exempt flag", mut)
     must("mutate:set-agent-fingerprint", "AC3 fingerprint", mut)
-    must("ac3452_3_exempt_skip_acquire", "AC3 test", t)
+    must("case3_exempt_skip_acquire", "AC3 test", t)
 
     must("enum class MutateRegKind", "AC4 enum", disp)
     must("kMutateRegKindIssue = 3452", "AC4 stamp", disp)
     must("MutateRegKind", "AC4 audit cite", audit)
     must("mutate_dispatch_sole_guard.py", "AC4 audit SSOT", audit)
-    must("ac3452_4_audit_header_ssot", "AC4 test", t)
+    must("case4_audit_header_ssot", "AC4 test", t)
     if "schema-3452" in mut or "schema-3452" in disp or "schema-3452" in audit:
         fails.append("AC4: new schema-3452 query key")
 
     must("check_domain_compiler", "AC5 wiring", wired_text)
-    must("ac3452_5_source_and_linter", "AC5 test", t)
+    must("case5_source_and_linter", "AC5 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_compiler", "AC5: #3452 linter must be wired (both gated)", wired_text)

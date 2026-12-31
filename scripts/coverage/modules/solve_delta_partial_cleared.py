@@ -176,32 +176,32 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # Test extension: AC1..AC6.
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_1_production_clear_partial_and_reject",
+        r"case1_production_clear_partial_and_reject",
         "test: AC1 production clear + reject",
     ),
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_2_soft_zero_extra",
+        r"case2_soft_zero_extra",
         "test: AC2 soft zero extra",
     ),
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_3_quiet_zero_extra",
+        r"case3_quiet_zero_extra",
         "test: AC3 quiet zero extra",
     ),
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_4_additive_counter_only",
+        r"case4_additive_counter_only",
         "test: AC4 additive counter only",
     ),
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_5_existing_preserved",
+        r"case5_existing_preserved",
         "test: AC5 existing 3003/2963/2913 preserved",
     ),
     (
         "tests/compiler/test_solve_delta_unresolved_export.cpp",
-        r"ac3169_6_source_and_linter",
+        r"existing_preserved_case6_source_and_linter",
         "test: AC6 source/linter suite",
     ),
     # Build.py wiring.
@@ -283,12 +283,12 @@ def _self_test() -> int:
         return SolveResult::CONFLICT;
     }
     // tests/compiler/test_solve_delta_unresolved_export.cpp
-    ac3169_1_production_clear_partial_and_reject();
-    ac3169_2_soft_zero_extra();
-    ac3169_3_quiet_zero_extra();
-    ac3169_4_additive_counter_only();
-    ac3169_5_existing_preserved();
-    ac3169_6_source_and_linter();
+    case1_production_clear_partial_and_reject();
+    case2_soft_zero_extra();
+    case3_quiet_zero_extra();
+    case4_additive_counter_only();
+    case5_existing_preserved();
+    existing_preserved_case6_source_and_linter();
     // build.py
     cmd_solve_delta_partial_cleared_3169
     solve_delta_partial_cleared

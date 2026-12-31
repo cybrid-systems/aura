@@ -130,7 +130,7 @@ def main() -> int:
         and "#4108 AC1" in tst
         and "#4108 AC2" in tst
         and "#4108 AC3" in tst
-        and "ac4108_stable_sync_side_index();" in tst
+        and "stable_sync_side_index();" in tst
         and "check_domain_compiler.py" in wired_text
         and "check_domain_compiler.py" in allow,
         "named call sites; test_shape_storm_partial_relower ACs 1-3; build.py + allowlist",

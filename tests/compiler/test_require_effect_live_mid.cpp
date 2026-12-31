@@ -242,7 +242,7 @@ static void ac5_source_and_gate() {
 }
 
 // ── #2707 AC1: production mid=0 on effect check → deny ──
-static void ac2707_1_zero_mid_denies_under_strict() {
+static void case1_zero_mid_denies_under_strict() {
     std::println("\n--- #2707 AC1: production zero effect mid denies ---");
     reset_all();
     bump_mutation_epoch(2);
@@ -271,7 +271,7 @@ static void ac2707_1_zero_mid_denies_under_strict() {
 }
 
 // ── #2707 AC2: production mid=N+1 vs bound N → deny ──
-static void ac2707_2_strict_eq_denies() {
+static void case2_strict_eq_denies() {
     std::println("\n--- #2707 AC2: production mid N vs N+1 denies ---");
     reset_all();
     CompilerService cs;
@@ -289,7 +289,7 @@ static void ac2707_2_strict_eq_denies() {
 }
 
 // ── #2707 AC3: matching mid allows; single-use only on allow ──
-static void ac2707_3_match_allows_single_use() {
+static void case3_match_allows_single_use() {
     std::println("\n--- #2707 AC3: matching mid allows + single-use on allow only ---");
     reset_all();
     CompilerService cs;
@@ -310,7 +310,7 @@ static void ac2707_3_match_allows_single_use() {
 }
 
 // ── #2707 AC4: Soft / Off keeps skip-when-zero ──
-static void ac2707_4_soft_zero_skips() {
+static void case4_soft_zero_skips() {
     std::println("\n--- #2707 AC4: Soft Off zero mid still skips join ---");
     reset_all();
     CompilerService cs;
@@ -340,7 +340,7 @@ static void ac2707_4_soft_zero_skips() {
 }
 
 // ── #2707 AC5/AC6: query + source-cite ──
-static void ac2707_5_6_query_and_source() {
+static void case5_6_query_and_source() {
     std::println("\n--- #2707 AC5/AC6: query + source-cite ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto q = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -369,7 +369,7 @@ static void ac2707_5_6_query_and_source() {
 }
 
 // Issue #3176: C FFI c-* demoted off core boot; std/ffi installs them.
-static void ac3176_std_ffi_surface() {
+static void std_ffi_surface() {
     std::println("\n--- #3176: c-* not on core boot; std/ffi installs ---");
     CompilerService cs;
     auto unbound = cs.eval("(c-opaque? 1)");
@@ -390,7 +390,7 @@ static void ac3176_std_ffi_surface() {
 
 // ── Issue #3725: std/ffi one-shot require_effect; c-* re-enter choke ──
 
-static void ac3725_arm_restricted(CompilerService& cs, std::uint64_t tenant, std::uint64_t mid) {
+static void arm_restricted(CompilerService& cs, std::uint64_t tenant, std::uint64_t mid) {
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1);
     set_mode(SandboxMode::Restricted);
@@ -399,7 +399,7 @@ static void ac3725_arm_restricted(CompilerService& cs, std::uint64_t tenant, std
     ev.note_boundary_audit_mid_for_test(mid);
 }
 
-static void ac3725_1_single_use_require_then_c_func_denies() {
+static void case1_single_use_require_then_c_func_denies() {
     std::println("\n--- #3725 AC1: single-use Ffi consume → c-func deny ---");
     reset_all();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -408,7 +408,7 @@ static void ac3725_1_single_use_require_then_c_func_denies() {
     bump_mutation_epoch(1);
     const auto mid = current_mutation_epoch();
     CompilerService cs;
-    ac3725_arm_restricted(cs, 3725, mid);
+    arm_restricted(cs, 3725, mid);
     auto& ev = cs.evaluator();
     CHECK(ev.grant_effect_capability(3725, "ffi-3725", kEffectFfi, mid, /*single_use=*/true),
           "3725 AC1: single-use Ffi grant lands");
@@ -427,7 +427,7 @@ static void ac3725_1_single_use_require_then_c_func_denies() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3725_2_session_exit_denies_c_load() {
+static void case2_session_exit_denies_c_load() {
     std::println("\n--- #3725 AC2: session-bound Ffi → Guard dtor → c-load deny ---");
     reset_all();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -438,7 +438,7 @@ static void ac3725_2_session_exit_denies_c_load() {
                                           make_grant_provenance(mid, true, 0, 0));
     CompilerService cs;
     auto& ev = cs.evaluator();
-    ac3725_arm_restricted(cs, 3725, mid);
+    arm_restricted(cs, 3725, mid);
     bool gok = true;
     {
         Evaluator::MutationBoundaryGuard guard(ev, &gok);
@@ -451,7 +451,7 @@ static void ac3725_2_session_exit_denies_c_load() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3725_3_revoke_denies_while_mask_stays() {
+static void case3_revoke_denies_while_mask_stays() {
     std::println("\n--- #3725 AC3: explicit Ffi revoke → c-* deny, prims stay ---");
     reset_all();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -461,7 +461,7 @@ static void ac3725_3_revoke_denies_while_mask_stays() {
     g_capability_registry().grant(3725, "ffi-3725-dur", Effect::Ffi,
                                   make_grant_provenance(mid, true, 0, 0));
     CompilerService cs;
-    ac3725_arm_restricted(cs, 3725, mid);
+    arm_restricted(cs, 3725, mid);
     auto inst = cs.evaluator().ensure_std_host_prims("std/ffi");
     CHECK(!is_error(inst), "3725 AC3: std/ffi installs");
     g_capability_registry().revoke(3725, "ffi-3725-dur");
@@ -472,7 +472,7 @@ static void ac3725_3_revoke_denies_while_mask_stays() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3725_4_live_grant_allows() {
+static void case4_live_grant_allows() {
     std::println("\n--- #3725 AC4: live Ffi grant → c-func works ---");
     reset_all();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -482,7 +482,7 @@ static void ac3725_4_live_grant_allows() {
     g_capability_registry().grant(3725, "ffi-3725-live", Effect::Ffi,
                                   make_grant_provenance(mid, true, 0, 0));
     CompilerService cs;
-    ac3725_arm_restricted(cs, 3725, mid);
+    arm_restricted(cs, 3725, mid);
     auto inst = cs.evaluator().ensure_std_host_prims("std/ffi");
     CHECK(!is_error(inst), "3725 AC4: std/ffi");
     const auto se0 = g_security_event_ring().seq.load();
@@ -492,7 +492,7 @@ static void ac3725_4_live_grant_allows() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static void ac3725_5_soft_off_and_source() {
+static void case5_soft_off_and_source() {
     std::println("\n--- #3725 AC5: Soft/Off no extra deny + source ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -645,7 +645,7 @@ static std::string add_mutate_window(const std::string& full) {
 }
 
 // ── #3594: production phantom mid=1 refusal (epoch=0 / TypedMid=0 matrix) ──
-static void ac3594_1_production_epoch0_refuses() {
+static void case1_production_epoch0_refuses() {
     std::println("\n--- #3594 AC1: production epoch=0 → refuse, no phantom mid=1 ---");
     reset_all();
     aura::core::reset_mutation_epoch_for_test();
@@ -675,7 +675,7 @@ static void ac3594_1_production_epoch0_refuses() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3594_2_bump_joins_allows() {
+static void case2_bump_joins_allows() {
     std::println("\n--- #3594 AC2: epoch bump → join equal → allow ---");
     reset_all();
     aura::compiler::security::apply_production_security_defaults();
@@ -703,7 +703,7 @@ static void ac3594_2_bump_joins_allows() {
     CHECK(ok, "AC2: TypedMid/grant bound join equal after bump → allow (#3296/#3333)");
 }
 
-static void ac3594_3_soft_mid1_stamp_preserved() {
+static void case3_soft_mid1_stamp_preserved() {
     std::println("\n--- #3594 AC3: Soft/Off keeps the mid=1 observe stamp ---");
     reset_all();
     aura::core::reset_mutation_epoch_for_test(); // epoch=0
@@ -719,7 +719,7 @@ static void ac3594_3_soft_mid1_stamp_preserved() {
     CHECK(mid == 1, "AC3: Soft observe stamp mid=1 preserved (#2493 AC4)");
 }
 
-static void ac3594_4_dual_refuse_join_mid0() {
+static void case4_dual_refuse_join_mid0() {
     std::println("\n--- #3594 AC4: grant refuse + effect refuse join at mid=0 ---");
     reset_all();
     aura::core::reset_mutation_epoch_for_test();
@@ -751,7 +751,7 @@ static void ac3594_4_dual_refuse_join_mid0() {
 }
 
 // ── #4241: read-style require_effect resolves via peek (no refuse SE) ──
-static void ac4241_1_probe_zero_side_effect() {
+static void case1_probe_zero_side_effect() {
     std::println("\n--- #4241 AC1: pre-Guard probes fail closed with zero refuse SE ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -780,7 +780,7 @@ static void ac4241_1_probe_zero_side_effect() {
     aura::core::sandbox::set_mode(SandboxMode::Off);
 }
 
-static void ac4241_2_guard_enter_single_refuse() {
+static void case2_guard_enter_single_refuse() {
     std::println("\n--- #4241 AC2: Guard enter with empty upstream → exactly one refuse SE ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -810,7 +810,7 @@ static void ac4241_2_guard_enter_single_refuse() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4241_3_deny_face_guarantees_refuse_se() {
+static void case3_deny_face_guarantees_refuse_se() {
     std::println("\n--- #4241 AC3: mid=0 deny face resolves (emit) exactly once ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -837,7 +837,7 @@ static void ac4241_3_deny_face_guarantees_refuse_se() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4241_4_soft_off_no_refuse_branch() {
+static void case4_soft_off_no_refuse_branch() {
     std::println("\n--- #4241 AC4: Soft/Off keeps zero-cost resolve (no refuse branch) ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -859,7 +859,7 @@ static void ac4241_4_soft_off_no_refuse_branch() {
     CHECK(last_security_event_mid() == 1, "4241 AC4: Soft observe stamp mid=1 unchanged");
 }
 
-static void ac4241_5_commit_face_wal_dual_write() {
+static void case5_commit_face_wal_dual_write() {
     std::println("\n--- #4241 AC5: commit-face refuse SE dual-writes under WAL ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -972,55 +972,55 @@ static std::string brace_block_after(const std::string& text, std::size_t from) 
     return {};
 }
 
-static void ac3966_1_stale_proof_does_not_shadow_session();
-static void ac3966_2_nested_abort_keeps_outer_session();
-static void ac3966_3_soft_and_source();
-static void ac4239_1_join_zero_refuses_no_proof_grant_allow();
-static void ac4239_2_refuse_se_joins_mid_zero_only();
-static void ac4239_3_epoch_join_still_allows();
-static void ac4239_4_live_guard_after_refuse_shares_session();
-static void ac4239_5_soft_observe_and_source();
-static void ac4385_production_allow_joins_session();
-static void ac4385_soft_stays_on_epoch();
-static void ac4385_deny_joins_session_tree_unchanged();
-static void ac4385_source_cite();
+static void case1_stale_proof_does_not_shadow_session();
+static void case2_nested_abort_keeps_outer_session();
+static void case3_soft_and_source();
+static void case1_join_zero_refuses_no_proof_grant_allow();
+static void case2_refuse_se_joins_mid_zero_only();
+static void case3_epoch_join_still_allows();
+static void case4_live_guard_after_refuse_shares_session();
+static void case5_soft_observe_and_source();
+static void production_allow_joins_session();
+static void soft_stays_on_epoch();
+static void deny_joins_session_tree_unchanged();
+static void source_cite();
 
 int run_test_std_ffi_per_call() {
     std::println("=== Issue #3725: std/ffi per-call require_effect choke ===");
-    ac3725_1_single_use_require_then_c_func_denies();
-    ac3725_2_session_exit_denies_c_load();
-    ac3725_3_revoke_denies_while_mask_stays();
-    ac3725_4_live_grant_allows();
-    ac3725_5_soft_off_and_source();
+    case1_single_use_require_then_c_func_denies();
+    case2_session_exit_denies_c_load();
+    case3_revoke_denies_while_mask_stays();
+    case4_live_grant_allows();
+    case5_soft_off_and_source();
     // Batch member for this TU currently dispatches here (#3725), not
     // run_test_require_effect_live_mid. Keep #3966 on the live runner.
     std::println("\n=== Issue #3966: hard face joins live session mid ===");
-    ac3966_1_stale_proof_does_not_shadow_session();
-    ac3966_2_nested_abort_keeps_outer_session();
-    ac3966_3_soft_and_source();
+    case1_stale_proof_does_not_shadow_session();
+    case2_nested_abort_keeps_outer_session();
+    case3_soft_and_source();
     std::println("\n=== Issue #4239: join==0 refuse — no TypeLinear proof resurrection ===");
-    ac4239_1_join_zero_refuses_no_proof_grant_allow();
-    ac4239_2_refuse_se_joins_mid_zero_only();
-    ac4239_3_epoch_join_still_allows();
-    ac4239_4_live_guard_after_refuse_shares_session();
-    ac4239_5_soft_observe_and_source();
+    case1_join_zero_refuses_no_proof_grant_allow();
+    case2_refuse_se_joins_mid_zero_only();
+    case3_epoch_join_still_allows();
+    case4_live_guard_after_refuse_shares_session();
+    case5_soft_observe_and_source();
     std::println("\n=== Issue #4241: mid-fallback-refused emit ordering (peek vs resolve) ===");
-    ac4241_1_probe_zero_side_effect();
-    ac4241_2_guard_enter_single_refuse();
-    ac4241_3_deny_face_guarantees_refuse_se();
-    ac4241_4_soft_off_no_refuse_branch();
-    ac4241_5_commit_face_wal_dual_write();
+    case1_probe_zero_side_effect();
+    case2_guard_enter_single_refuse();
+    case3_deny_face_guarantees_refuse_se();
+    case4_soft_off_no_refuse_branch();
+    case5_commit_face_wal_dual_write();
     // Same dispatch gap as #3966: the batch calls this runner, not
     // run_test_require_effect_live_mid.
     std::println("\n=== Issue #4385: effect-allow joins the Mutation session mid ===");
-    ac4385_production_allow_joins_session();
-    ac4385_soft_stays_on_epoch();
-    ac4385_deny_joins_session_tree_unchanged();
-    ac4385_source_cite();
+    production_allow_joins_session();
+    soft_stays_on_epoch();
+    deny_joins_session_tree_unchanged();
+    source_cite();
     return aura::test::g_failed ? 1 : 0;
 }
 
-static void ac3966_1_stale_proof_does_not_shadow_session() {
+static void case1_stale_proof_does_not_shadow_session() {
     std::println("\n--- #3966 AC1: stale TypedMid does not win over live session mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1062,7 +1062,7 @@ static void ac3966_1_stale_proof_does_not_shadow_session() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3966_2_nested_abort_keeps_outer_session() {
+static void case2_nested_abort_keeps_outer_session() {
     std::println("\n--- #3966 AC2: nested abort does not join leftover proof ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1099,7 +1099,7 @@ static void ac3966_2_nested_abort_keeps_outer_session() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3966_3_soft_and_source() {
+static void case3_soft_and_source() {
     std::println("\n--- #3966 AC3: Soft mid=1 observe + source-cite ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1125,7 +1125,7 @@ static void ac3966_3_soft_and_source() {
 // stamp after join(0)==0 refuse (#4098: the proof stamp is not the
 // session / TypedMid join key). Arrangement: production defaults,
 // epoch=0, no live Guard / composite note, proof stamp P present.
-static void ac4239_1_join_zero_refuses_no_proof_grant_allow() {
+static void case1_join_zero_refuses_no_proof_grant_allow() {
     std::println("\n--- #4239 AC1: join==0 refuses even with a grant bound to the stale proof ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1151,10 +1151,12 @@ static void ac4239_1_join_zero_refuses_no_proof_grant_allow() {
         g_capability_registry().grant_session(51, "mut-4239-proof", Effect::Mutate, prov,
                                               /*single_use=*/false);
     }
-    CapabilityGrant row4239{};
-    CHECK(g_capability_registry().find_grant(51, "mut-4239-proof", row4239),
+    CapabilityGrant g_capability_registry_capabilitygrant_row{};
+    CHECK(g_capability_registry().find_grant(51, "mut-4239-proof",
+                                             g_capability_registry_capabilitygrant_row),
           "4239 AC1: grant bound to the proof mid installed");
-    CHECK(row4239.bound_mutation_id == kStaleProof, "4239 AC1: grant bound_mutation_id = P");
+    CHECK(g_capability_registry_capabilitygrant_row.bound_mutation_id == kStaleProof,
+          "4239 AC1: grant bound_mutation_id = P");
     const auto refused_before =
         aura::compiler::typed_audit::g_typed_mutation_audit_counters
             .audit_mid_fallback_refused_total.load(std::memory_order_relaxed);
@@ -1177,7 +1179,7 @@ static void ac4239_1_join_zero_refuses_no_proof_grant_allow() {
 // Issue #4239 AC2: the only join key on the refuse path is mid=0 — the
 // stale proof never becomes a trail / SE key (Agent query by mid=0 sees
 // the refuse; nothing answers on P).
-static void ac4239_2_refuse_se_joins_mid_zero_only() {
+static void case2_refuse_se_joins_mid_zero_only() {
     std::println("\n--- #4239 AC2: refuse SE joins mid=0; proof mid is absent ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1223,7 +1225,7 @@ static void ac4239_2_refuse_se_joins_mid_zero_only() {
 
 // Issue #4239 AC3: epoch!=0 still joins the WorkspaceEpoch mutation —
 // the refuse is not over-broad (join already returns epoch, #3296).
-static void ac4239_3_epoch_join_still_allows() {
+static void case3_epoch_join_still_allows() {
     std::println("\n--- #4239 AC3: epoch!=0 join still allows on the epoch mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1259,7 +1261,7 @@ static void ac4239_3_epoch_join_still_allows() {
 // epoch=0 and no session the Guard enter itself resolves to the
 // production refuse, so the epoch is bumped before entering: the Guard
 // then publishes the WorkspaceEpoch mid (fresh #3016 enter resolve).
-static void ac4239_4_live_guard_after_refuse_shares_session() {
+static void case4_live_guard_after_refuse_shares_session() {
     std::println("\n--- #4239 AC4: refuse then live Guard joins the session mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1301,7 +1303,7 @@ static void ac4239_4_live_guard_after_refuse_shares_session() {
 
 // Issue #4239 AC5: Soft observe arm unchanged (proof → epoch → 1 SSOT
 // untouched) + source-cite: the hard face refuse has no resurrection.
-static void ac4239_5_soft_observe_and_source() {
+static void case5_soft_observe_and_source() {
     std::println("\n--- #4239 AC5: Soft proof-stamp observe unchanged + source-cite ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1446,7 +1448,7 @@ static void arm_production_rebind_face(CompilerService& cs) {
           "4385: mutation WAL on (Restricted admit is not posture-degraded)");
 }
 
-static void ac4385_production_allow_joins_session() {
+static void production_allow_joins_session() {
     std::println("\n--- #4385: production effect-allow joins the session mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1498,7 +1500,7 @@ static void ac4385_production_allow_joins_session() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4385_soft_stays_on_epoch() {
+static void soft_stays_on_epoch() {
     std::println("\n--- #4385: Soft/Off effect-allow stays on the epoch ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1529,7 +1531,7 @@ static void ac4385_soft_stays_on_epoch() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4385_deny_joins_session_tree_unchanged() {
+static void deny_joins_session_tree_unchanged() {
     std::println("\n--- #4385: no-grant deny records one SE on the session mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1564,7 +1566,7 @@ static void ac4385_deny_joins_session_tree_unchanged() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4385_source_cite() {
+static void source_cite() {
     std::println("\n--- #4385: source-cite, mint stays, no new query key ---");
     const auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mutate = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -1590,32 +1592,32 @@ int run_test_require_effect_live_mid() {
     ac4_security_event_mid();
     ac5_source_and_gate();
     std::println("\n=== Issue #2707: fail-closed mid join under production sandbox ===");
-    ac2707_1_zero_mid_denies_under_strict();
-    ac2707_2_strict_eq_denies();
-    ac2707_3_match_allows_single_use();
-    ac2707_4_soft_zero_skips();
-    ac2707_5_6_query_and_source();
-    ac3176_std_ffi_surface();
+    case1_zero_mid_denies_under_strict();
+    case2_strict_eq_denies();
+    case3_match_allows_single_use();
+    case4_soft_zero_skips();
+    case5_6_query_and_source();
+    std_ffi_surface();
     std::println("\n=== Issue #3594: production phantom mid=1 refusal ===");
-    ac3594_1_production_epoch0_refuses();
-    ac3594_2_bump_joins_allows();
-    ac3594_3_soft_mid1_stamp_preserved();
-    ac3594_4_dual_refuse_join_mid0();
+    case1_production_epoch0_refuses();
+    case2_bump_joins_allows();
+    case3_soft_mid1_stamp_preserved();
+    case4_dual_refuse_join_mid0();
     std::println("\n=== Issue #3966: hard face joins live session mid ===");
-    ac3966_1_stale_proof_does_not_shadow_session();
-    ac3966_2_nested_abort_keeps_outer_session();
-    ac3966_3_soft_and_source();
+    case1_stale_proof_does_not_shadow_session();
+    case2_nested_abort_keeps_outer_session();
+    case3_soft_and_source();
     std::println("\n=== Issue #4241: mid-fallback-refused emit ordering (peek vs resolve) ===");
-    ac4241_1_probe_zero_side_effect();
-    ac4241_2_guard_enter_single_refuse();
-    ac4241_3_deny_face_guarantees_refuse_se();
-    ac4241_4_soft_off_no_refuse_branch();
-    ac4241_5_commit_face_wal_dual_write();
+    case1_probe_zero_side_effect();
+    case2_guard_enter_single_refuse();
+    case3_deny_face_guarantees_refuse_se();
+    case4_soft_off_no_refuse_branch();
+    case5_commit_face_wal_dual_write();
     std::println("\n=== Issue #4385: effect-allow joins the Mutation session mid ===");
-    ac4385_production_allow_joins_session();
-    ac4385_soft_stays_on_epoch();
-    ac4385_deny_joins_session_tree_unchanged();
-    ac4385_source_cite();
+    production_allow_joins_session();
+    soft_stays_on_epoch();
+    deny_joins_session_tree_unchanged();
+    source_cite();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

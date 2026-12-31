@@ -87,10 +87,10 @@ def main() -> int:
     must("load_aot_reload_consistency_proof_snapshot()", "AC3", thin)
 
     # AC4 — tests + wire; bridge cites #2776
-    must("ac2776_1_fetch_add_and_seqlock_source", "AC4", test)
-    must("ac2776_2_concurrent_stamp_monotonic", "AC4", test)
-    must("ac2776_3_reader_no_tear", "AC4", test)
-    must("ac2776_4_source_cite_linter", "AC4", test)
+    must("case1_fetch_add_and_seqlock_source", "AC4", test)
+    must("case2_concurrent_stamp_monotonic", "AC4", test)
+    must("case3_reader_no_tear", "AC4", test)
+    must("case4_source_cite_linter", "AC4", test)
     must("check_domain_jit", "AC4", wired_text)
     must("#2776", "AC4", bridge)
     docs = ROOT / "docs" / "design"

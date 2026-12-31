@@ -207,7 +207,7 @@ static void ac7_no_design_doc() {
 }
 
 // ── Issue #3351: peer IR-cache must not clean-hit after owner-scoped ──
-static void ac3351_1_lookup_probes_before_clean_hit() {
+static void case1_lookup_probes_before_clean_hit() {
     std::println("\n--- #3351 AC1: lookup_define_v2 last-look peer IR gen ---");
     const auto svc = aura_test::service_module_source();
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -240,18 +240,18 @@ static void ac3351_1_lookup_probes_before_clean_hit() {
           "ac3351_1: cascade restamp acks");
 }
 
-static void ac3351_2_soft_quiet() {
+static void case2_soft_quiet() {
     std::println("\n--- #3351 AC2: Soft/empty/single-eval zero extra ---");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(bridge.find("aura_aot_state_map_size() <= 1") != std::string::npos,
-          "ac3351_2_soft_quiet: mark no-ops unless multi-eval");
+          "case2_soft_quiet: mark no-ops unless multi-eval");
     CHECK(bridge.find("g_peer_ir_name_soft_stale_live") != std::string::npos,
-          "ac3351_2_soft_quiet: live counter gates probe");
-    CHECK(aura_aot_peer_ir_name_stale_gen("") == 0, "ac3351_2_soft_quiet: empty name gen 0");
-    CHECK(aura_aot_peer_ir_name_stale_gen(nullptr) == 0, "ac3351_2_soft_quiet: null name gen 0");
+          "case2_soft_quiet: live counter gates probe");
+    CHECK(aura_aot_peer_ir_name_stale_gen("") == 0, "case2_soft_quiet: empty name gen 0");
+    CHECK(aura_aot_peer_ir_name_stale_gen(nullptr) == 0, "case2_soft_quiet: null name gen 0");
 }
 
-static void ac3351_3_production_lookup_not_clean() {
+static void case3_production_lookup_not_clean() {
     std::println("\n--- #3351 AC3: owner-scoped mark → peer lookup not clean ---");
     if (light_side_table_stub()) {
         std::println("  (light link: side-table stub → behavioral asserts best-effort)");
@@ -301,7 +301,7 @@ static void ac3351_3_production_lookup_not_clean() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac3514_1_caller_cone_peer_mark() {
+static void case1_caller_cone_peer_mark() {
     std::println("\n--- #3514 AC1: called_by cone also peer JIT+IR stale ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     const auto cone = dirty.find("void CompilerService::mark_called_by_cone_body_dirty_");
@@ -317,7 +317,7 @@ static void ac3514_1_caller_cone_peer_mark() {
           "3514 AC1: issue stamp");
 }
 
-static void ac3514_2_empty_cache_still_walks() {
+static void case2_empty_cache_still_walks() {
     std::println("\n--- #3514 AC2: empty ir_cache still peer-walks under production ---");
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     const auto cone = dirty.find("void CompilerService::mark_called_by_cone_body_dirty_");
@@ -327,7 +327,7 @@ static void ac3514_2_empty_cache_still_walks() {
           "3514 AC2: empty cache does not skip peer walk");
 }
 
-static void ac3514_3_overflow_fail_closed() {
+static void case3_overflow_fail_closed() {
     std::println("\n--- #3514 AC3: cap-full fail-closed ---");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(bridge.find("g_peer_name_stale_overflow") != std::string::npos,
@@ -366,7 +366,7 @@ static void ac3514_3_overflow_fail_closed() {
     aura_cleanup_aot_state(eval_b);
 }
 
-static void ac3514_5_no_invent() {
+static void case5_no_invent() {
     std::println("\n--- #3514 AC5: no invent / no new query key ---");
     CHECK(read_file("docs/design/3514-peer-caller-cone.md").empty(), "3514 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3514.cpp").empty(),
@@ -377,13 +377,13 @@ static void ac3514_5_no_invent() {
     CHECK(q.find("query:peer-caller-stale") == std::string::npos, "3514 AC5: no new query key");
 }
 
-static void ac3351_4_linter_no_invent() {
+static void case4_linter_no_invent() {
     std::println("\n--- #3351 AC4: no invent / no new query key ---");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp") +
                    read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(stub.find("aura_aot_mark_peer_ir_name_soft_stale") != std::string::npos,
-          "ac3351_4_linter_no_invent: light-link stub");
+          "case4_linter_no_invent: light-link stub");
     CHECK(q.find("schema-3351") == std::string::npos, "ac3351_4: no schema-3351");
     CHECK(read_file("docs/design/3351-peer-ir-soft-stale.md").empty(), "ac3351_4: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3351.cpp").empty(),
@@ -393,7 +393,7 @@ static void ac3351_4_linter_no_invent() {
 } // namespace
 
 // ── Issue #3784: empty-name / anonymous peer leave-native ──
-static void ac3784_1_empty_name_consults_func_id_soft_stale() {
+static void case1_empty_name_consults_func_id_soft_stale() {
     std::println("\n--- #3784 AC1: empty-name peer consults func_id soft_stale ---");
     const auto runtime = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(runtime.find("Issue #3784") != std::string::npos, "ac3784_1: runtime cites #3784");
@@ -406,14 +406,14 @@ static void ac3784_1_empty_name_consults_func_id_soft_stale() {
           "ac3784_1: uses closure func_id for soft_stale consult");
 }
 
-static void ac3784_2_named_path_retained() {
+static void case2_named_path_retained() {
     std::println("\n--- #3784 AC2: named peer still leaves via #3300 ---");
     const auto runtime = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(runtime.find("aura_aot_peer_jit_name_is_soft_stale(peer_cname)") != std::string::npos,
           "ac3784_2: named path still probes name side-table");
 }
 
-static void ac3784_3_soft_off_and_no_invent() {
+static void case3_soft_off_and_no_invent() {
     std::println("\n--- #3784 AC3/AC4: Soft cascade may all-slot; no invent ---");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(bridge.find("Issue #3784") != std::string::npos, "ac3784_3: bridge cites #3784");
@@ -431,20 +431,20 @@ int run_test_peer_jit_name_soft_stale() {
     ac5_stub_weak();
     ac6_peer_jit_soak();
     ac7_no_design_doc();
-    ac3351_1_lookup_probes_before_clean_hit();
-    ac3351_2_soft_quiet();
-    ac3351_3_production_lookup_not_clean();
-    ac3351_4_linter_no_invent();
-    ac3514_1_caller_cone_peer_mark();
-    ac3514_2_empty_cache_still_walks();
-    ac3514_3_overflow_fail_closed();
-    ac3514_5_no_invent();
+    case1_lookup_probes_before_clean_hit();
+    case2_soft_quiet();
+    case3_production_lookup_not_clean();
+    case4_linter_no_invent();
+    case1_caller_cone_peer_mark();
+    case2_empty_cache_still_walks();
+    case3_overflow_fail_closed();
+    case5_no_invent();
 
     std::println("\n=== Issue #3784: empty-name peer leave-native "
                  "(#3750/#3300 residual) ===");
-    ac3784_1_empty_name_consults_func_id_soft_stale();
-    ac3784_2_named_path_retained();
-    ac3784_3_soft_off_and_no_invent();
+    case1_empty_name_consults_func_id_soft_stale();
+    case2_named_path_retained();
+    case3_soft_off_and_no_invent();
 
     std::println("\n=== #3300 + #3351 + #3514 + #3784: {} passed, {} failed ===", g_passed,
                  g_failed);

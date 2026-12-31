@@ -99,7 +99,7 @@ def main() -> int:
         fails.append("AC2: self-check missing probe-linear marker")
 
     # AC3
-    must("ac3343_production_weak_abi_commit_readiness", "AC3 IR test", occ)
+    must("production_weak_abi_production_weak_abi_commit_readiness", "AC3 IR test", occ)
     must("note_escape_gate_clear_on_steal", "AC3 escape clear", fm)
     must("aura_evaluator_probe_linear_on_steal()", "AC3 steal-complete folds probe", fm)
 
@@ -112,7 +112,7 @@ def main() -> int:
     # AC5
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("Issue #3343", "AC5 steal test", steal)
-    must("ac3343_production_weak_abi_commit_readiness", "AC5 occ test", occ)
+    must("production_weak_abi_production_weak_abi_commit_readiness", "AC5 occ test", occ)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

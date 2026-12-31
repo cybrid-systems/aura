@@ -93,12 +93,12 @@ def main() -> int:
         must("Issue #3628", "AC1(#3628) cite", compact)
 
     must("unique_lock_all_shards_", "AC4 helper retained", cpp)
-    must("ac3199_1_compact_no_all_shards", "AC1 test", conc)
-    must("ac3199_2_version_advances", "AC2 test", conc)
-    must("ac3199_3_compact_not_storm", "AC3 test", conc)
+    must("case1_compact_no_all_shards", "AC1 test", conc)
+    must("case2_version_advances", "AC2 test", conc)
+    must("case3_compact_not_storm", "AC3 test", conc)
     must("3199", "AC4 compact isolation suite", iso)
     must("kShapeCompactShardConeLockIssue = 3628", "AC1(#3628) header stamp", hh)
-    must("ac3628_shard_cone_lock_set", "AC1(#3628) isolation-suite test", iso)
+    must("shard_cone_lock_set", "AC1(#3628) isolation-suite test", iso)
     must("kShapeCompactShardConeLockIssue", "AC1(#3628) test uses stamp", iso)
     must("check_domain_gc", "AC5 wiring", wired_text)
     must("#3199", "AC5 2937 linter lineage", shard_lint)
@@ -108,7 +108,7 @@ def main() -> int:
     if "query:shape-compact-no-all-shards" in cpp:
         fails.append("AC5: new public query key")
 
-    must("ac3199_4_source_and_linter", "AC6 test", conc)
+    must("case4_source_and_linter", "AC6 test", conc)
     if (ROOT / "tests" / "compiler" / "test_issue_3199.cpp").is_file():
         fails.append("AC6: test_issue_3199.cpp present (forbidden #81967)")
     if (ROOT / "tests" / "issues" / "test_issue_3199.cpp").is_file():

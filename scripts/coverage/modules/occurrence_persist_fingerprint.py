@@ -156,32 +156,32 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # Test extension: AC1..AC6 calls.
     (
         "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
-        r"ac3170_1_outermost_success_fingerprint_guard",
+        r"case1_outermost_success_fingerprint_guard",
         "test: AC1 outermost success fingerprint guard",
     ),
     (
         "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
-        r"ac3170_2_abort_nested_uniform_clear",
+        r"case2_abort_nested_uniform_clear",
         "test: AC2 abort/nested uniform clear",
     ),
     (
         "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
-        r"ac3170_3_soft_zero_behavioural_change",
+        r"case3_soft_zero_behavioural_change",
         "test: AC3 soft zero behavioural change",
     ),
     (
         "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
-        r"ac3170_4_quiet_zero_extra_atomics",
+        r"case4_quiet_zero_extra_atomics",
         "test: AC4 quiet zero extra atomics",
     ),
     (
         "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
-        r"ac3170_5_additive_observability_only",
+        r"case5_additive_observability_only",
         "test: AC5 additive observability only",
     ),
     (
         "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp",
-        r"ac3170_6_source_and_linter",
+        r"case6_source_and_linter",
         "test: AC6 source/linter suite",
     ),
     # Build.py wiring.
@@ -265,12 +265,12 @@ def _self_test() -> int:
     aura_clear_occurrence_persist_buffer(ev_);
     ev_->note_type_export_inflight();
     // tests/compiler/test_occurrence_goal_persist_rehydrate.cpp
-    ac3170_1_outermost_success_fingerprint_guard();
-    ac3170_2_abort_nested_uniform_clear();
-    ac3170_3_soft_zero_behavioural_change();
-    ac3170_4_quiet_zero_extra_atomics();
-    ac3170_5_additive_observability_only();
-    ac3170_6_source_and_linter();
+    case1_outermost_success_fingerprint_guard();
+    case2_abort_nested_uniform_clear();
+    case3_soft_zero_behavioural_change();
+    case4_quiet_zero_extra_atomics();
+    case5_additive_observability_only();
+    case6_source_and_linter();
     // build.py
     cmd_occurrence_persist_fingerprint_3170
     occurrence_persist_fingerprint

@@ -76,14 +76,14 @@ def main() -> int:
         if bad in win:
             fails.append("AC1: unconditional pending clear-after-offer still present")
 
-    must("ac3820_1_prod_miss_retains_pending", "AC1 test", t)
+    must("case1_prod_miss_retains_pending", "AC1 test", t)
     must("3820 AC1: pending miss retained under Prod", "AC1 CHECK", t)
-    must("ac3820_2_soft_hit_clears_observe_unchanged", "AC2 test", t)
+    must("case2_soft_hit_clears_observe_unchanged", "AC2 test", t)
     must("3820 AC2: Soft clear-after-offer", "AC2 clear", t)
     must("3820 AC2: Soft observe unchanged on hit", "AC2 observe", t)
-    must("ac3820_3_soak_remount_next_delta", "AC3 soak", t)
+    must("case3_soak_remount_next_delta", "AC3 soak", t)
     must("3820 soak: next solve_delta does not silently drop pending", "AC3 CHECK", t)
-    must("ac3820_4_full_without_prod_retains", "AC4 Full", t)
+    must("case4_full_without_prod_retains", "AC4 Full", t)
     must("Full-without-prod", "AC4 cite", t)
     must("check_domain_misc", "AC4 build", wired_text)
 

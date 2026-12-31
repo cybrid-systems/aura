@@ -175,7 +175,7 @@ static void ac5_schema() {
 //   AC4: Soft path unchanged — empty scope early-exits
 //   AC5: existing #2560 / #2246 / #3034 sibling ACs preserved
 
-static void ac3189_partial_impact_upper_bound_unified() {
+static void partial_impact_upper_bound_unified() {
     std::println(
         "\n--- #3189: production partial decision sites all consult impact-checked helper ---");
 
@@ -269,12 +269,15 @@ static void ac3189_partial_impact_upper_bound_unified() {
     {
         // #2560 AC1 (soft overflow metric + cap path). Counter lives on
         // TypeChecker impl / observability_metrics, not service_dirty.
-        const auto impl2560 = read_file("src/compiler/type_checker_impl.cpp");
-        const auto met2560 = read_file("src/compiler/observability_metrics.h");
+        const auto partial_cone_type_checker_source =
+            read_file("src/compiler/type_checker_impl.cpp");
+        const auto observability_metrics_text = read_file("src/compiler/observability_metrics.h");
         CHECK(svc.find("partial_cone_soft_overflow_total") != std::string::npos ||
                   svc.find("partial_cone") != std::string::npos ||
-                  impl2560.find("partial_cone_soft_overflow_total") != std::string::npos ||
-                  met2560.find("partial_cone_soft_overflow_total") != std::string::npos,
+                  partial_cone_type_checker_source.find("partial_cone_soft_overflow_total") !=
+                      std::string::npos ||
+                  observability_metrics_text.find("partial_cone_soft_overflow_total") !=
+                      std::string::npos,
               "ac3189 AC5: #2560 partial-cone sibling surface preserved");
         // #3034 sibling AC (try_partial_invalidate_relower already calls helper)
         CHECK(svc.find("try_partial_invalidate_relower") != std::string::npos,
@@ -341,7 +344,7 @@ int run_test_partial_cone_cap() {
     //        no docs/design/3189-* per #1655, linter wired after
     //        #3188)
 
-    ac3189_partial_impact_upper_bound_unified();
+    partial_impact_upper_bound_unified();
 
     std::println("\n--- #3686 AC4: unioned cone still hits #2560 cap ---");
     {
