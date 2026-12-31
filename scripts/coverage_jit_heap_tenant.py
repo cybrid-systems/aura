@@ -368,7 +368,7 @@ def main() -> int:
     if "aura_cell_get_checked" not in sh:
         fails.append("AC8: runtime_shared.h does not declare the checked seams")
     tst = _read("tests/compiler/test_dispatch_required_effects.cpp")
-    if "ac4093_1_foreign_deny" not in tst or "ac4093_source_cite" not in tst:
+    if "foreign_deny_case1_foreign_deny" not in tst or "foreign_deny_source_cite" not in tst:
         fails.append("AC8: behavioral ACs missing from test_dispatch_required_effects.cpp")
     if (ROOT / "tests/core/test_issue_4093.cpp").exists():
         fails.append("AC8: tests/**/test_issue_4093.cpp must not exist (per #81934)")

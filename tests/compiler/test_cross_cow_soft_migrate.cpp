@@ -204,7 +204,7 @@ static void ac5_source_and_gate() {
 
 // AC1: same-gen soft success → cross_cow_soft_migrate_same_gen_total +1
 //      (distinct from cross_cow_soft_migrate_total all-soft).
-static void ac2603_same_gen_soft_counter() {
+static void same_gen_soft_counter() {
     std::println("\n--- #2603 AC1: same-gen soft success → new counter ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -229,7 +229,7 @@ static void ac2603_same_gen_soft_counter() {
 }
 
 // AC2: cross-gen → CowGenMismatch hard; same-gen counter NOT bumped.
-static void ac2603_cross_gen_no_soft_bump() {
+static void cross_gen_no_soft_bump() {
     std::println("\n--- #2603 AC2: cross-gen hard → same-gen counter stays 0 ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -257,7 +257,7 @@ static void ac2603_cross_gen_no_soft_bump() {
 }
 
 // AC3: AURA_CROSS_COW_SOFT_MIGRATE=0 → always hard; counters consistent.
-static void ac2603_soft_disabled_no_soft_bump() {
+static void soft_disabled_no_soft_bump() {
     std::println("\n--- #2603 AC3: soft disabled env → always hard ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -277,7 +277,7 @@ static void ac2603_soft_disabled_no_soft_bump() {
 }
 
 // AC4: additive schema; #2505 / #2547 surfaces preserved.
-static void ac2603_schema_and_source() {
+static void schema_and_source() {
     std::println("\n--- #2603 AC4: additive schema + source-cite ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -308,7 +308,7 @@ static void ac2603_schema_and_source() {
 }
 
 // AC5: source-cite + soft does NOT open cross-workspace write (#2178).
-static void ac2603_soft_no_cross_workspace_write() {
+static void soft_no_cross_workspace_write() {
     std::println("\n--- #2603 AC5: soft does NOT open cross-workspace write ---");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -334,7 +334,7 @@ static void ac2603_soft_no_cross_workspace_write() {
 // metrics_ first — the destructor must clear the global before the
 // per-slot invalidator reads it). The pointer comparison avoids
 // clobbering a still-live pointer under nested CompilerService.
-static void ac3177_clear_aot_metrics_for_eval_match() {
+static void clear_aot_metrics_for_eval_match() {
     std::println("\n--- #3177 AC: aura_clear_aot_metrics_for_eval matches ---");
     CompilerMetrics metrics{};
     aura_set_aot_metrics(&metrics);
@@ -344,7 +344,7 @@ static void ac3177_clear_aot_metrics_for_eval_match() {
           "AC: g_aot_metrics cleared after clear_for_eval with matching pointer");
 }
 
-static void ac3177_clear_aot_metrics_for_eval_no_match() {
+static void clear_aot_metrics_for_eval_no_match() {
     std::println("\n--- #3177 AC: aura_clear_aot_metrics_for_eval non-match ---");
     CompilerMetrics a{};
     CompilerMetrics b{};
@@ -369,7 +369,7 @@ static void ac3177_clear_aot_metrics_for_eval_no_match() {
 // AC8: build.py wires cmd_dual_fresh_mutate_soft_migrate_3410_coverage;
 //      observability_metrics.h has no new field for #3410 (reuses existing
 //      MustDeopt / cross_cow_hard_reject_total counters per AC5).
-static void ac3410_production_probe() {
+static void production_probe() {
     std::println("\n--- AC6: #3410 production probe — same-gen drift → MustDeopt refuse ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto hot = read_file("src/compiler/hot_update_registry.cpp");
@@ -407,7 +407,7 @@ static void ac3410_production_probe() {
           "AC6: cow-gen mismatch path unchanged");
 }
 
-static void ac3410_no_design_doc() {
+static void no_design_doc() {
     std::println("\n--- AC7: #3410 no docs/design/3410-*; no test_issue_3410.cpp ---");
     namespace fs = std::filesystem;
     bool has_design_doc = false;
@@ -427,7 +427,7 @@ static void ac3410_no_design_doc() {
           "AC7: no test_issue_3410.cpp per #81934 (extend existing test)");
 }
 
-static void ac3410_build_and_metric() {
+static void build_and_metric() {
     std::println("\n--- AC8: #3410 build.py wiring + no new metric field ---");
     const auto build = read_file("build.py");
     CHECK(build.find("cmd_dual_fresh_mutate_soft_migrate_3410_coverage") != std::string::npos,
@@ -450,22 +450,22 @@ int run_test_cross_cow_soft_migrate() {
     ac4_query();
     ac5_source_and_gate();
     // Issue #2603: same-gen soft-migrate observability.
-    ac2603_same_gen_soft_counter();
-    ac2603_cross_gen_no_soft_bump();
-    ac2603_soft_disabled_no_soft_bump();
-    ac2603_schema_and_source();
-    ac2603_soft_no_cross_workspace_write();
+    same_gen_soft_counter();
+    cross_gen_no_soft_bump();
+    soft_disabled_no_soft_bump();
+    schema_and_source();
+    soft_no_cross_workspace_write();
     // Issue #3177 follow-up (ASan stack-use-after-scope): ~Evaluator must
     // clear g_aot_metrics iff it points to its own CompilerMetrics before
     // aura_cleanup_aot_state runs, otherwise the per-slot invalidator at
     // aura_jit_bridge.cpp:2124 fetch_adds on dead stack memory.
-    ac3177_clear_aot_metrics_for_eval_match();
-    ac3177_clear_aot_metrics_for_eval_no_match();
+    clear_aot_metrics_for_eval_match();
+    clear_aot_metrics_for_eval_no_match();
     // Issue #3410: production mutate dual-fresh miss must not soft-migrate
     // onto pre-mutate g_jit_fns native (extend existing test per #81934).
-    ac3410_production_probe();
-    ac3410_no_design_doc();
-    ac3410_build_and_metric();
+    production_probe();
+    no_design_doc();
+    build_and_metric();
     if (g_failed)
         return 1;
     std::println("cross-COW soft migrate #2371 + #2603 + #3410: OK ({} passed)", g_passed);

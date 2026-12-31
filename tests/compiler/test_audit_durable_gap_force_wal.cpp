@@ -603,7 +603,7 @@ int run_test_audit_durable_gap_force_wal() {
         se_wal_a::reset_security_event_wal_for_test();
         aura::core::audit_wal::reset_audit_wal_for_test();
         se_wal_a::wal_overflow_ring_clear_for_test();
-        const auto dir_4686a = fresh_wal_dir_b("second-enable");
+        const auto dir_a = fresh_wal_dir_b("second-enable");
 
         const char* prev_sb = std::getenv("AURA_SANDBOX");
         std::string prev_sb_s = prev_sb ? prev_sb : "";
@@ -613,7 +613,7 @@ int run_test_audit_durable_gap_force_wal() {
         std::string prev_open_s = prev_open ? prev_open : "";
         ::aura::config::test_unsetenv("AURA_WAL_APPEND_FAIL_OPEN");
         ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
-        ::aura::config::test_setenv("AURA_MUTATION_AUDIT_WAL", dir_4686a.c_str(), 1);
+        ::aura::config::test_setenv("AURA_MUTATION_AUDIT_WAL", dir_a.c_str(), 1);
 
         apply_production_security_defaults();
         CHECK(se_wal_a::g_security_event_wal().is_enabled(),
@@ -625,23 +625,22 @@ int run_test_audit_durable_gap_force_wal() {
         CHECK(slo_a::force_wal_enable_failed() == 0,
               "4686 AC1: first enable success disarmed the enable-fail arm");
 
-        const auto recov_4686a =
-            se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success;
+        const auto recov_a = se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success;
         const auto persisted_first = se_wal_a::snapshot_security_event_wal_stats().persisted;
         CHECK(se_wal_a::persist_security_event(SecurityEventKind::EffectDeny, 7, 4686001ull, 21,
                                                kEffectMutate, "test:4686", "first-enable-deny",
                                                /*denied=*/true, /*fiber=*/1, now_ms_b()),
               "4686 AC1: first enable persists a durable SE record");
-        const auto seg_4686a = dir_4686a / "security-event-0.wal";
-        CHECK(fs_a::exists(seg_4686a), "4686 AC1: replay-bearing segment exists");
+        const auto seg_a = dir_a / "security-event-0.wal";
+        CHECK(fs_a::exists(seg_a), "4686 AC1: replay-bearing segment exists");
         CHECK(se_wal_a::snapshot_security_event_wal_stats().persisted == persisted_first + 1,
               "4686 AC1: the first-enable record is durable");
-        const int seg_count_4686a = count_se_segments(dir_4686a);
+        const int seg_count_a = count_se_segments(dir_a);
 
         // Existing bytes still replay (readable), but fopen("ab+") fails.
         std::error_code ec_k;
         fs_a::permissions(
-            seg_4686a, fs_a::perms::owner_read | fs_a::perms::group_read | fs_a::perms::others_read,
+            seg_a, fs_a::perms::owner_read | fs_a::perms::group_read | fs_a::perms::others_read,
             fs_a::perm_options::replace, ec_k);
         CHECK(!ec_k, "4686 AC1: existing segment made read-only");
         // A root CI container bypasses DAC (CAP_DAC_OVERRIDE), so the mode
@@ -653,10 +652,10 @@ int run_test_audit_durable_gap_force_wal() {
         // Second enable: mutation WAL reopens (writable), SE open fails.
         CompilerService cs_e;
         auto& ev_c = cs_e.evaluator();
-        CHECK(!ev_c.enable_mutation_audit_wal(dir_4686a.string()),
+        CHECK(!ev_c.enable_mutation_audit_wal(dir_a.string()),
               "4686 AC1: second enable reports failure");
         CHECK(!se_wal_a::g_security_event_wal().is_enabled(), "4686 AC1: SE WAL stays off");
-        CHECK(se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success == recov_4686a,
+        CHECK(se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success == recov_a,
               "4686 AC1: recovery counter not bumped by the failed open");
         CHECK(slo_a::wal_append_fail_closed_active(),
               "4686 AC1: fail-closed still active after the failed enable");
@@ -665,7 +664,7 @@ int run_test_audit_durable_gap_force_wal() {
 
         std::println("\n--- #4686 AC2: deny lands in fail-closed overflow, not ring-only ---");
         se_wal_a::wal_overflow_ring_clear_for_test();
-        const auto persisted_4686a = se_wal_a::snapshot_security_event_wal_stats().persisted;
+        const auto persisted_a = se_wal_a::snapshot_security_event_wal_stats().persisted;
         // The durable dual-write entry is what the capability / isolation
         // audit rings call: ring row + persist attempt + fail-closed capture.
         se_wal_a::emit_security_event_durable(SecurityEventKind::EffectDeny, 7, 4686002ull, 21,
@@ -675,29 +674,26 @@ int run_test_audit_durable_gap_force_wal() {
         CHECK(ovr_b != nullptr, "4686 AC2: deny captured in the overflow ring");
         CHECK(ovr_b != nullptr && ovr_b->reason == "se-wal-enable-miss",
               "4686 AC2: overflow reason is se-wal-enable-miss");
-        CHECK(se_wal_a::snapshot_security_event_wal_stats().persisted == persisted_4686a,
+        CHECK(se_wal_a::snapshot_security_event_wal_stats().persisted == persisted_a,
               "4686 AC2: nothing silently written to the unopened segment");
-        CHECK(count_se_segments(dir_4686a) == seg_count_4686a,
-              "4686 AC2: no extra segment appeared");
+        CHECK(count_se_segments(dir_a) == seg_count_a, "4686 AC2: no extra segment appeared");
 
         std::println("\n--- #4686 AC3: successful reopen counts recovery + disarm ---");
-        fs_a::permissions(seg_4686a, fs_a::perms::owner_all, fs_a::perm_options::replace, ec_k);
+        fs_a::permissions(seg_a, fs_a::perms::owner_all, fs_a::perm_options::replace, ec_k);
         CHECK(!ec_k, "4686 AC3: segment writable again");
         se_wal_a::set_security_event_segment_open_fail_for_test(false);
-        const auto recov_4686b =
-            se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success;
-        CHECK(ev_c.enable_mutation_audit_wal(dir_4686a.string()),
+        const auto recov_b = se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success;
+        CHECK(ev_c.enable_mutation_audit_wal(dir_a.string()),
               "4686 AC3: reopen after chmod succeeds");
         CHECK(se_wal_a::g_security_event_wal().is_enabled(), "4686 AC3: SE WAL enabled again");
-        CHECK(se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success ==
-                  recov_4686b + 1,
+        CHECK(se_wal_a::snapshot_security_event_wal_stats().crash_recovery_success == recov_b + 1,
               "4686 AC3: non-empty replay now counts recovery success once");
-        const auto persisted_4686b = se_wal_a::snapshot_security_event_wal_stats().persisted;
+        const auto persisted_b = se_wal_a::snapshot_security_event_wal_stats().persisted;
         CHECK(se_wal_a::persist_security_event(SecurityEventKind::EffectDeny, 7, 4686003ull, 21,
                                                kEffectMutate, "test:4686", "recovered-deny",
                                                /*denied=*/true, /*fiber=*/1, now_ms_b()),
               "4686 AC3: durable append after reopen");
-        CHECK(se_wal_a::snapshot_security_event_wal_stats().persisted == persisted_4686b + 1,
+        CHECK(se_wal_a::snapshot_security_event_wal_stats().persisted == persisted_b + 1,
               "4686 AC3: recovered deny reached the segment");
         slo_a::disarm_force_wal_enable_fail();
         CHECK(slo_a::force_wal_enable_failed() == 0, "4686 AC3: recovered pair can be disarmed");
@@ -709,22 +705,22 @@ int run_test_audit_durable_gap_force_wal() {
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         slo_a::reset_wal_append_fail_slo_for_test();
-        const auto dir_4686b = fresh_wal_dir_b("soft");
-        CHECK(se_wal_a::g_security_event_wal().enable(dir_4686b.string()), "4686 AC4: dev enable");
+        const auto dir_b = fresh_wal_dir_b("soft");
+        CHECK(se_wal_a::g_security_event_wal().enable(dir_b.string()), "4686 AC4: dev enable");
         CHECK(se_wal_a::persist_security_event(SecurityEventKind::EffectDeny, 7, 4686004ull, 21,
                                                kEffectMutate, "test:4686", "dev-deny",
                                                /*denied=*/true, /*fiber=*/1, now_ms_b()),
               "4686 AC4: dev record written");
         se_wal_a::g_security_event_wal().disable();
-        const auto seg_4686b = dir_4686b / "security-event-0.wal";
+        const auto seg_b = dir_b / "security-event-0.wal";
         fs_a::permissions(
-            seg_4686b, fs_a::perms::owner_read | fs_a::perms::group_read | fs_a::perms::others_read,
+            seg_b, fs_a::perms::owner_read | fs_a::perms::group_read | fs_a::perms::others_read,
             fs_a::perm_options::replace, ec_k);
         // Same root-CI DAC bypass as AC1: the mode alone leaves fopen("ab+")
         // succeeding under CAP_DAC_OVERRIDE, so drive the segment-open
         // failure through the deterministic seam and keep the AC uid-agnostic.
         se_wal_a::set_security_event_segment_open_fail_for_test(true);
-        CHECK(!ev_c.enable_mutation_audit_wal(dir_4686b.string()),
+        CHECK(!ev_c.enable_mutation_audit_wal(dir_b.string()),
               "4686 AC4: dev second enable still reports failure");
         se_wal_a::set_security_event_segment_open_fail_for_test(false);
         CHECK(ev_c.mutation_audit_wal_enabled(), "4686 AC4: mutation WAL still enabled in dev");
@@ -734,9 +730,9 @@ int run_test_audit_durable_gap_force_wal() {
 
         se_wal_a::g_security_event_wal().disable();
         aura::core::audit_wal::g_mutation_audit_wal().disable();
-        fs_a::permissions(seg_4686b, fs_a::perms::owner_all, fs_a::perm_options::replace, ec_k);
-        fs_a::remove_all(dir_4686a, ec_k);
-        fs_a::remove_all(dir_4686b, ec_k);
+        fs_a::permissions(seg_b, fs_a::perms::owner_all, fs_a::perm_options::replace, ec_k);
+        fs_a::remove_all(dir_a, ec_k);
+        fs_a::remove_all(dir_b, ec_k);
         if (!prev_sb_s.empty())
             ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
         else

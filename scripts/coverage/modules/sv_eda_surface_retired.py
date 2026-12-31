@@ -74,7 +74,7 @@ def main() -> int:
     must("3239 AC3", "AC3 test", test)
 
     # AC4
-    must("ac3239_1_sv_prims_gone", "AC4 test AC1", test)
+    must("case1_sv_prims_gone", "AC4 test AC1", test)
     must("run_sv_guard", "AC4 mutate_batch still calls retired-check", batch)
     must("3239: mutate:sv-add-coverpoint not registered", "AC4 batch cite", batch)
 

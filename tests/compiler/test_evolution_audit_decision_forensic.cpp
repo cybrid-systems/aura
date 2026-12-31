@@ -166,13 +166,19 @@ static void ac5_parallel_with() {
               std::string::npos,
           "signature-typed-outcome-error-compat sentinel still present");
     // Both #3149 and #3152 sentinels sit in the same handler, single PR.
-    const auto s3149 = src.find("insert_kv(\"signature-typed-outcome-error-compat\", kLiteralAKA)");
-    const auto s3152 = src.find("insert_kv(\"signature-marker-compat-s\", kLiteralBKA)");
-    CHECK(s3149 != std::string::npos && s3152 != std::string::npos,
+    const auto typed_outcome_error_compat_pos =
+        src.find("insert_kv(\"signature-typed-outcome-error-compat\", kLiteralAKA)");
+    const auto marker_compat_pos =
+        src.find("insert_kv(\"signature-marker-compat-s\", kLiteralBKA)");
+    CHECK(typed_outcome_error_compat_pos != std::string::npos &&
+              marker_compat_pos != std::string::npos,
           "both #3149 and #3152 sentinels present in same handler");
-    if (s3149 != std::string::npos && s3152 != std::string::npos) {
-        CHECK(s3152 > s3149, "#3152 sentinels appended after #3149 (single-handler additive)");
-        CHECK(s3152 - s3149 < 600, "#3149 + #3152 sentinels in adjacent block (single PR)");
+    if (typed_outcome_error_compat_pos != std::string::npos &&
+        marker_compat_pos != std::string::npos) {
+        CHECK(marker_compat_pos > typed_outcome_error_compat_pos,
+              "#3152 sentinels appended after #3149 (single-handler additive)");
+        CHECK(marker_compat_pos - typed_outcome_error_compat_pos < 600,
+              "#3149 + #3152 sentinels in adjacent block (single PR)");
     }
 }
 
@@ -487,7 +493,7 @@ static void ac14_wiring_non_goals() {
 // occurrence hard-face full-solve recover; with no live commit TC the
 // recover fails, so the recover-fail and the outside-drop reject totals
 // bump as well. Observe-only: no counter may move.
-static void ac4647_1_fold_does_not_run_commit_mutator() {
+static void case1_fold_does_not_run_commit_mutator() {
     std::println("\n--- AC4647-1: observe-only fold does not run the commit mutator ---");
     namespace ta = aura::compiler::typed_audit;
     ta::apply_production_audit_defaults();
@@ -537,7 +543,7 @@ static void ac4647_1_fold_does_not_run_commit_mutator() {
 // AC4647-2: the fold must not latch the #3031 pending-full-solve
 // residual face nor the #3347 residual-CastOp undermark latch — both are
 // written by the live commit mutator the fold used to call.
-static void ac4647_2_fold_latches_no_residual_face() {
+static void case2_fold_latches_no_residual_face() {
     std::println("\n--- AC4647-2: observe-only fold latches no residual face ---");
     namespace ta = aura::compiler::typed_audit;
     ta::apply_production_audit_defaults();
@@ -567,7 +573,7 @@ static void ac4647_2_fold_latches_no_residual_face() {
 // commit already published), not a freshly computed live decision. A
 // green stamped proof must surface as commit-would-allow=1 and must not
 // flip between polls.
-static void ac4647_3_fold_publishes_stamped_proof_face() {
+static void case3_fold_publishes_stamped_proof_face() {
     std::println("\n--- AC4647-3: fold publishes the stamped proof face ---");
     namespace ta = aura::compiler::typed_audit;
     ta::apply_production_audit_defaults();
@@ -595,7 +601,7 @@ static void ac4647_3_fold_publishes_stamped_proof_face() {
 // the negative needles carry the call parentheses so the explanatory
 // comment inside the handler (which names the mutators without calling
 // them) does not trip the contract.
-static void ac4647_4_source_no_commit_mutator() {
+static void case4_source_no_commit_mutator() {
     std::println("\n--- AC4647-4: source — fold reads the proof face, no commit mutator ---");
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(!src.empty(), "evaluator_primitives_security.cpp readable");
@@ -646,7 +652,7 @@ static void ac4647_4_source_no_commit_mutator() {
 // AC4661-1 (runtime, production face): deny SE with mid M inside a
 // boundary, no completed outermost exit — the no-arg query joins mid M,
 // never 0.
-static void ac4661_boundary_mid_join() {
+static void boundary_mid_join() {
     std::println("\n--- AC4661-1: in-boundary deny SE joins the boundary mid ---");
     namespace ta = aura::compiler::typed_audit;
     using aura::core::security_event::append_security_event;
@@ -682,7 +688,7 @@ static void ac4661_boundary_mid_join() {
 // note, no completed mid, last_stamped 0 — while an unrelated M-mid deny
 // row sits in the ring: the no-arg query keeps join 0 and publishes
 // se-mid-miss=1 with empty SE fields (never the M-mid reason).
-static void ac4661_no_mid_source_refuses() {
+static void no_mid_source_refuses() {
     std::println("\n--- AC4661-2: no mid source refuses the M-mid row ---");
     namespace ta = aura::compiler::typed_audit;
     using aura::core::security_event::append_security_event;
@@ -726,12 +732,12 @@ int main() {
     ac12_full_scan_exhausted_face();
     ac13_pruned_reason();
     ac14_wiring_non_goals();
-    ac4647_1_fold_does_not_run_commit_mutator();
-    ac4647_2_fold_latches_no_residual_face();
-    ac4647_3_fold_publishes_stamped_proof_face();
-    ac4647_4_source_no_commit_mutator();
-    ac4661_boundary_mid_join();
-    ac4661_no_mid_source_refuses();
+    case1_fold_does_not_run_commit_mutator();
+    case2_fold_latches_no_residual_face();
+    case3_fold_publishes_stamped_proof_face();
+    case4_source_no_commit_mutator();
+    boundary_mid_join();
+    no_mid_source_refuses();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     if (g_failed)
         return 1;

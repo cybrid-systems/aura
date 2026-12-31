@@ -71,7 +71,7 @@ def main() -> int:
     must("node_now > initial_node_mirror_edges", "AC1 last-look node", rel)
     must("block_now > initial_block_mirror_edges", "AC1 last-look block", rel)
     must("partial_forced_full_by_impact_total", "AC1 distinguisher", rel)
-    must("ac3348_1_last_look_source", "AC1 test", t)
+    must("case1_last_look_source", "AC1 test", t)
     if "schema-3348" in q:
         fails.append("AC1: new schema-3348 query key")
     if "g_3348_" in svc:
@@ -80,9 +80,9 @@ def main() -> int:
     must("dep_graph_block_mirror_edges_total", "AC2 block observe", rel)
     must("graph_grew_mid_loop", "AC2 mid-loop retained", rel)
     must("deferred_hybrid_gen_.load(std::memory_order_acquire) != gen0", "AC2 #3283 retained", rel)
-    must("ac3348_2_soft_quiet", "AC2 test", t)
+    must("case2_soft_quiet", "AC2 test", t)
 
-    must("ac3348_3_concurrent_nonstale_soak", "AC3 soak", t)
+    must("case3_concurrent_nonstale_soak", "AC3 soak", t)
     must("public_record_block_dependency", "AC3 block inject", t)
     must("public_record_dependency", "AC3 node inject", t)
 
@@ -92,7 +92,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC4: #3348 linter must run (both gated)", wired_text)
     must("check_domain_misc", "AC4: #3348 linter must run (both gated)", wired_text)
-    must("ac3348_4_linter_no_invent", "AC4 test", t)
+    must("case4_linter_no_invent", "AC4 test", t)
     if (ROOT / "tests" / "issues" / "test_issue_3348.cpp").is_file():
         fails.append("AC4: forbidden tests/issues/test_issue_3348.cpp")
     if (ROOT / "tests" / "compiler" / "test_issue_3348.cpp").is_file():

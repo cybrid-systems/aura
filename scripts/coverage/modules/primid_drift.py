@@ -79,24 +79,24 @@ def main() -> int:
         needle = f"static_assert(Prim{name} == {val}"
         if needle not in jit:
             fails.append(f"AC1: missing {needle}")
-    must("ac3270_1_exhaustive_primid_asserts", "AC1 test", test)
+    must("case1_exhaustive_primid_asserts", "AC1 test", test)
 
     gpos = jit.find("case OpGuardShape:")
     gwin = jit[gpos : gpos + 4000] if gpos >= 0 else ""
     must("auto* lin_unsafe = linear_safety_probe()", "AC2 capture", gwin)
     must("CreateOr(is_stale, lin_unsafe)", "AC2 OR stale", gwin)
     must("Issue #3270", "AC2 cite", gwin)
-    must("ac3270_2_guardshape_uses_probe", "AC2 test", test)
+    must("case2_guardshape_uses_probe", "AC2 test", test)
 
     must("return nullptr; // Issue #3270: quiet path", "AC3 quiet", jit)
     must("linear_safety_probe();", "AC3 other sites", jit)
     must("CreateCondBr(any_unsafe, bb_deopt, bb_ok)", "AC3 #3186", jit)
-    must("ac3270_3_quiet_and_other_sites", "AC3 test", test)
+    must("case3_quiet_and_other_sites", "AC3 test", test)
 
     must("auto linear_safety_probe = [&]() -> llvm::Value*", "AC4 return type", jit)
     must("return any_unsafe;", "AC4 return value", jit)
 
-    must("ac3270_4_source_and_linter", "AC5 test", test)
+    must("case4_source_and_linter", "AC5 test", test)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

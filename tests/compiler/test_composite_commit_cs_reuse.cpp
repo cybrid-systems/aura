@@ -258,7 +258,7 @@ int run_test_composite_commit_cs_reuse() {
 // seeds two live OccurrenceGoal rows on the same UF rep with
 // incompatible refined (int vs string). Soft observe / Full reject
 // routes exercised below per #2671 AC1/AC2.
-namespace ac2644_helpers {
+namespace helpers {
 static std::uint64_t drift_observe() {
     return g_typed_mutation_audit_counters.composite_type_scheme_drift_observe_total.load(
         std::memory_order_relaxed);
@@ -267,27 +267,26 @@ static std::uint64_t drift_reject() {
     return g_typed_mutation_audit_counters.composite_type_scheme_drift_reject_total.load(
         std::memory_order_relaxed);
 }
-} // namespace ac2644_helpers
+} // namespace helpers
 
-static void ac2644_empty_cs_no_drift_bump() {
+static void empty_cs_no_drift_bump() {
     std::println("\n--- #2644 AC4: empty occurrence table → no drift bump ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
     CompilerService cs;
     seed(cs);
-    const auto obs0 = ac2644_helpers::drift_observe();
-    const auto rej0 = ac2644_helpers::drift_reject();
+    const auto obs0 = helpers::drift_observe();
+    const auto rej0 = helpers::drift_reject();
     CompositeTxnCommitResult cr{};
     // Fresh seeded CS has no live occurrence drift (refs unify under Full).
     cs.evaluator().composite_txn_commit(
         /*mid=*/2644, "empty-cs", 0, 0, 1, /*nested=*/false, /*batch=*/true, &cr);
-    CHECK(ac2644_helpers::drift_observe() == obs0,
+    CHECK(helpers::drift_observe() == obs0,
           "#2644 AC4: empty/no-drift → observe counter unchanged");
-    CHECK(ac2644_helpers::drift_reject() == rej0,
-          "#2644 AC4: empty/no-drift → reject counter unchanged");
+    CHECK(helpers::drift_reject() == rej0, "#2644 AC4: empty/no-drift → reject counter unchanged");
 }
 
-static void ac2644_source_cite() {
+static void source_cite() {
     std::println("\n--- #2644 AC5: source-cite + wiring ---");
     auto tc = read_file("src/compiler/type_checker.ixx");
     auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -343,7 +342,7 @@ static void ac2644_source_cite() {
 // bump() above (#2644 AC4 zero-cost short-circuit applies unchanged).
 
 // ── #2671 AC1: Soft + injected incompatible refined → observe++, not rejected ──
-static void ac2671_soft_drift_observe() {
+static void soft_drift_observe() {
     std::println("\n--- #2671 AC1: Soft + injected incompatible refined → observe++ ---");
     reset_for_test();
     // Soft strategy: production_defaults_active() returns false → observe path.
@@ -355,8 +354,8 @@ static void ac2671_soft_drift_observe() {
     set_strategy(AuditStrategy::Sampled);
     CompilerService cs;
     seed(cs);
-    const auto obs0 = ac2644_helpers::drift_observe();
-    const auto rej0 = ac2644_helpers::drift_reject();
+    const auto obs0 = helpers::drift_observe();
+    const auto rej0 = helpers::drift_reject();
 
     // Hermetic drift injection: two OccurrenceGoal rows on same UF rep,
     // refined = int vs string (consistent_unify both directions fails).
@@ -367,10 +366,8 @@ static void ac2671_soft_drift_observe() {
     const bool committed = cs.evaluator().composite_txn_commit(
         /*mid=*/2671, "soft-drift-soak", 0, 0, 1, /*nested=*/false, /*batch=*/true, &cr);
     // Soft path allows commit; only the drift metric advances.
-    CHECK(ac2644_helpers::drift_observe() > obs0,
-          "#2671 AC1: Soft drift → observe counter advanced");
-    CHECK(ac2644_helpers::drift_reject() == rej0,
-          "#2671 AC1: Soft drift → reject counter unchanged");
+    CHECK(helpers::drift_observe() > obs0, "#2671 AC1: Soft drift → observe counter advanced");
+    CHECK(helpers::drift_reject() == rej0, "#2671 AC1: Soft drift → reject counter unchanged");
     // cr.rejected stays false under Soft (committed may be true or false
     // depending on downstream solve state; we only assert the drift path
     // did not force a reject).
@@ -379,15 +376,15 @@ static void ac2671_soft_drift_observe() {
 }
 
 // ── #2671 AC2: Full + same inject → reject++, rejected=true ──
-static void ac2671_full_drift_reject() {
+static void full_drift_reject() {
     std::println("\n--- #2671 AC2: Full + injected incompatible refined → reject++ ---");
     reset_for_test();
     // Full strategy + production defaults → reject path.
     set_strategy(AuditStrategy::Full);
     CompilerService cs;
     seed(cs);
-    const auto obs0 = ac2644_helpers::drift_observe();
-    const auto rej0 = ac2644_helpers::drift_reject();
+    const auto obs0 = helpers::drift_observe();
+    const auto rej0 = helpers::drift_reject();
 
     cs.evaluator().inject_commit_occurrence_drift_for_test();
     CHECK(cs.evaluator().commit_cs_live(), "#2671 AC2: commit_cs_live after drift inject");
@@ -395,8 +392,8 @@ static void ac2671_full_drift_reject() {
     CompositeTxnCommitResult cr{};
     const bool committed = cs.evaluator().composite_txn_commit(
         /*mid=*/2672, "full-drift-soak", 0, 0, 1, /*nested=*/false, /*batch=*/true, &cr);
-    CHECK(ac2644_helpers::drift_reject() > rej0, "#2671 AC2: Full drift → reject counter advanced");
-    CHECK(ac2644_helpers::drift_observe() == obs0,
+    CHECK(helpers::drift_reject() > rej0, "#2671 AC2: Full drift → reject counter advanced");
+    CHECK(helpers::drift_observe() == obs0,
           "#2671 AC2: Full drift → observe counter unchanged (production/Full route)");
     CHECK(cr.rejected, "#2671 AC2: cr.rejected == true under Full drift (no silent SOLVED)");
     CHECK(!committed, "#2671 AC2: composite_txn_commit returned false under Full drift");
@@ -405,31 +402,31 @@ static void ac2671_full_drift_reject() {
 // ── #2671 AC5: #2610 empty-CS / auto_partial matrix unchanged ──
 //
 // Verify inject helper does not corrupt the empty-CS path that
-// #2610 / ac2644_empty_cs_no_drift_bump already exercises: after a
+// #2610 / empty_cs_no_drift_bump already exercises: after a
 // drift inject, a fresh CompilerService (no seed) keeps the empty-CS
 // path cost-free (no spurious counter bump on empty occurrence table).
-static void ac2671_empty_cs_unchanged() {
+static void empty_cs_unchanged() {
     std::println("\n--- #2671 AC5: empty-CS / #2610 path unchanged after inject ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
     // Fresh CompilerService — empty CS (no occurrence drift, no partial recovery).
     CompilerService cs_fresh;
     seed(cs_fresh);
-    const auto obs0 = ac2644_helpers::drift_observe();
-    const auto rej0 = ac2644_helpers::drift_reject();
+    const auto obs0 = helpers::drift_observe();
+    const auto rej0 = helpers::drift_reject();
     CompositeTxnCommitResult cr{};
     cs_fresh.evaluator().composite_txn_commit(
         /*mid=*/2673, "empty-cs-after-inject", 0, 0, 1, /*nested=*/false, /*batch=*/true, &cr);
     // AC4 zero-cost on empty occurrence table applies unchanged: no counter bump
     // even though a previous test injected drift into a different Evaluator's CS.
-    CHECK(ac2644_helpers::drift_observe() == obs0,
+    CHECK(helpers::drift_observe() == obs0,
           "#2671 AC5: empty-CS path after drift inject → observe unchanged");
-    CHECK(ac2644_helpers::drift_reject() == rej0,
+    CHECK(helpers::drift_reject() == rej0,
           "#2671 AC5: empty-CS path after drift inject → reject unchanged");
 }
 
 // ── #2671 AC6: source-cite + linter ──
-static void ac2671_schema_and_source() {
+static void schema_and_source() {
     std::println("\n--- #2671 AC6: source-cite + linter + helper wiring ---");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");

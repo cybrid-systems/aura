@@ -7708,7 +7708,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // hard-fail lives on a separate authority path.
             //
             // Issue #2673: chaos + linter self-coverage lives in the
-            // ac2673_chaos_soak_and_linter test
+            // chaos_soak_and_linter test
             // (tests/compiler/test_densify_ownership_scan_fail_gate.cpp). 64 fibers × mutate linear
             // × densify — every prod-path scan forces force_linear_rollback (no silent continue).
             //

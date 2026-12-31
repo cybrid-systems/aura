@@ -195,7 +195,7 @@ static bool ring_has_reason(std::string_view needle) {
     return false;
 }
 
-static void ac3029_1_restricted_no_admin_denies() {
+static void case1_restricted_no_admin_denies() {
     std::println("\n--- #3029 AC1: Restricted grant_macro_self_evo without TenantAdmin ---");
     reset_all();
     reset_security_event_ring_for_test();
@@ -212,7 +212,7 @@ static void ac3029_1_restricted_no_admin_denies() {
           "3029 AC1: audited with stable deny reason");
 }
 
-static void ac3029_2_admin_allows() {
+static void case2_admin_allows() {
     std::println("\n--- #3029 AC2: TenantAdmin allows grant_macro_self_evo ---");
     reset_all();
     g_capability_registry().sandbox_mode = EffectSandboxMode::Restricted;
@@ -224,7 +224,7 @@ static void ac3029_2_admin_allows() {
           "3029 AC2: grant succeeds with TenantAdmin");
 }
 
-static void ac3029_3_soft_zero_cost() {
+static void case3_soft_zero_cost() {
     std::println("\n--- #3029 AC3: Soft/Off grant still zero-cost ---");
     reset_all();
     g_capability_registry().sandbox_mode = EffectSandboxMode::Off;
@@ -238,7 +238,7 @@ static void ac3029_3_soft_zero_cost() {
           "3029 AC3: deny counter unchanged");
 }
 
-static void ac3029_4_source_and_query() {
+static void case4_source_and_query() {
     std::println("\n--- #3029 AC4: source-cite + posture keys ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
@@ -266,10 +266,10 @@ int run_test_grant_macro_self_evo_stamp() {
     ac4_hard_fiber_denies();
     ac5_source_and_gate();
     std::println("\n=== Issue #3029: grant_macro_self_evo TenantAdmin fence ===");
-    ac3029_1_restricted_no_admin_denies();
-    ac3029_2_admin_allows();
-    ac3029_3_soft_zero_cost();
-    ac3029_4_source_and_query();
+    case1_restricted_no_admin_denies();
+    case2_admin_allows();
+    case3_soft_zero_cost();
+    case4_source_and_query();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

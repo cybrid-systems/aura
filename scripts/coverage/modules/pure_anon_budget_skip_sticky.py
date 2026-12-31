@@ -101,11 +101,11 @@ def main() -> int:
         rt,
     )
 
-    must("ac3851_1_two_call_leave_native_after_budget_skip", "AC4 test AC1", test)
+    must("case1_two_call_leave_native_after_budget_skip", "AC4 test AC1", test)
     must("3851 AC1: second call leaves native", "AC4 assert two-call", test)
-    must("ac3851_2_heal_clears_sticky_soft_no_arm", "AC4 test AC2", test)
-    must("ac3851_3_soft_migrate_epoch0_and_post_fresh", "AC4 test AC3", test)
-    must("ac3851_4_source_and_linter", "AC4 test AC4", test)
+    must("case2_heal_clears_sticky_soft_no_arm", "AC4 test AC2", test)
+    must("case3_soft_migrate_epoch0_and_post_fresh", "AC4 test AC3", test)
+    must("case4_source_and_linter", "AC4 test AC4", test)
 
     must(LINTER, "AC4 build registration", wired_text)
     must("check_domain_misc", "AC4 wired_text cite", wired_text)

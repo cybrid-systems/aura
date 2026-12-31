@@ -773,7 +773,7 @@ static void run_compact_epoch_notify_cache_invalidate() {
 // ── Issue #2930: residual unstamped bridge_epoch==0 fail-closed ──
 // Production defaults treat epoch 0 as stale; LEGACY_TRUST for Soft fixtures;
 // counters advance; construction stamps preserved.
-static void ac2930_1_production_zero_treated_stale() {
+static void case1_production_zero_treated_stale() {
     std::println("\n--- #2930 AC1: production zero+active → stale + counters ---");
     // Ensure legacy trust is not forcing trust for this AC (unset/0).
     const char* prev = std::getenv("AURA_BRIDGE_EPOCH_LEGACY_TRUST");
@@ -794,7 +794,7 @@ static void ac2930_1_production_zero_treated_stale() {
     CHECK(!Evaluator::is_bridge_stale(0, 0), "AC1: tracking off → not stale");
 }
 
-static void ac2930_2_legacy_trust_fixtures() {
+static void case2_legacy_trust_fixtures() {
     std::println("\n--- #2930 AC2: LEGACY_TRUST source path for Soft fixtures ---");
     const auto env = read_file("src/compiler/evaluator_env.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -816,7 +816,7 @@ static void ac2930_2_legacy_trust_fixtures() {
     }
 }
 
-static void ac2930_3_stamped_and_remount_unchanged() {
+static void case3_stamped_and_remount_unchanged() {
     std::println("\n--- #2930 AC3: stamped happy path + stamp construction ---");
     CHECK(!Evaluator::is_bridge_stale(7, 7), "AC3: matching epochs not stale");
     CHECK(Evaluator::is_bridge_stale(6, 7), "AC3: mismatch still stale");
@@ -837,7 +837,7 @@ static void ac2930_3_stamped_and_remount_unchanged() {
           "AC3: register_active_closure stamps");
 }
 
-static void ac2930_4_query_and_source() {
+static void case4_query_and_source() {
     std::println("\n--- #2930 AC4/AC5: query keys + construction inventory ---");
     CompilerService cs;
     auto r = cs.eval("(hash-ref (engine:metrics \"query:epoch-apply-hotpath-stats\") "
@@ -866,15 +866,15 @@ static void ac2930_4_query_and_source() {
     CHECK(stats.find("Issue #2930") != std::string::npos, "AC4: shared stats header");
 }
 
-static void ac2930_5_linter_and_no_design() {
+static void case5_linter_and_no_design() {
     std::println("\n--- #2930 AC6: linter + no docs/design ---");
     const auto t = read_file("tests/compiler/test_envframe_epoch_batch.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/bridge_epoch_zero_stale.py");
-    CHECK(t.find("ac2930_1_production_zero_treated_stale") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2930_2_legacy_trust_fixtures") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2930_3_stamped_and_remount_unchanged") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2930_4_query_and_source") != std::string::npos, "AC6: AC4/5 test");
+    CHECK(t.find("case1_production_zero_treated_stale") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_legacy_trust_fixtures") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_stamped_and_remount_unchanged") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_query_and_source") != std::string::npos, "AC6: AC4/5 test");
     CHECK(!lint.empty() && lint.find("2930") != std::string::npos, "AC6: linter present");
     CHECK(build.find("check_domain_misc") != std::string::npos ||
               build.find("bridge-epoch-zero-stale-2930") != std::string::npos,
@@ -887,7 +887,7 @@ static void ac2930_5_linter_and_no_design() {
 }
 
 // ── Issue #3267: publish lock + paired live bridge-state ──
-static void ac3267_1_publish_takes_env_frames_lock() {
+static void case1_publish_takes_env_frames_lock() {
     std::println("\n--- #3267 AC1: publish shared_lock; compact/truncate holding sibling ---");
     const auto env = read_file("src/compiler/evaluator_env.cpp");
     auto pos = env.find("void Evaluator::publish_live_env_linear_to_bridge() const noexcept");
@@ -924,7 +924,7 @@ static void ac3267_1_publish_takes_env_frames_lock() {
     CHECK(v == ev.env_generation(), "3267 AC1: packed version matches env_generation_");
 }
 
-static void ac3267_2_combined_bridge_state() {
+static void case2_combined_bridge_state() {
     std::println("\n--- #3267 AC2: combined set/get; existing setters stay ---");
     std::uint64_t prev_v = 0;
     std::uint8_t prev_l = 0;
@@ -957,7 +957,7 @@ static void ac3267_2_combined_bridge_state() {
           "3267 AC2: combined getter decl");
 }
 
-static void ac3267_3_epoch_before_lock_comment() {
+static void case3_epoch_before_lock_comment() {
     std::println("\n--- #3267 AC3: stamp epoch is closure-creation timestamp ---");
     const auto env = read_file("src/compiler/evaluator_env.cpp");
     auto pos = env.find("void Evaluator::stamp_closure_bridge_epoch(Closure& cl) const noexcept");
@@ -983,7 +983,7 @@ static void ac3267_3_epoch_before_lock_comment() {
     CHECK(cl.bridge_epoch == 11, "3267 AC3: stamp still sets current");
 }
 
-static void ac3267_4_legacy_trust_read_once() {
+static void case4_legacy_trust_read_once() {
     std::println("\n--- #3267 AC4: LEGACY_TRUST cached read-once ---");
     const auto env = read_file("src/compiler/evaluator_env.cpp");
     auto pos = env.find("bool Evaluator::is_bridge_stale");
@@ -996,15 +996,15 @@ static void ac3267_4_legacy_trust_read_once() {
     CHECK(!Evaluator::is_bridge_stale(0, 0), "3267 AC4: tracking off still not stale");
 }
 
-static void ac3267_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3267 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_envframe_epoch_batch.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/env_publish_lock.py");
-    CHECK(t.find("ac3267_1_publish_takes_env_frames_lock") != std::string::npos, "3267 AC5: AC1");
-    CHECK(t.find("ac3267_2_combined_bridge_state") != std::string::npos, "3267 AC5: AC2");
-    CHECK(t.find("ac3267_3_epoch_before_lock_comment") != std::string::npos, "3267 AC5: AC3");
-    CHECK(t.find("ac3267_4_legacy_trust_read_once") != std::string::npos, "3267 AC5: AC4");
+    CHECK(t.find("case1_publish_takes_env_frames_lock") != std::string::npos, "3267 AC5: AC1");
+    CHECK(t.find("case2_combined_bridge_state") != std::string::npos, "3267 AC5: AC2");
+    CHECK(t.find("case3_epoch_before_lock_comment") != std::string::npos, "3267 AC5: AC3");
+    CHECK(t.find("case4_legacy_trust_read_once") != std::string::npos, "3267 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3267") != std::string::npos, "3267 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3267 AC5: build.py");
     CHECK(read_file("docs/design/3267-env-publish-lock.md").empty(),
@@ -2004,17 +2004,17 @@ int main() {
     aura_envframe_epoch_batch::run_envframe_truncate_guard();
     aura_envframe_epoch_batch::run_compact_epoch_notify_cache_invalidate();
     std::println("\n=== Issue #2930: bridge_epoch==0 residual fail-closed ===");
-    aura_envframe_epoch_batch::ac2930_1_production_zero_treated_stale();
-    aura_envframe_epoch_batch::ac2930_2_legacy_trust_fixtures();
-    aura_envframe_epoch_batch::ac2930_3_stamped_and_remount_unchanged();
-    aura_envframe_epoch_batch::ac2930_4_query_and_source();
-    aura_envframe_epoch_batch::ac2930_5_linter_and_no_design();
+    aura_envframe_epoch_batch::case1_production_zero_treated_stale();
+    aura_envframe_epoch_batch::case2_legacy_trust_fixtures();
+    aura_envframe_epoch_batch::case3_stamped_and_remount_unchanged();
+    aura_envframe_epoch_batch::case4_query_and_source();
+    aura_envframe_epoch_batch::case5_linter_and_no_design();
     std::println("\n=== Issue #3267: publish lock + paired live bridge-state ===");
-    aura_envframe_epoch_batch::ac3267_1_publish_takes_env_frames_lock();
-    aura_envframe_epoch_batch::ac3267_2_combined_bridge_state();
-    aura_envframe_epoch_batch::ac3267_3_epoch_before_lock_comment();
-    aura_envframe_epoch_batch::ac3267_4_legacy_trust_read_once();
-    aura_envframe_epoch_batch::ac3267_5_source_and_linter();
+    aura_envframe_epoch_batch::case1_publish_takes_env_frames_lock();
+    aura_envframe_epoch_batch::case2_combined_bridge_state();
+    aura_envframe_epoch_batch::case3_epoch_before_lock_comment();
+    aura_envframe_epoch_batch::case4_legacy_trust_read_once();
+    aura_envframe_epoch_batch::case5_source_and_linter();
     aura_envframe_epoch_batch::run_compact_owner_scope();
     std::println("\n=== Issue #4072: stale defuse frame is not a current capture ===");
     aura_envframe_epoch_batch::run_invalid_and_stale_capture();

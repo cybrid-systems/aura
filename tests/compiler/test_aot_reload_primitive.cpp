@@ -415,7 +415,7 @@ static void ac7b_cross_workspace_reason_code() {
 //      query keys on query:aot-reload-stats.
 // AC5: Runtime smoke — trigger Defuse exhaustion → verify both new
 //      counters bump + query keys expose.
-static void ac2271_physical_invalidate(CompilerService& cs) {
+static void physical_invalidate(CompilerService& cs) {
     std::println("\n--- AC #2271: fall_back_jit_only physical slot invalidate ---");
     auto bridge = read_file("src/compiler/aura_jit_bridge.h");
     auto bridge_cpp = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -509,7 +509,7 @@ static void ac2271_physical_invalidate(CompilerService& cs) {
 //        (source-cite) so concurrent probe sees null first.
 //   AC4: Counters still bump; last-eval + per-eval-calls observability.
 //   AC5: Source-cite + dual-eval smoke; #2271 ACs remain green above.
-static void ac2299_per_eval_slot_invalidate(CompilerService& cs) {
+static void per_eval_slot_invalidate(CompilerService& cs) {
     std::println("\n--- AC #2299: per-eval physical slot invalidate ---");
     auto bridge = read_file("src/compiler/aura_jit_bridge.h");
     auto bridge_cpp = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -623,7 +623,7 @@ static void ac2299_per_eval_slot_invalidate(CompilerService& cs) {
 // AC4: aura_cross_workspace_reject_reason_string covers all four
 //      enum values (already done in #2240).
 // AC5: Source-cite gate sites + runtime smoke.
-static void ac2275_cow_gen_mismatch(CompilerService& cs) {
+static void cow_gen_mismatch(CompilerService& cs) {
     std::println("\n--- AC #2275: CowGenMismatch wire (fail-closed) ---");
     auto bridge_h = read_file("src/compiler/aura_jit_bridge.h");
     auto bridge_cpp = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -689,7 +689,7 @@ static void ac2275_cow_gen_mismatch(CompilerService& cs) {
     (void)cs;
 }
 
-static void ac3539_1_must_deopt_before_stage() {
+static void case1_must_deopt_before_stage() {
     std::println("\n--- #3539 AC1: must_deopt before deferred old-.so close ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("aura_epoch_invariant_must_deopt_stale_live_closures") != std::string::npos,
@@ -704,7 +704,7 @@ static void ac3539_1_must_deopt_before_stage() {
           "3539 AC1: no immediate dlclose of last handle");
 }
 
-static void ac3539_2_two_reloads_stage_then_drain() {
+static void case2_two_reloads_stage_then_drain() {
     std::println("\n--- #3539 AC2: two reloads stage old .so; drain closes ---");
     aura_force_drain_old_so();
     const auto staged0 = aura_reload_old_so_staged_total_v_read();
@@ -720,7 +720,7 @@ static void ac3539_2_two_reloads_stage_then_drain() {
     aura_force_drain_old_so();
 }
 
-static void ac3539_3_chaos_drain() {
+static void case3_chaos_drain() {
     std::println("\n--- #3539 AC3: 1000 drain of empty pending ---");
     aura_force_drain_old_so();
     for (int i = 0; i < 1000; ++i)
@@ -728,7 +728,7 @@ static void ac3539_3_chaos_drain() {
     CHECK(true, "3539 AC3: 1000 empty drains");
 }
 
-static void ac3539_4_soft_pending_zero_load() {
+static void case4_soft_pending_zero_load() {
     std::println("\n--- #3539 AC4: Soft pending==0 is one load ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("g_aura_reload_old_so_pending.load") != std::string::npos,
@@ -736,7 +736,7 @@ static void ac3539_4_soft_pending_zero_load() {
     CHECK(br.find("aura_force_drain_old_so") != std::string::npos, "3539 AC4: BoundaryExit drain");
 }
 
-static void ac3539_5_source_cite_no_invent() {
+static void case5_source_cite_no_invent() {
     std::println("\n--- #3539 AC5: source-cite + no invent ---");
     const auto proof = read_file("src/compiler/aot_reload_consistency_proof.h");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -762,7 +762,7 @@ static void ac3539_5_source_cite_no_invent() {
           "3539 AC5: schema-aot-reload-old-so-staged queryable or hash-ref skip");
 }
 
-static void ac3747_1_prod_reload_pending_zero_without_guard() {
+static void case1_prod_reload_pending_zero_without_guard() {
     std::println("\n--- #3747 AC1: production reload + remount → pending==0, no Guard ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("Issue #3747") != std::string::npos, "3747 AC1: bridge cites #3747");
@@ -792,7 +792,7 @@ static void ac3747_1_prod_reload_pending_zero_without_guard() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3747_2_must_deopt_even_if_drain_delayed() {
+static void case2_must_deopt_even_if_drain_delayed() {
     std::println("\n--- #3747 AC2: remount-fail MustDeopt; dispatch leaves native ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("g_closure_must_deopt[cid] = 1; // Issue #3060") != std::string::npos,
@@ -809,7 +809,7 @@ static void ac3747_2_must_deopt_even_if_drain_delayed() {
           "3747 AC2: dispatch leaves native while drain delayed");
 }
 
-static void ac3747_3_soft_staging_unchanged() {
+static void case3_soft_staging_unchanged() {
     std::println("\n--- #3747 AC3: Soft staging/drain unchanged ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     aura_force_drain_old_so();
@@ -835,16 +835,16 @@ extern "C" void aura_test_note_unload(void) {
     g_unloaded.fetch_add(1, std::memory_order_release);
 }
 
-static void ac4074_lock_read(void* p) {
+static void lock_read(void* p) {
     static_cast<std::shared_mutex*>(p)->lock_shared();
 }
-static void ac4074_unlock_read(void* p) {
+static void unlock_read(void* p) {
     static_cast<std::shared_mutex*>(p)->unlock_shared();
 }
-static void ac4074_lock_write(void* p) {
+static void lock_write(void* p) {
     static_cast<std::shared_mutex*>(p)->lock();
 }
-static void ac4074_unlock_write(void* p) {
+static void unlock_write(void* p) {
     static_cast<std::shared_mutex*>(p)->unlock();
 }
 
@@ -874,7 +874,7 @@ static std::string build_test_so_unload(std::uint64_t version) {
     return sopath;
 }
 
-static void ac4074_dlclose_waits_for_native() {
+static void dlclose_waits_for_native() {
     std::println("\n--- #4074: production dlclose waits for in-flight native ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto fn = br.find("static void production_remount_then_drain_old_so()");
@@ -896,8 +896,8 @@ static void ac4074_dlclose_waits_for_native() {
     g_unloaded.store(0, std::memory_order_relaxed);
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
-    aura_set_lock_hooks(ac4074_lock_read, ac4074_unlock_read, ac4074_lock_write,
-                        ac4074_unlock_write, nullptr, nullptr, &g_mu_a);
+    aura_set_lock_hooks(lock_read, unlock_read, lock_write, unlock_write, nullptr, nullptr,
+                        &g_mu_a);
     const auto so1 = build_test_so_unload(40741);
     const auto so2 = build_test_so_unload(40742);
     if (so1.empty() || so2.empty()) {
@@ -943,7 +943,7 @@ static void ac4074_dlclose_waits_for_native() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3747_4_no_invent_fail_dlclose_new() {
+static void case4_no_invent_fail_dlclose_new() {
     std::println("\n--- #3747 AC4: no invent; fail still dlclose new handle ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("::dlclose(handle)") != std::string::npos,
@@ -960,7 +960,7 @@ static void ac3747_4_no_invent_fail_dlclose_new() {
 }
 
 // ── Issue #3978: 2-arg aura_reload_aot_module is process-wide alias ──
-static void ac3978_2arg_prod_multi_no_owner() {
+static void two_arg_prod_multi_no_owner() {
     std::println("\n--- #3978 AC1/AC2: production multi-eval 2-arg without owner TLS ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto prim = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -1000,7 +1000,7 @@ static void ac3978_2arg_prod_multi_no_owner() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3978_soft_single_unchanged() {
+static void soft_single_unchanged() {
     std::println("\n--- #3978 AC4: Soft / single-eval 2-arg unchanged ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     aura_aot_set_reemit_owner_eval(nullptr);
@@ -1011,7 +1011,7 @@ static void ac3978_soft_single_unchanged() {
 }
 
 // Issue #4245: owner-scoped multi-eval reload skips peer slot clobber + epoch bump.
-static void ac4245_owner_scoped_reload_cite() {
+static void owner_scoped_reload_cite() {
     std::println("\n--- #4245 AC: owner-filter staging + frozen epoch under multi-eval ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("Issue #4245") != std::string::npos, "4245: bridge cites #4245");
@@ -1060,7 +1060,7 @@ static std::string build_jit_publishing_so(std::uint64_t version, int func_id, s
     return sopath;
 }
 
-static void ac4387_source_cite() {
+static void source_cite() {
     const auto rt = read_file("lib/runtime.c");
     const auto jit = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1087,9 +1087,9 @@ static void ac4387_source_cite() {
     CHECK(read_file("docs/design/4387-jit-reload-staging.md").empty(), "4387: no docs/design");
 }
 
-static void ac4387_rollback_restores_previous_jit_fn() {
+static void rollback_restores_previous_jit_fn() {
     std::println("\n--- #4387: rollback does not leave the new ScalarFn callable ---");
-    ac4387_source_cite();
+    source_cite();
     aura_set_aot_reload_auto_retry(0);
     aura_set_aot_region_mask(0);
     aura_set_aot_defuse_version(0);
@@ -1143,7 +1143,7 @@ static void ac4387_rollback_restores_previous_jit_fn() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4387_owner_scoped_success_drops_old_cache() {
+static void owner_scoped_success_drops_old_cache() {
     std::println("\n--- #4387: owner-scoped success drops pure-anon cache before dlclose ---");
     aura_set_aot_reload_auto_retry(0);
     aura_set_aot_region_mask(0);
@@ -1207,7 +1207,7 @@ static void ac4387_owner_scoped_success_drops_old_cache() {
 // Issue #4433: reload must sample the live env / linear mirror before
 // apply_aot_staging_to_live. A non-zero explicit AotState env word still
 // wins (present-symbol `<` only). Host sample 0 stays inactive.
-static void ac4433_live_mirror_refuses_stale_reload() {
+static void live_mirror_refuses_stale_reload() {
     std::println("\n--- #4433: live env/linear mirror refuses a stale reload ---");
     CompilerMetrics metrics;
     aura_set_aot_metrics(&metrics);
@@ -1363,8 +1363,8 @@ static void ac4433_live_mirror_refuses_stale_reload() {
 // dispatch. No grant → error and the reload counters stay put (no dlopen).
 // A live Ffi grant reaches the body (missing file → #f, attempts +1).
 // Sibling aot:* masks stay kEffectNone. Soft/Off stays a no-op.
-struct Ac4452DevRestore {
-    ~Ac4452DevRestore() {
+struct DevRestore {
+    ~DevRestore() {
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
         aura::compiler::security::apply_production_security_defaults();
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1376,7 +1376,7 @@ struct Ac4452DevRestore {
     }
 };
 
-static void ac4452_aot_reload_ffi_choke() {
+static void aot_reload_ffi_choke() {
     std::println("\n--- #4452: aot:reload takes the c-load Ffi choke ---");
     const auto hh = read_file("src/compiler/security_side_effect.hh");
     CHECK(hh.find("name == \"aot:reload\"") != std::string::npos, "4452: exact-name infer");
@@ -1400,7 +1400,7 @@ static void ac4452_aot_reload_ffi_choke() {
 
     constexpr const char* kMissing = "/tmp/aura_nonexistent_aot_module_4452.so";
     {
-        Ac4452DevRestore restore;
+        DevRestore restore;
         (void)restore;
         aura::core::capability::reset_capability_effects_for_test();
         ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
@@ -1508,7 +1508,7 @@ static void ac4452_aot_reload_ffi_choke() {
 // g_aot_table_epoch stays the registry counter (g_aot_last_commit_epoch).
 // Mid stays join_audit_and_se_mid(0). Soft failure still writes the trail;
 // the deny SE stays the existing production/Full gate.
-static void ac4565_reload_audit_uses_mutation_epoch() {
+static void reload_audit_uses_mutation_epoch() {
     std::println("\n--- #4565: reload audit epoch is the Mutation epoch ---");
     using aura::compiler::typed_audit::AuditOutcome;
     using aura::compiler::typed_audit::AuditStrategy;
@@ -1628,20 +1628,20 @@ int main() {
         aura_set_aot_region_mask(0);
         aura_set_module_version(0);
     }
-    ac3539_1_must_deopt_before_stage();
-    ac3539_2_two_reloads_stage_then_drain();
-    ac3539_3_chaos_drain();
-    ac3539_4_soft_pending_zero_load();
-    ac3539_5_source_cite_no_invent();
-    ac3747_1_prod_reload_pending_zero_without_guard();
-    ac3747_2_must_deopt_even_if_drain_delayed();
-    ac3747_3_soft_staging_unchanged();
-    ac3747_4_no_invent_fail_dlclose_new();
-    ac4074_dlclose_waits_for_native();
-    ac3978_2arg_prod_multi_no_owner();
-    ac3978_soft_single_unchanged();
+    case1_must_deopt_before_stage();
+    case2_two_reloads_stage_then_drain();
+    case3_chaos_drain();
+    case4_soft_pending_zero_load();
+    case5_source_cite_no_invent();
+    case1_prod_reload_pending_zero_without_guard();
+    case2_must_deopt_even_if_drain_delayed();
+    case3_soft_staging_unchanged();
+    case4_no_invent_fail_dlclose_new();
+    dlclose_waits_for_native();
+    two_arg_prod_multi_no_owner();
+    soft_single_unchanged();
     std::println("\n=== Issue #4245: multi-eval reload owner-scope ===");
-    ac4245_owner_scoped_reload_cite();
+    owner_scoped_reload_cite();
     ac7_cross_workspace_reject();
 
     // ── Issue #2240: stable cross-workspace reject reason code ──
@@ -1649,9 +1649,9 @@ int main() {
     std::println("\n=== AC #2275: CowGenMismatch wire (fail-closed) ===");
     {
         CompilerService cs;
-        ac2275_cow_gen_mismatch(cs);
-        ac2271_physical_invalidate(cs);
-        ac2299_per_eval_slot_invalidate(cs);
+        cow_gen_mismatch(cs);
+        physical_invalidate(cs);
+        per_eval_slot_invalidate(cs);
     }
 
     // ── Aura: region mask round-trip ──
@@ -1757,7 +1757,7 @@ int main() {
         }
     }
 
-    ac4452_aot_reload_ffi_choke();
+    aot_reload_ffi_choke();
 
     // ── Direct C API null path ──
     {
@@ -2517,10 +2517,10 @@ int main() {
         CHECK(s4.deferred_reemit_pending == 0, "2302.16: post-success deferred_reemit cleared");
     }
 
-    ac4387_rollback_restores_previous_jit_fn();
-    ac4387_owner_scoped_success_drops_old_cache();
-    ac4433_live_mirror_refuses_stale_reload();
-    ac4565_reload_audit_uses_mutation_epoch();
+    rollback_restores_previous_jit_fn();
+    owner_scoped_success_drops_old_cache();
+    live_mirror_refuses_stale_reload();
+    reload_audit_uses_mutation_epoch();
 
     if (::aura::test::g_failed)
         return 1;

@@ -100,7 +100,7 @@ static void ac4_gate() {
 
 } // namespace
 
-static void ac3915_define_rhs_binds() {
+static void define_rhs_binds() {
     std::println("\n--- #3915: define-RHS of set-code+eval-current binds ---");
     CompilerService cs;
     auto r = cs.eval(
@@ -117,7 +117,7 @@ static void ac3915_define_rhs_binds() {
     CHECK(flat.find("Issue #3915") != std::string::npos, "3915 AC: rest-args TCO cites");
 }
 
-static void ac3915_round_once_rest_args() {
+static void round_once_rest_args() {
     std::println("\n--- #3915: round-once rest-args closed-loop-once ---");
     CompilerService cs;
     CHECK(cs.eval("(require \"std/agent\" all:)").has_value(), "3915B require agent");
@@ -138,7 +138,7 @@ static void ac3915_round_once_rest_args() {
     CHECK(wr.has_value() && is_int(*wr) && as_int(*wr) == 1, "3915C AC: write still bound");
 }
 
-static void ac3917_extra_paren_cli() {
+static void extra_paren_cli() {
     std::println("\n--- #3917: extra ) at top level is a hard CLI read error ---");
     const auto main = read_file("src/main.cpp");
     CHECK(main.find("Issue #3917") != std::string::npos, "3917 AC: main.cpp cites");
@@ -153,7 +153,7 @@ static void ac3917_extra_paren_cli() {
           "3917 AC: *skip-left* is one identifier");
 }
 
-static void ac3927_set_then_compare() {
+static void set_then_compare() {
     std::println("\n--- #3927: set! of top-level cells is visible to < / = / - ---");
     {
         CompilerService cs;
@@ -225,7 +225,7 @@ static void ac3927_set_then_compare() {
     CHECK(read_file("tests/compiler/test_issue_3927.cpp").empty(), "3927: no test_issue_3927");
 }
 
-static void ac3918_batch_rebind_env() {
+static void batch_rebind_env() {
     std::println("\n--- #3918: atomic-batch sole-define rebind refreshes env ---");
     CompilerService cs;
     CHECK(cs.eval("(require \"std/mutate\" all:)").has_value(), "3918 require");
@@ -252,7 +252,7 @@ static void ac3918_batch_rebind_env() {
 
 // Issue #4079: a second eval-current of a workspace that displays must
 // print again. The clean incremental cache used to return () and drop it.
-static void ac4079_second_eval_current_displays() {
+static void second_eval_current_displays() {
     std::println("\n--- #4079: second eval-current still displays ---");
     const auto ev = read_file("src/compiler/evaluator_primitives_eval.cpp");
     CHECK(ev.find("Issue #4079") != std::string::npos, "4079: eval-current cites");
@@ -297,7 +297,7 @@ static void ac4079_second_eval_current_displays() {
 // Issue #4095: serve-async must carry replayed display on the status
 // line. A second stdout record is already in the text decoder when
 // readline returns "99", and select() then waits out the client.
-static void ac4095_status_carries_display() {
+static void status_carries_display() {
     std::println("\n--- #4095: status line carries display ---");
     const auto serve = read_file("src/serve/serve_async.cpp");
     CHECK(serve.find("Issue #4095") != std::string::npos, "4095: serve cites the coalesced status");
@@ -312,7 +312,7 @@ static void ac4095_status_carries_display() {
 
 // Issue #4122: set! of a let binding stays bound when the same named-let
 // body also calls set-car!.
-static void ac4122_set_with_pair_mutate() {
+static void set_with_pair_mutate() {
     std::println("\n--- #4122: set! stays bound beside set-car! ---");
     const auto env = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto at = env.find("Issue #4122:");
@@ -360,7 +360,7 @@ static void ac4122_set_with_pair_mutate() {
 extern "C" int setenv(const char*, const char*, int);
 extern "C" int unsetenv(const char*);
 
-static void ac4373_define_of_eval_binds() {
+static void define_of_eval_binds() {
     std::println("\n--- #4373: top-level define of eval with an internal define binds ---");
     const char* prev_sb = std::getenv("AURA_SANDBOX");
     const char* prev_ps = std::getenv("AURA_PIPELINE_STRICT");
@@ -415,7 +415,7 @@ static void ac4373_define_of_eval_binds() {
     CHECK(ev.find("Issue #4359") != std::string::npos, "4359: cites Issue #4359");
 }
 
-static void ac4374_eval_let_keeps_primitives() {
+static void eval_let_keeps_primitives() {
     std::println("\n--- #4374: eval let does not replace display or newline ---");
     const char* prev_sb = std::getenv("AURA_SANDBOX");
     const char* prev_ps = std::getenv("AURA_PIPELINE_STRICT");
@@ -473,7 +473,7 @@ static void ac4374_eval_let_keeps_primitives() {
 
 // Issue #4439: IR Arg must bind caller fixnums -1 and -2. One NewCell
 // grows cell_heap_ to size 2, and the old decoder loaded a void local.
-static void ac4439_fixnum_arg_binds() {
+static void fixnum_arg_binds() {
     std::println("\n--- #4439: closure args -1 and -2 stay fixnums ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) x))\")").has_value(), "4439: set-code id");
@@ -577,17 +577,17 @@ int run_test_eval_current_no_auto_fix() {
     ac2_no_auto_call_arity0();
     ac3_source();
     ac4_gate();
-    ac3915_define_rhs_binds();
-    ac3915_round_once_rest_args();
-    ac3917_extra_paren_cli();
-    ac3918_batch_rebind_env();
-    ac3927_set_then_compare();
-    ac4122_set_with_pair_mutate();
-    ac4079_second_eval_current_displays();
-    ac4095_status_carries_display();
-    ac4373_define_of_eval_binds();
-    ac4374_eval_let_keeps_primitives();
-    ac4439_fixnum_arg_binds();
+    define_rhs_binds();
+    round_once_rest_args();
+    extra_paren_cli();
+    batch_rebind_env();
+    set_then_compare();
+    set_with_pair_mutate();
+    second_eval_current_displays();
+    status_carries_display();
+    define_of_eval_binds();
+    eval_let_keeps_primitives();
+    fixnum_arg_binds();
     std::println(
         "\n=== #2484/#3915/#3917/#3918/#3927/#4373/#4374/#4439 results: {} passed, {} failed ===",
         g_passed, g_failed);

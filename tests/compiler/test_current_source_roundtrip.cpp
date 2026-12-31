@@ -349,7 +349,7 @@ static std::int64_t href_ws_snap(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void ac2966_1_no_workspace_observable() {
+static void case1_no_workspace_observable() {
     std::println("\n--- #2966 AC1: define-only denseness path → -1 + reason ---");
     CompilerService cs;
     // Simulate denseness: no set-code, just snapshot (top-level define alone
@@ -368,7 +368,7 @@ static void ac2966_1_no_workspace_observable() {
     CHECK(href_ws_snap(cs, "ast-snapshot-fail-wired") == 1, "2966 AC1: wired");
 }
 
-static void ac2966_2_set_code_path_ok() {
+static void case2_set_code_path_ok() {
     std::println("\n--- #2966 AC2: set-code bootstrap → snapshot id >= 0 ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define score (lambda (x) (* x 2)))\")").has_value(),
@@ -385,7 +385,7 @@ static void ac2966_2_set_code_path_ok() {
     CHECK(!ws.empty(), "2966 AC2: workspace source present after set-code");
 }
 
-static void ac2966_3_empty_set_code_fails() {
+static void case3_empty_set_code_fails() {
     std::println("\n--- #2966 AC3: empty set-code → empty-source fail ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"\")").has_value() || true, "2966 AC3: set-code empty attempt");
@@ -396,7 +396,7 @@ static void ac2966_3_empty_set_code_fails() {
     CHECK(code == 2 || code == 3, "2966 AC3: reason no-workspace or empty-source");
 }
 
-static void ac2966_4_source_cite() {
+static void set_code_path_case4_source_cite() {
     std::println("\n--- #2966 AC4: source-cite + contract + no design ---");
     const auto ast = read_file("src/compiler/evaluator_primitives_ast.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -416,7 +416,7 @@ static void ac2966_4_source_cite() {
     CHECK(q.find("schema-ast-snapshot-entries-compat") != std::string::npos,
           "2966 AC4: query schema");
     CHECK(q.find("last-ast-snapshot-fail-reason") != std::string::npos, "2966 AC4: query key");
-    CHECK(t.find("ac2966_1_no_workspace_observable") != std::string::npos, "2966 AC4: AC1 test");
+    CHECK(t.find("case1_no_workspace_observable") != std::string::npos, "2966 AC4: AC1 test");
     CHECK(!lint.empty() && lint.find("2966") != std::string::npos, "2966 AC4: linter");
     CHECK(build.find("check_ast_snapshot_fail_reason_2966") != std::string::npos,
           "2966 AC4: build.py");
@@ -428,7 +428,7 @@ static void ac2966_4_source_cite() {
 
 // ── Issue #4130: quoted empty list renders (quote ()), never (quote 0) ──
 
-static void ac4130_1_pretty_unparse_empty_list() {
+static void case1_pretty_unparse_empty_list() {
     std::println("\n--- #4130 AC1: empty list unparse → (quote ()), never (quote 0) ---");
     CompilerService cs;
     CHECK(set_code(cs, "(define (f) (quote ()))"), "4130 AC1: set-code quoted empty list");
@@ -443,7 +443,7 @@ static void ac4130_1_pretty_unparse_empty_list() {
           "4130 AC1: pretty unparse renders (quote ())");
 }
 
-static void ac4130_2_call_site_roundtrip() {
+static void case2_call_site_roundtrip() {
     std::println("\n--- #4130 AC2: quoted empty list call-site roundtrip ---");
     CompilerService cs;
     CHECK(set_code(cs, "(define (g lst) (if (null? lst) (quote ()) lst))"),
@@ -457,7 +457,7 @@ static void ac4130_2_call_site_roundtrip() {
     CHECK(again == ws, "4130 AC2: unparse stable across re-parse");
 }
 
-static void ac4130_3_eval_semantics_unchanged() {
+static void case3_eval_semantics_unchanged() {
     std::println("\n--- #4130 AC3: eval semantics of quoted nil unchanged ---");
     CompilerService cs;
     CHECK(set_code(cs, "(define (f) (quote ()))"), "4130 AC3: set-code");
@@ -469,7 +469,7 @@ static void ac4130_3_eval_semantics_unchanged() {
     CHECK(!has_quote_zero(ws), "4130 AC3: post-eval unparse never (quote 0)");
 }
 
-static void ac4130_4_source_cite() {
+static void call_site_roundtrip_case4_source_cite() {
     std::println("\n--- #4130 AC4: source-cite + wiring + no design doc ---");
     const auto unp = read_file("src/core/ast_unparse.ixx");
     const auto t = read_file("tests/compiler/test_current_source_roundtrip.cpp");
@@ -478,7 +478,7 @@ static void ac4130_4_source_cite() {
     CHECK(unp.find("4130") != std::string::npos, "4130 AC4: unparse cites #4130");
     CHECK(unp.find("nil sentinel") != std::string::npos,
           "4130 AC4: nil-sentinel arm documented in unparse");
-    CHECK(t.find("ac4130_1_pretty_unparse_empty_list") != std::string::npos,
+    CHECK(t.find("case1_pretty_unparse_empty_list") != std::string::npos,
           "4130 AC4: AC1 test present");
     CHECK(t.find("quote empty list (#4130)") != std::string::npos,
           "4130 AC4: roundtrip table row present");
@@ -492,7 +492,7 @@ static void ac4130_4_source_cite() {
 
 // ── Issue #4132: export names survive current-source unparse (never empty (export)) ──
 
-static void ac4132_1_unparse_preserves_export_names() {
+static void case1_unparse_preserves_export_names() {
     std::println(
         "\n--- #4132 AC1: export names unparse → (export pick-best), never empty (export) ---");
     CompilerService cs;
@@ -512,7 +512,7 @@ static void ac4132_1_unparse_preserves_export_names() {
           "4132 AC1: pretty unparse preserves (export pick-best)");
 }
 
-static void ac4132_2_export_roundtrip_reparse() {
+static void case2_export_roundtrip_reparse() {
     std::println("\n--- #4132 AC2: export-name module re-parse roundtrip ---");
     CompilerService cs;
     CHECK(
@@ -528,7 +528,7 @@ static void ac4132_2_export_roundtrip_reparse() {
     CHECK(again == ws, "4132 AC2: unparse stable across re-parse");
 }
 
-static void ac4132_3_storage_and_eval_unchanged() {
+static void case3_storage_and_eval_unchanged() {
     std::println("\n--- #4132 AC3: export names stored pre-unparse; eval semantics unchanged ---");
     CompilerService cs;
     CHECK(
@@ -544,7 +544,7 @@ static void ac4132_3_storage_and_eval_unchanged() {
           "4132 AC3: post-eval unparse still preserves (export pick-best)");
 }
 
-static void ac4132_4_source_cite() {
+static void case4_source_cite() {
     std::println("\n--- #4132 AC4: source-cite + wiring + no design doc ---");
     const auto unp = read_file("src/core/ast_unparse.ixx");
     const auto t = read_file("tests/compiler/test_current_source_roundtrip.cpp");
@@ -553,7 +553,7 @@ static void ac4132_4_source_cite() {
     CHECK(unp.find("4132") != std::string::npos, "4132 AC4: unparse cites #4132");
     CHECK(unp.find("params side-table") != std::string::npos,
           "4132 AC4: children-not-params arm documented in unparse");
-    CHECK(t.find("ac4132_1_unparse_preserves_export_names") != std::string::npos,
+    CHECK(t.find("case1_unparse_preserves_export_names") != std::string::npos,
           "4132 AC4: AC1 test present");
     CHECK(t.find("export names (#4132)") != std::string::npos,
           "4132 AC4: roundtrip table row present");
@@ -574,7 +574,7 @@ static void ac4132_4_source_cite() {
 // with typecheck-current — and replace-fn branches on it before reporting
 // applied; check-and-apply runs post-verify inside the restore path.
 
-static void ac4266_1_structured_status() {
+static void case1_structured_status() {
     std::println("\n--- #4266 AC1: typecheck-status structured (#t / report / #f) ---");
     CompilerService cs;
     bool got_bool = false;
@@ -598,7 +598,7 @@ static void ac4266_1_structured_status() {
     CHECK(got_bool && again, "4266 AC1: clean again → #t (Phase-5 cache status parity)");
 }
 
-static void ac4266_2_replace_fn_applies_well_typed() {
+static void case2_replace_fn_applies_well_typed() {
     std::println("\n--- #4266 AC2: replace-fn well-typed → (applied …) ---");
     CompilerService cs;
     CHECK(cs.eval("(require std/safe-refactor all:)").has_value(), "4266 AC2: require stdlib");
@@ -614,7 +614,7 @@ static void ac4266_2_replace_fn_applies_well_typed() {
           "4266 AC2: workspace carries the new body");
 }
 
-static void ac4266_3_replace_fn_rejects_and_restores() {
+static void case3_replace_fn_rejects_and_restores() {
     std::println("\n--- #4266 AC3: replace-fn ill-typed → rejected + snapshot restored ---");
     CompilerService cs;
     CHECK(cs.eval("(require std/safe-refactor all:)").has_value(), "4266 AC3: require stdlib");
@@ -643,7 +643,7 @@ static void ac4266_3_replace_fn_rejects_and_restores() {
           "4266 AC3: rejected reason carries the #5240 record list (no English parsing)");
 }
 
-static void ac4266_4_check_apply_post_verify_throw_restores() {
+static void case4_check_apply_post_verify_throw_restores() {
     std::println("\n--- #4266 AC4: check-and-apply post-verify throw → error + restored ---");
     CompilerService cs;
     CHECK(cs.eval("(require std/safe-refactor all:)").has_value(), "4266 AC4: require stdlib");
@@ -660,7 +660,7 @@ static void ac4266_4_check_apply_post_verify_throw_restores() {
           "4266 AC4: snapshot restored — apply mutation rolled back (was: escaped)");
 }
 
-static void ac4266_5_check_apply_post_verify_false_still_rolls_back() {
+static void case5_check_apply_post_verify_false_still_rolls_back() {
     std::println("\n--- #4266 AC5: check-and-apply post-verify #f → rolled-back (pin) ---");
     CompilerService cs;
     CHECK(cs.eval("(require std/safe-refactor all:)").has_value(), "4266 AC5: require stdlib");
@@ -676,7 +676,7 @@ static void ac4266_5_check_apply_post_verify_false_still_rolls_back() {
           "4266 AC5: mutation rolled back");
 }
 
-static void ac4266_6_source_cite() {
+static void case6_source_cite() {
     std::println("\n--- #4266 AC6: source-cite + wiring + no design doc ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_eval.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -695,7 +695,7 @@ static void ac4266_6_source_cite() {
           "4266 AC6: replace-fn gates on structured status");
     CHECK(stdlib.find("post-verify-error-raised") != std::string::npos,
           "4266 AC6: post-verify throw restore path present");
-    CHECK(t.find("ac4266_1_structured_status") != std::string::npos, "4266 AC6: AC1 test present");
+    CHECK(t.find("case1_structured_status") != std::string::npos, "4266 AC6: AC1 test present");
     CHECK(sh.find("4266") != std::string::npos, "4266 AC6: run-tests.sh smoke cases");
     CHECK(!lint.empty() && lint.find("4266") != std::string::npos, "4266 AC6: linter present");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
@@ -713,7 +713,7 @@ static void ac4266_6_source_cite() {
 // the previously cached clean #t leaked through (the row reported 'applied
 // for an ill-typed replacement, and the rebuilt source lost the ground
 // signature the typechecker gates on).
-static void ac4266_7_set_code_invalidates_typecheck_cache() {
+static void case7_set_code_invalidates_typecheck_cache() {
     std::println(
         "\n--- #4266 AC7: set-code invalidates cached status + keeps param annotation ---");
     CompilerService cs;
@@ -756,7 +756,7 @@ static void ac_wiring() {
 // call must answer with the restored body (#5149 re-binds the define),
 // never a shifted value, and eval-current keeps that answer. The bare
 // (query :generation) metric is callable from Soft (was stats-face only). ──
-static void ac4349_restore_over_rebind() {
+static void restore_over_rebind() {
     std::println("\n--- #4349: restore over rebind + bare ast:generation ---");
     CompilerService cs;
     CHECK(set_code(cs, "(define f4349 (lambda (x) x))\n(define g4349 (lambda (y) (f4349 y)))"),
@@ -792,7 +792,7 @@ static void ac4349_restore_over_rebind() {
 // Issue #4349 reopen: a plain ast:snapshot (no restore, no mutate) must
 // not drop a define whose body calls another define. The leaf stays
 // callable either way; the caller was the one that became invalid.
-static void ac4349_snapshot_keeps_caller() {
+static void snapshot_keeps_caller() {
     std::println("\n--- #4349: snapshot keeps a calling define ---");
     CompilerService cs;
     CHECK(set_code(cs, "(define (tab-size) 2)\n(define (indent n) (* n (tab-size)))\n#t"),
@@ -827,7 +827,7 @@ static void ac4349_snapshot_keeps_caller() {
 // defines, under the specialize cap, so eval-current takes that focused
 // path. Restore drops the cone: the pre-eval-current call must not
 // return an int, and eval-current brings the snapshot value back.
-static void ac4598_transitive_rebind_and_restore() {
+static void transitive_rebind_and_restore() {
     std::println("\n--- #4598: transitive rebind and restore ---");
     CompilerService cs;
     CHECK(set_code(cs, "(define (b4598) 1)\n"
@@ -880,7 +880,7 @@ static void ac4598_transitive_rebind_and_restore() {
 // republishes only the dirty cone instead of unparsing every define.
 // 40 fillers make O(workspace) visible: the stamp path must stay far
 // below it (a full diff would unparse ~42 defines).
-static void ac4598_phase3_snapshot_share_and_stamp_restore() {
+static void phase3_snapshot_share_and_stamp_restore() {
     std::println("\n--- #4598 phase 3: snapshot share + stamp restore ---");
     CompilerService cs;
     std::string src = "(define (b4598) 1)\n(define (u4598) (+ (b4598) 1))\n";
@@ -955,7 +955,7 @@ static void ac4598_phase3_snapshot_share_and_stamp_restore() {
 // the O(workspace) source-reparse restore path. The AC creates cap+8
 // share-hit snapshots of one workspace and proves: one distinct copy, no
 // drops, and the oldest id still restores directly.
-static void ac4598_phase4_snapshot_cap_counts_copies() {
+static void phase4_snapshot_cap_counts_copies() {
     std::println("\n--- #4598 phase 4: snapshot cap counts distinct copies ---");
     CompilerService cs;
     const auto cap = aura::compiler::Evaluator::kMaxAstSnapshotDeepFlats;
@@ -989,7 +989,7 @@ static void ac4598_phase4_snapshot_cap_counts_copies() {
 // Issue #4357: set-code pre-cache unparses defines into function_sources_
 // and eval-current re-lowers that text onto the IR interpreter. A bool
 // printed as 1/0 comes back as an integer ((q) was 1, (boolean? (q)) #f).
-static void ac4357_workspace_bools() {
+static void workspace_bools() {
     std::println("\n--- #4357: workspace defines keep booleans ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1034,7 +1034,7 @@ static void ac4357_workspace_bools() {
 // which re-parses as the nil sentinel — LiteralInt 0 — so (z1) was 0 and
 // (* m 2.5) was (* m 0). Value defines keep the tree-walker cell and
 // mutate:rebind publishes the raw string, so both stayed correct.
-static void ac4475_workspace_floats() {
+static void workspace_floats() {
     std::println("\n--- #4475: workspace lambda bodies keep float literals ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1146,7 +1146,7 @@ static void run_runtime_mint_ids() {
 // already returned #t, and a re-entrant dispatch rewound the closure-id
 // cursor so call 2 of a named predicate ran the previous define (budget).
 // Both calls must be (8 (a)). Rows the report listed as already ok stay ok.
-static void ac4584_hof_callee_stable() {
+static void hof_callee_stable() {
     std::println("\n--- #4584: second call keeps the HOF callee ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1275,7 +1275,7 @@ static void ac4584_hof_callee_stable() {
 // closures stamped while tracking was inactive must stay on the capture
 // snapshot. The signal is closure-bridge-epoch-zero-treated-stale-total:
 // a stale birth stamp counts about twice per call. (four) stays 4.
-static void ac4585_host_calls_stay_on_snapshot() {
+static void host_calls_stay_on_snapshot() {
     std::println("\n--- #4585: host calls stay fresh after set-code ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1356,7 +1356,7 @@ static void ac4585_host_calls_stay_on_snapshot() {
 // Issue #4360: adding a define must not drop sibling IR closures, and a
 // hard rebind must reinstall the caller after the drain. The light path
 // stays armed only for Soft; hard still typechecks and still drains.
-static void ac4360_sibling_and_hard_caller() {
+static void sibling_and_hard_caller() {
     std::println("\n--- #4360: sibling closure and hard caller survive ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1423,7 +1423,7 @@ static void ac4360_sibling_and_hard_caller() {
 // path. Selective typecheck already refuses it under the hard gate.
 // Same-arity bodies, primitive type errors, and a self-recursive extra
 // arg stay committed. An unbound name stays refused.
-static void ac4362_soft_caller_arity() {
+static void soft_caller_arity() {
     std::println("\n--- #4362: soft rebind refuses a caller arity mismatch ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1540,7 +1540,7 @@ static void ac4362_soft_caller_arity() {
 
 // Issue #4586: a list-ref error inside map/filter must leave the HOF.
 // try catches it. A let whose init is that call does not run its body.
-static void ac4586_hof_callback_error_propagates() {
+static void hof_callback_error_propagates() {
     std::println("\n--- #4586: map/filter callback errors propagate ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1580,7 +1580,7 @@ static void ac4586_hof_callback_error_propagates() {
 // A host value and a host procedure both resolve. A name that is neither
 // raises unbound. The post-mutate check agrees: a host helper does not
 // reject a later rebind, and a real free name still does.
-static void ac4587_workspace_free_names() {
+static void workspace_free_names() {
     std::println("\n--- #4587: workspace free names are not silent 0 ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1649,7 +1649,7 @@ static void ac4587_workspace_free_names() {
 // Issue #4588: an error used as data leaves the function (or the enclosing
 // try) instead of being stored. Workspace catch binds the cause string.
 // The same let/let* rule holds for plain script defines.
-static void ac4588_error_data_propagates() {
+static void error_data_propagates() {
     std::println("\n--- #4588: error values propagate as data ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1744,7 +1744,7 @@ static void ac4588_error_data_propagates() {
 // Issue #4589: workspace :merge keeps one define, the child's, for a name
 // the child changed. An unchanged sibling is not reported merged. A name
 // that exists only on the child is added. set-code failure says "rejected".
-static void ac4589_merge_child_define_wins() {
+static void merge_child_define_wins() {
     std::println("\n--- #4589: merge promotes the child define ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1835,7 +1835,7 @@ static void ac4589_merge_child_define_wins() {
 // mutation and Env::bind APPENDS (#2739), so top_env grew one duplicate `f`
 // row per cycle and every Env::set_pool rekey walked all of them. Pass: after
 // 60 trial cycles + 20 merge cycles top_env still holds one `f` row.
-static void ac4779_trial_merge_cycles_do_not_grow_top_env() {
+static void trial_merge_cycles_do_not_grow_top_env() {
     std::println("\n--- #4779: trial/merge cycles keep top_env flat ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1885,7 +1885,7 @@ static void ac4779_trial_merge_cycles_do_not_grow_top_env() {
 //  16  ids keep increasing after the merge
 //  32  ast:restore appended a record to the restored log
 //  64  ids keep increasing across the restore (counter not rewound)
-static void ac4729_merge_and_restore_keep_provenance() {
+static void merge_and_restore_keep_provenance() {
     std::println("\n--- #4729: merge/restore keep the mutation log ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
@@ -1960,15 +1960,15 @@ static void ac4729_merge_and_restore_keep_provenance() {
 // rebuild (AURA_RESTORE_DEP_GRAPH_FULL=1) must leave the same dep graph and
 // ir_cache_v2_ source hashes after every restore, across cross-epoch
 // restores, edge-changing bodies, eval-current and a rebind in between.
-struct DepGraphRun4793 {
+struct DepGraphRun {
     std::vector<std::vector<std::string>> fps;
     int exact = 0;
     int cheap = 0;
     std::int64_t incremental = 0;
     std::int64_t full = 0;
 };
-static DepGraphRun4793 run_restore_dep_graph() {
-    DepGraphRun4793 out;
+static DepGraphRun run_restore_dep_graph() {
+    DepGraphRun out;
     CompilerService cs;
     std::string src = "(define (b4793) 1)\n(define (u4793) (+ (b4793) 1))\n";
     for (int i = 0; i < 200; ++i)
@@ -2015,7 +2015,7 @@ static DepGraphRun4793 run_restore_dep_graph() {
     out.full = snap_stat(cs, "ast-restore-dep-graph-full") - full0;
     return out;
 }
-static void ac4793_restore_dep_graph_incremental() {
+static void restore_dep_graph_incremental() {
     std::println("\n--- #4793: ast:restore re-walks only the changed cone ---");
     ::aura::config::test_unsetenv("AURA_RESTORE_DEP_GRAPH_FULL");
     const auto inc = run_restore_dep_graph();
@@ -2060,7 +2060,7 @@ static void ac4793_restore_dep_graph_incremental() {
 // define_ver_ cells now travel with the content through the image restore
 // and are never reused, so every cross-epoch restore keeps the stamp diff
 // (unparse O(changed defines)) and stays exact.
-static void ac4792_cross_epoch_restore_keeps_stamps() {
+static void cross_epoch_restore_keeps_stamps() {
     std::println("\n--- #4792: cross-epoch restore keeps the stamp diff ---");
     CompilerService cs;
     std::string src = "(define (b4792) 1)\n(define (u4792) (+ (b4792) 1))\n";
@@ -2138,7 +2138,7 @@ static void ac4792_cross_epoch_restore_keeps_stamps() {
     CHECK(b0 && is_int(*b0) && as_int(*b0) == 2, "4792 AC4: back to S0");
 }
 
-static void ac4772_snapshot_quiet_guard() {
+static void snapshot_quiet_guard() {
     std::println("\n--- #4772: ast:snapshot takes the quiet (read-only) guard ---");
     CompilerService cs;
     std::string src = "(define (f4772 x) (+ x 1))\n";
@@ -2192,7 +2192,7 @@ static void ac4772_snapshot_quiet_guard() {
 // O(workspace)); every image restores exactly (column oracle), the source
 // string is lazy and still byte-identical for ast:diff, and restoring
 // between worldlines in any order gives the right bindings.
-static void ac4772_structural_sharing() {
+static void structural_sharing() {
     std::println("\n--- #4772: ast:snapshot structural sharing ---");
     CompilerService cs;
     std::string src = "(define (g4772 x) (+ x 0))\n";
@@ -2282,7 +2282,7 @@ static void ac4772_structural_sharing() {
 // live closure on a recycled node id. The restored source was the
 // snapshot body, and the call returned the original body's second
 // operand. The live value must be the restored body.
-static void ac5149_restore_rebinds_live_value() {
+static void restore_rebinds_live_value() {
     std::println("\n--- #5149: restore rebinds the live closure ---");
     {
         CompilerService cs;
@@ -2354,13 +2354,13 @@ int run_test_current_source_roundtrip() {
     std::println("=== Issue #2921: current-source / snapshot roundtrip matrix ===");
     // Before any set-code in this process: the epoch must still be 0 so the
     // birth-stamp path is the one the CLI hits on a fresh start.
-    ac4585_host_calls_stay_on_snapshot();
-    ac4586_hof_callback_error_propagates();
-    ac4587_workspace_free_names();
-    ac4588_error_data_propagates();
-    ac4589_merge_child_define_wins();
-    ac4729_merge_and_restore_keep_provenance();
-    ac4779_trial_merge_cycles_do_not_grow_top_env();
+    host_calls_stay_on_snapshot();
+    hof_callback_error_propagates();
+    workspace_free_names();
+    error_data_propagates();
+    merge_child_define_wins();
+    merge_and_restore_keep_provenance();
+    trial_merge_cycles_do_not_grow_top_env();
     ac_dual_workspace();
     ac_snapshot_workspace();
     ac_roundtrip_table();
@@ -2368,45 +2368,45 @@ int run_test_current_source_roundtrip() {
     ac_depth_limit();
     ac_null_workspace();
     ac_wiring();
-    ac4349_restore_over_rebind();
-    ac5149_restore_rebinds_live_value();
-    ac4349_snapshot_keeps_caller();
-    ac4598_transitive_rebind_and_restore();
-    ac4598_phase3_snapshot_share_and_stamp_restore();
-    ac4598_phase4_snapshot_cap_counts_copies();
-    ac4772_snapshot_quiet_guard();
-    ac4772_structural_sharing();
-    ac4792_cross_epoch_restore_keeps_stamps();
-    ac4793_restore_dep_graph_incremental();
-    ac4357_workspace_bools();
-    ac4475_workspace_floats();
+    restore_over_rebind();
+    restore_rebinds_live_value();
+    snapshot_keeps_caller();
+    transitive_rebind_and_restore();
+    phase3_snapshot_share_and_stamp_restore();
+    phase4_snapshot_cap_counts_copies();
+    snapshot_quiet_guard();
+    structural_sharing();
+    cross_epoch_restore_keeps_stamps();
+    restore_dep_graph_incremental();
+    workspace_bools();
+    workspace_floats();
     run_runtime_mint_ids();
-    ac4584_hof_callee_stable();
-    ac4360_sibling_and_hard_caller();
-    ac4362_soft_caller_arity();
+    hof_callee_stable();
+    sibling_and_hard_caller();
+    soft_caller_arity();
     std::println("\n=== Issue #2966: ast:snapshot fail reason (never silent -1) ===");
-    ac2966_1_no_workspace_observable();
-    ac2966_2_set_code_path_ok();
-    ac2966_3_empty_set_code_fails();
-    ac2966_4_source_cite();
+    case1_no_workspace_observable();
+    case2_set_code_path_ok();
+    case3_empty_set_code_fails();
+    set_code_path_case4_source_cite();
     std::println("\n=== Issue #4130: quoted empty list unparse (never (quote 0)) ===");
-    ac4130_1_pretty_unparse_empty_list();
-    ac4130_2_call_site_roundtrip();
-    ac4130_3_eval_semantics_unchanged();
-    ac4130_4_source_cite();
+    case1_pretty_unparse_empty_list();
+    case2_call_site_roundtrip();
+    case3_eval_semantics_unchanged();
+    call_site_roundtrip_case4_source_cite();
     std::println("\n=== Issue #4132: export names survive current-source unparse ===");
-    ac4132_1_unparse_preserves_export_names();
-    ac4132_2_export_roundtrip_reparse();
-    ac4132_3_storage_and_eval_unchanged();
-    ac4132_4_source_cite();
+    case1_unparse_preserves_export_names();
+    case2_export_roundtrip_reparse();
+    case3_storage_and_eval_unchanged();
+    case4_source_cite();
     std::println("\n=== Issue #4266: replace-fn structured typecheck gate ===");
-    ac4266_1_structured_status();
-    ac4266_2_replace_fn_applies_well_typed();
-    ac4266_3_replace_fn_rejects_and_restores();
-    ac4266_4_check_apply_post_verify_throw_restores();
-    ac4266_5_check_apply_post_verify_false_still_rolls_back();
-    ac4266_6_source_cite();
-    ac4266_7_set_code_invalidates_typecheck_cache();
+    case1_structured_status();
+    case2_replace_fn_applies_well_typed();
+    case3_replace_fn_rejects_and_restores();
+    case4_check_apply_post_verify_throw_restores();
+    case5_check_apply_post_verify_false_still_rolls_back();
+    case6_source_cite();
+    case7_set_code_invalidates_typecheck_cache();
     std::println("\n=== #2921/#2966: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

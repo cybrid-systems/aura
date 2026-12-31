@@ -268,7 +268,7 @@ static void ac5_schema_source_cite() {
 // AC4: Observability — counter + query keys + schema-coercion-sampled-insert-policy-wired-compat /
 // signature-coercion-sampled-insert-policy-wired-compat AC5: source-cite rows
 
-static void ac2317_sampled_insert_policy() {
+static void sampled_insert_policy() {
     std::println("\n--- #2317 AC1: Sampled insert canary policy (#2620 default skip) ---");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
     // AC1: counter g_coercion_sampled_insert_incomplete_total retained (canary)
@@ -296,7 +296,7 @@ static void ac2317_sampled_insert_policy() {
           "AC1: cites #2620 unify");
 }
 
-static void ac2317_reject_unchanged() {
+static void reject_unchanged() {
     std::println("\n--- #2317 AC2: production reject unchanged ---");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
     // AC2: existing reject-on-miss skip path preserved
@@ -309,7 +309,7 @@ static void ac2317_reject_unchanged() {
     CHECK(cm.find("skipped_stale") != std::string::npos, "AC2: existing skip path counter present");
 }
 
-static void ac2317_full_strict_honesty() {
+static void full_strict_honesty() {
     std::println("\n--- #2317 AC3: Full / Strict honesty (no regression) ---");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
     // AC3: Full / Strict still skip per #2147 / #2261 (no regression)
@@ -321,7 +321,7 @@ static void ac2317_full_strict_honesty() {
     CHECK(cm.find("#2261") != std::string::npos, "AC3: #2261 weak ban preserved");
 }
 
-static void ac2317_query_keys() {
+static void query_keys() {
     std::println("\n--- #2317 AC4: observability query keys ---");
     CompilerService cs;
     CHECK(href(cs, "coercion-sampled-insert-incomplete-total") >= 0,
@@ -339,7 +339,7 @@ static void ac2317_query_keys() {
           "AC4: existing sampled-reject key retained");
 }
 
-static void ac2317_source_cite_rows() {
+static void source_cite_rows() {
     std::println("\n--- #2317 AC5: source-cite rows ---");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
     const auto ep = read_file("src/compiler/evaluator_primitives_query.cpp") +
@@ -371,11 +371,11 @@ int run_test_coercion_ban_weak_ir() {
     ac5_schema_source_cite();
     // Issue #2317: Sampled insert policy (refines #2261, both refine
     // the Sampled incomplete-provenance branch). AC1-AC5 wiring.
-    ac2317_sampled_insert_policy();
-    ac2317_reject_unchanged();
-    ac2317_full_strict_honesty();
-    ac2317_query_keys();
-    ac2317_source_cite_rows();
+    sampled_insert_policy();
+    reject_unchanged();
+    full_strict_honesty();
+    query_keys();
+    source_cite_rows();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

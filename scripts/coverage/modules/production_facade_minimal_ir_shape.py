@@ -271,14 +271,14 @@ def main() -> int:
     )
 
     # ── AC5: test extension + build.py wire-in + no docs/design/ + no tests/issues/ ──
-    ac5_test_extended = "ac3188_production_facade_minimal_ir_shape" in test
+    ac5_test_extended = "production_facade_minimal_ir_shape" in test
     ac5_marker = "#3188: production facade minimal IR/shape step" in test
     ac5_ac1 = "ac3188 AC1:" in test
     ac5_ac2 = "ac3188 AC2:" in test
     ac5_ac3 = "ac3188 AC3:" in test
     ac5_ac4 = "ac3188 AC4:" in test
     ac5_ac5 = "ac3188 AC5:" in test
-    ac5_main_call = "ac3188_production_facade_minimal_ir_shape();" in test
+    ac5_main_call = "production_facade_minimal_ir_shape();" in test
     ac5_wired = "check_domain_compiler" in wired_text
     ac5_wired_after_check = ac5_wired
     no_design = True
@@ -319,7 +319,7 @@ def main() -> int:
         if not present:
             fails.append(f"AC5: ac3188 AC{n} source-cite AC missing in test_compiler_hot_update_facade.cpp")
     if not ac5_main_call:
-        fails.append("AC5: ac3188_production_facade_minimal_ir_shape() must be called from run_test_a()")
+        fails.append("AC5: production_facade_minimal_ir_shape() must be called from run_test_a()")
     if not ac5_wired:
         fails.append("AC5: linter not gated by run_checks.py")
     if not ac5_wired_after_check:

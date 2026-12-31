@@ -47,18 +47,18 @@ def main() -> int:
     must("clear_type_linear_commit_proof_on_abort", "AC1", mb)
     if mb.count("abort_restore_dual_topology(") > mb.count("clear_type_linear_commit_proof_on_abort"):
         fails.append("AC1: fewer clears than abort_restore_dual_topology call sites")
-    must("ac3030_1_abort_clears_fast_path", "AC1", t)
+    must("case1_abort_clears_fast_path", "AC1", t)
 
     # AC2
     must("linear_fast_path_ok", "AC2", t)
     must("linear_ir_fastpath_try_skip", "AC2", t)
-    must("ac3030_2_fresh_stamp_restores", "AC2", t)
+    must("case2_fresh_stamp_restores", "AC2", t)
 
     # AC3
     must("g_type_linear_proof_cleared_on_abort_total", "AC3", aud)
     must("g_type_linear_proof_cleared_on_abort_observe_total", "AC3", aud)
-    must("ac3030_3_soft_observe", "AC3", t)
-    must("ac3030_4_quiet_zero_cost", "AC3", t)
+    must("case3_soft_observe", "AC3", t)
+    must("case4_quiet_zero_cost", "AC3", t)
 
     # AC4
     must("schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort", "AC4 health", qh)
@@ -72,7 +72,7 @@ def main() -> int:
     # AC5
     must("check_domain_compiler", "AC5 build", wired_text)
     must("check_domain_compiler.py", "AC5 cmd", wired_text)
-    must("ac3030_6_linter_no_design", "AC5", t)
+    must("case6_linter_no_design", "AC5", t)
     if (ROOT / "tests" / "compiler" / "test_issue_3030.cpp").is_file():
         fails.append("AC5: test_issue_3030.cpp present (forbidden per #81967)")
     if _read("docs/design/3030-type-linear-proof-abort.md"):

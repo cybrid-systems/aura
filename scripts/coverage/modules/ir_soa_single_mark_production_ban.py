@@ -96,10 +96,10 @@ def main() -> int:
     must("g_ir_soa_residual_multi_via_single_marks_total.fetch_add", "AC2 marks metric", soa)
     if "g_3355_" in soa or "g_3355_" in svc:
         fails.append("AC2: new g_3355_* counter")
-    must("ac3355_2_soft_metric_only", "AC2 test", t)
+    must("case2_soft_metric_only", "AC2 test", t)
 
     # AC3 — #3293 fixture remains.
-    must("ac3293_1_production_hard_face", "AC3 3293 SIGABRT fixture", t)
+    must("case1_production_hard_face", "AC3 3293 SIGABRT fixture", t)
     must("std::abort()", "AC3 abort path", soa)
 
     # AC4 — enumerate every one-arg SoA single-mark in production TUs.
@@ -114,12 +114,12 @@ def main() -> int:
             if _is_exempt(pre):
                 continue
             fails.append(f"AC4: naked production single-mark in {rel}: {m.group(0)!r}")
-    must("ac3355_4_linter_enumerates", "AC4 test", t)
+    must("case4_linter_enumerates", "AC4 test", t)
 
     # AC5 — linter after #3293; no invent.
     must("check_domain_gc", "AC5 wiring", wired_text)
-    must("ac3355_1_production_batch_of_one", "AC5 AC1 test", t)
-    must("ac3355_5_source_and_linter", "AC5 AC5 test", t)
+    must("case1_production_batch_of_one", "AC5 AC1 test", t)
+    must("fixture_retained_case5_source_and_linter", "AC5 AC5 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

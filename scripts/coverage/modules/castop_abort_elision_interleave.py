@@ -54,7 +54,7 @@ def main() -> int:
     must("mid-bound abort enter also drops the CoercionMap", "AC1 begin_mid", tma)
     must("re-sample mid-abort outstanding", "AC1 linear_move_drop", tma)
     must("re-sample mid-abort outstanding before granting", "AC1 ir_typed_entry", tma)
-    must("test_ac3359_castop_abort_elision_interleave", "AC1 test", test)
+    must("test_castop_abort_elision_interleave", "AC1 test", test)
     must("3359 AC1: ir_typed_entry refuses (readiness false)", "AC1 fixture", test)
 
     must("Soft: false (observe-only)", "AC2 helper Soft", tma)

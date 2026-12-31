@@ -398,7 +398,7 @@ static aura::ir::IRFunction make_const_return_fn(std::uint8_t fn_marker,
     return func;
 }
 
-static void ac3064_1_fn_marker_still_preserved() {
+static void case1_fn_marker_still_preserved() {
     std::println("\n--- #3064 AC1: function-level marker still preserved ---");
     auto fn = make_const_return_fn(/*fn_marker=*/1, /*instr_marker=*/0);
     CHECK(!InlinePass::is_trivial_inlinable_for_test(fn),
@@ -410,7 +410,7 @@ static void ac3064_1_fn_marker_still_preserved() {
           "3064 AC1: User fn + User instr still inlinable");
 }
 
-static void ac3064_2_instr_marker_after_lowering() {
+static void case2_instr_marker_after_lowering() {
     std::println("\n--- #3064 AC2: instruction-level marker present after lowering ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "3064 AC2: macro workspace");
@@ -429,7 +429,7 @@ static void ac3064_2_instr_marker_after_lowering() {
           "3064 AC2: body hygiene wired");
 }
 
-static void ac3064_3_inline_refuses_macro_body() {
+static void case3_inline_refuses_macro_body() {
     std::println("\n--- #3064 AC3: InlinePass refuses MacroIntroduced body without allow ---");
     auto fn = make_const_return_fn(/*fn_marker=*/0, /*instr_marker=*/1);
     CHECK(InlinePass::body_has_macro_introduced(fn), "3064 AC3: body helper sees instr marker");
@@ -445,7 +445,7 @@ static void ac3064_3_inline_refuses_macro_body() {
     // used by (*allow-macro-inline*) / Evaluator::inline_respect_macro_hygiene_.
 }
 
-static void ac3064_4_source_and_linter() {
+static void fn_marker_still_case4_source_and_linter() {
     std::println("\n--- #3064 AC4: source-cite + linter ---");
     const auto pass = read_file("src/compiler/pass_impls.ixx");
     const auto low = read_file("src/compiler/lowering.ixx");
@@ -468,7 +468,7 @@ static void ac3064_4_source_and_linter() {
           "3064 AC4: no invent test_issue_3064");
 }
 
-static void ac3265_1_atomic_side_table() {
+static void case1_atomic_side_table() {
     std::println("\n--- #3265 AC1: marker/provenance arrays are atomic ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3265") != std::string::npos, "3265 AC1: cite");
@@ -480,7 +480,7 @@ static void ac3265_1_atomic_side_table() {
     CHECK(rt.find("compare_exchange_strong") != std::string::npos, "3265 AC1: CAS clear");
 }
 
-static void ac3265_2_stamp_acquire_roundtrip() {
+static void case2_stamp_acquire_roundtrip() {
     std::println("\n--- #3265 AC2: stamp then acquire-load roundtrip ---");
     const std::int64_t fid = 2022;
     aura_jit_stamp_fn_macro_marker(fid, 0, 0);
@@ -506,7 +506,7 @@ static void ac3265_2_stamp_acquire_roundtrip() {
     CHECK(aura_jit_fn_source_marker(fid) == 0, "3265 AC2: clear");
 }
 
-static void ac3265_3_alloc_no_aligned2() {
+static void case3_alloc_no_aligned2() {
     std::println("\n--- #3265 AC3: tl_arena_alloc reuses aligned ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     auto pos = rt.find("void* tl_arena_alloc(");
@@ -516,7 +516,7 @@ static void ac3265_3_alloc_no_aligned2() {
     CHECK(win.find("arena->base + aligned") != std::string::npos, "3265 AC3: reuse aligned");
 }
 
-static void ac3265_4_mark_stack_intervening_alloc() {
+static void case4_mark_stack_intervening_alloc() {
     std::println("\n--- #3265 AC4: pop restores offset after intervening alloc ---");
     TLarena a{};
     CHECK(tl_arena_init(&a), "3265 AC4: init");
@@ -532,7 +532,7 @@ static void ac3265_4_mark_stack_intervening_alloc() {
     tl_arena_destroy(&a);
 }
 
-static void ac3270_1_exhaustive_primid_asserts() {
+static void case1_exhaustive_primid_asserts() {
     std::println("\n--- #3270 AC1: exhaustive PrimId static_assert ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto ir = read_file("src/compiler/ir.ixx");
@@ -547,7 +547,7 @@ static void ac3270_1_exhaustive_primid_asserts() {
           "3270 AC1: ir.ixx names");
 }
 
-static void ac3270_2_guardshape_uses_probe() {
+static void case2_guardshape_uses_probe() {
     std::println("\n--- #3270 AC2: OpGuardShape uses linear_safety_probe i1 ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     CHECK(jit.find("auto* lin_unsafe = linear_safety_probe()") != std::string::npos,
@@ -558,7 +558,7 @@ static void ac3270_2_guardshape_uses_probe() {
           "3270 AC2: quiet zero extra");
 }
 
-static void ac3270_3_quiet_and_other_sites() {
+static void case3_quiet_and_other_sites() {
     std::println("\n--- #3270 AC3: other sites still call probe; quiet skip ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     CHECK(jit.find("linear_safety_probe();") != std::string::npos,
@@ -567,26 +567,26 @@ static void ac3270_3_quiet_and_other_sites() {
           "3270 AC3: #3186 branch kept");
 }
 
-static void ac3270_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3270 AC4/AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_jit_macro_introduced_preserve.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/primid_drift.py");
-    CHECK(t.find("ac3270_1_exhaustive_primid_asserts") != std::string::npos, "3270 AC5: AC1");
-    CHECK(t.find("ac3270_2_guardshape_uses_probe") != std::string::npos, "3270 AC5: AC2");
+    CHECK(t.find("case1_exhaustive_primid_asserts") != std::string::npos, "3270 AC5: AC1");
+    CHECK(t.find("case2_guardshape_uses_probe") != std::string::npos, "3270 AC5: AC2");
     CHECK(!lint.empty() && lint.find("Issue #3270") != std::string::npos, "3270 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3270 AC5: build.py");
     CHECK(read_file("docs/design/3270-primid-drift.md").empty(), "3270 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3270.cpp").empty(), "3270 AC5: no invent");
 }
 
-static void ac3265_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3265 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_jit_macro_introduced_preserve.cpp");
     const auto arena = read_file("tests/core/test_arena_lifecycle.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/jit_fn_marker_atomic.py");
-    CHECK(t.find("ac3265_1_atomic_side_table") != std::string::npos, "3265 AC5: AC1");
+    CHECK(t.find("case1_atomic_side_table") != std::string::npos, "3265 AC5: AC1");
     CHECK(arena.find("ac3265_4_mark_stack") != std::string::npos ||
               arena.find("3265") != std::string::npos,
           "3265 AC5: arena family");
@@ -612,21 +612,21 @@ int main() {
     ac7_mutate_requery();
     ac8_unstamp_macro_introduced();
     std::println("\n=== Issue #3064: per-instruction source_marker + InlinePass body ===");
-    ac3064_1_fn_marker_still_preserved();
-    ac3064_2_instr_marker_after_lowering();
-    ac3064_3_inline_refuses_macro_body();
-    ac3064_4_source_and_linter();
+    case1_fn_marker_still_preserved();
+    case2_instr_marker_after_lowering();
+    case3_inline_refuses_macro_body();
+    fn_marker_still_case4_source_and_linter();
     std::println("\n=== Issue #3265: atomic JIT marker tables + arena mark stack ===");
-    ac3265_1_atomic_side_table();
-    ac3265_2_stamp_acquire_roundtrip();
-    ac3265_3_alloc_no_aligned2();
-    ac3265_4_mark_stack_intervening_alloc();
-    ac3265_5_source_and_linter();
+    case1_atomic_side_table();
+    case2_stamp_acquire_roundtrip();
+    case3_alloc_no_aligned2();
+    case4_mark_stack_intervening_alloc();
+    case5_source_and_linter();
     std::println("\n=== Issue #3270: PrimId exhaustive drift + GuardShape probe ===");
-    ac3270_1_exhaustive_primid_asserts();
-    ac3270_2_guardshape_uses_probe();
-    ac3270_3_quiet_and_other_sites();
-    ac3270_4_source_and_linter();
+    case1_exhaustive_primid_asserts();
+    case2_guardshape_uses_probe();
+    case3_quiet_and_other_sites();
+    case4_source_and_linter();
     if (g_failed)
         return 1;
     std::println("jit MacroIntroduced preserve (#2022) + #2176 unstamp + #3064/#3265/#3270: OK ({} "

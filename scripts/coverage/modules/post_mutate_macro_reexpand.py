@@ -88,11 +88,11 @@ def main() -> int:
     must_key("schema-post-mutate-push-cascade-wired-compat", "AC5", qe)
 
     # AC6 — tests + linter + no docs/design.
-    must("ac2762_1_cascade_wires_reexpand", "AC6", t)
-    must("ac2762_2_closed_loop_expand_mutate_reexpand", "AC6", t)
-    must("ac2762_3_quiet_non_macro_path", "AC6", t)
-    must("ac2762_5_observability", "AC6", t)
-    must("ac2762_6_source_and_linter", "AC6", t)
+    must("case1_cascade_wires_reexpand", "AC6", t)
+    must("case2_closed_loop_expand_mutate_reexpand", "AC6", t)
+    must("case3_quiet_non_macro_path", "AC6", t)
+    must("case5_observability", "AC6", t)
+    must("observability_case6_source_and_linter", "AC6", t)
     must("check_domain_compiler", "AC6", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2762.cpp").is_file():
         fails.append("AC6: tests/compiler/test_issue_2762.cpp present (forbidden per #81967)")

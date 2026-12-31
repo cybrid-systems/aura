@@ -253,11 +253,11 @@ def main() -> int:
     else:
         test_text = TEST.read_text(encoding="utf-8", errors="replace")
         for ac_fn in (
-            "ac2602_named_held_no_mustdeopt",
-            "ac2602_remount_fail_path",
-            "ac2602_anonymous_still_force_deopt",
-            "ac2602_soft_zero_cost",
-            "ac2602_source_and_schema",
+            "named_held_no_mustdeopt",
+            "remount_fail_path",
+            "anonymous_still_force_deopt",
+            "soft_zero_cost",
+            "source_and_schema",
         ):
             if ac_fn not in test_text:
                 failures.append(
@@ -266,11 +266,11 @@ def main() -> int:
                 )
         if "main()" in test_text:
             for ac_fn in (
-                "ac2602_named_held_no_mustdeopt",
-                "ac2602_remount_fail_path",
-                "ac2602_anonymous_still_force_deopt",
-                "ac2602_soft_zero_cost",
-                "ac2602_source_and_schema",
+                "named_held_no_mustdeopt",
+                "remount_fail_path",
+                "anonymous_still_force_deopt",
+                "soft_zero_cost",
+                "source_and_schema",
             ):
                 if f"{ac_fn}()" not in test_text:
                     failures.append(f"AC5: main() does not call {ac_fn}()")
@@ -395,17 +395,17 @@ def self_test() -> int:
 
         good_test = tmp / "test.cpp"
         good_test.write_text(
-            "static void ac2602_named_held_no_mustdeopt() {}\n"
-            "static void ac2602_remount_fail_path() {}\n"
-            "static void ac2602_anonymous_still_force_deopt() {}\n"
-            "static void ac2602_soft_zero_cost() {}\n"
-            "static void ac2602_source_and_schema() {}\n"
+            "static void named_held_no_mustdeopt() {}\n"
+            "static void remount_fail_path() {}\n"
+            "static void anonymous_still_force_deopt() {}\n"
+            "static void soft_zero_cost() {}\n"
+            "static void source_and_schema() {}\n"
             "int main() {\n"
-            "    ac2602_named_held_no_mustdeopt();\n"
-            "    ac2602_remount_fail_path();\n"
-            "    ac2602_anonymous_still_force_deopt();\n"
-            "    ac2602_soft_zero_cost();\n"
-            "    ac2602_source_and_schema();\n"
+            "    named_held_no_mustdeopt();\n"
+            "    remount_fail_path();\n"
+            "    anonymous_still_force_deopt();\n"
+            "    soft_zero_cost();\n"
+            "    source_and_schema();\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",

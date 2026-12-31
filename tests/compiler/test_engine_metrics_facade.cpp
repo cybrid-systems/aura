@@ -897,9 +897,9 @@ int main() {
         aura_query_hash_set_force_cap(2);
         CHECK(is_hash_expr(cs, "(engine:metrics \"query:security-posture\")"),
               "3282 AC2: forced overflow still returns a hash (non-void)");
-        const auto ho3282 =
+        const auto metrics_ho_source =
             hash_int(cs, "(engine:metrics \"query:security-posture\")", "hash-overflow");
-        CHECK(ho3282 == 1 ||
+        CHECK(metrics_ho_source == 1 ||
                   hash_int(cs, "(engine:metrics \"query:security-posture\")", "overflow") == 1,
               "3282 AC2: hash-overflow sentinel set on forced overflow");
         aura_query_hash_set_force_cap(0);
@@ -943,19 +943,19 @@ int main() {
         CHECK(eps.find("query:evolution-audit-decision") != std::string::npos,
               "3371 AC4: query:evolution-audit-decision unchanged (no new query:* keys)");
         // AC5: build.py wires the linter.
-        const auto build3371 = read_file("build.py");
-        CHECK(build3371.find("check_domain_core") != std::string::npos,
+        const auto metrics_facade_build_py = read_file("build.py");
+        CHECK(metrics_facade_build_py.find("check_domain_core") != std::string::npos,
               "3371 AC5: build.py wires 3371 linter");
         // AC5: no test_issue_3371.cpp + no docs/design/3371-*.
-        std::ifstream inv3371("tests/compiler/test_issue_3371.cpp");
-        if (!inv3371.good())
-            inv3371.open("../tests/compiler/test_issue_3371.cpp");
-        CHECK(!inv3371.good(), "3371 AC5: no test_issue_3371.cpp (per #81967)");
+        std::ifstream metrics_facade_inventory("tests/compiler/test_issue_3371.cpp");
+        if (!metrics_facade_inventory.good())
+            metrics_facade_inventory.open("../tests/compiler/test_issue_3371.cpp");
+        CHECK(!metrics_facade_inventory.good(), "3371 AC5: no test_issue_3371.cpp (per #81967)");
         CHECK(read_file("docs/design/3371-evolution-audit-decision.md").empty(),
               "3371 AC5: no docs/design/3371-* (per #1655)");
         // No-invent: extend existing test (this file)
-        const auto t3371_self = read_file("tests/compiler/test_engine_metrics_facade.cpp");
-        CHECK(t3371_self.find("3371 AC") != std::string::npos,
+        const auto t_self = read_file("tests/compiler/test_engine_metrics_facade.cpp");
+        CHECK(t_self.find("3371 AC") != std::string::npos,
               "3371 AC5: existing test file cites #3371");
     }
 
@@ -1060,8 +1060,8 @@ int main() {
               "3779 AC5: no test_issue_3779.cpp");
         CHECK(read_file("docs/design/3779-steal-complete-total-ssot.md").empty(),
               "3779 AC5: no docs/design/3779-*");
-        const auto build3779 = read_file("build.py");
-        CHECK(build3779.find("check_domain_compiler") != std::string::npos,
+        const auto metrics_facade_build_py_later = read_file("build.py");
+        CHECK(metrics_facade_build_py_later.find("check_domain_compiler") != std::string::npos,
               "3779 AC5: build.py wires linter");
     }
 

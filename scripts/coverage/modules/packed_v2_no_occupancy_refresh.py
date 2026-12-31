@@ -86,7 +86,7 @@ def main() -> int:
     must("test_case4_strict_not_bypassed", "AC4 test", t)
 
     must("test_case5_suites_and_linter", "AC5 test", t)
-    must("ac3661_hygiene_source_cite", "AC5 hygiene", hyg)
+    must("hygiene_source_cite", "AC5 hygiene", hyg)
     must("3661", "AC5 tenant", ten)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

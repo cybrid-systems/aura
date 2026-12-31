@@ -247,11 +247,11 @@ def main() -> int:
     else:
         test_text = TEST.read_text(encoding="utf-8", errors="replace")
         for ac_fn in (
-            "ac2603_same_gen_soft_counter",
-            "ac2603_cross_gen_no_soft_bump",
-            "ac2603_soft_disabled_no_soft_bump",
-            "ac2603_schema_and_source",
-            "ac2603_soft_no_cross_workspace_write",
+            "same_gen_soft_counter",
+            "cross_gen_no_soft_bump",
+            "soft_disabled_no_soft_bump",
+            "schema_and_source",
+            "soft_no_cross_workspace_write",
         ):
             if ac_fn not in test_text:
                 failures.append(
@@ -260,11 +260,11 @@ def main() -> int:
                 )
         if "main()" in test_text:
             for ac_fn in (
-                "ac2603_same_gen_soft_counter",
-                "ac2603_cross_gen_no_soft_bump",
-                "ac2603_soft_disabled_no_soft_bump",
-                "ac2603_schema_and_source",
-                "ac2603_soft_no_cross_workspace_write",
+                "same_gen_soft_counter",
+                "cross_gen_no_soft_bump",
+                "soft_disabled_no_soft_bump",
+                "schema_and_source",
+                "soft_no_cross_workspace_write",
             ):
                 if f"{ac_fn}()" not in test_text:
                     failures.append(f"AC5: main() does not call {ac_fn}()")
@@ -360,17 +360,17 @@ def self_test() -> int:
 
         good_test = tmp / "test.cpp"
         good_test.write_text(
-            "static void ac2603_same_gen_soft_counter() {}\n"
-            "static void ac2603_cross_gen_no_soft_bump() {}\n"
-            "static void ac2603_soft_disabled_no_soft_bump() {}\n"
-            "static void ac2603_schema_and_source() {}\n"
-            "static void ac2603_soft_no_cross_workspace_write() {}\n"
+            "static void same_gen_soft_counter() {}\n"
+            "static void cross_gen_no_soft_bump() {}\n"
+            "static void soft_disabled_no_soft_bump() {}\n"
+            "static void schema_and_source() {}\n"
+            "static void soft_no_cross_workspace_write() {}\n"
             "int main() {\n"
-            "    ac2603_same_gen_soft_counter();\n"
-            "    ac2603_cross_gen_no_soft_bump();\n"
-            "    ac2603_soft_disabled_no_soft_bump();\n"
-            "    ac2603_schema_and_source();\n"
-            "    ac2603_soft_no_cross_workspace_write();\n"
+            "    same_gen_soft_counter();\n"
+            "    cross_gen_no_soft_bump();\n"
+            "    soft_disabled_no_soft_bump();\n"
+            "    schema_and_source();\n"
+            "    soft_no_cross_workspace_write();\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",

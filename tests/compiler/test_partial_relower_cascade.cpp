@@ -829,7 +829,7 @@ static void ac3760_3_soft_empty_map_zero() {
     apply_dev_audit_defaults();
 }
 
-static void ac3892_1_cold_miss_bumps() {
+static void case1_cold_miss_bumps() {
     std::println("\n--- #3892 AC1: first lookup (never cached) bumps cold-miss ---");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -862,7 +862,7 @@ static void seed_fn_v2_a(CompilerService& cs, const std::string& name, const std
     cs.store_define_v2(name, src, std::move(irs), {}, {}, aura::core::current_mutation_epoch());
 }
 
-static void ac3892_2_skip_does_not_bump() {
+static void case2_skip_does_not_bump() {
     std::println("\n--- #3892 AC2: correct skip does not bump cold-miss ---");
     CompilerService cs;
     auto* m = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
@@ -881,7 +881,7 @@ static void ac3892_2_skip_does_not_bump() {
           "3892 AC2: skip counter moved on clean hit");
 }
 
-static void ac3892_3_fail_closed_full_unchanged() {
+static void case3_fail_closed_full_unchanged() {
     std::println("\n--- #3892 AC3: fail-closed full still uses existing distinguisher ---");
     const auto svc = aura_test::service_module_source();
     const auto cite = svc.find("Issue #3892");
@@ -1138,7 +1138,7 @@ static void ac4577_mark_all_drops_jit_bundle() {
     CHECK(ixx.find("query:4577") == std::string::npos, "4577: no query key");
 }
 
-static void ac3892_4_no_invent() {
+static void case4_no_invent() {
     std::println("\n--- #3892 AC4: no invent / no old key rename ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("cold-miss-total") != std::string::npos, "3892 AC4: additive key");
@@ -1178,10 +1178,10 @@ int run_test_partial_relower_cascade() {
     ac3760_1_empty_map_unknown_full();
     ac3760_2_nonempty_empty_calls_unknown();
     ac3760_3_soft_empty_map_zero();
-    ac3892_1_cold_miss_bumps();
-    ac3892_2_skip_does_not_bump();
-    ac3892_3_fail_closed_full_unchanged();
-    ac3892_4_no_invent();
+    case1_cold_miss_bumps();
+    case2_skip_does_not_bump();
+    case3_fail_closed_full_unchanged();
+    case4_no_invent();
     ac4083_drop_native_after_partial_relower();
     ac4577_mark_all_drops_jit_bundle();
     if (g_failed)

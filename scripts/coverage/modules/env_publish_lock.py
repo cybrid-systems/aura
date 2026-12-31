@@ -69,7 +69,7 @@ def main() -> int:
     if env.count("publish_live_env_linear_to_bridge_holding_env_lock()") < 4:
         fails.append("AC1: holding sibling must be defined and used at compact+truncate")
     must("publish_live_env_linear_to_bridge()", "AC1 post-restore shared", tree)
-    must("ac3267_1_publish_takes_env_frames_lock", "AC1 test", test)
+    must("case1_publish_takes_env_frames_lock", "AC1 test", test)
 
     must("aura_set_aot_live_bridge_state", "AC2 setter", ssot)
     must("aura_get_aot_live_bridge_state", "AC2 getter", ssot)
@@ -79,7 +79,7 @@ def main() -> int:
     must("void aura_set_aot_live_bridge_state", "AC2 header setter", hdr)
     must("void aura_get_aot_live_bridge_state", "AC2 header getter", hdr)
     must("aura_set_aot_live_bridge_state(env_generation_, max_lin)", "AC2 publish packed", env)
-    must("ac3267_2_combined_bridge_state", "AC2 test", test)
+    must("case2_combined_bridge_state", "AC2 test", test)
 
     spos = env.find("void Evaluator::stamp_closure_bridge_epoch(Closure& cl) const noexcept")
     swin = env[spos : spos + 900] if spos >= 0 else ""
@@ -93,15 +93,15 @@ def main() -> int:
         lock = lock2
     if epoch < 0 or lock < 0 or epoch > lock:
         fails.append("AC3: epoch read must stay before env lock")
-    must("ac3267_3_epoch_before_lock_comment", "AC3 test", test)
+    must("case3_epoch_before_lock_comment", "AC3 test", test)
 
     bpos = env.find("bool Evaluator::is_bridge_stale")
     bwin = env[bpos : bpos + 1400] if bpos >= 0 else ""
     must("read once at first is_bridge_stale", "AC4 comment", bwin)
     must("static const bool legacy_trust", "AC4 static cache", bwin)
-    must("ac3267_4_legacy_trust_read_once", "AC4 test", test)
+    must("case4_legacy_trust_read_once", "AC4 test", test)
 
-    must("ac3267_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

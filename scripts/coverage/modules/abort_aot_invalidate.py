@@ -114,11 +114,11 @@ def main() -> int:
         must_not("abort_force_generation", "AC3 no abort_force invent on probe", pwin)
         must_not("g_3852_", "AC3 no invented counter", pwin)
 
-    must("ac3852_1_production_abort_probe_rejects_until_reemit", "AC4 test AC1", test)
+    must("case1_production_abort_probe_rejects_until_reemit", "AC4 test AC1", test)
     must("3852 AC1: probe rejects mid-abort native", "AC4 assert probe", test)
-    must("ac3852_2_soft_abort_aot_untouched", "AC4 test Soft", test)
+    must("case2_soft_abort_aot_untouched", "AC4 test Soft", test)
     must("3852 AC3: Soft abort does not bump AOT table epoch", "AC4 Soft assert", test)
-    must("ac3852_3_source_and_linter", "AC4 test wiring", test)
+    must("case3_source_and_linter", "AC4 test wiring", test)
 
     must(LINTER, "AC4 build registration", wired_text)
     must("check_domain_jit", "AC4 build cite", wired_text)

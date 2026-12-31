@@ -280,7 +280,7 @@ static void run_source_i() {
           "empty zero extra");
 }
 
-static void ac3417_production_full_cone() {
+static void production_full_cone() {
     std::println("\n--- #3417: production skip_subtree is not 1-hop ---");
     apply_production_audit_defaults();
     DepGraph g;
@@ -312,7 +312,7 @@ static void ac3417_production_full_cone() {
           "3417 AC3: Soft skip observed");
 }
 
-static void ac3417_source() {
+static void production_full_cone_source() {
     std::println("\n--- #3417: source-cite ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(dirty.find("kCascadeSkipSubtreeFullConeIssue = 3417") != std::string::npos,
@@ -339,8 +339,8 @@ int main() {
     ac6_instruction_level();
     ac_phase();
     run_source_i();
-    ac3417_production_full_cone();
-    ac3417_source();
+    production_full_cone();
+    production_full_cone_source();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

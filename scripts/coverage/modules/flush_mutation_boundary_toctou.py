@@ -67,7 +67,7 @@ def main() -> int:
     if "|| mutation_boundary_depth()" in win:
         fails.append("AC1: second mutation_boundary_depth() in flush if")
     must("TLS", "AC1 TLS document", win)
-    must("ac3261_1_depth_sampled_once", "AC1 test", test)
+    must("case1_depth_sampled_once", "AC1 test", test)
 
     dirty = win.find("if (mark_all_defines_dirty_fn_)")
     hyg = win.find("Issue #1908 / #3260 / #3261")
@@ -79,16 +79,16 @@ def main() -> int:
             fails.append("AC2: hygiene bump still inside dirty-fn gate")
     must("bump_hygiene_violation_prevented_on_boundary_total()", "AC2 per-eval", win)
     must("aura_bump_hygiene_violation_prevented_on_boundary_total(1)", "AC2 file-level", win)
-    must("ac3261_2_hygiene_hoisted_off_dirty_fn", "AC2 test", test)
+    must("case2_hygiene_hoisted_off_dirty_fn", "AC2 test", test)
 
     must("if (stack.empty())", "AC3 empty", win)
-    must("ac3261_3_empty_stack_zero_extra", "AC3 test", test)
+    must("case3_empty_stack_zero_extra", "AC3 test", test)
 
     must("aura_bump_hygiene_violation_prevented_on_boundary_total(1)", "AC4 dual-write", win)
     if "aura_bump_macro_provenance_repin_on_steal_total(1)" in win:
         fails.append("AC4: flush must not dual-write repin (hygiene-only site)")
 
-    must("ac3261_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     must("Issue #3261", "AC5 evaluator.ixx", ixx)
     # Ordering was a property of the deleted sequential chain (#5246):

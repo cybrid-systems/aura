@@ -155,7 +155,7 @@ static void ac4_force_threshold_hook() {
     CHECK(!partial_relower_threshold_is_forced(), "unforced");
 }
 
-static void ac3987_quiet_cap_storm_exit_stays() {
+static void quiet_cap_storm_exit_stays() {
     std::println("\n--- #3987: storm-exit still clears force; Soft freeze unchanged ---");
     const auto irc = read_file("src/compiler/ir_cache_pure.ixx");
     const auto hur = read_file("src/compiler/hot_update_registry.cpp");
@@ -179,7 +179,7 @@ static void ac3987_quiet_cap_storm_exit_stays() {
 // storm-era value and the force-full exit window ending flips back to a
 // now-stale partial → oscillation under high-freq self-mod. Explicit
 // set_partial_relower_threshold for unit tests still freezes (AC3).
-static void ac3101_storm_exit_clears_force() {
+static void storm_exit_clears_force() {
     std::println("\n--- #3101: storm-exit clear path + set compatibility ---");
     reset_partial_relower_threshold_for_test();
     // AC1 source-cite: aura_clear_partial_relower_threshold_force is the
@@ -250,7 +250,7 @@ static void ac5_regression_pure() {
 // relower threshold from fallback-reason telemetry. AC1 (bad reasons
 // LOWER thr — prefer full sooner), AC2 (clean window recovers toward
 // base), AC3 (env override freezes).
-void ac2248_agent_driven_adaptive_thr() {
+void agent_driven_adaptive_thr() {
     std::println("\n--- AC #2248: Agent-driven adaptive thr ---");
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     auto met = read_file("src/compiler/observability_metrics.h");
@@ -319,7 +319,7 @@ void ac2248_agent_driven_adaptive_thr() {
 // AURA_ADAPTIVE_THR=0 freeze keep decisions unchanged; inverted polarity
 // never raises the face above base, so Agents following
 // adaptive-thr-current cannot widen partial.
-void ac4156_adaptive_thr_feeds_peel_inverted() {
+void adaptive_thr_feeds_peel_inverted() {
     std::println("\n--- #4156 AC: adaptive thr feeds peel (inverted polarity) ---");
     // Source-cite: decision core consults the face; reason bit + floor
     // constant exist; consult documents the inherited clamp.
@@ -410,7 +410,7 @@ static void clear_storm_a() {
 // #3070 storm-exit cooldown keeps force-full so Shape↔Global cannot
 // oscillate partial↔full.
 
-static void ac3582_1_forced_visible_on_existing_face() {
+static void case1_forced_visible_on_existing_face() {
     std::println("\n--- #3582 AC1: forced freeze visible on existing threshold-forced ---");
     reset_partial_relower_threshold_for_test();
     CompilerService cs;
@@ -427,7 +427,7 @@ static void ac3582_1_forced_visible_on_existing_face() {
     reset_partial_relower_threshold_for_test();
 }
 
-static void ac3582_2_clear_restores_adaptive() {
+static void case2_clear_restores_adaptive() {
     std::println("\n--- #3582 AC2: clear restores adaptive ---");
     reset_partial_relower_threshold_for_test();
     set_partial_relower_threshold(4);
@@ -448,7 +448,7 @@ static void ac3582_2_clear_restores_adaptive() {
     reset_partial_relower_threshold_for_test();
 }
 
-static void ac3582_3_storm_alternation_monotonic() {
+static void case3_storm_alternation_monotonic() {
     std::println("\n--- #3582 AC3: Shape↔deopt-storm alternation is monotonic ---");
     reset_partial_relower_threshold_for_test();
     clear_storm_a();
@@ -481,7 +481,7 @@ static void ac3582_3_storm_alternation_monotonic() {
     reset_partial_relower_threshold_for_test();
 }
 
-static void ac3582_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3582 AC4: source-cite #3101/#3070 + no invent ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto irc = read_file("src/compiler/ir_cache_pure.ixx");
@@ -499,7 +499,7 @@ static void ac3582_4_source_cite_no_invent() {
     CHECK(hur.find("Issue #3070") != std::string::npos, "3582 AC4: registry #3070");
     CHECK(hur.find("kStormExitForceFullConsults") != std::string::npos,
           "3582 AC4: cooldown window");
-    CHECK(t.find("ac3582_1_forced_visible_on_existing_face") != std::string::npos,
+    CHECK(t.find("case1_forced_visible_on_existing_face") != std::string::npos,
           "3582 AC4: AC1 present");
     CHECK(q.find("schema-3582") == std::string::npos &&
               irc.find("schema-3582") == std::string::npos,
@@ -521,14 +521,14 @@ int run_test_adaptive_partial_relower_threshold() {
     ac3_query_surface();
     ac4_force_threshold_hook();
     ac5_regression_pure();
-    ac3101_storm_exit_clears_force();
-    ac3987_quiet_cap_storm_exit_stays();
-    ac2248_agent_driven_adaptive_thr();
-    ac4156_adaptive_thr_feeds_peel_inverted();
-    ac3582_1_forced_visible_on_existing_face();
-    ac3582_2_clear_restores_adaptive();
-    ac3582_3_storm_alternation_monotonic();
-    ac3582_4_source_cite_no_invent();
+    storm_exit_clears_force();
+    quiet_cap_storm_exit_stays();
+    agent_driven_adaptive_thr();
+    adaptive_thr_feeds_peel_inverted();
+    case1_forced_visible_on_existing_face();
+    case2_clear_restores_adaptive();
+    case3_storm_alternation_monotonic();
+    case4_source_cite_no_invent();
     reset_partial_relower_threshold_for_test();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

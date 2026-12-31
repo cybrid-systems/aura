@@ -838,12 +838,12 @@ int run_test_cascade_relower_silent_skip() {
             CHECK(read_file("tests/compiler/test_issue_4103.cpp").empty(),
                   "4103 no test_issue_4103.cpp");
             CHECK(read_file("docs/design/4103-nested-relower.md").empty(), "4103 no design note");
-            const auto at4311 = svc.find("Issue #4311:");
-            CHECK(at4311 != std::string::npos, "4311 cite present");
-            const auto win4311 = svc.substr(at4311, 700);
-            CHECK(win4311.find("irs[0].name == \"__top__\"") != std::string::npos,
+            const auto relower_cite_pos = svc.find("Issue #4311:");
+            CHECK(relower_cite_pos != std::string::npos, "4311 cite present");
+            const auto relower_cite_window = svc.substr(relower_cite_pos, 700);
+            CHECK(relower_cite_window.find("irs[0].name == \"__top__\"") != std::string::npos,
                   "4311 cite: body index checks __top__");
-            CHECK(win4311.find("return 0") != std::string::npos,
+            CHECK(relower_cite_window.find("return 0") != std::string::npos,
                   "4311 cite: dropped __top__ stays index 0");
             const auto v1at = svc.find("Issue #4311: write [func_idx]");
             CHECK(v1at != std::string::npos, "4311 v1 mirror cite");
@@ -980,11 +980,12 @@ int run_test_cascade_relower_silent_skip() {
 
         // Repro steps 2-3: mutate b inside a boundary, then abort the
         // boundary — dual-topology restore + force_ir_cache_dirty_after_abort.
-        auto& ev4513 = cs.evaluator();
-        ev4513.enter_mutation_boundary();
-        auto mut4513 = cs.eval("(mutate :set-body \"b4513\" \"(lambda () 2)\" \"#4513\")");
-        CHECK(mut4513.has_value(), "4513: set-body inside boundary");
-        ev4513.exit_mutation_boundary(false);
+        auto& abort_restore_evaluator = cs.evaluator();
+        abort_restore_evaluator.enter_mutation_boundary();
+        auto abort_restore_mutate_result =
+            cs.eval("(mutate :set-body \"b4513\" \"(lambda () 2)\" \"#4513\")");
+        CHECK(abort_restore_mutate_result.has_value(), "4513: set-body inside boundary");
+        abort_restore_evaluator.exit_mutation_boundary(false);
 
         const auto* b_abort = cs.get_define_v2("b4513");
         CHECK(b_abort != nullptr && b_abort->abort_map_invalid, "4513: b v2 abort-latched");
@@ -1001,7 +1002,8 @@ int run_test_cascade_relower_silent_skip() {
         // row, not in a's row, and calling a must run the restored body.
         cs.clear_ir_value_cells_for_test(); // #4228: reach the copy face.
         CHECK(cs.eval("(eval-current)").has_value(), "4513: post-abort eval-current");
-        auto bundle_has4513 = [](const CompilerService::IRCacheEntry& e, std::uint32_t imm) {
+        auto abort_restore_bundle_has = [](const CompilerService::IRCacheEntry& e,
+                                           std::uint32_t imm) {
             for (const auto& fn : e.irs) {
                 for (const auto& b : fn.blocks) {
                     for (const auto& ins : b.instructions) {
@@ -1012,9 +1014,9 @@ int run_test_cascade_relower_silent_skip() {
             }
             return false;
         };
-        auto call4513 = cs.eval("(a4513)");
-        CHECK(call4513 && aura::compiler::types::is_int(*call4513) &&
-                  aura::compiler::types::as_int(*call4513) == 1,
+        auto if_cs_eval_call = cs.eval("(a4513)");
+        CHECK(if_cs_eval_call && aura::compiler::types::is_int(*if_cs_eval_call) &&
+                  aura::compiler::types::as_int(*if_cs_eval_call) == 1,
               "4513 AC4: a runs the restored body");
         // Convergence: a second eval-current lets the sweep + populate
         // re-store the walked names from the restored AST. Whatever rows
@@ -1024,10 +1026,11 @@ int run_test_cascade_relower_silent_skip() {
         const auto* b_after = cs.get_define_v2("b4513");
         CHECK(b_after != nullptr, "4513 AC2: b v2 row survives");
         if (b_after != nullptr) {
-            CHECK(!bundle_has4513(*b_after, 2), "4513 AC2: aborted bytes are gone");
+            CHECK(!abort_restore_bundle_has(*b_after, 2), "4513 AC2: aborted bytes are gone");
             if (!b_after->dirty && b_after->content_stored_this_epoch &&
                 !b_after->abort_map_invalid) {
-                CHECK(bundle_has4513(*b_after, 1), "4513 AC2: clean b holds the restored body");
+                CHECK(abort_restore_bundle_has(*b_after, 1),
+                      "4513 AC2: clean b holds the restored body");
             }
         }
         const auto* a_after = cs.get_define_v2("a4513");
@@ -1035,11 +1038,12 @@ int run_test_cascade_relower_silent_skip() {
             // The #4228 value-cell face lowers the callee reference as a
             // live TopCellLoad (no bundle embed), so the only universal
             // embed contract is the negative one: never the aborted body.
-            CHECK(!bundle_has4513(*a_after, 2), "4513 AC3: a never embeds the aborted callee");
+            CHECK(!abort_restore_bundle_has(*a_after, 2),
+                  "4513 AC3: a never embeds the aborted callee");
         }
-        auto call4513b = cs.eval("(a4513)");
-        CHECK(call4513b && aura::compiler::types::is_int(*call4513b) &&
-                  aura::compiler::types::as_int(*call4513b) == 1,
+        auto call_b = cs.eval("(a4513)");
+        CHECK(call_b && aura::compiler::types::is_int(*call_b) &&
+                  aura::compiler::types::as_int(*call_b) == 1,
               "4513 AC4: a still runs the restored body after convergence");
         apply_dev_audit_defaults();
     }
@@ -1061,19 +1065,20 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(cs.eval("(define _c4513 (lambda () 1))").has_value(), "4513 AC5: direct define c");
         CHECK(cs.has_cached_function("_c4513"), "4513 AC5: c v1 present");
         {
-            aura::ir::IRFunction top4513;
-            top4513.id = 0;
-            top4513.name = "__top__";
-            top4513.blocks.push_back({0, {}, {}});
-            aura::ir::IRFunction body4513;
-            body4513.id = 1;
-            body4513.name = "_c4513#0";
-            body4513.blocks.push_back({0, {}, {}});
-            std::vector<aura::ir::IRFunction> irs4513;
-            irs4513.push_back(std::move(top4513));
-            irs4513.push_back(std::move(body4513));
-            cs.store_define_v2("_c4513", "(define _c4513 (lambda () 1))", std::move(irs4513), {},
-                               {}, cs.public_mutation_epoch());
+            aura::ir::IRFunction abort_restore_top_fn;
+            abort_restore_top_fn.id = 0;
+            abort_restore_top_fn.name = "__top__";
+            abort_restore_top_fn.blocks.push_back({0, {}, {}});
+            aura::ir::IRFunction abort_restore_body_fn;
+            abort_restore_body_fn.id = 1;
+            abort_restore_body_fn.name = "_c4513#0";
+            abort_restore_body_fn.blocks.push_back({0, {}, {}});
+            std::vector<aura::ir::IRFunction> abort_restore_ir_functions;
+            abort_restore_ir_functions.push_back(std::move(abort_restore_top_fn));
+            abort_restore_ir_functions.push_back(std::move(abort_restore_body_fn));
+            cs.store_define_v2("_c4513", "(define _c4513 (lambda () 1))",
+                               std::move(abort_restore_ir_functions), {}, {},
+                               cs.public_mutation_epoch());
         }
         const auto* c_row = cs.get_define_v2("_c4513");
         CHECK(c_row != nullptr && !c_row->dirty && c_row->content_stored_this_epoch &&
@@ -1129,34 +1134,38 @@ int run_test_cascade_relower_silent_skip() {
     // Issue #4513 AC7: source cites + no new counters + no stray issue
     // test file.
     {
-        const auto svc4513 = aura_test::service_module_source();
+        const auto apply_dev_audit_aura_test_svc = aura_test::service_module_source();
         CHECK(read_file("tests/compiler/test_issue_4513.cpp").empty(),
               "4513 AC7: no tests/issues/test_issue_4513.cpp");
-        CHECK(svc4513.find("g_4513_") == std::string::npos, "4513 AC7: no new file-scope counter");
-        CHECK(svc4513.find("4513_total") == std::string::npos, "4513 AC7: no new metrics counter");
-        const auto c1 = svc4513.find("Issue #4513: cache_define's LambdaBodyWalker");
+        CHECK(apply_dev_audit_aura_test_svc.find("g_4513_") == std::string::npos,
+              "4513 AC7: no new file-scope counter");
+        CHECK(apply_dev_audit_aura_test_svc.find("4513_total") == std::string::npos,
+              "4513 AC7: no new metrics counter");
+        const auto c1 =
+            apply_dev_audit_aura_test_svc.find("Issue #4513: cache_define's LambdaBodyWalker");
         CHECK(c1 != std::string::npos, "4513 AC7: abort-drop cite present");
         if (c1 != std::string::npos) {
-            const auto win = svc4513.substr(c1, 3400);
+            const auto win = apply_dev_audit_aura_test_svc.substr(c1, 3400);
             CHECK(win.find("production_defaults_active()") != std::string::npos,
                   "4513 AC7: drop is production-gated");
             CHECK(win.find("ir_cache_bridge_") != std::string::npos, "4513 AC7: bridge drop cite");
             CHECK(win.find("ir_cache_strings_") != std::string::npos,
                   "4513 AC7: strings drop cite");
         }
-        const auto c2 = svc4513.find("Issue #4513: v1 presence alone is not");
+        const auto c2 = apply_dev_audit_aura_test_svc.find("Issue #4513: v1 presence alone is not");
         CHECK(c2 != std::string::npos, "4513 AC7: consult cite present");
         if (c2 != std::string::npos) {
-            const auto win = svc4513.substr(c2, 1800);
+            const auto win = apply_dev_audit_aura_test_svc.substr(c2, 1800);
             CHECK(win.find("content_stored_this_epoch") != std::string::npos,
                   "4513 AC7: consult checks content latch");
             CHECK(win.find("abort_map_invalid") != std::string::npos,
                   "4513 AC7: consult checks abort latch");
         }
-        const auto c3 = svc4513.find("Issue #4513: the abort walk drops the walked names");
+        const auto c3 = apply_dev_audit_aura_test_svc.find(
+            "Issue #4513: the abort walk drops the walked names");
         CHECK(c3 != std::string::npos, "4513 AC7: relower scan cite present");
         if (c3 != std::string::npos) {
-            const auto win = svc4513.substr(c3, 3600);
+            const auto win = apply_dev_audit_aura_test_svc.substr(c3, 3600);
             CHECK(win.find("UntrustedCalleeScan") != std::string::npos,
                   "4513 AC7: body scan present");
             CHECK(win.find("embed_safe") != std::string::npos, "4513 AC7: cone exemption kept");
@@ -1176,82 +1185,92 @@ int run_test_cascade_relower_silent_skip() {
         std::println("\n--- #4528 AC4: relower hit loop refuses a v1 hit with no v2 row ---");
         apply_dev_audit_defaults();
         CompilerService cs;
-        CHECK(cs.eval("(set-code \"(define f4528 (lambda () 1))\")").has_value(),
+        CHECK(cs.eval("(set-code \"(define convergence_callee (lambda () 1))\")").has_value(),
               "4528 AC4: set-code f");
         CHECK(cs.eval("(eval-current)").has_value(), "4528 AC4: eval f");
-        CHECK(cs.get_define_v2("f4528") != nullptr, "4528 AC4: f v2 cached");
-        CHECK(cs.has_cached_function("f4528"), "4528 AC4: f v1 present");
-        CHECK(cs.eval("(set-code \"(define g4528 (lambda () (f4528)))\")").has_value(),
+        CHECK(cs.get_define_v2("convergence_callee") != nullptr, "4528 AC4: f v2 cached");
+        CHECK(cs.has_cached_function("convergence_callee"), "4528 AC4: f v1 present");
+        CHECK(cs.eval("(set-code \"(define convergence_caller (lambda () (convergence_callee)))\")")
+                  .has_value(),
               "4528 AC4: set-code g");
         CHECK(cs.eval("(eval-current)").has_value(), "4528 AC4: eval g");
-        CHECK(cs.get_define_v2("g4528") != nullptr, "4528 AC4: g v2 cached");
-        cs.public_record_dependency("g4528", "f4528");
+        CHECK(cs.get_define_v2("convergence_caller") != nullptr, "4528 AC4: g v2 cached");
+        cs.public_record_dependency("convergence_caller", "convergence_callee");
         // Orphan phase: production arms the freshness consults.
         apply_production_audit_defaults();
         // Orphan the v1 row: erase ONLY f's v2 row (what pre-#4528
         // eviction did to its victim). v1 keeps the lowered body.
-        CHECK(cs.erase_ir_cache_v2_row_for_test("f4528"), "4528 AC4: f v2 row erased");
-        CHECK(cs.get_define_v2("f4528") == nullptr, "4528 AC4: f v2 gone");
-        CHECK(cs.has_cached_function("f4528"), "4528 AC4: orphan v1 survives");
-        cs.public_mark_define_dirty("g4528");
+        CHECK(cs.erase_ir_cache_v2_row_for_test("convergence_callee"), "4528 AC4: f v2 row erased");
+        CHECK(cs.get_define_v2("convergence_callee") == nullptr, "4528 AC4: f v2 gone");
+        CHECK(cs.has_cached_function("convergence_callee"), "4528 AC4: orphan v1 survives");
+        cs.public_mark_define_dirty("convergence_caller");
         // #4228 leaves the callee as a value cell; drop the cells to reach
         // the v1 copy face.
         cs.clear_ir_value_cells_for_test();
-        // Issue #4681: when f4528's slot survives the workspace swap, the
+        // Issue #4681: when convergence_callee's slot survives the workspace swap, the
         // caller loads it live (TopCellLoad) and the #4513 scan has no
         // embed to refuse. Otherwise fall back to the embed face.
-        const bool slot_face4528 = call_slots_on() && cs.has_call_slot_for_test("f4528");
-        std::println("  4528 AC4: slot_face={} (AURA_CALL_SLOTS=0 -> embed face)", slot_face4528);
-        const bool direct4528 = cs.relower_current_define_full_for_test("g4528");
-        if (slot_face4528) {
-            CHECK(direct4528, "4681: slot caller stores over an orphan v1 row");
+        const bool convergence_slot_face =
+            call_slots_on() && cs.has_call_slot_for_test("convergence_callee");
+        std::println("  4528 AC4: slot_face={} (AURA_CALL_SLOTS=0 -> embed face)",
+                     convergence_slot_face);
+        const bool println_bool_cs_direct =
+            cs.relower_current_define_full_for_test("convergence_caller");
+        if (convergence_slot_face) {
+            CHECK(println_bool_cs_direct, "4681: slot caller stores over an orphan v1 row");
         } else {
-            CHECK(!direct4528, "4528 AC4: full relower refuses the orphan v1 embed");
+            CHECK(!println_bool_cs_direct, "4528 AC4: full relower refuses the orphan v1 embed");
         }
-        const auto* g4528 = cs.get_define_v2("g4528");
-        CHECK(g4528 != nullptr, "4528 AC4: g row survives the full arm");
-        if (slot_face4528) {
-            if (g4528 != nullptr) {
-                CHECK(cs.lookup_define_v2("g4528", g4528->source_hash) == 0,
+        const auto* convergence_caller = cs.get_define_v2("convergence_caller");
+        CHECK(convergence_caller != nullptr, "4528 AC4: g row survives the full arm");
+        if (convergence_slot_face) {
+            if (convergence_caller != nullptr) {
+                CHECK(cs.lookup_define_v2("convergence_caller", convergence_caller->source_hash) ==
+                          0,
                       "4681: slot caller stores as a clean hit");
-                CHECK(!g4528->dirty && g4528->content_stored_this_epoch,
+                CHECK(!convergence_caller->dirty && convergence_caller->content_stored_this_epoch,
                       "4681: slot caller stored without a callee copy");
-                CHECK(bundle_has_slot_load(*g4528), "4681: stored caller keeps the live slot load");
+                CHECK(bundle_has_slot_load(*convergence_caller),
+                      "4681: stored caller keeps the live slot load");
             }
-        } else if (g4528 != nullptr) {
-            CHECK(cs.lookup_define_v2("g4528", g4528->source_hash) != 0,
+        } else if (convergence_caller != nullptr) {
+            CHECK(cs.lookup_define_v2("convergence_caller", convergence_caller->source_hash) != 0,
                   "4528 AC4: lookup stays needs-relower");
-            CHECK(g4528->dirty && !g4528->content_stored_this_epoch,
+            CHECK(convergence_caller->dirty && !convergence_caller->content_stored_this_epoch,
                   "4528 AC4: caller dirty with content_stored_this_epoch == false");
         }
         // Convergence: restore f's v2 trust row (#3117 AC3 planting
         // pattern) — the next full lower trusts the pair and stores.
         {
-            aura::ir::IRFunction top4528;
-            top4528.id = 0;
-            top4528.name = "__top__";
-            top4528.blocks.push_back({0, {}, {}});
-            std::vector<aura::ir::IRFunction> irs4528;
-            irs4528.push_back(std::move(top4528));
-            cs.store_define_v2("f4528", "(define f4528 (lambda () 1))", std::move(irs4528), {}, {},
+            aura::ir::IRFunction convergence_top_fn;
+            convergence_top_fn.id = 0;
+            convergence_top_fn.name = "__top__";
+            convergence_top_fn.blocks.push_back({0, {}, {}});
+            std::vector<aura::ir::IRFunction> convergence_ir_functions;
+            convergence_ir_functions.push_back(std::move(convergence_top_fn));
+            cs.store_define_v2("convergence_callee", "(define convergence_callee (lambda () 1))",
+                               std::move(convergence_ir_functions), {}, {},
                                cs.public_mutation_epoch());
         }
         {
-            const auto* f4528 = cs.get_define_v2("f4528");
-            CHECK(f4528 != nullptr && !f4528->dirty && f4528->content_stored_this_epoch,
+            const auto* convergence_callee = cs.get_define_v2("convergence_callee");
+            CHECK(convergence_callee != nullptr && !convergence_callee->dirty &&
+                      convergence_callee->content_stored_this_epoch,
                   "4528 AC4: f v2 trust row restored");
         }
         cs.clear_ir_value_cells_for_test();
-        CHECK(cs.relower_current_define_full_for_test("g4528"),
+        CHECK(cs.relower_current_define_full_for_test("convergence_caller"),
               "4528 AC4: g full relower stores after f is trusted again");
-        const auto* g_after4528 = cs.get_define_v2("g4528");
-        CHECK(g_after4528 != nullptr && !g_after4528->dirty &&
-                  g_after4528->content_stored_this_epoch,
+        const auto* convergence_caller_after = cs.get_define_v2("convergence_caller");
+        CHECK(convergence_caller_after != nullptr && !convergence_caller_after->dirty &&
+                  convergence_caller_after->content_stored_this_epoch,
               "4528 AC4: g stored as a clean generation");
-        if (g_after4528 != nullptr) {
-            CHECK(cs.lookup_define_v2("g4528", g_after4528->source_hash) == 0,
+        if (convergence_caller_after != nullptr) {
+            CHECK(cs.lookup_define_v2("convergence_caller",
+                                      convergence_caller_after->source_hash) == 0,
                   "4528 AC4: lookup hits after convergence");
-            auto bundle_has4528 = [](const CompilerService::IRCacheEntry& e, std::uint32_t imm) {
+            auto convergence_bundle_has = [](const CompilerService::IRCacheEntry& e,
+                                             std::uint32_t imm) {
                 for (const auto& fn : e.irs) {
                     for (const auto& b : fn.blocks) {
                         for (const auto& ins : b.instructions) {
@@ -1263,8 +1282,8 @@ int run_test_cascade_relower_silent_skip() {
                 }
                 return false;
             };
-            CHECK(bundle_has4528(*g_after4528, 1) ||
-                      (call_slots_on() && bundle_has_slot_load(*g_after4528)),
+            CHECK(convergence_bundle_has(*convergence_caller_after, 1) ||
+                      (call_slots_on() && bundle_has_slot_load(*convergence_caller_after)),
                   "4528 AC4: stored g embeds the restored f body");
         }
         apply_dev_audit_defaults();
@@ -1302,9 +1321,9 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(!cs.has_cached_function("d4528c"), "4528 AC3: d v1 refused again after the mutation");
         CHECK(cs.get_define_v2("d4528c") == nullptr,
               "4528 AC3: no d generation stored over the orphan");
-        auto call4528 = cs.eval("(d4528c)");
-        CHECK(call4528 && aura::compiler::types::is_int(*call4528) &&
-                  aura::compiler::types::as_int(*call4528) == 2,
+        auto convergence_call_result = cs.eval("(d4528c)");
+        CHECK(convergence_call_result && aura::compiler::types::is_int(*convergence_call_result) &&
+                  aura::compiler::types::as_int(*convergence_call_result) == 2,
               "4528 AC3: d runs the live f body, not the orphan");
         apply_dev_audit_defaults();
     }
@@ -1340,25 +1359,27 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(cs.eval("(define _f4528 (lambda () 1))").has_value(), "4528 AC1: direct define f");
         CHECK(cs.has_cached_function("_f4528"), "4528 AC1: f v1 present");
         {
-            aura::ir::IRFunction top4528;
-            top4528.id = 0;
-            top4528.name = "__top__";
-            top4528.blocks.push_back({0, {}, {}});
-            aura::ir::IRFunction body4528;
-            body4528.id = 1;
-            body4528.name = "_f4528#0";
-            body4528.blocks.push_back({0, {}, {}});
-            std::vector<aura::ir::IRFunction> irs4528;
-            irs4528.push_back(std::move(top4528));
-            irs4528.push_back(std::move(body4528));
-            cs.store_define_v2("_f4528", "(define _f4528 (lambda () 1))", std::move(irs4528), {},
-                               {}, cs.public_mutation_epoch());
+            aura::ir::IRFunction convergence_top_fn;
+            convergence_top_fn.id = 0;
+            convergence_top_fn.name = "__top__";
+            convergence_top_fn.blocks.push_back({0, {}, {}});
+            aura::ir::IRFunction convergence_body_fn;
+            convergence_body_fn.id = 1;
+            convergence_body_fn.name = "_f4528#0";
+            convergence_body_fn.blocks.push_back({0, {}, {}});
+            std::vector<aura::ir::IRFunction> convergence_ir_functions;
+            convergence_ir_functions.push_back(std::move(convergence_top_fn));
+            convergence_ir_functions.push_back(std::move(convergence_body_fn));
+            cs.store_define_v2("_f4528", "(define _f4528 (lambda () 1))",
+                               std::move(convergence_ir_functions), {}, {},
+                               cs.public_mutation_epoch());
         }
         CHECK(cs.get_define_v2("_f4528") != nullptr, "4528 AC1: f v2 row planted");
         cs.public_mark_define_dirty("_f4528");
         {
-            const auto* f4528 = cs.get_define_v2("_f4528");
-            CHECK(f4528 != nullptr && f4528->dirty, "4528 AC1: f dirty before the fill");
+            const auto* convergence_callee = cs.get_define_v2("_f4528");
+            CHECK(convergence_callee != nullptr && convergence_callee->dirty,
+                  "4528 AC1: f dirty before the fill");
         }
         // Grow ir_cache_v2_ past kIRCacheV2MaxEntries (2048): the final
         // filler store runs the eviction, which takes the dirty victim
@@ -1390,23 +1411,25 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(cs.eval("(define z4528b (lambda () 0))").has_value(), "4528 AC2: anchor z");
         CHECK(cs.eval("(define _l4528 (lambda () 1))").has_value(), "4528 AC2: direct define l");
         {
-            aura::ir::IRFunction top4528;
-            top4528.id = 0;
-            top4528.name = "__top__";
-            top4528.blocks.push_back({0, {}, {}});
-            aura::ir::IRFunction body4528;
-            body4528.id = 1;
-            body4528.name = "_l4528#0";
-            body4528.blocks.push_back({0, {}, {}});
-            std::vector<aura::ir::IRFunction> irs4528;
-            irs4528.push_back(std::move(top4528));
-            irs4528.push_back(std::move(body4528));
-            cs.store_define_v2("_l4528", "(define _l4528 (lambda () 1))", std::move(irs4528), {},
-                               {}, cs.public_mutation_epoch());
+            aura::ir::IRFunction convergence_top_fn;
+            convergence_top_fn.id = 0;
+            convergence_top_fn.name = "__top__";
+            convergence_top_fn.blocks.push_back({0, {}, {}});
+            aura::ir::IRFunction convergence_body_fn;
+            convergence_body_fn.id = 1;
+            convergence_body_fn.name = "_l4528#0";
+            convergence_body_fn.blocks.push_back({0, {}, {}});
+            std::vector<aura::ir::IRFunction> convergence_ir_functions;
+            convergence_ir_functions.push_back(std::move(convergence_top_fn));
+            convergence_ir_functions.push_back(std::move(convergence_body_fn));
+            cs.store_define_v2("_l4528", "(define _l4528 (lambda () 1))",
+                               std::move(convergence_ir_functions), {}, {},
+                               cs.public_mutation_epoch());
         }
         {
-            const auto* l4528 = cs.get_define_v2("_l4528");
-            CHECK(l4528 != nullptr && !l4528->dirty, "4528 AC2: l planted clean");
+            const auto* convergence_lambda_define = cs.get_define_v2("_l4528");
+            CHECK(convergence_lambda_define != nullptr && !convergence_lambda_define->dirty,
+                  "4528 AC2: l planted clean");
         }
         // No dirty rows anywhere: the eviction falls through to LRU and
         // the oldest stamp is the victim planted before the fill.
@@ -1431,38 +1454,43 @@ int run_test_cascade_relower_silent_skip() {
     // test file. Query keys and the C-bridge / defuse / table epoch are
     // untouched (the fix adds no epoch bumps and renames no keys).
     {
-        const auto svc4528 = aura_test::service_module_source();
+        const auto apply_dev_audit_aura_test_svc_secondary = aura_test::service_module_source();
         CHECK(read_file("tests/compiler/test_issue_4528.cpp").empty(),
               "4528 AC6: no tests/issues/test_issue_4528.cpp");
-        CHECK(svc4528.find("4528_total") == std::string::npos, "4528 AC6: no new metrics counter");
-        const auto e1 = svc4528.find("Issue #4528: same-generation invalidate");
+        CHECK(apply_dev_audit_aura_test_svc_secondary.find("4528_total") == std::string::npos,
+              "4528 AC6: no new metrics counter");
+        const auto e1 =
+            apply_dev_audit_aura_test_svc_secondary.find("Issue #4528: same-generation invalidate");
         CHECK(e1 != std::string::npos, "4528 AC6: eviction cite present");
         if (e1 != std::string::npos) {
-            const auto win = svc4528.substr(e1, 900);
+            const auto win = apply_dev_audit_aura_test_svc_secondary.substr(e1, 900);
             CHECK(win.find("ir_cache_.erase") != std::string::npos, "4528 AC6: v1 drop");
             CHECK(win.find("ir_cache_bridge_.erase") != std::string::npos, "4528 AC6: bridge drop");
             CHECK(win.find("ir_cache_strings_.erase") != std::string::npos,
                   "4528 AC6: strings drop");
         }
-        const auto e2 = svc4528.find("Issue #4528: a v1 cache hit whose v2 row is absent");
+        const auto e2 = apply_dev_audit_aura_test_svc_secondary.find(
+            "Issue #4528: a v1 cache hit whose v2 row is absent");
         CHECK(e2 != std::string::npos, "4528 AC6: relower hit-loop cite present");
         if (e2 != std::string::npos) {
-            const auto win = svc4528.substr(e2, 1000);
+            const auto win = apply_dev_audit_aura_test_svc_secondary.substr(e2, 1000);
             CHECK(win.find("content_stored_this_epoch") != std::string::npos,
                   "4528 AC6: content latch left false");
             CHECK(win.find("embed_safe") != std::string::npos, "4528 AC6: cone exemption kept");
         }
-        const auto e3 = svc4528.find("Issue #4528: a v1 hit with NO v2");
+        const auto e3 =
+            apply_dev_audit_aura_test_svc_secondary.find("Issue #4528: a v1 hit with NO v2");
         CHECK(e3 != std::string::npos, "4528 AC6: walker consult cite present");
         if (e3 != std::string::npos) {
-            const auto win = svc4528.substr(e3, 1000);
+            const auto win = apply_dev_audit_aura_test_svc_secondary.substr(e3, 1000);
             CHECK(win.find("refused_callee = true") != std::string::npos,
                   "4528 AC6: walker refuse latched");
         }
-        const auto e4 = svc4528.find("Issue #4528: distinguish a missing v2 row");
+        const auto e4 = apply_dev_audit_aura_test_svc_secondary.find(
+            "Issue #4528: distinguish a missing v2 row");
         CHECK(e4 != std::string::npos, "4528 AC6: relower scan cite present");
         if (e4 != std::string::npos) {
-            const auto win = svc4528.substr(e4, 700);
+            const auto win = apply_dev_audit_aura_test_svc_secondary.substr(e4, 700);
             CHECK(win.find("ir_cache_v1.count") != std::string::npos,
                   "4528 AC6: scan v1 tie-break");
             CHECK(win.find("untrusted = true") != std::string::npos,

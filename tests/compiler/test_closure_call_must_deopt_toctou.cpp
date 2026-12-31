@@ -242,7 +242,7 @@ static void ac4_source_cite() {
 }
 
 // ── Issue #3247: getter is sticky observe (Option A), not consume ──
-static void ac3247_getter_sticky() {
+static void getter_sticky() {
     std::println("\n--- #3247 AC1: N consecutive getter probes stay 1 ---");
     aura_reset_runtime();
     auto cid = aura_alloc_closure(/*func_id=*/4247);
@@ -326,7 +326,7 @@ static void ac2_reverify_order() {
 }
 
 // ── #3635 AC6: entry owns the call-time transaction ──
-static void ac3635_entry_transaction() {
+static void entry_transaction() {
     std::println("\n=== Issue #3635: blessed anon dispatch entry ===");
     std::println("--- #3635 AC6: entry owns the transaction (contract parity) ---");
     aura_reset_runtime();
@@ -354,7 +354,7 @@ static void ac3635_entry_transaction() {
 }
 
 // ── #3635 AC7: stale anon through the entry → safe fallback ──
-static void ac3635_stale_entry_fallback() {
+static void stale_entry_fallback() {
     std::println("--- #3635 AC7: stale anon via entry → interpreter fallback ---");
     aura_reset_runtime();
     auto cid = aura_alloc_closure(/*func_id=*/444);
@@ -371,7 +371,7 @@ static void ac3635_stale_entry_fallback() {
 }
 
 // ── #3635 AC8: adversarial linter face ──
-static void ac3635_linter_probe() {
+static void linter_probe() {
     std::println("--- #3635 AC8: adversarial probe-file face ---");
     const auto script = find_path("scripts/coverage_closure_dispatch_entry.py");
     CHECK(!script.empty(), "AC8: linter script found");
@@ -405,7 +405,7 @@ static void ac3635_linter_probe() {
 }
 
 // ── #3635 AC9: gate wiring ──
-static void ac3635_gate_wiring() {
+static void closure_must_deopt_gate_wiring() {
     std::println("--- #3635 AC9: gate wiring ---");
     auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     auto hdr = read_file("src/compiler/runtime_shared.h");
@@ -423,7 +423,7 @@ static void ac3635_gate_wiring() {
 }
 
 // ── Issue #4606: RefPrimitive callee words refuse (deopt to interpreter) ──
-static void ac4606_prim_word_refuse() {
+static void prim_word_refuse() {
     std::println("\n=== Issue #4606: --jit prim-result raw words (dispatch face) ===");
     std::println("--- #4606 AC1: issue raw words decode as value_tags prim refs ---");
     namespace vt = aura::compiler::types;
@@ -482,7 +482,7 @@ static void ac4606_prim_word_refuse() {
 }
 
 // ── #4606 AC3: source cite ──
-static void ac4606_source_cite() {
+static void source_cite() {
     std::println("--- #4606 AC3: source cites the prim-word refuse arm ---");
     auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(!rt.empty(), "ac4606_3_read: aura_jit_runtime.cpp readable");
@@ -505,7 +505,7 @@ static void ac4606_source_cite() {
 }
 
 // ── #4606 AC4: gate wiring ──
-static void ac4606_gate_wiring() {
+static void prim_callee_refuse_gate_wiring() {
     std::println("--- #4606 AC4: gate wiring ---");
     auto build = read_file("build.py");
     auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
@@ -532,7 +532,7 @@ static void ac4606_gate_wiring() {
 // end-to-end by the jit-soundness-4567 corpus (tests/python/
 // test_regression.py): the --jit rows match eval only when the sentinel
 // path works.
-static void ac4636_cycle_guard() {
+static void cycle_guard() {
     std::println("--- #4636 AC1: source cites the native-dispatch cycle guard ---");
     auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(!rt.empty(), "ac4636_1_read: aura_jit_runtime.cpp readable");
@@ -566,16 +566,16 @@ int run_test_closure_call_must_deopt_toctou() {
     ac1b_freed_path();
     ac2_reverify_order();
     ac4_source_cite();
-    ac3247_getter_sticky();
+    getter_sticky();
     ac5_gate();
-    ac3635_entry_transaction();
-    ac3635_stale_entry_fallback();
-    ac3635_linter_probe();
-    ac3635_gate_wiring();
-    ac4606_prim_word_refuse();
-    ac4606_source_cite();
-    ac4606_gate_wiring();
-    ac4636_cycle_guard();
+    entry_transaction();
+    stale_entry_fallback();
+    linter_probe();
+    closure_must_deopt_gate_wiring();
+    prim_word_refuse();
+    source_cite();
+    prim_callee_refuse_gate_wiring();
+    cycle_guard();
     std::println("\n=== #2472 + #3635 + #4606 results: {} passed, {} failed ===", g_passed,
                  g_failed);
     return g_failed ? 1 : 0;

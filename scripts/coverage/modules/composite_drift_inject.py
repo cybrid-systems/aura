@@ -116,19 +116,19 @@ def main() -> int:
     # AC6: test file coverage — #2671 ACs present + run_test_ invokes them.
     test_text = _read("tests/compiler/test_composite_commit_cs_reuse.cpp")
     for ac_fn in (
-        "ac2671_soft_drift_observe",
-        "ac2671_full_drift_reject",
-        "ac2671_empty_cs_unchanged",
-        "ac2671_schema_and_source",
+        "soft_drift_observe",
+        "full_drift_reject",
+        "empty_cs_unchanged",
+        "schema_and_source",
     ):
         if ac_fn not in test_text:
             failures.append(f"AC6: test missing {ac_fn} function")
     if "run_test_composite_commit_cs_reuse" in test_text:
         for ac_fn in (
-            "ac2671_soft_drift_observe",
-            "ac2671_full_drift_reject",
-            "ac2671_empty_cs_unchanged",
-            "ac2671_schema_and_source",
+            "soft_drift_observe",
+            "full_drift_reject",
+            "empty_cs_unchanged",
+            "schema_and_source",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: run_test does not call {ac_fn}()")

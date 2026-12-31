@@ -95,7 +95,7 @@ static void seed_define(CompilerService& cs, const char* name) {
 
 // ── #1598 ACs ──
 
-static void ac1598_1_apply_after_epoch_bump() {
+static void case1_apply_after_epoch_bump() {
     std::println("\n--- AC1: apply_closure dual-check after epoch bump (#1598 AC1) ---");
     CompilerService cs;
     seed_define(cs, "f1598");
@@ -135,7 +135,7 @@ static void ac1598_1_apply_after_epoch_bump() {
     }
 }
 
-static void ac1598_2_materialize_and_jit() {
+static void case2_materialize_and_jit() {
     std::println("\n--- AC2: materialize + JIT dual-check surface (#1598 AC2) ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -145,7 +145,7 @@ static void ac1598_2_materialize_and_jit() {
     CHECK(true, "JIT dual-check surface reachable");
 }
 
-static void ac1598_3_refresh_and_compact() {
+static void case3_refresh_and_compact() {
     std::println("\n--- AC3: refresh_stale_frames + compact path (#1598 AC3) ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -160,7 +160,7 @@ static void ac1598_3_refresh_and_compact() {
     CHECK(ev.get_post_steal_refresh_count() > r1, "compact advances post_steal_refresh_count");
 }
 
-static void ac1598_4_unified_invalidate() {
+static void case4_unified_invalidate() {
     std::println("\n--- AC4: unified invalidate dual-epoch lockstep (#1598 AC4) ---");
     CompilerService cs;
     seed_define(cs, "g1598");
@@ -179,7 +179,7 @@ static void ac1598_4_unified_invalidate() {
     CHECK(load_u64(m->bridge_epoch_bumps_total) >= bumps0, "bridge bumps non-decreasing");
 }
 
-static void ac1598_5_query_metrics() {
+static void case5_query_metrics() {
     std::println("\n--- AC5: query:epoch-apply-hotpath-stats (#1598 AC5) ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -208,7 +208,7 @@ static void ac1598_5_query_metrics() {
     CHECK(href(cs, "compact-refresh-wired") == 1, "compact wired");
 }
 
-static void ac1598_6_stress() {
+static void case6_stress() {
     std::println("\n--- AC6: 1000+ concurrent mutate + steal + apply + compact (#1598 AC6) ---");
     CompilerService cs;
     seed_define(cs, "stress_f");
@@ -290,7 +290,7 @@ static void ac1598_6_stress() {
 
 // ── #1632 ACs ──
 
-static void ac1632_1_apply_wire() {
+static void case1_apply_wire() {
     std::println("\n--- AC7: apply dual-path wire flags (#1632 AC1) ---");
     CompilerService cs;
     CHECK(href(cs, "apply-path-wired") == 1, "apply-path-wired");
@@ -302,7 +302,7 @@ static void ac1632_1_apply_wire() {
     CHECK(href(cs, "ir-apply-dual-check-wired") == 1, "ir-apply-dual-check-wired");
 }
 
-static void ac1632_2_jit_wire() {
+static void case2_jit_wire() {
     std::println("\n--- AC8: JIT aura_closure_call dual_check (#1632 AC2) ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -330,7 +330,7 @@ static void ac1632_2_jit_wire() {
     CHECK(href(cs, "jit_closure_stale_deopt_total") >= 0, "query stale_deopt");
 }
 
-static void ac1632_3_metrics_ac_names() {
+static void case3_metrics_ac_names() {
     std::println(
         "\n--- AC9: live_closure_stale_prevented + bridge_epoch_mismatch_fallback (#1632 AC3) ---");
     CompilerService cs;
@@ -370,7 +370,7 @@ static void ac1632_3_metrics_ac_names() {
     CHECK(href(cs, "stale_closure_prevented") >= 0, "query stale_closure_prevented");
 }
 
-static void ac1632_4_mutate_then_apply() {
+static void case4_mutate_then_apply() {
     std::println("\n--- AC10: mutate define → apply old closure (#1632 AC4) ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -407,7 +407,7 @@ static void ac1632_4_mutate_then_apply() {
     CHECK(load_u64(m->compiler_closure_safe_fallbacks) >= safe0, "safe fallback non-decreasing");
 }
 
-static void ac1632_5_stress() {
+static void case5_stress() {
     std::println("\n--- AC11: 1000-iter concurrent mutate + apply (#1632 AC5) ---");
     CompilerService cs;
     seed_define(cs, "s1632");
@@ -452,7 +452,7 @@ static void ac1632_5_stress() {
     CHECK(load_u64(m->stale_closure_prevented) >= stale0, "stale under stress non-decreasing");
 }
 
-static void ac1632_6_schema() {
+static void case6_schema() {
     std::println("\n--- AC12: query schema 1632 (#1632 AC6) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:epoch-apply-hotpath-stats\")");
@@ -472,18 +472,18 @@ static void ac1632_6_schema() {
 
 int main() {
     std::println("=== epoch_apply pair: #1598 (hotpath) + #1632 (mandate) ===\n");
-    ac1598_1_apply_after_epoch_bump();
-    ac1598_2_materialize_and_jit();
-    ac1598_3_refresh_and_compact();
-    ac1598_4_unified_invalidate();
-    ac1598_5_query_metrics();
-    ac1598_6_stress();
-    ac1632_1_apply_wire();
-    ac1632_2_jit_wire();
-    ac1632_3_metrics_ac_names();
-    ac1632_4_mutate_then_apply();
-    ac1632_5_stress();
-    ac1632_6_schema();
+    case1_apply_after_epoch_bump();
+    case2_materialize_and_jit();
+    case3_refresh_and_compact();
+    case4_unified_invalidate();
+    case5_query_metrics();
+    case6_stress();
+    case1_apply_wire();
+    case2_jit_wire();
+    case3_metrics_ac_names();
+    case4_mutate_then_apply();
+    case5_stress();
+    case6_schema();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

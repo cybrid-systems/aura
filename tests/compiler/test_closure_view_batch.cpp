@@ -88,7 +88,7 @@ static Closure make_fresh(std::uint64_t life = 1, std::uint64_t bridge = 42) {
 
 // ── #1888 ACs ──
 
-static void ac1888_1_stamp() {
+static void case1_stamp() {
     std::println("\n--- AC1: make_closure_view stamps lifetime (#1888 AC1) ---");
     Closure cl;
     cl.name = "fn";
@@ -104,7 +104,7 @@ static void ac1888_1_stamp() {
     CHECK(is_closure_view_valid(v, cl), "strong valid vs live cl");
 }
 
-static void ac1888_2_move_tombstone() {
+static void case2_move_tombstone() {
     std::println("\n--- AC2: move tombstones source (#1888 AC2) ---");
     Closure cl;
     cl.name = "mv";
@@ -120,7 +120,7 @@ static void ac1888_2_move_tombstone() {
     CHECK(is_closure_view_valid(v, dest), "view still matches dest");
 }
 
-static void ac1888_3_reject_tombstoned() {
+static void case3_reject_tombstoned() {
     std::println("\n--- AC3: reject tombstoned make_closure_view (#1888 AC3) ---");
     const auto before = g_closure_view_dangling_prevented_total.load(std::memory_order_relaxed);
     Closure cl;
@@ -136,7 +136,7 @@ static void ac1888_3_reject_tombstoned() {
     CHECK(after > before, "dangling-prevented bumped");
 }
 
-static void ac1888_4_safe_accessors() {
+static void case4_safe_accessors() {
     std::println("\n--- AC4: safe accessors on invalid view (#1888 AC4) ---");
     const auto before = g_closure_view_dangling_prevented_total.load(std::memory_order_relaxed);
     auto inv = make_invalid_closure_view();
@@ -147,7 +147,7 @@ static void ac1888_4_safe_accessors() {
     CHECK(after > before, "accessor prevented bump");
 }
 
-static void ac1888_5_query(CompilerService& cs) {
+static void case5_query(CompilerService& cs) {
     std::println("\n--- AC5: query:closure-view-lifetime-stats (#1888 AC5) ---");
     Closure cl;
     invalidate_closure_lifetime(cl);
@@ -160,7 +160,7 @@ static void ac1888_5_query(CompilerService& cs) {
     CHECK(href(cs, "dangling-prevented") >= 1, "dangling-prevented");
 }
 
-static void ac1888_6_erase_tombstones(CompilerService& cs) {
+static void case6_erase_tombstones(CompilerService& cs) {
     std::println("\n--- AC6: erase_active_closure tombstones (#1888 AC6) ---");
     auto& ev = cs.evaluator();
     Closure cl;
@@ -183,7 +183,7 @@ static void ac1888_6_erase_tombstones(CompilerService& cs) {
 
 // ── #1926 ACs ──
 
-static void ac1926_1_source() {
+static void case1_source() {
     std::println("\n--- AC7: #1926 source surface (#1926 AC1) ---");
     auto env = read_first({"src/compiler/evaluator_env.cpp", "../src/compiler/evaluator_env.cpp"});
     auto ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
@@ -197,7 +197,7 @@ static void ac1926_1_source() {
     CHECK(!flat.empty() && flat.find("#1926") != std::string::npos, "apply_closure guard");
 }
 
-static void ac1926_2_schema() {
+static void case2_schema() {
     std::println(
         "\n--- AC8: schema-dual-epoch-wired-compat on closure-view-lifetime-stats (#1926 AC2) ---");
     CompilerService cs;
@@ -215,7 +215,7 @@ static void ac1926_2_schema() {
     CHECK(href(cs, "closure_view_invalid_access_total") >= 0, "AC metric name 2");
 }
 
-static void ac1926_3_stamp() {
+static void case3_stamp() {
     std::println("\n--- AC9: make_closure_view dual stamp (#1926 AC3) ---");
     auto cl = make_fresh(7, 99);
     auto v = make_closure_view(cl);
@@ -226,7 +226,7 @@ static void ac1926_3_stamp() {
     CHECK(is_closure_view_valid(v, cl), "strong");
 }
 
-static void ac1926_4_tombstone() {
+static void case4_tombstone() {
     std::println("\n--- AC10: tombstone / move → counters (#1926 AC4) ---");
     auto cl = make_fresh(3, 10);
     auto v = make_closure_view(cl);
@@ -241,7 +241,7 @@ static void ac1926_4_tombstone() {
     CHECK(closure_view_flat(v2) == nullptr, "accessor null");
 }
 
-static void ac1926_5_revalidate_after_erase() {
+static void case5_revalidate_after_erase() {
     std::println("\n--- AC11: revalidate_closure_snapshot after erase (#1926 AC5) ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -255,7 +255,7 @@ static void ac1926_5_revalidate_after_erase() {
     CHECK(!ev.find_active_closure(id).has_value(), "find gone");
 }
 
-static void ac1926_6_find_tombstoned() {
+static void case6_find_tombstoned() {
     std::println("\n--- AC12: find_active_closure skips tombstoned (#1926 AC6) ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -265,7 +265,7 @@ static void ac1926_6_find_tombstoned() {
     CHECK(!ev.find_active_closure(id).has_value(), "find nullopt after erase");
 }
 
-static void ac1926_7_stress() {
+static void case7_stress() {
     std::println("\n--- AC13: multi-round view + invalidate stress (#1926 AC7) ---");
     const auto d0 = g_closure_view_dangling_prevented_total.load();
     const auto i0 = g_closure_view_invalid_access_total.load();
@@ -286,7 +286,7 @@ static void ac1926_7_stress() {
     CHECK(g_closure_view_dangling_prevented_total.load() > d0, "dangling grew");
 }
 
-static void ac1926_8_lineage() {
+static void case8_lineage() {
     std::println("\n--- AC14: #1888 lineage (#1926 AC8) ---");
     CompilerService cs;
     CHECK(href(cs, "schema") == 1888, "schema 1888");
@@ -299,20 +299,20 @@ static void ac1926_8_lineage() {
 int main() {
     std::println("=== closure_view pair: #1888 (lifetime) + #1926 (UAF guard) ===\n");
     CompilerService cs;
-    ac1888_1_stamp();
-    ac1888_2_move_tombstone();
-    ac1888_3_reject_tombstoned();
-    ac1888_4_safe_accessors();
-    ac1888_5_query(cs);
-    ac1888_6_erase_tombstones(cs);
-    ac1926_1_source();
-    ac1926_2_schema();
-    ac1926_3_stamp();
-    ac1926_4_tombstone();
-    ac1926_5_revalidate_after_erase();
-    ac1926_6_find_tombstoned();
-    ac1926_7_stress();
-    ac1926_8_lineage();
+    case1_stamp();
+    case2_move_tombstone();
+    case3_reject_tombstoned();
+    case4_safe_accessors();
+    case5_query(cs);
+    case6_erase_tombstones(cs);
+    case1_source();
+    case2_schema();
+    case3_stamp();
+    case4_tombstone();
+    case5_revalidate_after_erase();
+    case6_find_tombstoned();
+    case7_stress();
+    case8_lineage();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

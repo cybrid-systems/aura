@@ -57,7 +57,7 @@ using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
 
 // ── Issue #3257: last-look re-arm before peel ──
-static void ac3257_1_last_look_source() {
+static void last_look_source_case1_last_look_source() {
     std::println("\n--- #3257 AC1: last-look armed / size before peel ---");
     const auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("std::size_t relower_dirty_defines_from_workspace()");
@@ -77,7 +77,7 @@ static void ac3257_1_last_look_source() {
           "3257 AC1: forced-full distinguisher retained");
 }
 
-static void ac3257_2_attribution_prefers_partial() {
+static void case2_attribution_prefers_partial() {
     std::println("\n--- #3257 AC2: new-edge attribution still prefers partial ---");
     const auto ixx = aura_test::service_module_source();
     CHECK(ixx.find("Issue #3168: prefer new-edge-only mark over full fallback") !=
@@ -92,7 +92,7 @@ static void ac3257_2_attribution_prefers_partial() {
           "3257 AC2: last-look fail-closed only when tail grew");
 }
 
-static void ac3257_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3257 AC3: Soft + armed==0 last-look is acquire-only ---");
     const auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("Issue #3257: last-look armed immediately before attribution");
@@ -104,7 +104,7 @@ static void ac3257_3_soft_zero_extra() {
           "3257 AC3: need_lock gate preserved (Soft skips cascade lock)");
 }
 
-static void ac3257_4_concurrent_rearm_soak() {
+static void case4_concurrent_rearm_soak() {
     std::println("\n--- #3257 AC4: concurrent stale-reject during relower ---");
     CompilerService cs;
     CHECK(
@@ -139,13 +139,13 @@ static void ac3257_4_concurrent_rearm_soak() {
           "3257 AC4: new-edge-only distinguisher non-decreasing");
 }
 
-static void ac3257_5_source_and_linter() {
+static void last_look_source_case5_source_and_linter() {
     std::println("\n--- #3257 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_cascade_decision_residual_atomic.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/deferred_hybrid_rearm_last_look.py");
-    CHECK(t.find("ac3257_1_last_look_source") != std::string::npos, "3257 AC5: AC1");
-    CHECK(t.find("ac3257_4_concurrent_rearm_soak") != std::string::npos, "3257 AC5: soak");
+    CHECK(t.find("last_look_source_case1_last_look_source") != std::string::npos, "3257 AC5: AC1");
+    CHECK(t.find("case4_concurrent_rearm_soak") != std::string::npos, "3257 AC5: soak");
     CHECK(!lint.empty() && lint.find("Issue #3257") != std::string::npos, "3257 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3257 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3257.cpp").empty(),
@@ -156,36 +156,36 @@ static void ac3257_5_source_and_linter() {
 
 } // namespace
 
-static void ac3168_1_production_rearm_new_edge_only();
-static void ac3168_2_soft_zero_extra();
-static void ac3168_3_partial_peel_preserved();
-static void ac3168_4_existing_preserved();
-static void ac3168_5_source_and_linter();
+static void case1_production_rearm_new_edge_only();
+static void case2_soft_zero_extra();
+static void case3_partial_peel_preserved();
+static void case4_existing_preserved();
+static void existing_preserved_case5_source_and_linter();
 
 // Issue #3283: deferred-hybrid re-arm lag close before partial peel.
-static void ac3283_1_source_shape();
-static void ac3283_2_gen_recheck_fail_closed();
-static void ac3283_3_concurrent_rearm_soak();
-static void ac3283_4_linter_wiring();
+static void case1_source_shape();
+static void case2_gen_recheck_fail_closed();
+static void case3_concurrent_rearm_soak();
+static void case4_linter_wiring();
 
 // Issue #3348: non-stale NodeId / block-dep mirror growth last-look.
-static void ac3348_1_last_look_source();
-static void ac3348_2_soft_quiet();
-static void ac3348_3_concurrent_nonstale_soak();
-static void ac3348_4_linter_no_invent();
+static void case1_last_look_source();
+static void case2_soft_quiet();
+static void case3_concurrent_nonstale_soak();
+static void case4_linter_no_invent();
 
 // Issue #3611: #3168 attribution must reconsult want_partial and pull the
 // peer endpoint of the armed edge into the peel set (peer-can-stay-clean
 // residual post-#3168/#3283).
-static void ac3611_1_peer_enters_peel_set();
-static void ac3611_2_reconsult_after_attribution();
-static void ac3611_3_soft_clean_zero_extra();
-static void ac3611_4_peer_soak_lookup_stays_hot();
-static void ac3611_5_source_and_linter();
+static void case1_peer_enters_peel_set();
+static void case2_reconsult_after_attribution();
+static void case3_soft_clean_zero_extra();
+static void case4_peer_soak_lookup_stays_hot();
+static void peer_enters_peel_case5_source_and_linter();
 
 // Issue #3657: unslotted string edges + lockless reject must arm pending UB.
-static void ac3657_2_reject_arms_pending_ub();
-static void ac3657_5_source_and_linter();
+static void case2_reject_arms_pending_ub();
+static void case5_source_and_linter();
 
 // ── Issue #4930: warm define-root hit must not scan root's children ──
 // A root-level define consult proves membership with define_root_is_child_.
@@ -193,7 +193,7 @@ static void ac3657_5_source_and_linter();
 // cache-hit and tag-index paths. The maintained parent link answers it in
 // O(1); the child-list scan stays only as a torn-state fallback, so a warm
 // workspace (W=2000) must never grow the scan counter.
-static void ac4930_1_warm_hit_uses_parent_link() {
+static void case1_warm_hit_uses_parent_link() {
     std::println("\n--- #4930: warm define-root hit uses the parent link ---");
     const auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("static bool define_root_is_child_(");
@@ -401,43 +401,43 @@ int run_test_cascade_decision_residual_atomic() {
     std::println("\n=== #3135 cascade-decision atomic: {} passed, {} failed ===", g_passed,
                  g_failed);
     std::println("\n=== Issue #3168: concurrent cascade re-arm new-edge-only attribution ===");
-    ac3168_1_production_rearm_new_edge_only();
-    ac3168_2_soft_zero_extra();
-    ac3168_3_partial_peel_preserved();
-    ac3168_4_existing_preserved();
-    ac3168_5_source_and_linter();
+    case1_production_rearm_new_edge_only();
+    case2_soft_zero_extra();
+    case3_partial_peel_preserved();
+    case4_existing_preserved();
+    existing_preserved_case5_source_and_linter();
     std::println("\n=== Issue #3257: deferred_hybrid re-arm last-look before peel ===");
-    ac3257_1_last_look_source();
-    ac3257_2_attribution_prefers_partial();
-    ac3257_3_soft_zero_extra();
-    ac3257_4_concurrent_rearm_soak();
-    ac3257_5_source_and_linter();
+    last_look_source_case1_last_look_source();
+    case2_attribution_prefers_partial();
+    case3_soft_zero_extra();
+    case4_concurrent_rearm_soak();
+    last_look_source_case5_source_and_linter();
 
     std::println("\n=== Issue #3283: deferred-hybrid re-arm lag before partial peel ===");
-    ac3283_1_source_shape();
-    ac3283_2_gen_recheck_fail_closed();
-    ac3283_3_concurrent_rearm_soak();
-    ac3283_4_linter_wiring();
+    case1_source_shape();
+    case2_gen_recheck_fail_closed();
+    case3_concurrent_rearm_soak();
+    case4_linter_wiring();
 
     std::println("\n=== Issue #3348: non-stale mirror growth last-look before partial ===");
-    ac3348_1_last_look_source();
-    ac3348_2_soft_quiet();
-    ac3348_3_concurrent_nonstale_soak();
-    ac3348_4_linter_no_invent();
+    case1_last_look_source();
+    case2_soft_quiet();
+    case3_concurrent_nonstale_soak();
+    case4_linter_no_invent();
 
     std::println("\n=== Issue #3611: new-edge attribution reconsult + peer peel ===");
-    ac3611_1_peer_enters_peel_set();
-    ac3611_2_reconsult_after_attribution();
-    ac3611_3_soft_clean_zero_extra();
-    ac3611_4_peer_soak_lookup_stays_hot();
-    ac3611_5_source_and_linter();
+    case1_peer_enters_peel_set();
+    case2_reconsult_after_attribution();
+    case3_soft_clean_zero_extra();
+    case4_peer_soak_lookup_stays_hot();
+    peer_enters_peel_case5_source_and_linter();
 
     std::println("\n=== Issue #3657: unslotted string edge / reject must arm ===");
-    ac3657_2_reject_arms_pending_ub();
-    ac3657_5_source_and_linter();
+    case2_reject_arms_pending_ub();
+    case5_source_and_linter();
 
     std::println("\n=== Issue #4930: warm define-root hit uses the parent link ===");
-    ac4930_1_warm_hit_uses_parent_link();
+    case1_warm_hit_uses_parent_link();
 
     std::println("\n=== Final: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
@@ -458,7 +458,7 @@ int main() {
 // only when new-edge set is empty / cannot be attributed (#3097
 // semantics). Soft/Off + single-fiber + clean (armed==0): zero extra
 // (need_lock + defer_lock pattern preserved, AC2).
-static void ac3168_1_production_rearm_new_edge_only() {
+static void case1_production_rearm_new_edge_only() {
     std::println("\n--- #3168 AC1: Production — concurrent re-arm → new-edge-only attribution ---");
     auto ixx = aura_test::service_module_source();
     auto obs = read_file("src/compiler/observability_metrics.h");
@@ -470,10 +470,11 @@ static void ac3168_1_production_rearm_new_edge_only() {
           "3168 AC1: attribution block cites #3168");
     CHECK(ixx.find("initial_deferred_edges_size") != std::string::npos,
           "3168 AC1: initial_deferred_edges_size snapshotted");
-    const auto attr4411 = ixx.find("Issue #3168: prefer new-edge-only mark over full fallback");
-    CHECK(attr4411 != std::string::npos, "4411: attribution block present");
-    if (attr4411 != std::string::npos) {
-        const auto mark_win = ixx.substr(attr4411, 2800);
+    const auto new_edge_mark_cite =
+        ixx.find("Issue #3168: prefer new-edge-only mark over full fallback");
+    CHECK(new_edge_mark_cite != std::string::npos, "4411: attribution block present");
+    if (new_edge_mark_cite != std::string::npos) {
+        const auto mark_win = ixx.substr(new_edge_mark_cite, 2800);
         CHECK(mark_win.find("Issue #4411") != std::string::npos, "4411: cite");
         CHECK(mark_win.find("it->second.mark_blocks_dirty(fi, ids)") != std::string::npos,
               "4411: one mark_blocks_dirty span per function");
@@ -511,7 +512,7 @@ static void ac3168_1_production_rearm_new_edge_only() {
     }
 }
 
-static void ac3168_2_soft_zero_extra() {
+static void case2_soft_zero_extra() {
     std::println("\n--- #3168 AC2: Soft / Off + single-fiber + clean (armed==0) → zero extra ---");
     auto ixx = aura_test::service_module_source();
     // The need_lock + defer_lock pattern (preserved from #3135) must still gate
@@ -534,7 +535,7 @@ static void ac3168_2_soft_zero_extra() {
     }
 }
 
-static void ac3168_3_partial_peel_preserved() {
+static void case3_partial_peel_preserved() {
     std::println("\n--- #3168 AC3: Attribution success → partial peel preserved (want_partial "
                  "stays true) ---");
     auto ixx = aura_test::service_module_source();
@@ -565,7 +566,7 @@ static void ac3168_3_partial_peel_preserved() {
           "3168 AC3: build.py wires #3168 linter (or sibling)");
 }
 
-static void ac3168_4_existing_preserved() {
+static void case4_existing_preserved() {
     std::println("\n--- #3168 AC4: #3067 / #3097 / #3135 paths preserved ---");
     auto ixx = aura_test::service_module_source();
     // #3067: drain at entry.
@@ -586,7 +587,7 @@ static void ac3168_4_existing_preserved() {
           "3168 AC4: #3161 graph_grew_mid_loop observation preserved");
 }
 
-static void ac3168_5_source_and_linter() {
+static void existing_preserved_case5_source_and_linter() {
     std::println("\n--- #3168 AC8: source-cite linter + build.py wiring ---");
     auto build = read_file("build.py");
     auto lint = read_file("scripts/coverage/modules/cascade_rearm_new_edge_only.py");
@@ -610,7 +611,7 @@ static void ac3168_5_source_and_linter() {
 // (record_block_dependency now takes the lock too — #3135 parity) +
 // gen0 snapshot + pre-peel fail-closed re-check (gen move + cone hit →
 // force full, distinguisher partial_forced_full_by_impact_total).
-static void ac3283_1_source_shape() {
+static void case1_source_shape() {
     std::println("\n--- #3283 AC1: generation counter + both emplace sites lock-parity ---");
     auto ixx = aura_test::service_module_source();
     CHECK(ixx.find("Issue #3283") != std::string::npos, "3283 AC1: service.ixx cites #3283");
@@ -629,7 +630,7 @@ static void ac3283_1_source_shape() {
                 "3283 AC1: record_block_dependency gen bump");
 }
 
-static void ac3283_2_gen_recheck_fail_closed() {
+static void case2_gen_recheck_fail_closed() {
     std::println("\n--- #3283 AC2: gen0 snapshot + pre-peel fail-closed re-check ---");
     auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("std::size_t relower_dirty_defines_from_workspace()");
@@ -645,7 +646,7 @@ static void ac3283_2_gen_recheck_fail_closed() {
                 "3283 AC2: force-full distinguisher (AC1(b) take-full)");
 }
 
-static void ac3283_3_concurrent_rearm_soak() {
+static void case3_concurrent_rearm_soak() {
     std::println("\n--- #3283 AC3: concurrent re-arm during relower → no silent stale ---");
     CompilerService cs;
     CHECK(
@@ -678,7 +679,7 @@ static void ac3283_3_concurrent_rearm_soak() {
           "3283 AC3: forced-full distinguisher non-decreasing (fail-closed)");
 }
 
-static void ac3283_4_linter_wiring() {
+static void case4_linter_wiring() {
     std::println("\n--- #3283 AC4: linter + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/deferred_rearm_lag.py");
@@ -696,7 +697,7 @@ static void ac3283_4_linter_wiring() {
 // Mid-loop graph_grew_mid_loop / #3168 / #3257 / #3283 were built around
 // the deferred queue; a pure non-stale mirror growth after those re-checks
 // can complete a partial peel with a lagging caller dirty mask.
-static void ac3348_1_last_look_source() {
+static void case1_last_look_source() {
     std::println("\n--- #3348 AC1: last-look mirror counters before partial ---");
     auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("std::size_t relower_dirty_defines_from_workspace()");
@@ -717,7 +718,7 @@ static void ac3348_1_last_look_source() {
     CHECK(rel.find("g_3348_") == std::string::npos, "3348 AC1: no g_3348_*");
 }
 
-static void ac3348_2_soft_quiet() {
+static void case2_soft_quiet() {
     std::println("\n--- #3348 AC2: Soft + counters flat → acquire only ---");
     auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("Issue #3348: last-look NodeId / block-dep mirror growth");
@@ -731,7 +732,7 @@ static void ac3348_2_soft_quiet() {
           "3348 AC2: need_lock Soft-skip of cascade lock preserved");
 }
 
-static void ac3348_3_concurrent_nonstale_soak() {
+static void case3_concurrent_nonstale_soak() {
     std::println("\n--- #3348 AC3: concurrent non-stale record during peel ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define B (lambda () 1))\n(define A (lambda () (B)))\n(define C "
@@ -774,14 +775,14 @@ static void ac3348_3_concurrent_nonstale_soak() {
           "3348 AC3: forced-full distinguisher non-decreasing (fail-closed)");
 }
 
-static void ac3348_4_linter_no_invent() {
+static void case4_linter_no_invent() {
     std::println("\n--- #3348 AC4: linter + no invent / no new query keys ---");
     const auto t = read_file("tests/compiler/test_cascade_decision_residual_atomic.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/nonstale_mirror_growth_force_full.py");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(t.find("ac3348_1_last_look_source") != std::string::npos, "3348 AC4: AC1");
-    CHECK(t.find("ac3348_3_concurrent_nonstale_soak") != std::string::npos, "3348 AC4: soak");
+    CHECK(t.find("case1_last_look_source") != std::string::npos, "3348 AC4: AC1");
+    CHECK(t.find("case3_concurrent_nonstale_soak") != std::string::npos, "3348 AC4: soak");
     CHECK(!lint.empty() && lint.find("Issue #3348") != std::string::npos, "3348 AC4: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3348 AC4: build.py");
     CHECK(q.find("schema-3348") == std::string::npos, "3348 AC4: no schema-3348");
@@ -799,7 +800,7 @@ static void ac3348_4_linter_no_invent() {
 // old f encoding. Fix: peer endpoints enter dirty_names (index-based walk)
 // with mark_caller_body_dirty, and want_partial is reconsulted from the
 // post-mark dirty_n + impact_ub (#3310 prod gate; monotone partial→full).
-static void ac3611_1_peer_enters_peel_set() {
+static void case1_peer_enters_peel_set() {
     std::println("\n--- #3611 AC1: attributed new edge pulls peer into peel set ---");
     const auto ixx = aura_test::service_module_source();
     CHECK(ixx.find("Issue #3611: index-based walk") != std::string::npos,
@@ -834,7 +835,7 @@ static void ac3611_1_peer_enters_peel_set() {
     }
 }
 
-static void ac3611_2_reconsult_after_attribution() {
+static void case2_reconsult_after_attribution() {
     std::println("\n--- #3611 AC2: want_partial reconsulted after peer marks ---");
     const auto ixx = aura_test::service_module_source();
     auto pos = ixx.find("Issue #3611: attribution used to keep the stale");
@@ -854,7 +855,7 @@ static void ac3611_2_reconsult_after_attribution() {
           "3611 AC2: attribution distinguisher retained (no new counter)");
 }
 
-static void ac3611_3_soft_clean_zero_extra() {
+static void case3_soft_clean_zero_extra() {
     std::println("\n--- #3611 AC3: Soft / Off + clean (armed==0) → zero extra ---");
     const auto ixx = aura_test::service_module_source();
     // The #3611 peer + reconsult block must sit inside the
@@ -878,7 +879,7 @@ static void ac3611_3_soft_clean_zero_extra() {
     CHECK(obs.find("3611") == std::string::npos, "3611 AC3: no new metrics field");
 }
 
-static void ac3611_4_peer_soak_lookup_stays_hot() {
+static void case4_peer_soak_lookup_stays_hot() {
     std::println("\n--- #3611 AC4: peer (g, f) armed mid-peel of f — g never stale ---");
     CompilerService cs;
     CHECK(
@@ -924,12 +925,12 @@ static void ac3611_4_peer_soak_lookup_stays_hot() {
           "3611 AC4: new-edge-only distinguisher non-decreasing");
 }
 
-static void ac3611_5_source_and_linter() {
+static void peer_enters_peel_case5_source_and_linter() {
     std::println("\n--- #3611 AC5: linter + build.py wiring + no invent ---");
     const auto t = read_file("tests/compiler/test_cascade_decision_residual_atomic.cpp");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3611_1_peer_enters_peel_set") != std::string::npos, "3611 AC5: AC1");
-    CHECK(t.find("ac3611_4_peer_soak_lookup_stays_hot") != std::string::npos, "3611 AC5: soak");
+    CHECK(t.find("case1_peer_enters_peel_set") != std::string::npos, "3611 AC5: AC1");
+    CHECK(t.find("case4_peer_soak_lookup_stays_hot") != std::string::npos, "3611 AC5: soak");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3611 AC5: build.py wires linter");
     const int rc = std::system(
         "python3 scripts/coverage_cascade_rearm_reconsult.py --self-test > /dev/null 2>&1");
@@ -940,7 +941,7 @@ static void ac3611_5_source_and_linter() {
           "3611 AC5: no docs/design");
 }
 
-static void ac3657_2_reject_arms_pending_ub() {
+static void case2_reject_arms_pending_ub() {
     std::println("\n--- #3657 AC2: lockless reject arms pending UB ---");
     const auto ixx = aura_test::service_module_source();
     auto rd_pos =
@@ -971,13 +972,13 @@ static void ac3657_2_reject_arms_pending_ub() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3657_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3657 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_cascade_decision_residual_atomic.cpp");
     const auto hy = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3657_2_reject_arms_pending_ub") != std::string::npos, "3657 AC5: AC2 here");
-    CHECK(hy.find("ac3657_1_unslotted_production_inconsistent") != std::string::npos,
+    CHECK(t.find("case2_reject_arms_pending_ub") != std::string::npos, "3657 AC5: AC2 here");
+    CHECK(hy.find("case1_unslotted_production_inconsistent") != std::string::npos,
           "3657 AC5: hybrid AC1");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3657 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3657.cpp").empty(), "3657 AC5: no invent");

@@ -167,7 +167,7 @@ static void ac4_grant_reduced_limits() {
     // Issue #3594: the Strict-mode check key must join the grant's bound
     // mid — establish a deterministic live Mutation epoch and bind the
     // grants to it (epoch=0 / caller_mid=0 is a provenance-fence deny by
-    // design; see test_effect_epoch_mutation_unify ac3594_mse_epoch0_fenced).
+    // design; see test_effect_epoch_mutation_unify mse_epoch0_fenced).
     aura::core::reset_mutation_epoch_for_test();
     aura::core::bump_mutation_epoch();
     const auto live_mid = aura::core::current_mutation_epoch();

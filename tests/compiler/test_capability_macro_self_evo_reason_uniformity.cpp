@@ -267,8 +267,8 @@ int run_test_capability_macro_self_evo_reason_uniformity() {
         using aura::core::capability::Effect;
         using aura::core::capability::g_capability_registry;
         using aura::core::capability::reset_capability_effects_for_test;
-        using NameMap3304 = std::unordered_map<std::string, std::string,
-                                               aura::core::TransparentStringHash, std::equal_to<>>;
+        using NameMap = std::unordered_map<std::string, std::string,
+                                           aura::core::TransparentStringHash, std::equal_to<>>;
 
         // Deny arm: Strict, no MacroSelfEvo → NULL + "capability-deny" (7).
         reset_capability_effects_for_test();
@@ -282,7 +282,7 @@ int run_test_capability_macro_self_evo_reason_uniformity() {
             CHECK(pr.success && pr.root != NULL_NODE, "AC9: parse body (deny arm)");
             FlatAST target(alloc);
             StringPool tp(alloc);
-            NameMap3304 name_map;
+            NameMap name_map;
             g_macro_hygiene_last_limit_reason.store(0, std::memory_order_relaxed);
             auto cloned = clone_macro_body(target, tp, src, sp, pr.root, /*subst=*/nullptr,
                                            &name_map, aura::ast::SyntaxMarker::MacroIntroduced);
@@ -310,7 +310,7 @@ int run_test_capability_macro_self_evo_reason_uniformity() {
             CHECK(pr.success && pr.root != NULL_NODE, "AC9: parse body (allow arm)");
             FlatAST target(alloc);
             StringPool tp(alloc);
-            NameMap3304 name_map;
+            NameMap name_map;
             auto cloned = clone_macro_body(target, tp, src, sp, pr.root, /*subst=*/nullptr,
                                            &name_map, aura::ast::SyntaxMarker::MacroIntroduced);
             CHECK(cloned != NULL_NODE, "AC9: with MacroSelfEvo → clone succeeds");

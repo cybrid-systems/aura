@@ -37,7 +37,7 @@ def ac1_hard_only_clamp():
 
 def ac2_test_wired():
     text = TEST.read_text()
-    ok = "3875 AC1" in text and "3875 AC2" in text and "ac3875_revoke_epoch_hard_only_invent" in text
+    ok = "3875 AC1" in text and "3875 AC2" in text and "revoke_epoch_hard_only_invent" in text
     print("AC(test-wired): " + ("PASS" if ok else "FAIL"))
     return ok
 

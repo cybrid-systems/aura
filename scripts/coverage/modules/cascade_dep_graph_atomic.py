@@ -58,28 +58,28 @@ def main() -> int:
     gpos = dirty.find("inline const DepGraph* pipeline_dep_graph()")
     gwin = dirty[gpos : gpos + 250] if gpos >= 0 else ""
     must("g_pipeline_dep_graph.load(std::memory_order_acquire)", "AC1 get acquire", gwin)
-    must("ac3264_1_atomic_graph_pointer", "AC1 test", skip)
+    must("case1_atomic_graph_pointer", "AC1 test", skip)
 
     fpos = dirty.find("inline std::size_t flush_pipeline_cascade_roots()")
     fwin = dirty[fpos : fpos + 1800] if fpos >= 0 else ""
     must("std::mutex g_pipeline_cascade_mtx", "AC2 mutex", dirty)
     must("std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx)", "AC2 flush lock", fwin)
     must("g_pipeline_dep_graph.load(std::memory_order_acquire)", "AC2 flush acquire", fwin)
-    must("ac3264_2_flush_mutex", "AC2 test", skip)
+    must("case2_flush_mutex", "AC2 test", skip)
 
     must("cascade_roots_dropped_no_dep_graph_total", "AC3 counter", fwin)
     if "t_pipeline_cascade_roots.clear()" in fwin and "cascade_roots_dropped_no_dep_graph_total" not in fwin:
         fails.append("AC3: still silent-clear without dropped counter")
     must("cascade-roots-dropped-no-dep-graph-total", "AC3 query key", obs)
-    must("ac3264_3_dropped_counter", "AC3 test", skip)
+    must("case3_dropped_counter", "AC3 test", skip)
 
     # Issue #4716: the cascade roots are fiber-local, so the site reads the
     # accessor form rather than a bare thread_local name.
     must("t_pipeline_cascade_roots().empty()", "AC4 empty", fwin)
     must("zero extra", "AC4 comment", fwin)
-    must("ac3264_4_quiet_empty_zero_extra", "AC4 test", skip)
+    must("case4_quiet_empty_zero_extra", "AC4 test", skip)
 
-    must("ac3264_5_source_and_linter", "AC5 test", skip)
+    must("case5_source_and_linter", "AC5 test", skip)
     must("run_source_i", "AC5 cascade family", cascade)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

@@ -115,14 +115,14 @@ def main() -> int:
         must("reject_structural_macro_hygiene", f"AC1 {prim}", win)
         must(needle, f"AC1 {prim} name", win)
     must("3027 AC1", "AC1 test", test)
-    must("ac3027_1_default_reject_all_prims", "AC1 test fn", test)
+    must("case1_default_reject_all_prims", "AC1 test fn", test)
 
     # AC2 allow + restamp
     must("parse_allow_macro_opt_out", "AC2 set-body", _prim_win(mut, "mutate:set-body", 14000))
     must("propagate_macro_introduced_marker", "AC2 set-body restamp", _prim_win(mut, "mutate:set-body", 14000))
     must("propagate_macro_introduced_marker", "AC2 wrap restamp", _prim_win(mut, "mutate:wrap", 12000))
     must("3027 AC2", "AC2 test", test)
-    must("ac3027_2_allow_macro_permits", "AC2 test fn", test)
+    must("allow_macro_permits_case2_allow_macro_permits", "AC2 test fn", test)
 
     # AC3 extract stamp only after allow
     ex = _prim_win(mut, "mutate:extract-function", 12000)
@@ -137,7 +137,7 @@ def main() -> int:
         if "stamp_macro" not in before and "if (stamp_macro)" not in before:
             fails.append("AC3: extract still stamps define unconditionally")
     must("3027 AC3", "AC3 test", test)
-    must("ac3027_3_extract_no_stamp_without_allow", "AC3 test fn", test)
+    must("case3_extract_no_stamp_without_allow", "AC3 test fn", test)
 
     # AC4 Soft + lockless + no new query
     must("3027 AC4", "AC4 test", test)
@@ -154,7 +154,7 @@ def main() -> int:
     # AC5 wiring
     must("check_domain_compiler", "AC5 build", wired_text)
     must("check_domain_compiler.py", "AC5 build cmd", wired_text)
-    must("ac3027_5_source_and_linter", "AC5 test fn", test)
+    must("allow_macro_permits_case5_source_and_linter", "AC5 test fn", test)
     cite = mut.find("Issue #3027")
     if cite >= 0 and "AgentRegistry" in mut[cite : cite + 2500]:
         fails.append("AC5: must not introduce AgentRegistry")

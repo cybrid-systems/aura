@@ -238,8 +238,8 @@ def main() -> int:
 
     # AC5
     must("check_domain_compiler", "AC5 wiring", wired_text)
-    must("ac3344_1_discovers_mutate_entries", "AC5 test AC1", test)
-    must("ac3344_5_source_and_linter", "AC5 test AC5", test)
+    must("case1_discovers_mutate_entries", "AC5 test AC1", test)
+    must("missing_gate_fails_case5_source_and_linter", "AC5 test AC5", test)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

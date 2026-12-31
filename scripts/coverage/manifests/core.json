@@ -3245,8 +3245,8 @@
           "ac": "AC5",
           "path": "tests/compiler/test_linear_cross_closure.cpp",
           "contains": [
-            "ac2675_audit_ir_agree",
-            "ac2675_production_defaults_strict"
+            "audit_ir_agree",
+            "production_defaults_strict"
           ]
         },
         {
@@ -3872,11 +3872,11 @@
           "ac": "AC6",
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
-            "ac3037_1_production_torn_after_lazy_align",
-            "ac3037_2_soft_observe_only",
-            "ac3037_3_under_budget_zero_regression",
-            "ac3037_4_schema",
-            "ac3037_5_linter_and_suites"
+            "case1_production_torn_after_lazy_align",
+            "under_budget_zero_case2_soft_observe_only",
+            "case3_under_budget_zero_regression",
+            "case4_schema",
+            "case5_linter_and_suites"
           ]
         },
         {
@@ -4185,7 +4185,7 @@
           "ac": "AC1",
           "path": "tests/compiler/test_arena_moving_densify_health.cpp",
           "contains": [
-            "ac3123_1_production_auto_arm_soft_never"
+            "case1_production_auto_arm_soft_never"
           ]
         },
         {
@@ -4227,10 +4227,10 @@
           "ac": "AC2",
           "path": "tests/compiler/test_arena_moving_densify_health.cpp",
           "contains": [
-            "ac3123_2_untracked_fail_closed_sticky",
-            "ac3123_3_sticky_clears_only_on_healthy",
-            "ac3123_4_soft_force_unchanged",
-            "ac3123_5_agent_surface_and_linter"
+            "case2_untracked_fail_closed_sticky",
+            "case3_sticky_clears_only_on_healthy",
+            "case4_soft_force_unchanged",
+            "case5_agent_surface_and_linter"
           ]
         },
         {
@@ -4504,10 +4504,10 @@
           "ac": "AC5-3141-test",
           "path": "tests/compiler/test_capability_high_risk_promote.cpp",
           "contains": [
-            "ac3141_1_production_wildcard_only_deny",
-            "ac3141_2_explicit_tenant_admin_path_unchanged",
-            "ac3141_3_soft_off_zero_cost",
-            "ac3141_4_additive_counter_only"
+            "case1_production_wildcard_only_deny",
+            "case2_explicit_tenant_admin_path_unchanged",
+            "case3_soft_off_zero_cost",
+            "case4_additive_counter_only"
           ]
         },
         {
@@ -5617,9 +5617,9 @@
           "ac": "AC2-test",
           "path": "tests/compiler/test_audit_mutation_id_unify.cpp",
           "contains": [
-            "ac3844_1_hard_epoch0_stays_zero",
-            "ac3844_2_soft_observe_stamp_documented",
-            "ac3844_3_source_cite_wiring_no_invent",
+            "case1_hard_epoch0_stays_zero",
+            "case2_soft_observe_stamp_documented",
+            "case3_source_cite_wiring_no_invent",
             "3844 AC2: Soft stamp invents observe 1"
           ]
         },

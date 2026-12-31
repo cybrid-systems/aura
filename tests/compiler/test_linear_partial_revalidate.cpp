@@ -176,7 +176,7 @@ static void ac5_zero_cost_and_schema() {
 // cross-function / closure-captured linear flows when the dirty set omits
 // callee locals. Production/Full forces validate_ownership_full when the
 // escape gate or densify-pending is present; Soft observes only.
-static void ac3295_1_production_escape_forces_full() {
+static void case1_production_escape_forces_full() {
     std::println("\n--- #3295 AC1: Production + escape → force full validate ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -195,7 +195,7 @@ static void ac3295_1_production_escape_forces_full() {
     // Escape gate active under Production → force full walk.
     set_escape_move_elision_gate(true, {"x"});
     CHECK(linear_force_full_validate_needed(),
-          "ac3295_1_production_escape_forces_full: force full under escape");
+          "case1_production_escape_forces_full: force full under escape");
     CHECK(linear_force_full_validate_total_v_read() == 1, "3295 AC1: total bump");
     clear_escape_move_elision_gate();
     // Densify-pending also forces.
@@ -220,7 +220,7 @@ static void ac3295_1_production_escape_forces_full() {
     clear_escape_move_elision_gate();
 }
 
-static void ac3295_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #3295 AC2: Soft observe-only; quiet zero extra ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -230,7 +230,7 @@ static void ac3295_2_soft_observe_only() {
     apply_dev_audit_defaults();
     // Soft + escape → observe bump only, no force.
     set_escape_move_elision_gate(true, {"y"});
-    CHECK(!linear_force_full_validate_needed(), "ac3295_2_soft_observe_only: Soft no force");
+    CHECK(!linear_force_full_validate_needed(), "case2_soft_observe_only: Soft no force");
     CHECK(linear_force_full_validate_total_v_read() == 0, "3295 AC2: no total bump");
     CHECK(linear_force_full_validate_observe_total_v_read() == 1, "3295 AC2: observe bump");
     clear_escape_move_elision_gate();
@@ -241,7 +241,7 @@ static void ac3295_2_soft_observe_only() {
     reset_linear_force_full_validate_for_test();
 }
 
-static void ac3295_3_lineage() {
+static void case3_lineage() {
     std::println("\n--- #3295 AC3: lineage #2460/#3006/#2964 ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
@@ -253,7 +253,7 @@ static void ac3295_3_lineage() {
           "3295 AC3: escape gate retained");
 }
 
-static void ac3295_4_source_linter() {
+static void case4_source_linter() {
     std::println("\n--- #3295 AC4: source-cite + linter + no invent ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
@@ -281,10 +281,10 @@ int run_test_linear_partial_revalidate() {
     ac4_escape_retained();
     ac5_zero_cost_and_schema();
     std::println("\n=== Issue #3295: dirty-only re-sim forces full walk under Production ===");
-    ac3295_1_production_escape_forces_full();
-    ac3295_2_soft_observe_only();
-    ac3295_3_lineage();
-    ac3295_4_source_linter();
+    case1_production_escape_forces_full();
+    case2_soft_observe_only();
+    case3_lineage();
+    case4_source_linter();
     std::println("\n=== #2460+#3295 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

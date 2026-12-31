@@ -80,7 +80,7 @@ def main() -> int:
     must_absent("schema-3618", "AC4 no new query key", svc)
 
     # AC5 — test extension, no invent, no docs.
-    must("ac3618_persist_attribution_forces_full", "AC5 gc-defer/dirty-cone test", test)
+    must("persist_attribution_forces_full", "AC5 gc-defer/dirty-cone test", test)
     must("3618 AC1: empty-map conjunct dropped", "AC5 test asserts retarget", test)
     if (ROOT / "tests" / "compiler" / "test_issue_3618.cpp").is_file():
         fails.append("AC5: tests/compiler/test_issue_3618.cpp present (forbidden)")

@@ -57,7 +57,7 @@ def main() -> int:
     must("kRealQuietLiveTcTypedEntryIssue = 3610", "AC1 stamp", tma)
     must("ir_typed_entry_real_quiet_allows", "AC1 helper", tma)
     must("g_tls_audit_commit_readiness_evaluator == nullptr", "AC1 no-TLS allow", tma)
-    must("ac3610_real_quiet_live_tc_face_split", "AC1 test fn", test)
+    must("real_quiet_live_tc_face_split", "AC1 test fn", test)
     must("3610 AC1: live commit TC + pending face refuses real Quiet depth==0", "AC1 test check", test)
 
     # AC2

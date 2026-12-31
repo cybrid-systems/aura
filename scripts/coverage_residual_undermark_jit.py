@@ -149,12 +149,12 @@ def main() -> int:
 
     # ── AC5: runtime ACs + no invent + build/allowlist wiring ──
     for row in (
-        "ac4172_1_production_hard_reject",
-        "ac4172_2_full_peel_reelides_identity",
-        "ac4172_3_soft_disarmed",
-        "ac4172_4_annotated_leftover_keeps",
-        "ac4172_5_partial_counts_without_reelide",
-        "ac4172_6_schema_and_source",
+        "case1_production_hard_reject",
+        "case2_full_peel_reelides_identity",
+        "case3_soft_disarmed",
+        "case4_annotated_leftover_keeps",
+        "case5_partial_counts_without_reelide",
+        "case6_schema_and_source",
         "verify_residual_undermark_post_peel",
     ):
         if row not in tst:

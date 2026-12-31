@@ -200,7 +200,7 @@ static std::int64_t fidelity_href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static void ac2898_1_production_required_miss_rejects() {
+static void case1_production_required_miss_rejects() {
     std::println("\n--- #2898 AC1: production + unbound required TypeId → reject ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -228,7 +228,7 @@ static void ac2898_1_production_required_miss_rejects() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac2898_2_empty_required_zero_cost() {
+static void case2_empty_required_zero_cost() {
     std::println("\n--- #2898 AC2: empty required set → no extra work ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -254,7 +254,7 @@ static void ac2898_2_empty_required_zero_cost() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac2898_3_soft_observe_only() {
+static void case3_soft_observe_only() {
     std::println("\n--- #2898 AC3: Soft + required miss → observe, not hard fail ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -274,7 +274,7 @@ static void ac2898_3_soft_observe_only() {
           "2898 AC3: fail_total unchanged under Soft (not hard)");
 }
 
-static void ac2898_4_additive_query() {
+static void case4_additive_query() {
     std::println("\n--- #2898 AC4: additive query keys + prior surfaces ---");
     CompilerService cs;
     CHECK(fidelity_href(cs, "schema-required-type-compat") == 2898,
@@ -305,7 +305,7 @@ static void ac2898_4_additive_query() {
           "2898 AC4: issue constant");
 }
 
-static void ac2898_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #2898 AC5: source-cite + no docs/design ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -330,11 +330,11 @@ static void ac2898_5_source_cite() {
           "2898 AC5: query fail key");
     CHECK(om.find("composite_required_type_fail_total") != std::string::npos,
           "2898 AC5: metrics dual-write");
-    CHECK(t.find("ac2898_1_production_required_miss_rejects") != std::string::npos,
+    CHECK(t.find("case1_production_required_miss_rejects") != std::string::npos,
           "2898 AC5: AC1 test");
-    CHECK(t.find("ac2898_2_empty_required_zero_cost") != std::string::npos, "2898 AC5: AC2 test");
-    CHECK(t.find("ac2898_3_soft_observe_only") != std::string::npos, "2898 AC5: AC3 test");
-    CHECK(t.find("ac2898_4_additive_query") != std::string::npos, "2898 AC5: AC4 test");
+    CHECK(t.find("case2_empty_required_zero_cost") != std::string::npos, "2898 AC5: AC2 test");
+    CHECK(t.find("case3_soft_observe_only") != std::string::npos, "2898 AC5: AC3 test");
+    CHECK(t.find("case4_additive_query") != std::string::npos, "2898 AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2898") != std::string::npos, "2898 AC5: linter present");
     CHECK(build.find("check_composite_required_type_2898") != std::string::npos,
           "2898 AC5: build.py gate");
@@ -349,7 +349,7 @@ static void ac2898_5_source_cite() {
 
 // ── Issue #2983: production default required TypeId set ──
 
-static void ac2983_1_prod_empty_span_autofill_rejects() {
+static void case1_prod_empty_span_autofill_rejects() {
     std::println("\n--- #2983 AC1: production + empty span + touched → auto-fill + check ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -381,7 +381,7 @@ static void ac2983_1_prod_empty_span_autofill_rejects() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac2983_2_soft_empty_zero_cost() {
+static void case2_soft_empty_zero_cost() {
     std::println("\n--- #2983 AC2: Soft + empty span + touched → no auto-fill ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -407,7 +407,7 @@ static void ac2983_2_soft_empty_zero_cost() {
     CHECK(cr.required_type_ok, "2983 AC2: required_type_ok true (no fill)");
 }
 
-static void ac2983_3_explicit_span_unchanged() {
+static void case3_explicit_span_unchanged() {
     std::println("\n--- #2983 AC3: explicit required span unchanged (#2898) ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -429,7 +429,7 @@ static void ac2983_3_explicit_span_unchanged() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac2983_4_cap_sixteen() {
+static void case4_cap_sixteen() {
     std::println("\n--- #2983 AC4: auto-fill cap ≤16 ---");
     reset_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -455,7 +455,7 @@ static void ac2983_4_cap_sixteen() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac2983_5_additive_query() {
+static void case5_additive_query() {
     std::println("\n--- #2983 AC5: additive query keys; #2898/#2610/#2851 preserved ---");
     CompilerService cs;
     CHECK(fidelity_href(cs, "schema-composite-required-type-auto-fill-cap-compat") == 2983,
@@ -482,7 +482,7 @@ static void ac2983_5_additive_query() {
           "2983 AC5: issue constant");
 }
 
-static void ac2983_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2983 AC6: source-cite + linter + no docs/design ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto tc = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -496,7 +496,7 @@ static void ac2983_6_source_and_linter() {
           "2983 AC6: derive then set");
     CHECK(tc.find("stage_composite_touched_unbound_for_test") != std::string::npos,
           "2983 AC6: stage helper");
-    CHECK(t.find("ac2983_1_prod_empty_span_autofill_rejects") != std::string::npos,
+    CHECK(t.find("case1_prod_empty_span_autofill_rejects") != std::string::npos,
           "2983 AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("2983") != std::string::npos, "2983 AC6: linter present");
     CHECK(build.find("check_composite_required_type_default_2983") != std::string::npos,
@@ -518,18 +518,18 @@ int run_test_composite_txn_commit() {
     ac5_location();
     ac6_source();
     std::println("\n=== Issue #2898: required TypeId invariant set ===");
-    ac2898_1_production_required_miss_rejects();
-    ac2898_2_empty_required_zero_cost();
-    ac2898_3_soft_observe_only();
-    ac2898_4_additive_query();
-    ac2898_5_source_cite();
+    case1_production_required_miss_rejects();
+    case2_empty_required_zero_cost();
+    case3_soft_observe_only();
+    case4_additive_query();
+    case5_source_cite();
     std::println("\n=== Issue #2983: production default required TypeId set ===");
-    ac2983_1_prod_empty_span_autofill_rejects();
-    ac2983_2_soft_empty_zero_cost();
-    ac2983_3_explicit_span_unchanged();
-    ac2983_4_cap_sixteen();
-    ac2983_5_additive_query();
-    ac2983_6_source_and_linter();
+    case1_prod_empty_span_autofill_rejects();
+    case2_soft_empty_zero_cost();
+    case3_explicit_span_unchanged();
+    case4_cap_sixteen();
+    case5_additive_query();
+    case6_source_and_linter();
     std::println("\n=== #2105 + #2898 + #2983 Results: {} passed, {} failed ===", g_passed,
                  g_failed);
     return g_failed ? 1 : 0;

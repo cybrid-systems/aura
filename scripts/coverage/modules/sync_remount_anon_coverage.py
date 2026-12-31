@@ -291,15 +291,15 @@ def main() -> int:
     # AC6: test + build.py
     test_text = TEST.read_text(encoding="utf-8", errors="replace") if TEST.exists() else ""
     for ac_fn in (
-        "ac2637_anon_sync_off_default",
-        "ac2637_schema_and_source_cite",
+        "anon_sync_off_default",
+        "schema_and_source_cite",
     ):
         if ac_fn not in test_text:
             failures.append(f"AC6: test_anonymous_residual_stable_id_policy.cpp missing {ac_fn}")
     if "main()" in test_text:
         for ac_fn in (
-            "ac2637_anon_sync_off_default",
-            "ac2637_schema_and_source_cite",
+            "anon_sync_off_default",
+            "schema_and_source_cite",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: main() does not call {ac_fn}()")

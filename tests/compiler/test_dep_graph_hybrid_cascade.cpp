@@ -174,7 +174,7 @@ static void ac_source_wiring() {
 
 // ── Issue #2187 extensions ──────────────────────────────────────────
 
-static void ac2187_block_edge_after_record() {
+static void block_edge_after_record() {
     std::println("\n--- #2187 AC1: block edge after define+call / record ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define B (lambda () 1))\n(define A (lambda () (+ (B) 2)))\")")
@@ -202,7 +202,7 @@ static void ac2187_block_edge_after_record() {
           "dirty_propagation cites #2187");
 }
 
-static void ac2187_mutate_callee_call_site_block() {
+static void mutate_callee_call_site_block() {
     std::println("\n--- #2187 AC2/AC5: mutate callee → call-site block dirty ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define B (lambda () 1))\n"
@@ -235,7 +235,7 @@ static void ac2187_mutate_callee_call_site_block() {
           "nested free-var authority retained (#2187 AC3)");
 }
 
-static void ac2187_metrics_schema() {
+static void metrics_schema() {
     std::println("\n--- #2187 AC4: schema-dep-graph-block-mirror-wired-compat + block metrics ---");
     CompilerService cs;
     cs.public_record_block_dependency("X", "Y", 0, 0);
@@ -252,7 +252,7 @@ static void ac2187_metrics_schema() {
           "schema-dep-graph-hybrid-cascade-wired-compat retained");
 }
 
-static void ac2187_lock_order_and_source() {
+static void lock_order_and_source() {
     std::println("\n--- #2187 AC5: lock order + source wiring ---");
     auto svc = aura_test::service_module_source();
     auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -279,7 +279,7 @@ static void ac2187_lock_order_and_source() {
 // AC (Issue #2247): dual dep_graph write-parity gate + hybrid cascade
 // consistency (string ↔ NodeId). Source-cite the parity primitives +
 // strict toggle + 2 new metrics + 2 query keys + schema-dual-dep-graph-parity-wired-compat.
-void ac2247_dual_dep_graph_parity_gate() {
+void dual_dep_graph_parity_gate() {
     std::println("\n--- AC #2247: dual dep_graph parity gate ---");
     auto pure = read_file("src/compiler/dirty_propagation.ixx");
     auto met = read_file("src/compiler/observability_metrics.h");
@@ -346,7 +346,7 @@ void ac2247_dual_dep_graph_parity_gate() {
 }
 
 // Issue #3067: stale-reject must schedule deferred hybrid cascade.
-static void ac3067_1_fork_restored_after_drain() {
+static void case1_fork_restored_after_drain() {
     std::println("\n--- #3067 AC1: dual-graph fork restored after drain ---");
     CompilerService cs;
     cs.public_record_dependency("A", "B");
@@ -364,7 +364,7 @@ static void ac3067_1_fork_restored_after_drain() {
     CHECK(cs.public_hybrid_deferred_cascade_total() > def0, "3067 AC1: deferred cascade ran");
 }
 
-static void ac3067_2_production_consistent() {
+static void case2_production_consistent() {
     std::println("\n--- #3067 AC2: production drain graphs_consistent ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -382,7 +382,7 @@ static void ac3067_2_production_consistent() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3067_3_clean_path_zero_extra() {
+static void case3_clean_path_zero_extra() {
     std::println("\n--- #3067 AC3: clean single-fiber zero extra cascade ---");
     CompilerService cs;
     const auto def0 = cs.public_hybrid_deferred_cascade_total();
@@ -397,7 +397,7 @@ static void ac3067_3_clean_path_zero_extra() {
     CHECK(cs.public_graphs_consistent(), "3067 AC3: still consistent");
 }
 
-static void ac3067_4_soak_and_linter() {
+static void case4_soak_and_linter() {
     std::println("\n--- #3067 AC4: concurrent record soak + linter ---");
     CompilerService cs;
     cs.public_record_dependency("root", "leaf");
@@ -425,9 +425,9 @@ static void ac3067_4_soak_and_linter() {
     CHECK(svc.find("Issue #3067") != std::string::npos, "3067 AC4: service cite");
     CHECK(svc.find("drain_deferred_hybrid_cascade_") != std::string::npos, "3067 AC4: drain");
     CHECK(dirty.find("Issue #3067") != std::string::npos, "3067 AC4: invalidate drain");
-    CHECK(t.find("ac3067_1_fork_restored_after_drain") != std::string::npos, "3067 AC4: AC1");
-    CHECK(t.find("ac3067_2_production_consistent") != std::string::npos, "3067 AC4: AC2");
-    CHECK(t.find("ac3067_3_clean_path_zero_extra") != std::string::npos, "3067 AC4: AC3");
+    CHECK(t.find("case1_fork_restored_after_drain") != std::string::npos, "3067 AC4: AC1");
+    CHECK(t.find("case2_production_consistent") != std::string::npos, "3067 AC4: AC2");
+    CHECK(t.find("case3_clean_path_zero_extra") != std::string::npos, "3067 AC4: AC3");
     CHECK(!lint.empty() && lint.find("\"issue\": 3067") != std::string::npos, "3067 AC4: linter");
     CHECK(build.find("check_hybrid_deferred_cascade_3067") != std::string::npos,
           "3067 AC4: build.py gate");
@@ -447,7 +447,7 @@ static void ac3067_4_soak_and_linter() {
 // called_by) so a concurrent partial peel that decided on pre-rebuild
 // impact_ub is forced full. Drain path also fails-closed under Strict.
 // Soft/Off: rebuild only, zero extra force (existing #2247 AC2).
-static void ac3165_strict_fail_closed_all_callers() {
+static void strict_fail_closed_all_callers() {
     std::println("\n--- AC #3165: dual parity Strict fail-closed (all callers) ---");
     auto svc = aura_test::service_module_source();
 
@@ -552,7 +552,7 @@ static void ac3165_strict_fail_closed_all_callers() {
 //   AC5: helper cites Issue #3187; both gates cite Issue #3187; no new
 //        metric key (reuses dual_dep_graph_parity_fail_total)
 
-static void ac3187_production_fail_closed_default() {
+static void production_fail_closed_default() {
     std::println("\n--- #3187: dual DepGraph fork — production fail-closed default ---");
 
     // AC1: dual_dep_graph_strict_or_production() helper defined in
@@ -616,7 +616,7 @@ static void ac3187_production_fail_closed_default() {
     // still exists for explicit-Strict tests / non-production paths.
     {
         const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
-        CHECK(t.find("ac3165_strict_fail_closed_all_callers") != std::string::npos,
+        CHECK(t.find("strict_fail_closed_all_callers") != std::string::npos,
               "ac3187 AC4: sibling #3165 AC1 preserved");
         const auto ixx = read_file("src/compiler/dirty_propagation.ixx");
         CHECK(ixx.find("inline bool dual_dep_graph_strict_enabled()") != std::string::npos,
@@ -685,21 +685,21 @@ static void ac3187_production_fail_closed_default() {
 //        dual-topology restore still forces relower
 //   AC6: no test_issue_3255.cpp (#81967); no docs/design/3255-* (#1655)
 
-static void ac3255_enter_soft() {
+static void enter_soft() {
     aura::compiler::dirty::set_dual_dep_graph_strict(0);
     aura::compiler::typed_audit::set_strategy(aura::compiler::typed_audit::AuditStrategy::Off);
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         0, std::memory_order_relaxed);
 }
 
-static void ac3255_1_soft_fork_forces_full() {
+static void case1_soft_fork_forces_full() {
     std::println("\n--- #3255 AC1: Soft fork + mutate cannot silent-partial-peel ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save_prod =
         g_typed_mutation_audit_counters.production_defaults_active.load(std::memory_order_relaxed);
     const auto save_strat = aura::compiler::typed_audit::get_strategy();
     const auto save_strict = aura::compiler::dirty::dual_dep_graph_strict_enabled();
-    ac3255_enter_soft();
+    enter_soft();
     CHECK(!aura::compiler::dirty::dual_dep_graph_strict_or_production(),
           "ac3255 AC1: Soft / Off (strict_or_production false)");
 
@@ -753,7 +753,7 @@ static void ac3255_1_soft_fork_forces_full() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3255_2_production_unchanged() {
+static void case2_production_unchanged() {
     std::println("\n--- #3255 AC2: Production/Strict force-dirty all callers unchanged ---");
     const auto svc = aura_test::service_module_source();
     auto rd_pos = svc.find("void record_dependency(const std::string& caller");
@@ -779,14 +779,14 @@ static void ac3255_2_production_unchanged() {
           "ac3255 AC2: drain all-callers walk preserved");
 }
 
-static void ac3255_3_clean_soft_zero_extra() {
+static void case3_clean_soft_zero_extra() {
     std::println("\n--- #3255 AC3: clean Soft path zero extra exclusive / forced full ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save_prod =
         g_typed_mutation_audit_counters.production_defaults_active.load(std::memory_order_relaxed);
     const auto save_strat = aura::compiler::typed_audit::get_strategy();
     const auto save_strict = aura::compiler::dirty::dual_dep_graph_strict_enabled();
-    ac3255_enter_soft();
+    enter_soft();
 
     CompilerService cs;
     CHECK(
@@ -831,14 +831,14 @@ static void ac3255_3_clean_soft_zero_extra() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3255_4_metrics_soak_and_linter() {
+static void case4_metrics_soak_and_linter() {
     std::println("\n--- #3255 AC4/AC5: distinguisher + concurrent soak + linter ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save_prod =
         g_typed_mutation_audit_counters.production_defaults_active.load(std::memory_order_relaxed);
     const auto save_strat = aura::compiler::typed_audit::get_strategy();
     const auto save_strict = aura::compiler::dirty::dual_dep_graph_strict_enabled();
-    ac3255_enter_soft();
+    enter_soft();
 
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define leaf (lambda () 1))\n(define root (lambda () (leaf)))\")")
@@ -887,7 +887,7 @@ static void ac3255_4_metrics_soak_and_linter() {
     CHECK(obs.find("partial_forced_full_by_impact_total") != std::string::npos,
           "ac3255 AC4: existing distinguisher");
     CHECK(svc.find("Issue #3255") != std::string::npos, "ac3255 AC4: service cite");
-    CHECK(t.find("ac3255_1_soft_fork_forces_full") != std::string::npos, "ac3255 AC6: AC1");
+    CHECK(t.find("case1_soft_fork_forces_full") != std::string::npos, "ac3255 AC6: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3255") != std::string::npos, "ac3255 AC6: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "ac3255 AC6: build.py gate");
     CHECK(read_file("tests/compiler/test_issue_3255.cpp").empty(),
@@ -910,7 +910,7 @@ static void ac3255_4_metrics_soak_and_linter() {
 // Test-only string-only / NodeId-only forks must not silent-partial-peel
 // a forked caller under production. Rebuild stays
 // rebuild_node_dep_graph_from_string. No new query key.
-static void ac3486_1_string_only_inject_production() {
+static void case1_string_only_inject_production() {
     std::println("\n--- #3486 AC1: string-only inject + production peel ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -952,7 +952,7 @@ static void ac3486_1_string_only_inject_production() {
     apply_dev_audit_defaults();
 }
 
-static void ac3486_1b_node_drop_production() {
+static void case1b_node_drop_production() {
     std::println("\n--- #3486 AC1: NodeId-only drop inject + production peel ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -983,7 +983,7 @@ static void ac3486_1b_node_drop_production() {
     apply_dev_audit_defaults();
 }
 
-static void ac3486_1c_node_only_add_does_not_invert() {
+static void case1c_node_only_add_does_not_invert() {
     std::println("\n--- #3486 AC4: NodeId-only add does not invert string authority ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1001,7 +1001,7 @@ static void ac3486_1c_node_only_add_does_not_invert() {
     apply_dev_audit_defaults();
 }
 
-static void ac3486_2_cross_fiber() {
+static void case2_cross_fiber() {
     std::println("\n--- #3486 AC2: cross-fiber record + inject, peel fail-closed ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1036,15 +1036,15 @@ static void ac3486_2_cross_fiber() {
     apply_dev_audit_defaults();
 }
 
-static void ac3486_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3486 AC3: Soft already-consistent — inject unused ---");
     const auto svc = aura_test::service_module_source();
     auto rel_pos = svc.find("std::size_t relower_dirty_defines_from_workspace()");
     CHECK(rel_pos != std::string::npos, "3486 AC3: peel found");
     auto rel_win = aura::test::aura_source_block_after(svc, rel_pos);
     CHECK(rel_win.find("Issue #3486") != std::string::npos, "3486 AC3: peel cites #3486");
-    const auto p3486 = rel_win.find("Issue #3486");
-    auto block = rel_win.substr(p3486, 2500);
+    const auto hybrid_cascade_cite_pos = rel_win.find("Issue #3486");
+    auto block = rel_win.substr(hybrid_cascade_cite_pos, 2500);
     CHECK(block.find("production_defaults_active()") != std::string::npos,
           "3486 AC3: peel-entry parity gated on production");
     CHECK(block.find("fail_closed_soft_dual_graph_parity_before_partial_") != std::string::npos,
@@ -1060,7 +1060,7 @@ static void ac3486_3_soft_zero_extra() {
 //   AC4: no new metrics / query key.
 //   AC5: linter self-test.
 
-static void ac3615_1_cone_wide_non_front_fork() {
+static void case1_cone_wide_non_front_fork() {
     std::println("\n--- #3615 AC1: non-front fork caught by cone-wide check ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1102,7 +1102,7 @@ static void ac3615_1_cone_wide_non_front_fork() {
     apply_dev_audit_defaults();
 }
 
-static void ac3615_2_soft_erased_hole_take_full() {
+static void case2_soft_erased_hole_take_full() {
     std::println("\n--- #3615 AC2: Soft-erased hole detection (source-cite + cone helper) ---");
     const auto svc = aura_test::service_module_source();
     const auto cone_pos = svc.find("bool fail_closed_soft_dual_graph_parity_before_partial_cone_(");
@@ -1128,7 +1128,7 @@ static void ac3615_2_soft_erased_hole_take_full() {
     }
 }
 
-static void ac3615_3_soft_zero_extra_path() {
+static void case3_soft_zero_extra_path() {
     std::println("\n--- #3615 AC3: Soft/Off zero extra (production/Full gate only) ---");
     const auto svc = aura_test::service_module_source();
     const auto cone_pos = svc.find("bool fail_closed_soft_dual_graph_parity_before_partial_cone_(");
@@ -1162,7 +1162,7 @@ static void ac3615_3_soft_zero_extra_path() {
     }
 }
 
-static void ac3615_4_no_new_metrics_or_query_key() {
+static void case4_no_new_metrics_or_query_key() {
     std::println("\n--- #3615 AC4: no new metrics field; no new query key ---");
     const auto obs = read_file("src/compiler/observability_metrics.h");
     const auto query = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -1174,7 +1174,7 @@ static void ac3615_4_no_new_metrics_or_query_key() {
           "3615 AC4: no test_issue_3615.cpp");
 }
 
-static void ac3615_5_linter_self_test() {
+static void case5_linter_self_test() {
     std::println("\n--- #3615 AC5: linter --self-test passes ---");
     // Test binaries run with cwd = repo root (CI gate + local); match the
     // repo-root-relative linter invocations used by the rest of the suite.
@@ -1189,7 +1189,7 @@ static void ac3615_5_linter_self_test() {
 // a pre-remirror snapshot, G is dropped from node_dep and never marked,
 // so lookup_define_v2(g) stays a clean hit of pre-mutate F.
 
-static void ac3761_1_node_only_caller_this_sweep() {
+static void case1_node_only_caller_this_sweep() {
     std::println("\n--- #3761 AC1: node-only caller G of F peels this sweep ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1236,7 +1236,7 @@ static void ac3761_1_node_only_caller_this_sweep() {
     apply_dev_audit_defaults();
 }
 
-static void ac3761_2_ghost_node_only_still_remirrors() {
+static void case2_ghost_node_only_still_remirrors() {
     std::println("\n--- #3761 AC2: node-only edge without live V2 caller still remirrors ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1278,7 +1278,7 @@ static void ac3761_2_ghost_node_only_still_remirrors() {
     apply_dev_audit_defaults();
 }
 
-static void ac3761_3_soft_no_extra_consult() {
+static void case3_soft_no_extra_consult() {
     std::println("\n--- #3761 AC3: Soft skips cone consult ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1308,7 +1308,7 @@ static void ac3761_3_soft_no_extra_consult() {
 // graphs_consistent is string→node one-way. Empty-hole arm (#3615) skipped
 // extra node-only callers when called_by already had a string edge.
 
-static void ac3891_1_node_only_with_nonempty_called_by() {
+static void case1_node_only_with_nonempty_called_by() {
     std::println("\n--- #3891 AC1: node-only caller + nonempty string called_by peel ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1353,7 +1353,7 @@ static void ac3891_1_node_only_with_nonempty_called_by() {
     apply_dev_audit_defaults();
 }
 
-static void ac3891_2_graphs_consistent_still_one_way() {
+static void case2_graphs_consistent_still_one_way() {
     std::println("\n--- #3891 AC2: graphs_consistent stays one-way; peel observer cites ---");
     const auto svc = aura_test::service_module_source();
     CHECK(svc.find("Issue #3891") != std::string::npos, "3891 AC2: #3891 cite");
@@ -1380,7 +1380,7 @@ static void ac3891_2_graphs_consistent_still_one_way() {
     apply_dev_audit_defaults();
 }
 
-static void ac3891_3_soft_skip() {
+static void case3_soft_skip() {
     std::println("\n--- #3891 AC3: Soft skips cone consult ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1404,7 +1404,7 @@ static void ac3891_3_soft_skip() {
     apply_dev_audit_defaults();
 }
 
-static void ac3891_4_no_invent() {
+static void case4_no_invent() {
     std::println("\n--- #3891 AC4: no invent / no query-key rewrite ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("schema-3891") == std::string::npos, "3891 AC4: no schema-3891");
@@ -1418,7 +1418,7 @@ static void ac3891_4_no_invent() {
 // #3474 string called_by FIFO leaves node-only callers clean until #3761
 // peel. Mark must union encode_fn_node dependents into the body-dirty set.
 
-static void ac3823_1_prod_node_only_dirty_before_peel() {
+static void case1_prod_node_only_dirty_before_peel() {
     std::println("\n--- #3823 AC1: Production node-only caller dirty at mark (pre-peel) ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1449,7 +1449,7 @@ static void ac3823_1_prod_node_only_dirty_before_peel() {
     apply_dev_audit_defaults();
 }
 
-static void ac3823_2_soft_inject_observe_only() {
+static void case2_soft_inject_observe_only() {
     std::println("\n--- #3823 AC2: Soft inject path may remain observe-only ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1477,7 +1477,7 @@ static void ac3823_2_soft_inject_observe_only() {
     apply_dev_audit_defaults();
 }
 
-static void ac3823_3_soak_lockless_one_side_no_clean_hit() {
+static void case3_soak_lockless_one_side_no_clean_hit() {
     std::println("\n--- #3823 soak: lockless one-side write × mark × lookup ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1524,7 +1524,7 @@ static void ac3823_3_soak_lockless_one_side_no_clean_hit() {
 }
 
 // ── Issue #3762: unload_module must tear down V2 + remirror node_dep ──
-static void ac3762_1_unload_dirties_caller() {
+static void case1_unload_dirties_caller() {
     std::println("\n--- #3762 AC1: unload f's module → lookup(g)==1, (g) not pre-unload f ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1559,7 +1559,7 @@ static void ac3762_1_unload_dirties_caller() {
     apply_dev_audit_defaults();
 }
 
-static void ac3762_2_graphs_consistent_after_unload() {
+static void case2_graphs_consistent_after_unload() {
     std::println("\n--- #3762 AC2: node remirror after unload ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1593,7 +1593,7 @@ static void ac3762_2_graphs_consistent_after_unload() {
     apply_dev_audit_defaults();
 }
 
-static void ac3762_3_soft_v2_torn_down() {
+static void case3_soft_v2_torn_down() {
     std::println("\n--- #3762 AC3: Soft also tears V2 down ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1617,7 +1617,7 @@ static void ac3762_3_soft_v2_torn_down() {
     apply_dev_audit_defaults();
 }
 
-static void ac3486_5_linter_no_invent() {
+static void cross_fiber_case5_linter_no_invent() {
     std::println("\n--- #3486 AC5: no new query key; linter; no invent ---");
     const auto svc = aura_test::service_module_source();
     const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
@@ -1628,12 +1628,10 @@ static void ac3486_5_linter_no_invent() {
           "3486 AC5: NodeId-only inject hook");
     CHECK(svc.find("schema-3486") == std::string::npos, "3486 AC5: no schema-3486");
     CHECK(svc.find("g_3486_") == std::string::npos, "3486 AC5: no g_3486_*");
-    CHECK(t.find("ac3486_1_string_only_inject_production") != std::string::npos,
-          "3486 AC5: AC1 test");
-    CHECK(t.find("ac3255_1_soft_fork_forces_full") != std::string::npos,
+    CHECK(t.find("case1_string_only_inject_production") != std::string::npos, "3486 AC5: AC1 test");
+    CHECK(t.find("case1_soft_fork_forces_full") != std::string::npos,
           "3486 AC5: #3255 counter tests stay");
-    CHECK(t.find("ac3187_production_fail_closed_default") != std::string::npos,
-          "3486 AC5: #3187 stays");
+    CHECK(t.find("production_fail_closed_default") != std::string::npos, "3486 AC5: #3187 stays");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3486 AC5: build.py");
     CHECK(read_file("docs/design/3486-dual-graph-inject.md").empty(), "3486 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3486.cpp").empty(), "3486 AC5: no invent");
@@ -1653,7 +1651,7 @@ static bool file_exists_cwd_d(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static void ac3580_1_divergence_injection_visible() {
+static void case1_divergence_injection_visible() {
     std::println("\n--- #3580 AC1: one-side write → graphs_consistent == false ---");
     using aura::compiler::dirty::DepGraph;
     using aura::compiler::dirty::encode_fn_node;
@@ -1698,7 +1696,7 @@ static void ac3580_1_divergence_injection_visible() {
     CHECK(!cs.public_graphs_consistent(), "3580 AC1: string-only extra stays a visible fork");
 }
 
-static void ac3580_2_production_never_silent_partial() {
+static void case2_production_never_silent_partial() {
     std::println("\n--- #3580 AC2: production fork never silent-partial (#3034/#3310) ---");
     using aura::compiler::should_partial_relower_impact_checked;
     using aura::compiler::should_partial_relower_impact_checked_prod;
@@ -1752,7 +1750,7 @@ static void ac3580_2_production_never_silent_partial() {
     apply_dev_audit_defaults();
 }
 
-static void ac3580_3_soft_undercascade_counters_visible() {
+static void case3_soft_undercascade_counters_visible() {
     std::println("\n--- #3580 AC3: Soft under-cascade allowed; counters visible ---");
     using aura::compiler::should_partial_relower_impact_checked_prod;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1803,7 +1801,7 @@ static void ac3580_3_soft_undercascade_counters_visible() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3580_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3580 AC4: source-cite #3034/#3310/graphs_consistent ---");
     const auto pure = read_file("src/compiler/dirty_propagation.ixx");
     const auto irp = read_file("src/compiler/ir_cache_pure.ixx");
@@ -1829,11 +1827,11 @@ static void ac3580_4_source_cite_no_invent() {
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
     CHECK(dirty.find("should_partial_relower_impact_checked_prod") != std::string::npos,
           "3691: quote/lambda + cascade consult _prod");
-    CHECK(t.find("ac3580_1_divergence_injection_visible") != std::string::npos,
+    CHECK(t.find("case1_divergence_injection_visible") != std::string::npos,
           "3580 AC4: AC1 present");
-    CHECK(t.find("ac3580_2_production_never_silent_partial") != std::string::npos,
+    CHECK(t.find("case2_production_never_silent_partial") != std::string::npos,
           "3580 AC4: AC2 present");
-    CHECK(t.find("ac3580_3_soft_undercascade_counters_visible") != std::string::npos,
+    CHECK(t.find("case3_soft_undercascade_counters_visible") != std::string::npos,
           "3580 AC4: AC3 present");
     CHECK(!file_exists_cwd_d("tests/compiler/test_issue_3580.cpp"),
           "3580 AC4: no test_issue_3580.cpp");
@@ -1843,7 +1841,7 @@ static void ac3580_4_source_cite_no_invent() {
           "3580 AC4: no check_3580.py");
 }
 
-static void ac3657_1_unslotted_production_inconsistent() {
+static void case1_unslotted_production_inconsistent() {
     std::println("\n--- #3657 AC1: production unslotted string edge is inconsistent ---");
     const auto pure = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(pure.find("Issue #3657") != std::string::npos, "3657 AC1: graphs_consistent cite");
@@ -1885,7 +1883,7 @@ static void ac3657_1_unslotted_production_inconsistent() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3657_3_soft_unslotted_continue() {
+static void case3_soft_unslotted_continue() {
     std::println("\n--- #3657 AC3: Soft unslotted continue + armed==0 zero cost ---");
     const auto pure = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(pure.find("never mirrored; not a parity violation (Soft)") != std::string::npos,
@@ -1912,10 +1910,10 @@ static void ac3657_3_soft_unslotted_continue() {
           "3657 AC3: pending UB 0 when unarmed");
 }
 
-static void ac3657_4_slotted_still_consistent() {
+static void case4_slotted_still_consistent() {
     std::println("\n--- #3657 AC4: slotted #3165 public_graphs_consistent ---");
     const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
-    CHECK(t.find("ac3165_strict_fail_closed_all_callers") != std::string::npos,
+    CHECK(t.find("strict_fail_closed_all_callers") != std::string::npos,
           "3657 AC4: #3165 soak stays");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
@@ -1924,13 +1922,12 @@ static void ac3657_4_slotted_still_consistent() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3657_5_linter_no_invent() {
+static void case5_linter_no_invent() {
     std::println("\n--- #3657 AC5: linter + no invent / no query-key rewrite ---");
     const auto t = read_file("tests/compiler/test_dep_graph_hybrid_cascade.cpp");
     const auto build = read_file("build.py");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
-    CHECK(t.find("ac3657_1_unslotted_production_inconsistent") != std::string::npos,
-          "3657 AC5: AC1");
+    CHECK(t.find("case1_unslotted_production_inconsistent") != std::string::npos, "3657 AC5: AC1");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3657 AC5: build.py");
     CHECK(q.find("query:dirty-cascade-stats") != std::string::npos ||
               q.find("dirty-cascade-stats") != std::string::npos,
@@ -1944,7 +1941,7 @@ static void ac3657_5_linter_no_invent() {
 // size-based body-slot guess dirtied the nested slot, so the relower
 // restamped the wrong slot and lookup served the pre-mutate body. The
 // marker-based slot rule must drain the real body slot.
-static void ac4331_1_dropped_top_body_slot_drain() {
+static void case1_dropped_top_body_slot_drain() {
     std::println("\n--- #4331 AC1: dropped-__top__ bundle drains the real body slot ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save =
@@ -1987,69 +1984,69 @@ int run_test_dep_graph_hybrid_cascade() {
     ac4_metrics_query();
     ac6_lock_order();
     ac_source_wiring();
-    ac2187_block_edge_after_record();
-    ac2187_mutate_callee_call_site_block();
-    ac2187_metrics_schema();
-    ac2187_lock_order_and_source();
-    ac2247_dual_dep_graph_parity_gate();
-    ac3067_1_fork_restored_after_drain();
-    ac3067_2_production_consistent();
-    ac3067_3_clean_path_zero_extra();
-    ac3067_4_soak_and_linter();
-    ac3165_strict_fail_closed_all_callers();
+    block_edge_after_record();
+    mutate_callee_call_site_block();
+    metrics_schema();
+    lock_order_and_source();
+    dual_dep_graph_parity_gate();
+    case1_fork_restored_after_drain();
+    case2_production_consistent();
+    case3_clean_path_zero_extra();
+    case4_soak_and_linter();
+    strict_fail_closed_all_callers();
     // Issue #3187: production fail-closed default (extends #3165 Strict to
     // also fire under production_defaults_active).
-    ac3187_production_fail_closed_default();
+    production_fail_closed_default();
     // Issue #3255: Soft dual-graph parity fail fail-closed before partial peel.
-    ac3255_1_soft_fork_forces_full();
-    ac3255_2_production_unchanged();
-    ac3255_3_clean_soft_zero_extra();
-    ac3255_4_metrics_soak_and_linter();
-    ac3486_1_string_only_inject_production();
-    ac3486_1b_node_drop_production();
-    ac3486_1c_node_only_add_does_not_invert();
-    ac3486_2_cross_fiber();
-    ac3486_3_soft_zero_extra();
-    ac3486_5_linter_no_invent();
+    case1_soft_fork_forces_full();
+    case2_production_unchanged();
+    case3_clean_soft_zero_extra();
+    case4_metrics_soak_and_linter();
+    case1_string_only_inject_production();
+    case1b_node_drop_production();
+    case1c_node_only_add_does_not_invert();
+    case2_cross_fiber();
+    case3_soft_zero_extra();
+    cross_fiber_case5_linter_no_invent();
     // Issue #3580: one-side write fail-closed to full (never silent partial).
-    ac3580_1_divergence_injection_visible();
-    ac3580_2_production_never_silent_partial();
-    ac3580_3_soft_undercascade_counters_visible();
-    ac3580_4_source_cite_no_invent();
+    case1_divergence_injection_visible();
+    case2_production_never_silent_partial();
+    case3_soft_undercascade_counters_visible();
+    case4_source_cite_no_invent();
     // Issue #3615: cone-wide dual-graph parity check (#3486 only checked
     // dirty_names.front(); fork against any other cone name slipped through).
     // Plus Soft-erased hole detection: called_by empty but node_dep still
     // has encode_fn_node dependents → take_full.
-    ac3615_1_cone_wide_non_front_fork();
-    ac3615_2_soft_erased_hole_take_full();
-    ac3615_3_soft_zero_extra_path();
-    ac3615_4_no_new_metrics_or_query_key();
-    ac3615_5_linter_self_test();
+    case1_cone_wide_non_front_fork();
+    case2_soft_erased_hole_take_full();
+    case3_soft_zero_extra_path();
+    case4_no_new_metrics_or_query_key();
+    case5_linter_self_test();
     // Issue #3761: node-only caller snapshot before remirror.
-    ac3761_1_node_only_caller_this_sweep();
-    ac3761_2_ghost_node_only_still_remirrors();
-    ac3761_3_soft_no_extra_consult();
+    case1_node_only_caller_this_sweep();
+    case2_ghost_node_only_still_remirrors();
+    case3_soft_no_extra_consult();
     // Issue #3891: peel Soft-hole with nonempty string called_by.
-    ac3891_1_node_only_with_nonempty_called_by();
-    ac3891_2_graphs_consistent_still_one_way();
-    ac3891_3_soft_skip();
-    ac3891_4_no_invent();
+    case1_node_only_with_nonempty_called_by();
+    case2_graphs_consistent_still_one_way();
+    case3_soft_skip();
+    case4_no_invent();
     // Issue #3823: Production mark-time node-dep union (pre-peel clean-hit).
-    ac3823_1_prod_node_only_dirty_before_peel();
-    ac3823_2_soft_inject_observe_only();
-    ac3823_3_soak_lockless_one_side_no_clean_hit();
+    case1_prod_node_only_dirty_before_peel();
+    case2_soft_inject_observe_only();
+    case3_soak_lockless_one_side_no_clean_hit();
     // Issue #3762: unload_module tears down V2 + remirrors node_dep.
-    ac3762_1_unload_dirties_caller();
-    ac3762_2_graphs_consistent_after_unload();
-    ac3762_3_soft_v2_torn_down();
+    case1_unload_dirties_caller();
+    case2_graphs_consistent_after_unload();
+    case3_soft_v2_torn_down();
     // Issue #3657: unslotted string called_by is a production parity miss;
     // Soft keeps continue. #3165 slotted soak stays.
-    ac3657_1_unslotted_production_inconsistent();
-    ac3657_3_soft_unslotted_continue();
-    ac3657_4_slotted_still_consistent();
-    ac3657_5_linter_no_invent();
+    case1_unslotted_production_inconsistent();
+    case3_soft_unslotted_continue();
+    case4_slotted_still_consistent();
+    case5_linter_no_invent();
     std::println("\n=== Issue #4331: dropped-__top__ body-slot drain ===");
-    ac4331_1_dropped_top_body_slot_drain();
+    case1_dropped_top_body_slot_drain();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -509,7 +509,7 @@ static void ac12_source_cite() {
 // after BOTH workers exist and one is R (a body is really executing), and stops long before the
 // first body (fib 28) finishes, so the thread-exit hand-off window cannot inject a transient 2.
 // AC14 proves the sampler is not vacuous with two concurrent std::thread spinners.
-static constexpr int kPinSamples4720 = 200;
+static constexpr int kPinSamples = 200;
 
 static char proc_task_state(const std::string& task_dir) {
     std::ifstream in(task_dir + "/stat");
@@ -637,7 +637,7 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
     int max_fiber_tasks = 0;
     bool window_closed = false;
     if (started) {
-        while (samples < kPinSamples4720) {
+        while (samples < kPinSamples) {
             std::vector<long> fibers;
             for (const long tid : proc_tids(pid)) {
                 if (tid != pid)
@@ -663,10 +663,10 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
     std::println("  #4720 pin evidence: samples={} max_concurrent_runnable={} "
                  "samples_runnable={} max_fiber_tasks={} window_closed={}",
                  samples, max_runnable, samples_runnable, max_fiber_tasks, window_closed);
-    CHECK(samples == kPinSamples4720, "AC13: collected all 200 samples inside the body window");
+    CHECK(samples == kPinSamples, "AC13: collected all 200 samples inside the body window");
     CHECK(!window_closed, "AC13: CLI stayed alive for the whole sample window");
     CHECK(max_fiber_tasks == 2, "AC13: exactly two fiber worker tasks (thread backend)");
-    CHECK(samples_runnable >= kPinSamples4720 - 10,
+    CHECK(samples_runnable >= kPinSamples - 10,
           "AC13: a fiber body was runnable in >=95% of samples (probe not idle)");
     // #4717 flipped this from <= 1: the whole-body mutex is gone, so both
     // CPU-bound bodies are runnable in the same sample.
@@ -701,7 +701,7 @@ static void ac14_sampler_control_two_runnable() {
     int max_runnable = 0;
     int samples_both = 0;
     if (have_both) {
-        for (; samples < kPinSamples4720; ++samples) {
+        for (; samples < kPinSamples; ++samples) {
             const int r = runnable_count(static_cast<long>(::getpid()), pair);
             max_runnable = std::max(max_runnable, r);
             if (r == 2)
@@ -714,9 +714,9 @@ static void ac14_sampler_control_two_runnable() {
     std::println("  #4720 control evidence: samples={} max_concurrent_runnable={} samples_both={}",
                  samples, max_runnable, samples_both);
     CHECK(have_both, "AC14: both spinner tids published");
-    CHECK(samples == kPinSamples4720, "AC14: collected all control samples");
+    CHECK(samples == kPinSamples, "AC14: collected all control samples");
     CHECK(max_runnable == 2, "AC14: sampler observes 2 simultaneously runnable tasks");
-    CHECK(samples_both >= kPinSamples4720 - 10,
+    CHECK(samples_both >= kPinSamples - 10,
           "AC14: both spinners R in >=95% of samples (sampler not vacuous)");
 }
 

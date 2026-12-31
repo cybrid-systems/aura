@@ -104,7 +104,7 @@ def main() -> int:
     capture2 = emb.find("is_outermost_ = outermost;")
     if flip == -1 or capture2 == -1 or flip > capture2:
         fails.append("AC3: flip must precede the ctor-captured is_outermost_")
-    must("ac4087_1_agent_body_write_query_schema2", "AC3 runtime verify arm", loop)
+    must("case1_agent_body_write_query_schema2", "AC3 runtime verify arm", loop)
     must("kQueryResultMatchSchema2Prod", "AC3 runtime arm pins the schema-2 face", loop)
     must("orch_soft_frame = true;", "AC3 runtime arm simulates the soft window", loop)
     must("nested_authority_gap()", "AC3 runtime arm checks the gap face", loop)

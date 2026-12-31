@@ -96,8 +96,8 @@ def _rows(svc: str, test: str, build: str, query: str, obs: str) -> list[str]:
     must_not("3611", "AC4 no new metrics field", obs)
 
     # AC5: test rows present; no invent.
-    must("ac3611_1_peer_enters_peel_set", "AC5 test AC1", test)
-    must("ac3611_4_peer_soak_lookup_stays_hot", "AC5 test soak", test)
+    must("case1_peer_enters_peel_set", "AC5 test AC1", test)
+    must("case4_peer_soak_lookup_stays_hot", "AC5 test soak", test)
     must("Issue #3611", "AC5 test cite", test)
     for rel in ("tests/issues/test_issue_3611.cpp", "tests/compiler/test_issue_3611.cpp"):
         if (ROOT / rel).is_file():
@@ -135,7 +135,7 @@ def main() -> int:
         pad = "x" * 3400
         ok_fails = _rows(
             sample + pad,
-            "ac3611_1_peer_enters_peel_set ac3611_4_peer_soak_lookup_stays_hot Issue #3611",
+            "case1_peer_enters_peel_set case4_peer_soak_lookup_stays_hot Issue #3611",
             "check_domain_misc",
             "clean",
             "clean",

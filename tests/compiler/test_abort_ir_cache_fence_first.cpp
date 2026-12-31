@@ -269,7 +269,7 @@ static void ac7_8_no_invent_docs() {
 }
 
 // ── Issue #3258: concurrent lookup during force-dirty walk ──
-static void ac3258_1_concurrent_lookup_during_walk() {
+static void case1_concurrent_lookup_during_walk() {
     std::println("\n--- #3258 AC1: concurrent lookup during force-dirty walk ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f3258 (lambda (x) (+ x 1))) (f3258 1)\")").has_value(),
@@ -312,7 +312,7 @@ static void ac3258_1_concurrent_lookup_during_walk() {
     CHECK(cs.lookup_define_v2("f3258", hash) == 1, "3258 AC2: post-walk still need-relower");
 }
 
-static void ac3258_2_store_acks_clean_hit() {
+static void case2_store_acks_clean_hit() {
     std::println("\n--- #3258 AC2: post-walk store acks fence → clean hit ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define g3258 (lambda (x) x)) (g3258 1)\")").has_value(),
@@ -344,7 +344,7 @@ static void ac3258_2_store_acks_clean_hit() {
           "3258 AC2: success-path store is clean hit");
 }
 
-static void ac3258_3_soft_gen0_zero_extra() {
+static void case3_soft_gen0_zero_extra() {
     std::println("\n--- #3258 AC3: gen==0 short-circuit (never aborted) ---");
     const auto svc = aura_test::service_module_source();
     CHECK(svc.find("abort_force_rejects_clean_hit_") != std::string::npos,
@@ -361,7 +361,7 @@ static void ac3258_3_soft_gen0_zero_extra() {
     CHECK(!cs.public_abort_force_in_progress(), "3258 AC3: not in progress");
 }
 
-static void ac3258_4_prepare_refuses_during_abort() {
+static void case4_prepare_refuses_during_abort() {
     std::println("\n--- #3258 AC4: prepare_source_to_ir_map refuses during abort ---");
     const auto svc = aura_test::service_module_source();
     auto ppos = svc.find("bool prepare_source_to_ir_map_for_partial_");
@@ -372,12 +372,12 @@ static void ac3258_4_prepare_refuses_during_abort() {
     CHECK(pwin.find("return false") != std::string::npos, "3258 AC4: refuse map during abort");
 }
 
-static void ac3258_5_source_and_linter() {
+static void store_acks_clean_case5_source_and_linter() {
     std::println("\n--- #3258 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_abort_ir_cache_fence_first.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/abort_force_lookup_reject.py");
-    CHECK(t.find("ac3258_1_concurrent_lookup_during_walk") != std::string::npos, "3258 AC5: AC1");
+    CHECK(t.find("case1_concurrent_lookup_during_walk") != std::string::npos, "3258 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3258") != std::string::npos, "3258 AC5: linter");
     CHECK(build.find("check_domain_core") != std::string::npos, "3258 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3258.cpp").empty(),
@@ -397,7 +397,7 @@ static void ac3258_5_source_and_linter() {
 // ── Issue #3324: abort dual-topology restore must not leave a clean
 //    lookup / partial peel on pre-abort IR or source_to_ir_map.
 
-static void ac3324_1_lookup_refuses_after_abort() {
+static void case1_lookup_refuses_after_abort() {
     std::println("\n--- #3324 AC1: post-abort lookup never clean-hits pre-abort IR ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f3324 (lambda (x) (+ x 1))) (f3324 1)\")").has_value(),
@@ -427,7 +427,7 @@ static void ac3324_1_lookup_refuses_after_abort() {
           "3324 AC1: still no clean hit after peel simulation");
 }
 
-static void ac3324_2_map_not_green_with_preabort_ids() {
+static void case2_map_not_green_with_preabort_ids() {
     std::println("\n--- #3324 AC2: empty post-abort map is consistent; recover abort-stale "
                  "does not partial-patch ---");
     CompilerService cs;
@@ -446,7 +446,7 @@ static void ac3324_2_map_not_green_with_preabort_ids() {
           "3324 AC2: abort-stale recover does not refill pre-abort map");
 }
 
-static void ac3324_3_relower_skips_partial() {
+static void case3_relower_skips_partial() {
     std::println("\n--- #3324 AC3: relower_define_blocks skips partial on abort_map_invalid ---");
     const auto svc = aura_test::service_module_source();
     CHECK(svc.find("Issue #3324") != std::string::npos, "3324 AC3: service cites #3324");
@@ -457,7 +457,7 @@ static void ac3324_3_relower_skips_partial() {
           "3324 AC3: partial peel gated off abort-stale");
 }
 
-static void ac3324_4_recover_force_full() {
+static void case4_recover_force_full() {
     std::println("\n--- #3324 AC4: recover skips partial patch when force_full_rebuild ---");
     const auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     CHECK(pure.find("force_full_rebuild") != std::string::npos, "3324 AC4: recover param");
@@ -466,13 +466,13 @@ static void ac3324_4_recover_force_full() {
           "3324 AC4: skip patch");
 }
 
-static void ac3324_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3324 AC5: linter + no invent / no new query key ---");
     const auto t = read_file("tests/compiler/test_abort_ir_cache_fence_first.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/abort_restore_stale_map_stamp.py");
-    CHECK(t.find("ac3324_1_lookup_refuses_after_abort") != std::string::npos, "3324 AC5: AC1");
-    CHECK(t.find("ac3324_2_map_not_green_with_preabort_ids") != std::string::npos, "3324 AC5: AC2");
+    CHECK(t.find("case1_lookup_refuses_after_abort") != std::string::npos, "3324 AC5: AC1");
+    CHECK(t.find("case2_map_not_green_with_preabort_ids") != std::string::npos, "3324 AC5: AC2");
     CHECK(!lint.empty() && lint.find("Issue #3324") != std::string::npos, "3324 AC5: linter");
     CHECK(build.find("check_domain_core") != std::string::npos, "3324 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3324.cpp").empty(),
@@ -486,7 +486,7 @@ static void ac3324_5_source_and_linter() {
     CHECK(svc.find("g_3324_") == std::string::npos, "3324 AC5: no g_3324_*");
 }
 
-static void ac3551_1_abort_drops_irs_forces_relower() {
+static void case1_abort_drops_irs_forces_relower() {
     std::println("\n--- #3551 AC1: Phase-5 abort drops irs → lookup forces relower ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -515,7 +515,7 @@ static void ac3551_1_abort_drops_irs_forces_relower() {
     apply_dev_audit_defaults();
 }
 
-static void ac3551_2_clear_once_per_define() {
+static void case2_clear_once_per_define() {
     std::println("\n--- #3551 AC2: abort path bumps clear total once per restored define ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -538,7 +538,7 @@ static void ac3551_2_clear_once_per_define() {
     apply_dev_audit_defaults();
 }
 
-static void ac3551_3_soft_observe_only() {
+static void case3_soft_observe_only() {
     std::println("\n--- #3551 AC4: Soft observe only, no irs drop ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -565,7 +565,7 @@ static void ac3551_3_soft_observe_only() {
           "3551 AC4: Soft observe via existing atomic family");
 }
 
-static void ac3551_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3551 AC5: source-cite + no invent / no new query ---");
     const auto svc = aura_test::service_module_source();
     const auto pure = read_file("src/compiler/ir_cache_pure.ixx");
@@ -582,8 +582,7 @@ static void ac3551_4_source_cite_no_invent() {
           "3551 AC3: should_relower abort-force");
     CHECK(mb.find("clear_cache_v2_for_define") != std::string::npos, "3551 AC5: abort path cite");
     CHECK(svc.find("schema-3551") == std::string::npos, "3551 AC5: no new query key");
-    CHECK(t.find("ac3551_1_abort_drops_irs_forces_relower") != std::string::npos,
-          "3551 AC5: folded");
+    CHECK(t.find("case1_abort_drops_irs_forces_relower") != std::string::npos, "3551 AC5: folded");
     CHECK(read_file("tests/compiler/test_issue_3551.cpp").empty(), "3551 AC5: no invent");
     CHECK(read_file("tests/issues/test_issue_3551.cpp").empty(), "3551 AC5: no tests/issues");
     CHECK(read_file("scripts/check_phase5_abort_cache_clear.py").empty(),
@@ -592,7 +591,7 @@ static void ac3551_4_source_cite_no_invent() {
           "3551 AC5: no docs/design");
 }
 
-static void ac3760_1_abort_empty_map_peel_tracks_g() {
+static void case1_abort_empty_map_peel_tracks_g() {
     std::println("\n--- #3760 AC1: abort-cleared map, peel caller this sweep tracks g ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -632,7 +631,7 @@ static void ac3760_1_abort_empty_map_peel_tracks_g() {
 }
 
 // ── Issue #3821: synth-hard-fail abort must pair begin with force-dirty ──
-static void ac3821_1_synth_hard_fail_pairs_force_dirty() {
+static void case1_synth_hard_fail_pairs_force_dirty() {
     std::println("\n--- #3821 AC1: synth-hard-fail pairs begin → restore → force_dirty ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(!emb.empty(), "3821 AC1: evaluator_mutation_boundary.cpp readable");
@@ -655,7 +654,7 @@ static void ac3821_1_synth_hard_fail_pairs_force_dirty() {
     CHECK(bpos < rpos && rpos < dpos, "3821 AC1: begin < restore < force_dirty order");
 }
 
-static void ac3821_2_begin_equals_dirty_count() {
+static void case2_begin_equals_dirty_count() {
     std::println("\n--- #3821 AC2: begin_force count == force_dirty count (no unpaired) ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     std::size_t begins = 0;
@@ -671,7 +670,7 @@ static void ac3821_2_begin_equals_dirty_count() {
     CHECK(begins == dirtys, "3821 AC2: begin count equals force_dirty count (no unpaired latch)");
 }
 
-static void ac3821_3_force_dirty_clears_in_progress() {
+static void case3_force_dirty_clears_in_progress() {
     std::println("\n--- #3821 AC3: force_dirty clears in_progress; lookup then store ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f3821 (lambda (x) (+ x 1))) (f3821 1)\")").has_value(),
@@ -714,7 +713,7 @@ static void ac3821_3_force_dirty_clears_in_progress() {
           "3821 AC3: lookup clean after one store");
 }
 
-static void ac3821_4_soak_no_permanent_latch() {
+static void case4_soak_no_permanent_latch() {
     std::println("\n--- #3821 AC4 soak: N paired denies do not leave permanent latch ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define s3821 (lambda (x) x)) (s3821 0)\")").has_value(),
@@ -735,7 +734,7 @@ static void ac3821_4_soak_no_permanent_latch() {
 }
 
 // ── Issue #3852: production abort IR fence also invalidates AOT ──
-static void ac3852_1_production_abort_probe_rejects_until_reemit() {
+static void case1_production_abort_probe_rejects_until_reemit() {
     std::println("\n--- #3852 AC1: production abort → probe 0 / soft_stale until reemit ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -771,7 +770,7 @@ static void ac3852_1_production_abort_probe_rejects_until_reemit() {
     apply_dev_audit_defaults();
 }
 
-static void ac3852_2_soft_abort_aot_untouched() {
+static void case2_soft_abort_aot_untouched() {
     std::println("\n--- #3852 AC3: Soft abort leaves AOT untouched ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -797,7 +796,7 @@ static void ac3852_2_soft_abort_aot_untouched() {
     aura_aot_clear_slot_for_test(fid);
 }
 
-static void ac3852_3_source_and_linter() {
+static void case3_source_and_linter() {
     std::println("\n--- #3852 AC4: source-cite + linter / grandfather / no invent ---");
     const auto svc = aura_test::service_module_source();
     const auto t = read_file("tests/compiler/test_abort_ir_cache_fence_first.cpp");
@@ -817,9 +816,9 @@ static void ac3852_3_source_and_linter() {
           "3852 AC4: table epoch bump");
     CHECK(body.find("production_defaults_active()") != std::string::npos,
           "3852 AC4: production gate");
-    CHECK(t.find("ac3852_1_production_abort_probe_rejects_until_reemit") != std::string::npos,
+    CHECK(t.find("case1_production_abort_probe_rejects_until_reemit") != std::string::npos,
           "3852 AC4: AC1 folded");
-    CHECK(t.find("ac3852_2_soft_abort_aot_untouched") != std::string::npos, "3852 AC4: AC3 folded");
+    CHECK(t.find("case2_soft_abort_aot_untouched") != std::string::npos, "3852 AC4: AC3 folded");
     CHECK(!lint.empty() && lint.find("Issue #3852") != std::string::npos, "3852 AC4: linter");
     CHECK(build.find("check_domain_jit") != std::string::npos, "3852 AC4: build.py");
     CHECK(gf.find("check_domain_jit.py") != std::string::npos, "3852 AC4: grandfather");
@@ -838,7 +837,7 @@ static void ac3852_3_source_and_linter() {
 extern "C" int aura_jit_take_prologue_deopt_sentinel(void) noexcept;
 extern "C" std::int64_t aura_jit_deopt_to_interpreter(const char* name);
 
-static void ac4084_1_production_abort_erases_jit_cache() {
+static void case1_production_abort_erases_jit_cache() {
     std::println("\n--- #4084 AC1: production abort erases jit_cache_ name and name# ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -862,7 +861,7 @@ static void ac4084_1_production_abort_erases_jit_cache() {
     apply_dev_audit_defaults();
 }
 
-static void ac4084_2_soft_abort_keeps_jit_cache() {
+static void case2_soft_abort_keeps_jit_cache() {
     std::println("\n--- #4084 AC2: Soft abort does not erase jit_cache_ ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -881,7 +880,7 @@ static void ac4084_2_soft_abort_keeps_jit_cache() {
     CHECK(cs.public_jit_cache_contains("s4084#0"), "4084 AC2: Soft keeps name# jit_cache_");
 }
 
-static void ac4084_3_prologue_zero_is_not_success() {
+static void case3_prologue_zero_is_not_success() {
     std::println("\n--- #4084 AC3: prologue 0 is a deopt sentinel, not EvalValue ---");
     CHECK(aura_jit_take_prologue_deopt_sentinel() == 0, "4084 AC3: sentinel clear");
     CHECK(aura_jit_deopt_to_interpreter("f4084") == 0, "4084 AC3: deopt still returns fixnum 0");
@@ -926,20 +925,20 @@ static void ac4084_3_prologue_zero_is_not_success() {
 // swallowed refuse is raw 200. Compile on the dev face so typed-entry is
 // omitted. Named prologues still call linear_post_mutate_enforce; a safe
 // host callback and a live env let that probe pass. Calls run on production.
-static int ac4451_linear_safe(void*, std::uint32_t) {
+static int linear_safe(void*, std::uint32_t) {
     return 0;
 }
-struct Ac4451LinearHost {
-    Ac4451LinearHost() {
-        aura_set_linear_post_mutate_enforce_fn(&ac4451_linear_safe, nullptr);
+struct LinearHost {
+    LinearHost() {
+        aura_set_linear_post_mutate_enforce_fn(&linear_safe, nullptr);
         aura_jit_set_linear_env_context(1, ~0ull);
     }
-    ~Ac4451LinearHost() {
+    ~LinearHost() {
         aura_set_linear_post_mutate_enforce_fn(nullptr, nullptr);
         aura_jit_clear_linear_env_context();
     }
-    Ac4451LinearHost(const Ac4451LinearHost&) = delete;
-    Ac4451LinearHost& operator=(const Ac4451LinearHost&) = delete;
+    LinearHost(const LinearHost&) = delete;
+    LinearHost& operator=(const LinearHost&) = delete;
 };
 extern "C" std::int64_t aura_alloc_closure(std::int64_t func_id);
 extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v);
@@ -947,9 +946,9 @@ extern "C" std::int64_t aura_closure_call(std::int64_t closure_id, std::int64_t*
                                           std::int64_t argc);
 extern "C" std::uint64_t aura_deopt_count(void);
 
-static aura::jit::ScalarFn compile_ac4451(aura::jit::AuraJIT& jit, const char* name,
-                                          aura::jit::FlatInstruction* insts, std::uint32_t ninst,
-                                          std::uint32_t nlocals, std::uint32_t nargs) {
+static aura::jit::ScalarFn compile_ac(aura::jit::AuraJIT& jit, const char* name,
+                                      aura::jit::FlatInstruction* insts, std::uint32_t ninst,
+                                      std::uint32_t nlocals, std::uint32_t nargs) {
     aura::jit::FlatBlock blk{0, insts, ninst};
     aura::jit::FlatFunction fn{};
     fn.name = name;
@@ -962,7 +961,7 @@ static aura::jit::ScalarFn compile_ac4451(aura::jit::AuraJIT& jit, const char* n
     return jit.compile(fn);
 }
 
-static void ac4451_opcall_does_not_publish_callee_refuse() {
+static void opcall_does_not_publish_callee_refuse() {
     std::println("\n--- #4451: OpCall/OpApply leave native on callee refuse ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -989,7 +988,7 @@ static void ac4451_opcall_does_not_publish_callee_refuse() {
     inner[2].shape_id = aura::jit::kJitShapeInt;
     inner[3].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Return);
     inner[3].ops[0] = 2;
-    auto* inner_fn = compile_ac4451(jit, "ac4451_inner", inner, 4, 3, 1);
+    auto* inner_fn = compile_ac(jit, "ac4451_inner", inner, 4, 3, 1);
 
     aura::jit::FlatInstruction zero[2]{};
     zero[0].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::ConstI64);
@@ -997,7 +996,7 @@ static void ac4451_opcall_does_not_publish_callee_refuse() {
     zero[0].ops[1] = 0;
     zero[1].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Return);
     zero[1].ops[0] = 0;
-    auto* zero_fn = compile_ac4451(jit, "ac4451_zero", zero, 2, 1, 0);
+    auto* zero_fn = compile_ac(jit, "ac4451_zero", zero, 2, 1, 0);
 
     aura::jit::FlatInstruction ocall[6]{};
     ocall[0].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Arg);
@@ -1021,7 +1020,7 @@ static void ac4451_opcall_does_not_publish_callee_refuse() {
     ocall[4].shape_id = aura::jit::kJitShapeInt;
     ocall[5].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Return);
     ocall[5].ops[0] = 4;
-    auto* call_fn = compile_ac4451(jit, "ac4451_outer_call", ocall, 6, 5, 1);
+    auto* call_fn = compile_ac(jit, "ac4451_outer_call", ocall, 6, 5, 1);
 
     aura::jit::FlatInstruction oapply[6]{};
     oapply[0].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Arg);
@@ -1044,7 +1043,7 @@ static void ac4451_opcall_does_not_publish_callee_refuse() {
     oapply[4].shape_id = aura::jit::kJitShapeInt;
     oapply[5].opcode = static_cast<std::uint32_t>(aura::ir::IROpcode::Return);
     oapply[5].ops[0] = 4;
-    auto* apply_fn = compile_ac4451(jit, "ac4451_outer_apply", oapply, 6, 5, 1);
+    auto* apply_fn = compile_ac(jit, "ac4451_outer_apply", oapply, 6, 5, 1);
 
     CHECK(inner_fn != nullptr && zero_fn != nullptr, "4451: inner compiles");
     CHECK(call_fn != nullptr && apply_fn != nullptr, "4451: outers compile");
@@ -1057,7 +1056,7 @@ static void ac4451_opcall_does_not_publish_callee_refuse() {
 
     apply_production_audit_defaults();
     // Named prologue: unset callback / null env is unsafe on this face.
-    Ac4451LinearHost linear_host;
+    LinearHost linear_host;
     (void)linear_host;
     CHECK(production_defaults_active(), "4451: production face armed");
     const auto live_env = aura_get_aot_live_env_frame_version();
@@ -1130,9 +1129,9 @@ static void ac4451_opcall_does_not_publish_callee_refuse() {
 
 } // namespace
 
-static void ac3864_prod_bypass_source_cite();
-static void ac3865_dirty_soa_restore_source_cite();
-static void ac3897_all_abort_sites_pass_dirty_soa();
+static void prod_bypass_source_cite();
+static void dirty_soa_restore_source_cite();
+static void all_abort_sites_pass_dirty_soa();
 
 int run_test_abort_ir_cache_fence_first() {
     std::println("=== Issue #3159: abort IR cache fence-first ordering under multi-fiber ===");
@@ -1140,46 +1139,46 @@ int run_test_abort_ir_cache_fence_first() {
         "=== Residual of #3117 / #3069: concurrent lookup during dual-topology restore ===");
     ac1_2_three_abort_sites_ordering();
     ac3_in_progress_flag_lifecycle();
-    ac3864_prod_bypass_source_cite();
-    ac3865_dirty_soa_restore_source_cite();
-    ac3897_all_abort_sites_pass_dirty_soa();
+    prod_bypass_source_cite();
+    dirty_soa_restore_source_cite();
+    all_abort_sites_pass_dirty_soa();
     ac4_test_only_hold_mechanism();
     ac5_soft_off_zero_cost();
     ac6_no_new_metrics_counters();
     ac7_8_no_invent_docs();
     std::println("\n=== Issue #3258: abort fence rejects concurrent lookup until walk done ===");
-    ac3258_1_concurrent_lookup_during_walk();
-    ac3258_2_store_acks_clean_hit();
-    ac3258_3_soft_gen0_zero_extra();
-    ac3258_4_prepare_refuses_during_abort();
-    ac3258_5_source_and_linter();
+    case1_concurrent_lookup_during_walk();
+    case2_store_acks_clean_hit();
+    case3_soft_gen0_zero_extra();
+    case4_prepare_refuses_during_abort();
+    store_acks_clean_case5_source_and_linter();
     std::println("\n=== Issue #3324: abort restore must not clean-hit pre-abort IR/map ===");
-    ac3324_1_lookup_refuses_after_abort();
-    ac3324_2_map_not_green_with_preabort_ids();
-    ac3324_3_relower_skips_partial();
-    ac3324_4_recover_force_full();
-    ac3324_5_source_and_linter();
+    case1_lookup_refuses_after_abort();
+    case2_map_not_green_with_preabort_ids();
+    case3_relower_skips_partial();
+    case4_recover_force_full();
+    case5_source_and_linter();
     std::println("\n=== Issue #3551: Phase-5 abort drops ir_cache V2 irs ===");
-    ac3551_1_abort_drops_irs_forces_relower();
-    ac3551_2_clear_once_per_define();
-    ac3551_3_soft_observe_only();
-    ac3551_4_source_cite_no_invent();
+    case1_abort_drops_irs_forces_relower();
+    case2_clear_once_per_define();
+    case3_soft_observe_only();
+    case4_source_cite_no_invent();
     std::println("\n=== Issue #3760: empty source_to_ir_map is unknown callee cone ===");
-    ac3760_1_abort_empty_map_peel_tracks_g();
+    case1_abort_empty_map_peel_tracks_g();
     std::println("\n=== Issue #3821: synth-hard-fail abort pairs force-dirty ===");
-    ac3821_1_synth_hard_fail_pairs_force_dirty();
-    ac3821_2_begin_equals_dirty_count();
-    ac3821_3_force_dirty_clears_in_progress();
-    ac3821_4_soak_no_permanent_latch();
+    case1_synth_hard_fail_pairs_force_dirty();
+    case2_begin_equals_dirty_count();
+    case3_force_dirty_clears_in_progress();
+    case4_soak_no_permanent_latch();
     std::println("\n=== Issue #3852: production abort IR fence invalidates AOT ===");
-    ac3852_1_production_abort_probe_rejects_until_reemit();
-    ac3852_2_soft_abort_aot_untouched();
-    ac3852_3_source_and_linter();
+    case1_production_abort_probe_rejects_until_reemit();
+    case2_soft_abort_aot_untouched();
+    case3_source_and_linter();
     std::println("\n=== Issue #4084: abort fence drops jit cache; prologue 0 is not success ===");
-    ac4084_1_production_abort_erases_jit_cache();
-    ac4084_2_soft_abort_keeps_jit_cache();
-    ac4084_3_prologue_zero_is_not_success();
-    ac4451_opcall_does_not_publish_callee_refuse();
+    case1_production_abort_erases_jit_cache();
+    case2_soft_abort_keeps_jit_cache();
+    case3_prologue_zero_is_not_success();
+    opcall_does_not_publish_callee_refuse();
 
     std::println("\n=== #3159+#3258+#3324+#3551+#3821+#3852+#4084 result: passed={} failed={} ===",
                  aura::test::g_passed, aura::test::g_failed);
@@ -1188,7 +1187,7 @@ int run_test_abort_ir_cache_fence_first() {
 
 #ifndef AURA_ISSUE_BATCH_MEMBER
 // ── #3864: production bypass of the frame-budget cascade defer ──
-static void ac3864_prod_bypass_source_cite() {
+static void prod_bypass_source_cite() {
     std::println("\n--- #3864: production bypass of frame-budget cascade defer ---");
     std::string sd;
     for (const char* p : {"src/compiler/service_dirty.cpp", "../src/compiler/service_dirty.cpp"}) {
@@ -1216,7 +1215,7 @@ static void ac3864_prod_bypass_source_cite() {
 }
 
 // ── #3865: abort_restore_dual_topology restores the dirty SoA family ──
-static void ac3865_dirty_soa_restore_source_cite() {
+static void dirty_soa_restore_source_cite() {
     std::println("\n--- #3865: dirty SoA restore with topology on abort ---");
     std::string ast;
     for (const char* p : {"src/core/ast.ixx", "../src/core/ast.ixx"}) {
@@ -1258,7 +1257,7 @@ static void ac3865_dirty_soa_restore_source_cite() {
 }
 
 // ── #3897: all five abort_restore_dual_topology sites pass dirty snapshot ──
-static void ac3897_all_abort_sites_pass_dirty_soa() {
+static void all_abort_sites_pass_dirty_soa() {
     std::println("\n--- #3897: all abort sites pass DirtySoaSnapshot ---");
     std::string mb;
     for (const char* p : {"src/compiler/evaluator_mutation_boundary.cpp",

@@ -59,7 +59,7 @@ def main() -> int:
     must("Issue #3076", "AC1 audit", audit)
     must("should_hard_reject_soft_sibling", "AC1 restamp gate", sec)
     must("record_query_stable_ref_restamp_torn_reject", "AC1 Hard sibling", sec)
-    must("ac3076_1_production_soft_observe_stays_zero", "AC1 test", test)
+    must("case1_production_soft_observe_stays_zero", "AC1 test", test)
 
     # Soft increment must not sit inside the Hard branch.
     allow = sec
@@ -76,7 +76,7 @@ def main() -> int:
     if hard_ret < 0 or not (hard < hard_ret < soft):
         fails.append("AC1: Hard branch does not return before Soft observe")
 
-    must("ac3076_2_soft_observe_only", "AC2 test", test)
+    must("production_soft_observe_case2_soft_observe_only", "AC2 test", test)
     must("record_query_stable_ref_restamp_torn_soft_observe", "AC2 Soft", sec)
 
     must("record_query_stable_ref_restamp_lag_prevented", "AC3 lag Hard", sec)
@@ -92,7 +92,7 @@ def main() -> int:
     must("schema-soft-observe-not-hard-guarantee-compat-a", "AC4 children-stable-stats", qmid)
     must("schema-soft-observe-not-hard-guarantee-compat-a", "AC4 capability-effect-stats", capq)
     must("Issue #3076", "AC4 provenance comment", prov)
-    must("ac3076_4_schema_and_linter", "AC4 test", test)
+    must("case4_schema_and_linter", "AC4 test", test)
 
     must("check_domain_serve", "AC5 wiring", wired_text)
     must("Issue #3076", "AC5 hygiene Hard cite", mut)

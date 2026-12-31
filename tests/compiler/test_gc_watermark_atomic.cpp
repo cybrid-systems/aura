@@ -73,7 +73,7 @@ std::string read_source(const char* rel) {
 // The invariant that matters: no unsynchronized non-atomic access to the
 // pinned-closure watermark remains, and the two compound updates (raise /
 // restore) are CAS loops instead of read-compare-then-write.
-static void ac4704_source_cite() {
+static void source_cite() {
     std::println("\n--- #4704: the pinned-closure watermark is atomic and CAS-guarded ---");
 
     const auto evixx = read_source("src/compiler/evaluator.ixx");
@@ -143,7 +143,7 @@ static void ac4704_source_cite() {
 //      could then free a LIVE closure.
 //
 // The guard: the watermark must never drop below the (gc-freeze) value.
-static void ac4704_gc_freeze_survives_pending_body_release() {
+static void gc_freeze_survives_pending_body_release() {
     std::println("\n--- #4704: a (gc-freeze) pin survives the pending-body release ---");
 
     CompilerService cs;
@@ -183,7 +183,7 @@ static void ac4704_gc_freeze_survives_pending_body_release() {
 // watermark across the whole window and records the lowest value it saw
 // after a (gc-freeze) raise — a release that lowers the watermark below the
 // (gc-freeze) value is the lost update the issue describes.
-static void ac4704_concurrent_release_never_lowers_watermark() {
+static void concurrent_release_never_lowers_watermark() {
     std::println("\n--- #4704: a concurrent pending-body release never lowers the watermark ---");
 
     CompilerService cs;
@@ -251,9 +251,9 @@ static void ac4704_concurrent_release_never_lowers_watermark() {
 
 int main() {
     std::println("=== Issue #4704: the pinned-closure watermark is atomic and CAS-guarded ===");
-    ac4704_source_cite();
-    ac4704_gc_freeze_survives_pending_body_release();
-    ac4704_concurrent_release_never_lowers_watermark();
+    source_cite();
+    gc_freeze_survives_pending_body_release();
+    concurrent_release_never_lowers_watermark();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -98,10 +98,10 @@ def main() -> int:
     must("quote empty list (#4130)" in t, "AC3: roundtrip table row present")
     must("static bool has_quote_zero(" in t, "AC3: has_quote_zero helper defined")
     for fn in (
-        "ac4130_1_pretty_unparse_empty_list",
-        "ac4130_2_call_site_roundtrip",
-        "ac4130_3_eval_semantics_unchanged",
-        "ac4130_4_source_cite",
+        "case1_pretty_unparse_empty_list",
+        "case2_call_site_roundtrip",
+        "case3_eval_semantics_unchanged",
+        "call_site_roundtrip_case4_source_cite",
     ):
         must(f"static void {fn}(" in t, f"AC3: {fn} declared")
         must(f"{fn}();" in t, f"AC3: {fn} dispatched in the runner")

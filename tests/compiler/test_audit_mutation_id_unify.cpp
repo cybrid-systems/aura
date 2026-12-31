@@ -299,7 +299,7 @@ static bool se_ring_has_mid(std::uint64_t mid) {
 }
 
 // Issue #3066: composite / lockless batch typed↔SE join mid.
-static void ac3066_1_production_batch_share_mid() {
+static void case1_production_batch_share_mid() {
     std::println("\n--- #3066 AC1: production batch typed + SE share mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -343,7 +343,7 @@ static void ac3066_1_production_batch_share_mid() {
 // tenant; unset emits stay honest-0 (Soft-face unchanged).
 // Issue #3875: revoke_epoch process-origin stamp is hard-only — Soft rows
 // keep honest 0 (no phantom 1 into mutation-order stats).
-static void ac3875_revoke_epoch_hard_only_invent() {
+static void revoke_epoch_hard_only_invent() {
     std::println("\n--- #3875 AC1: Soft face + Mutation epoch=0 → revoke_epoch stays 0 ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -391,7 +391,7 @@ static void ac3875_revoke_epoch_hard_only_invent() {
     CHECK(read_file("tests/compiler/test_issue_3875.cpp").empty(), "3875 AC3: no invent");
 }
 
-static void ac3874_tenant_stamp() {
+static void tenant_stamp() {
     std::println("\n--- #3874: TypedMutationAuditEvent capability tenant stamp ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -422,7 +422,7 @@ static void ac3874_tenant_stamp() {
     CHECK(read_file("tests/compiler/test_issue_3874.cpp").empty(), "3874 AC3: no invent");
 }
 
-static void ac3066_2_sampled_force_joinable() {
+static void case2_sampled_force_joinable() {
     std::println("\n--- #3066 AC2: Sampled + force-reason joinable mid ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -446,7 +446,7 @@ static void ac3066_2_sampled_force_joinable() {
           "3066 AC2: trail joinable by deny mid");
 }
 
-static void ac3066_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3066 AC3: Soft/Off no extra pin ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -471,15 +471,15 @@ static void ac3066_3_soft_zero_extra() {
           "3066 AC3: Soft historical mid=1 retained");
 }
 
-static void ac3066_4_linter_no_design() {
+static void case4_linter_no_design() {
     std::println("\n--- #3066 AC4: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
-    CHECK(t.find("ac3066_1_production_batch_share_mid") != std::string::npos, "3066 AC4: AC1");
-    CHECK(t.find("ac3066_2_sampled_force_joinable") != std::string::npos, "3066 AC4: AC2");
-    CHECK(t.find("ac3066_3_soft_zero_extra") != std::string::npos, "3066 AC4: AC3");
+    CHECK(t.find("case1_production_batch_share_mid") != std::string::npos, "3066 AC4: AC1");
+    CHECK(t.find("case2_sampled_force_joinable") != std::string::npos, "3066 AC4: AC2");
+    CHECK(t.find("case3_soft_zero_extra") != std::string::npos, "3066 AC4: AC3");
     CHECK(tma.find("Issue #3066") != std::string::npos, "3066 AC4: header cite");
     CHECK(tma.find("pin_composite_batch_join_mid") != std::string::npos, "3066 AC4: pin helper");
     CHECK(tma.find("join_audit_and_se_mid") != std::string::npos, "3066 AC4: join helper");
@@ -499,7 +499,7 @@ static void ac3066_4_linter_no_design() {
 // policies on the same hard face were the I6 residual — pin was
 // bypassing the #2836 refuse contract. Soft quiet no-op preserved
 // per #3066 AC3.
-static void ac3367_pin_matrix_no_process_origin_mid_in_hard() {
+static void pin_matrix_no_process_origin_mid_in_hard() {
     std::println(
         "\n--- #3367: pin_composite_batch_join_mid matrix (no process-origin mid in hard) ---");
     using namespace aura::compiler::typed_audit;
@@ -592,7 +592,7 @@ static void ac3367_pin_matrix_no_process_origin_mid_in_hard() {
 
 // Issue #3546: sticky composite mid for SE ↔ Typed ↔ last_proof_mid join.
 // Reuses #3066 g_tls_composite_batch_join_mid (no second sticky model).
-static void ac3546_1_sticky_mid_survives_inner_mutates() {
+static void case1_sticky_mid_survives_inner_mutates() {
     std::println("\n--- #3546 AC1: composite sticky mid survives 3 inner mutates ---");
     using namespace aura::compiler::typed_audit;
     reset_all();
@@ -636,7 +636,7 @@ static void ac3546_1_sticky_mid_survives_inner_mutates() {
     clear_boundary_audit_mid();
 }
 
-static void ac3546_2_abort_clear_still_prefers_tls() {
+static void case2_abort_clear_still_prefers_tls() {
     std::println("\n--- #3546 AC2: abort-clear of last_stamped still prefers TLS ---");
     using namespace aura::compiler::typed_audit;
     reset_all();
@@ -660,7 +660,7 @@ static void ac3546_2_abort_clear_still_prefers_tls() {
     clear_boundary_audit_mid();
 }
 
-static void ac3546_3_enter_zero_is_noop() {
+static void case3_enter_zero_is_noop() {
     std::println("\n--- #3546 AC4: enter(0) is zero-cost no-op ---");
     using namespace aura::compiler::typed_audit;
     reset_all();
@@ -682,7 +682,7 @@ static void ac3546_3_enter_zero_is_noop() {
     CHECK(g_tls_composite_batch_join_mid == 0, "3546 AC4: exit with TLS==0 is no-op");
 }
 
-static void ac3546_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3546 AC5: source-cite + no second sticky / no design ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto health = read_file("src/compiler/type_linear_commit_health.hh");
@@ -709,7 +709,7 @@ static void ac3546_4_source_cite_no_invent() {
     CHECK(reflect.find("query:composite-txn") == std::string::npos, "3546 AC5: no new query key");
     CHECK(ev.find("composite_txn_exit") != std::string::npos,
           "3546 AC5: rollback_atomic_batch_pinning exits sticky");
-    CHECK(t.find("ac3546_1_sticky_mid_survives_inner_mutates") != std::string::npos,
+    CHECK(t.find("case1_sticky_mid_survives_inner_mutates") != std::string::npos,
           "3546 AC5: AC1 present");
     CHECK(read_file("tests/compiler/test_issue_3546.cpp").empty(),
           "3546 AC5: no test_issue_3546.cpp");
@@ -733,7 +733,7 @@ static void ac3546_4_source_cite_no_invent() {
 // ── Issue #3599: production refuse class stays joinable — the replay hash
 // reads 0 under the epoch=0 matrix (no phantom 1) and the grant-effect deny
 // SE lands mid=0 via join_audit_and_se_mid (#3462 contract).
-static void ac3599_1_refuse_class_joinable() {
+static void case1_refuse_class_joinable() {
     std::println("\n--- #3599: epoch=0 matrix — replay-mid=0 + deny SE mid=0 ---");
     reset_all();
     aura::core::reset_mutation_epoch_for_test();
@@ -777,14 +777,14 @@ static void ac3599_1_refuse_class_joinable() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3367_source_cite_and_no_invent() {
+static void source_cite_and_no_invent() {
     std::println("\n--- #3367: source-cite + no docs/design/ ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("Issue #3367") != std::string::npos,
           "3367 AC: typed_mutation_audit.h cites #3367 (pin_composite_batch_join_mid "
           "refuse-aligned)");
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
-    CHECK(t.find("ac3367_pin_matrix_no_process_origin_mid_in_hard") != std::string::npos,
+    CHECK(t.find("pin_matrix_no_process_origin_mid_in_hard") != std::string::npos,
           "3367 AC: pin matrix AC1 present");
     const std::filesystem::path docs_design =
         std::filesystem::path(AURA_SOURCE_DIR) / "docs" / "design";
@@ -798,7 +798,7 @@ static void ac3367_source_cite_and_no_invent() {
     }
 }
 
-static void ac3778_occurrence_persist_mid_joins_ssot() {
+static void occurrence_persist_mid_joins_ssot() {
     std::println("\n--- #3778 AC1: occurrence persist mid joins SSOT ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -841,7 +841,7 @@ static void ac3778_occurrence_persist_mid_joins_ssot() {
 // (cold-start Full + production_defaults==0) previously invented mid=1 while
 // resolve refused mid=0 → phantom SE/grant mid vs Typed trail. Soft mid=1
 // observe stamp unchanged. Not a dup of #3837 (string-fence mid join).
-static void ac3843_1_full_without_defaults_refuses() {
+static void case1_full_without_defaults_refuses() {
     std::println(
         "\n--- #3843 AC1: Full + production_defaults=0 + mid==0 → refuse, no phantom mid=1 ---");
     reset_all();
@@ -889,7 +889,7 @@ static void ac3843_1_full_without_defaults_refuses() {
     CHECK(resolved == 0, "3843 AC1: Typed resolve also refuses mid=0 under Full");
 }
 
-static void ac3843_2_soft_mid1_unchanged() {
+static void case2_soft_mid1_unchanged() {
     std::println("\n--- #3843 AC2: Soft mid=1 observe stamp unchanged ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -992,7 +992,7 @@ static std::string brace_block_after(const std::string& text, std::size_t from) 
     return {};
 }
 
-static void ac3843_3_source_cite_wiring_no_invent() {
+static void full_without_defaults_case3_source_cite_wiring_no_invent() {
     std::println("\n--- #3843 AC3: source-cite + linter/manifest/grandfather + no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
@@ -1014,9 +1014,9 @@ static void ac3843_3_source_cite_wiring_no_invent() {
     CHECK(re_win.find("Soft only") != std::string::npos ||
               re_win.find("mid = 1; // Soft") != std::string::npos,
           "3843 AC3: Soft mid=1 arm retained");
-    CHECK(t.find("ac3843_1_full_without_defaults_refuses") != std::string::npos,
+    CHECK(t.find("case1_full_without_defaults_refuses") != std::string::npos,
           "3843 AC3: AC1 present");
-    CHECK(t.find("ac3843_2_soft_mid1_unchanged") != std::string::npos, "3843 AC3: AC2 present");
+    CHECK(t.find("case2_soft_mid1_unchanged") != std::string::npos, "3843 AC3: AC2 present");
     CHECK(!lint.empty() && lint.find("Issue #3843") != std::string::npos, "3843 AC3: linter");
     CHECK(!man.empty() && man.find("\"issue\": 3843") != std::string::npos, "3843 AC3: manifest");
     CHECK(gf.find("check_domain_misc.py") != std::string::npos, "3843 AC3: grandfather");
@@ -1046,7 +1046,7 @@ static void ac3843_3_source_cite_wiring_no_invent() {
 // prov.epoch = me ?: 1 when Mutation epoch is 0. Under production_defaults
 // || Full, epoch must stay 0 (WorkspaceEpoch Mutation only). Soft may keep
 // observe stamp. #3837 is deny-SE mid invent — sibling, not a dup.
-static void ac3844_1_hard_epoch0_stays_zero() {
+static void case1_hard_epoch0_stays_zero() {
     std::println(
         "\n--- #3844 AC1: hard face + TypedMid≠0 + Mutation epoch=0 → grant/SE epoch=0 ---");
     reset_all();
@@ -1136,7 +1136,7 @@ static void ac3844_1_hard_epoch0_stays_zero() {
     g_capability_registry().revoke(844, "tenant-admin");
 }
 
-static void ac3844_2_soft_observe_stamp_documented() {
+static void case2_soft_observe_stamp_documented() {
     std::println(
         "\n--- #3844 AC2: Soft observe stamp (epoch=1) retained when product wants it ---");
     reset_all();
@@ -1158,7 +1158,7 @@ static void ac3844_2_soft_observe_stamp_documented() {
     CHECK(prov.epoch == 1, "3844 AC2: Soft make_grant_provenance observe stamp epoch=1");
 }
 
-static void ac3844_3_source_cite_wiring_no_invent() {
+static void case3_source_cite_wiring_no_invent() {
     std::println("\n--- #3844 AC3: source-cite + linter/manifest/grandfather + no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto cap = read_file("src/core/capability_model.hh");
@@ -1186,8 +1186,8 @@ static void ac3844_3_source_cite_wiring_no_invent() {
           "3844 AC3: Soft observe path documented");
     CHECK(hooks.find("aura_production_hard_face_active_probe") != std::string::npos,
           "3844 AC3: hard-face probe defined");
-    CHECK(t.find("ac3844_1_hard_epoch0_stays_zero") != std::string::npos, "3844 AC3: AC1 present");
-    CHECK(t.find("ac3844_2_soft_observe_stamp_documented") != std::string::npos,
+    CHECK(t.find("case1_hard_epoch0_stays_zero") != std::string::npos, "3844 AC3: AC1 present");
+    CHECK(t.find("case2_soft_observe_stamp_documented") != std::string::npos,
           "3844 AC3: AC2 present");
     CHECK(!lint.empty() && lint.find("Issue #3844") != std::string::npos, "3844 AC3: linter");
     CHECK(!man.empty() && man.find("\"issue\": 3844") != std::string::npos, "3844 AC3: manifest");
@@ -1217,7 +1217,7 @@ static void ac3844_3_source_cite_wiring_no_invent() {
 // (production_defaults || Full) returns 0 (no invent, no sticky); Soft
 // invent intentionally NOT kept (quiet #3066 AC3). Not a refile of
 // #3837/#3838.
-static void ac3845_1_hard_promote_zero_no_invent() {
+static void case1_hard_promote_zero_no_invent() {
     std::println("\n--- #3845 AC1: hard face + promote(0) → 0; no sticky; no gen invent ---");
     using namespace aura::compiler::typed_audit;
     auto reset_state = []() {
@@ -1261,7 +1261,7 @@ static void ac3845_1_hard_promote_zero_no_invent() {
     }
 }
 
-static void ac3845_2_nonzero_deny_mid_unchanged() {
+static void case2_nonzero_deny_mid_unchanged() {
     std::println("\n--- #3845 AC2: non-zero deny_mid path unchanged ---");
     using namespace aura::compiler::typed_audit;
     reset_for_test();
@@ -1283,7 +1283,7 @@ static void ac3845_2_nonzero_deny_mid_unchanged() {
     CHECK(g_tls_composite_batch_join_mid == 0, "3845 AC2: exit clears sticky");
 }
 
-static void ac3845_3_soft_no_observe_invent_documented() {
+static void case3_soft_no_observe_invent_documented() {
     std::println(
         "\n--- #3845 AC3: Soft promote(0) → 0; Soft invent NOT kept (aligned pin #3367) ---");
     using namespace aura::compiler::typed_audit;
@@ -1312,7 +1312,7 @@ static void ac3845_3_soft_no_observe_invent_documented() {
           "3845 AC3: Soft invent-not-kept documented in promote");
 }
 
-static void ac3845_4_source_cite_wiring_no_invent() {
+static void case4_source_cite_wiring_no_invent() {
     std::println("\n--- #3845 AC4: source-cite + linter/manifest/grandfather + no invent ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     const auto t = read_file("tests/compiler/test_audit_mutation_id_unify.cpp");
@@ -1332,11 +1332,10 @@ static void ac3845_4_source_cite_wiring_no_invent() {
     CHECK(promo_win.find("production_defaults_active()") != std::string::npos &&
               promo_win.find("AuditStrategy::Full") != std::string::npos,
           "3845 AC4: promote hard face = production_defaults || Full");
-    CHECK(t.find("ac3845_1_hard_promote_zero_no_invent") != std::string::npos,
+    CHECK(t.find("case1_hard_promote_zero_no_invent") != std::string::npos,
           "3845 AC4: AC1 present");
-    CHECK(t.find("ac3845_2_nonzero_deny_mid_unchanged") != std::string::npos,
-          "3845 AC4: AC2 present");
-    CHECK(t.find("ac3845_3_soft_no_observe_invent_documented") != std::string::npos,
+    CHECK(t.find("case2_nonzero_deny_mid_unchanged") != std::string::npos, "3845 AC4: AC2 present");
+    CHECK(t.find("case3_soft_no_observe_invent_documented") != std::string::npos,
           "3845 AC4: AC3 present");
     CHECK(!lint.empty() && lint.find("Issue #3845") != std::string::npos, "3845 AC4: linter");
     CHECK(!man.empty() && man.find("\"issue\": 3845") != std::string::npos, "3845 AC4: manifest");
@@ -1368,7 +1367,7 @@ static void ac3845_4_source_cite_wiring_no_invent() {
 } // namespace
 
 // ── Issue #3903: capture_security_correlated_audit carries tenant_id ──
-static void ac3903_1_correlate_tenant_passthrough() {
+static void case1_correlate_tenant_passthrough() {
     std::println("\n--- #3903 AC1: correlate tenant_id passthrough ---");
     reset_all();
     constexpr std::uint64_t mid = 3903;
@@ -1397,7 +1396,7 @@ static void ac3903_1_correlate_tenant_passthrough() {
     reset_all();
 }
 
-static void ac3903_2_default_tenant_zero_unchanged() {
+static void case2_default_tenant_zero_unchanged() {
     std::println("\n--- #3903 AC2: default tenant stays 0 (existing callers unaffected) ---");
     reset_all();
     constexpr std::uint64_t mid = 3904;
@@ -1420,7 +1419,7 @@ static void ac3903_2_default_tenant_zero_unchanged() {
     reset_all();
 }
 
-static void ac3903_3_source_cite() {
+static void correlate_tenant_passthrough_case3_source_cite() {
     std::println("\n--- #3903 AC3: source-cite + no invent ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("Issue #3903") != std::string::npos, "3903 AC3: correlate API cites #3903");
@@ -1436,7 +1435,7 @@ static void ac3903_3_source_cite() {
           "3903 AC3: no tests/issues invent");
 }
 
-static void ac3994_1_host_path_deny_typed_tenant() {
+static void case1_host_path_deny_typed_tenant() {
     std::println("\n--- #3994 AC1: host-path IsolationDeny Typed tenant == capability tenant ---");
     reset_all();
     bump_mutation_epoch(1);
@@ -1480,7 +1479,7 @@ static void ac3994_1_host_path_deny_typed_tenant() {
     reset_all();
 }
 
-static void ac3994_2_soft_unchanged() {
+static void case2_soft_unchanged() {
     std::println("\n--- #3994 AC2: Soft/Off host-path passthrough (no Typed deny) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1498,7 +1497,7 @@ static void ac3994_2_soft_unchanged() {
     reset_all();
 }
 
-static void ac3994_3_source_cite() {
+static void case3_source_cite() {
     std::println("\n--- #3994 AC3: source-cite host-path correlate tenant; no invent ---");
     const auto es = read_file("src/compiler/evaluator_security.cpp");
     CHECK(es.find("Issue #3994") != std::string::npos, "3994 AC3: check_tenant_host_path cites");
@@ -1523,7 +1522,7 @@ static void ac3994_3_source_cite() {
 // Issue #4098: a live boundary note is the session mid, not the
 // type-linear proof stamp. Steal clears that note on the source thread
 // before the next outermost Guard. Soft/Off still resolves the epoch.
-static void ac4098_boundary_mid_not_proof_stamp() {
+static void boundary_mid_not_proof_stamp() {
     std::println("\n--- #4098: boundary note is the session mid; steal clears it ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -1729,44 +1728,44 @@ int run_test_audit_mutation_id_unify() {
     ac4_soft_no_activity_fallback();
     ac5_correlated_audit_join();
     ac6_source_and_gate();
-    ac3903_1_correlate_tenant_passthrough();
-    ac3903_2_default_tenant_zero_unchanged();
-    ac3903_3_source_cite();
-    ac3994_1_host_path_deny_typed_tenant();
-    ac3994_2_soft_unchanged();
-    ac3994_3_source_cite();
+    case1_correlate_tenant_passthrough();
+    case2_default_tenant_zero_unchanged();
+    correlate_tenant_passthrough_case3_source_cite();
+    case1_host_path_deny_typed_tenant();
+    case2_soft_unchanged();
+    case3_source_cite();
     ac7_boundary_trail_uses_resolve();
-    ac3066_1_production_batch_share_mid();
-    ac3066_2_sampled_force_joinable();
-    ac3066_3_soft_zero_extra();
-    ac3066_4_linter_no_design();
-    ac3367_pin_matrix_no_process_origin_mid_in_hard();
-    ac3367_source_cite_and_no_invent();
-    ac3546_1_sticky_mid_survives_inner_mutates();
-    ac3546_2_abort_clear_still_prefers_tls();
-    ac3546_3_enter_zero_is_noop();
-    ac3546_4_source_cite_no_invent();
-    ac3599_1_refuse_class_joinable();
-    ac3778_occurrence_persist_mid_joins_ssot();
+    case1_production_batch_share_mid();
+    case2_sampled_force_joinable();
+    case3_soft_zero_extra();
+    case4_linter_no_design();
+    pin_matrix_no_process_origin_mid_in_hard();
+    source_cite_and_no_invent();
+    case1_sticky_mid_survives_inner_mutates();
+    case2_abort_clear_still_prefers_tls();
+    case3_enter_zero_is_noop();
+    case4_source_cite_no_invent();
+    case1_refuse_class_joinable();
+    occurrence_persist_mid_joins_ssot();
     std::println("\n=== Issue #3843: require_effect Full-without-defaults hard mid refuse ===");
-    ac3843_1_full_without_defaults_refuses();
-    ac3843_2_soft_mid1_unchanged();
-    ac3843_3_source_cite_wiring_no_invent();
+    case1_full_without_defaults_refuses();
+    case2_soft_mid1_unchanged();
+    full_without_defaults_case3_source_cite_wiring_no_invent();
     std::println("\n=== Issue #3844: grant/SE epoch no phantom 1 under hard face ===");
-    ac3844_1_hard_epoch0_stays_zero();
-    ac3844_2_soft_observe_stamp_documented();
-    ac3844_3_source_cite_wiring_no_invent();
+    case1_hard_epoch0_stays_zero();
+    case2_soft_observe_stamp_documented();
+    case3_source_cite_wiring_no_invent();
     std::println("\n=== Issue #3845: promote_sampled_force_join_mid no invent ===");
-    ac3845_1_hard_promote_zero_no_invent();
-    ac3845_2_nonzero_deny_mid_unchanged();
-    ac3845_3_soft_no_observe_invent_documented();
-    ac3845_4_source_cite_wiring_no_invent();
+    case1_hard_promote_zero_no_invent();
+    case2_nonzero_deny_mid_unchanged();
+    case3_soft_no_observe_invent_documented();
+    case4_source_cite_wiring_no_invent();
     std::println("\n=== Issue #3874: TypedMutationAuditEvent capability tenant ===");
-    ac3874_tenant_stamp();
+    tenant_stamp();
     std::println("\n=== Issue #3875: revoke_epoch hard-only process-origin stamp ===");
-    ac3875_revoke_epoch_hard_only_invent();
+    revoke_epoch_hard_only_invent();
     std::println("\n=== Issue #4098: boundary mid is not the type-proof stamp ===");
-    ac4098_boundary_mid_not_proof_stamp();
+    boundary_mid_not_proof_stamp();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

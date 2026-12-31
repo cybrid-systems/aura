@@ -299,7 +299,7 @@ void test_regression_wired() {
 }
 
 // ── Issue #3116 — dual-clear last_coercions_ + TLS on abort ─────────
-void test_ac3116_dual_clear_tls_and_counter() {
+void test_dual_clear_tls_and_counter() {
     std::print("3116 — dual-clear TLS + production abort path\n");
     reset_for_test();
     clear_coercion_map_abort_rewind_for_test();
@@ -336,7 +336,7 @@ void test_ac3116_dual_clear_tls_and_counter() {
 // / proof entries while an abort-restore for that mid is outstanding, and
 // the outermost-success persist refuses to stamp green on a mid with an
 // outstanding abort-restore. Production/Full only; Soft zero-cost.
-void test_ac3281_mid_bound_abort_authority() {
+void test_mid_bound_abort_authority() {
     std::print("3281 — mid-bound abort authority version\n");
     using aura::compiler::typed_audit::begin_mid_abort_authority;
     using aura::compiler::typed_audit::end_mid_abort_authority;
@@ -439,7 +439,7 @@ void test_ac3281_mid_bound_abort_authority() {
 // ── Issue #3359 — CastOp identity elision × abort/densify interleave ──
 // mutate → densify/abort-mid: Production refuses elision + readiness;
 // Soft observes. Reuses mid-abort table + #3225 seqlock + #3102 clear.
-void test_ac3359_castop_abort_elision_interleave() {
+void test_castop_abort_elision_interleave() {
     std::print("3359 — CastOp identity elision × abort/densify interleave\n");
     using aura::compiler::typed_audit::abort_or_mid_abort_blocks_elision;
     using aura::compiler::typed_audit::begin_abort_authority_hold;
@@ -594,9 +594,9 @@ int main() {
     test_ac4_commit_readiness_clear();
     test_ac5_soft_quiet_zero_cost();
     test_regression_wired();
-    test_ac3116_dual_clear_tls_and_counter();
-    test_ac3281_mid_bound_abort_authority();
-    test_ac3359_castop_abort_elision_interleave();
+    test_dual_clear_tls_and_counter();
+    test_mid_bound_abort_authority();
+    test_castop_abort_elision_interleave();
     std::print("All #3102 AC tests PASSED\n");
     return 0;
 }

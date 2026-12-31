@@ -98,9 +98,9 @@ def main() -> int:
     must("me != 0 ? me : static_cast<std::uint64_t>(1)", "AC2 Soft invent arm", soft_helper)
 
     # AC3 suite + wiring + no invent; not a dup of #3837
-    must("ac3844_1_hard_epoch0_stays_zero", "AC3 test AC1", test)
-    must("ac3844_2_soft_observe_stamp_documented", "AC3 test AC2", test)
-    must("ac3844_3_source_cite_wiring_no_invent", "AC3 test AC3", test)
+    must("case1_hard_epoch0_stays_zero", "AC3 test AC1", test)
+    must("case2_soft_observe_stamp_documented", "AC3 test AC2", test)
+    must("case3_source_cite_wiring_no_invent", "AC3 test AC3", test)
     must("Issue #3844", "AC3 test cite", test)
     must("#3837", "AC3 not-dup-of-3837 cite", test + sec + cap)
     must(LINTER, "AC3 build registration", wired_text)

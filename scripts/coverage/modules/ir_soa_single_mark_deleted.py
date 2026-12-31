@@ -78,12 +78,12 @@ def main() -> int:
     if ".resize(" in bitwin:
         fails.append("AC2: mark_blocks_dirty_bits_only still resize()s in the batch body")
 
-    must("ac3489_3_soft_single_remains", "AC3 Soft test", t)
+    must("case3_soft_single_remains", "AC3 Soft test", t)
     must("std::abort()", "AC3 abort path", soa)
     must("note_single_mark_for_residual", "AC3 residual helper", soa)
 
-    must("ac3489_1_production_symbol_deleted", "AC4 AC1 test", t)
-    must("ac3489_2_batch_one_ensure", "AC4 AC2 test", t)
+    must("case1_production_symbol_deleted", "AC4 AC1 test", t)
+    must("case2_batch_one_ensure", "AC4 AC2 test", t)
     must("SINGLE_MARK_RE", "AC4 #3355 grep kept", linter_src)
     must("check_domain_gc", "AC4 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

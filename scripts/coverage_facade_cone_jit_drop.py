@@ -221,7 +221,7 @@ def main() -> int:
     )
 
     # AC6 — runtime doors + wiring; no invented test file / doc / query key.
-    runner = "ac4146_production_facade_cone_jit_drop"
+    runner = "production_facade_cone_jit_drop"
     report(
         "AC6.tests",
         "#4146" in tst and f"static void {runner}()" in tst and tst.count(f"{runner}();") == 1,

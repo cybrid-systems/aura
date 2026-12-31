@@ -427,7 +427,7 @@ namespace detail_m {
 
 using aura::compiler::CompilerService;
 
-static void ac2674_ast_elided_with_evidence_counter_present() {
+static void ast_elided_with_evidence_counter_present() {
     std::println("\n--- AC1 #2674: ast-elided-with-evidence counter + elision bump ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("g_dead_coercion_ast_elided_with_evidence_total") != std::string::npos,
@@ -452,7 +452,7 @@ static void ac2674_ast_elided_with_evidence_counter_present() {
           "AC1 #2674: counter read in query surface (see AC5 for the key string)");
 }
 
-static void ac2674_diverge_counter_present() {
+static void diverge_counter_present() {
     std::println("\n--- AC2 #2674: layered-evidence-diverge-total counter ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("g_layered_evidence_diverge_total") != std::string::npos,
@@ -466,7 +466,7 @@ static void ac2674_diverge_counter_present() {
           "AC2 #2674: diverge counter NOT bumped in mb.cpp (observability-only, no hard-reject)");
 }
 
-static void ac2674_check_function_exported() {
+static void check_function_exported() {
     std::println("\n--- AC3 #2674: check_layered_evidence_coherence() exported ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("check_layered_evidence_coherence") != std::string::npos,
@@ -486,7 +486,7 @@ static void ac2674_check_function_exported() {
     CHECK(has_diverge_bump, "AC3 #2674: function bumps diverge counter when invariant violated");
 }
 
-static void ac2674_boundary_call_site() {
+static void boundary_call_site() {
     std::println("\n--- AC4 #2674: coherence check called at MutationBoundaryGuard exit ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("check_layered_evidence_coherence(") != std::string::npos,
@@ -499,7 +499,7 @@ static void ac2674_boundary_call_site() {
           "AC4 #2674: coarse boundary placement noted in coercion_map.ixx comment");
 }
 
-static void ac2674_query_surface_keys() {
+static void query_surface_keys() {
     std::println("\n--- AC5 #2674: query surface has #2674 keys ---");
     auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("\"schema-castop-typed-meta-phase-a-compat\"") != std::string::npos,
@@ -517,7 +517,7 @@ static void ac2674_query_surface_keys() {
           "AC5 #2674: capacity bumped to 256 for #2674 keys");
 }
 
-static void ac2674_linter_and_build_py() {
+static void linter_and_build_py() {
     std::println("\n--- AC6 #2674: linter + build.py wired ---");
     auto lint = read_file("scripts/coverage/modules/layered_evidence_coherence.py");
     CHECK(!lint.empty(), "AC6 #2674: linter script present");
@@ -536,12 +536,12 @@ static void ac2674_linter_and_build_py() {
 
 void run_layered_coherence() {
     std::println("\n=== Issue #2674: layered dead-coercion evidence-coherence ===");
-    ac2674_ast_elided_with_evidence_counter_present();
-    ac2674_diverge_counter_present();
-    ac2674_check_function_exported();
-    ac2674_boundary_call_site();
-    ac2674_query_surface_keys();
-    ac2674_linter_and_build_py();
+    ast_elided_with_evidence_counter_present();
+    diverge_counter_present();
+    check_function_exported();
+    boundary_call_site();
+    query_surface_keys();
+    linter_and_build_py();
 }
 
 } // namespace detail_m
@@ -579,7 +579,7 @@ using aura::compiler::CompilerService;
 // AC1: Production/Full + inject diverge → (a) force-Full arm fires
 // (default); (b) env arm opt-in via AURA_LAYERED_COERCION_DIVERGE_HARD=1.
 // Default production is force-Full only (no silent reject unless env).
-static void ac2719_1_force_full_default_arm() {
+static void case1_force_full_default_arm() {
     std::println("\n--- AC1 #2719: Full/prod → force-Full arm fires ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     // Default production arm: force-armed counter + force-full-pending
@@ -616,7 +616,7 @@ static void ac2719_1_force_full_default_arm() {
 // AC2: Soft/Sampled → observe only (#2674 behavior preserved). New
 // counters/flags NOT bumped under Soft/Sampled + diverge — escalation
 // block gated on prod/Full, so Soft/Sampled skip entirely.
-static void ac2719_2_soft_sampled_observe_only() {
+static void case2_soft_sampled_observe_only() {
     std::println("\n--- AC2 #2719: Soft/Sampled → observe only ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // The escalation block is gated on production_defaults_active() ||
@@ -635,7 +635,7 @@ static void ac2719_2_soft_sampled_observe_only() {
 // AC3: Quiet path (no evidence elision) → zero cost. check returns 0 on
 // invariant holds, escalation block guarded by diverge_delta > 0, so
 // quiet path never enters the new code.
-static void ac2719_3_quiet_zero_cost() {
+static void additive_query_keys_case3_quiet_zero_cost() {
     std::println("\n--- AC3 #2719: quiet path → zero cost ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     // Function returns 0 when invariant holds (no fetch_add to diverge counter).
@@ -652,7 +652,7 @@ static void ac2719_3_quiet_zero_cost() {
 // sentinels. All #2674 keys preserved
 // (schema-castop-typed-meta-phase-a-compat/signature-marker-compat-m/ast-elided-with-evidence/
 // layered-evidence-diverge-total/layered-evidence-coherence-wired).
-static void ac2719_4_additive_query_keys() {
+static void case4_additive_query_keys() {
     std::println("\n--- AC4 #2719: additive query keys + sentinels ---");
     auto q = ::aura::test::aura_query_prims_source();
     // #2719 new keys present.
@@ -685,17 +685,17 @@ static void ac2719_4_additive_query_keys() {
 
 // AC5: Source-cite + extend this file per #81967 (tests in src/-aligned
 // suite, no new file). Comment block + ac2719_* helpers + runner present.
-static void ac2719_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- AC5 #2719: source-cite + extend suite ---");
     auto t = read_file("tests/compiler/test_dead_coercion_layered.cpp");
-    CHECK(t.find("ac2719_1_force_full_default_arm") != std::string::npos,
+    CHECK(t.find("case1_force_full_default_arm") != std::string::npos,
           "AC5 #2719: AC1 test present");
-    CHECK(t.find("ac2719_2_soft_sampled_observe_only") != std::string::npos,
+    CHECK(t.find("case2_soft_sampled_observe_only") != std::string::npos,
           "AC5 #2719: AC2 test present");
-    CHECK(t.find("ac2719_3_quiet_zero_cost") != std::string::npos, "AC5 #2719: AC3 test present");
-    CHECK(t.find("ac2719_4_additive_query_keys") != std::string::npos,
-          "AC5 #2719: AC4 test present");
-    CHECK(t.find("ac2719_5_source_and_linter") != std::string::npos, "AC5 #2719: AC5 self-test");
+    CHECK(t.find("additive_query_keys_case3_quiet_zero_cost") != std::string::npos,
+          "AC5 #2719: AC3 test present");
+    CHECK(t.find("case4_additive_query_keys") != std::string::npos, "AC5 #2719: AC4 test present");
+    CHECK(t.find("case5_source_and_linter") != std::string::npos, "AC5 #2719: AC5 self-test");
     CHECK(t.find("run_layered_coerce_hard_gate") != std::string::npos,
           "AC5 #2719: runner function present");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
@@ -707,7 +707,7 @@ static void ac2719_5_source_and_linter() {
 }
 
 // AC6: no docs/design/2719-* per #1655 (design rationale in close comment).
-static void ac2719_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- AC6 #2719: no docs/design/2719-* per #1655 ---");
     const std::string design_path = "docs/design/2719-";
     CHECK(read_file((design_path + "hard-gate.md").c_str()).empty(),
@@ -716,12 +716,12 @@ static void ac2719_6_no_docs_design() {
 
 void run_layered_coerce_hard_gate() {
     std::println("\n=== Issue #2719: layered evidence-coerce hard gate ===");
-    ac2719_1_force_full_default_arm();
-    ac2719_2_soft_sampled_observe_only();
-    ac2719_3_quiet_zero_cost();
-    ac2719_4_additive_query_keys();
-    ac2719_5_source_and_linter();
-    ac2719_6_no_docs_design();
+    case1_force_full_default_arm();
+    case2_soft_sampled_observe_only();
+    additive_query_keys_case3_quiet_zero_cost();
+    case4_additive_query_keys();
+    case5_source_and_linter();
+    case6_no_docs_design();
 }
 
 } // namespace detail_n
@@ -762,7 +762,7 @@ using aura::compiler::layered_evidence_diverge_hard_reject_pending;
 using aura::compiler::reset_layered_evidence_diverge_force_consumed_total_for_test;
 using aura::compiler::reset_layered_evidence_diverge_hard_reject_consumed_total_for_test;
 
-static void ac2912_1_consume_force_full() {
+static void case1_consume_force_full() {
     std::println("\n--- AC1 #2912: consume force-Full pending → Full arm fires ---");
     // Runtime: arm pending (as production boundary would), then consume.
     clear_layered_evidence_diverge_force_full_pending_for_test();
@@ -797,7 +797,7 @@ static void ac2912_1_consume_force_full() {
           "AC1: force_reason \"layered-evidence-diverge\" stamped");
 }
 
-static void ac2912_2_recover_dual_provenance_wired() {
+static void case2_recover_dual_provenance_wired() {
     std::println("\n--- AC2 #2912: escalate → dual-complete + provenance fill wired ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     // Full audit recovery rests on existing dual-complete + provenance fill.
@@ -815,7 +815,7 @@ static void ac2912_2_recover_dual_provenance_wired() {
           "AC2: soft recover/escalate still available for dual fill");
 }
 
-static void ac2912_3_quiet_zero_cost() {
+static void additive_schema_case3_quiet_zero_cost() {
     std::println("\n--- AC3 #2912: quiet path → zero cost ---");
     clear_layered_evidence_diverge_force_full_pending_for_test();
     reset_layered_evidence_diverge_force_consumed_total_for_test();
@@ -830,7 +830,7 @@ static void ac2912_3_quiet_zero_cost() {
     CHECK(d == 0, "AC3: coherence check returns 0 when invariant holds");
 }
 
-static void ac2912_4_additive_schema() {
+static void case4_additive_schema() {
     std::println("\n--- AC4 #2912: additive schema + counters; preserve prior keys ---");
     auto q = ::aura::test::aura_query_prims_source();
     CHECK(q.find("\"schema-layered-evidence-diverge-force-full-consume-wired-compat\"") !=
@@ -861,12 +861,12 @@ static void ac2912_4_additive_schema() {
           "AC4: consume helper exported");
 }
 
-static void ac2912_5_source_cite_suite() {
+static void case5_source_cite_suite() {
     std::println("\n--- AC5 #2912: source-cite + extend suite ---");
     auto t = read_file("tests/compiler/test_dead_coercion_layered.cpp");
     CHECK(t.find("run_layered_diverge_force_full_consume") != std::string::npos,
           "AC5: runner present");
-    CHECK(t.find("ac2912_1_consume_force_full") != std::string::npos, "AC5: AC1 present");
+    CHECK(t.find("case1_consume_force_full") != std::string::npos, "AC5: AC1 present");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("Issue #2912") != std::string::npos, "AC5: coercion_map cites #2912");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -875,7 +875,7 @@ static void ac2912_5_source_cite_suite() {
     CHECK(q.find("Issue #2912") != std::string::npos, "AC5: query cites #2912");
 }
 
-static void ac2912_6_soft_prod_table_linter() {
+static void case6_soft_prod_table_linter() {
     std::println("\n--- AC6 #2912: Soft vs production table + linter ---");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("Soft + diverge") != std::string::npos ||
@@ -896,12 +896,12 @@ static void ac2912_6_soft_prod_table_linter() {
 
 void run_layered_diverge_force_full_consume() {
     std::println("\n=== Issue #2912: layered diverge force-Full consume ===");
-    ac2912_1_consume_force_full();
-    ac2912_2_recover_dual_provenance_wired();
-    ac2912_3_quiet_zero_cost();
-    ac2912_4_additive_schema();
-    ac2912_5_source_cite_suite();
-    ac2912_6_soft_prod_table_linter();
+    case1_consume_force_full();
+    case2_recover_dual_provenance_wired();
+    additive_schema_case3_quiet_zero_cost();
+    case4_additive_schema();
+    case5_source_cite_suite();
+    case6_soft_prod_table_linter();
 }
 
 } // namespace detail_o
@@ -932,7 +932,7 @@ using aura::compiler::note_layered_evidence_diverge_force_full_sample;
 using aura::compiler::reset_layered_evidence_diverge_force_consumed_total_for_test;
 using aura::compiler::reset_layered_evidence_diverge_force_full_sample_total_for_test;
 
-static void ac2979_1_phase5_consume_sample() {
+static void case1_phase5_consume_sample() {
     std::println("\n--- AC1 #2979: Phase-5 consume + Full sample ---");
     clear_layered_evidence_diverge_force_full_pending_for_test();
     reset_layered_evidence_diverge_force_consumed_total_for_test();
@@ -963,7 +963,7 @@ static void ac2979_1_phase5_consume_sample() {
           "AC1: nested must not steal pending");
 }
 
-static void ac2979_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- AC2 #2979: Soft/Sampled no force-Full from this channel ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("layered_diverge_delta > 0 &&") != std::string::npos &&
@@ -975,7 +975,7 @@ static void ac2979_2_soft_observe_only() {
           "AC2: diverge observe-only counter still bumped");
 }
 
-static void ac2979_3_quiet_zero_cost() {
+static void case3_quiet_zero_cost() {
     std::println("\n--- AC3 #2979: quiet pending-clear → consume no-op ---");
     clear_layered_evidence_diverge_force_full_pending_for_test();
     reset_layered_evidence_diverge_force_consumed_total_for_test();
@@ -993,7 +993,7 @@ static void ac2979_3_quiet_zero_cost() {
           "AC3: quiet one-exchange documented");
 }
 
-static void ac2979_4_hard_force_reason() {
+static void case4_hard_force_reason() {
     std::println("\n--- AC4 #2979: HARD consume stamps force_reason; default not reject ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("consume_layered_evidence_diverge_hard_reject") != std::string::npos,
@@ -1007,7 +1007,7 @@ static void ac2979_4_hard_force_reason() {
           "AC4: HARD env still documented");
 }
 
-static void ac2979_5_additive_schema() {
+static void case5_additive_schema() {
     std::println("\n--- AC5 #2979: additive schema; #2674/#2912 preserved ---");
     auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(q.find("\"schema-layered-evidence-diverge-phase5-consume-wired-compat\"") !=
@@ -1034,12 +1034,12 @@ static void ac2979_5_additive_schema() {
           "AC5: sample counter declared");
 }
 
-static void ac2979_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- AC6 #2979: source-cite + linter + no docs/design ---");
     auto t = read_file("tests/compiler/test_dead_coercion_layered.cpp");
     CHECK(t.find("run_phase5_consume_force_full_sample") != std::string::npos,
           "AC6: runner present");
-    CHECK(t.find("ac2979_1_phase5_consume_sample") != std::string::npos, "AC6: AC1 present");
+    CHECK(t.find("case1_phase5_consume_sample") != std::string::npos, "AC6: AC1 present");
     auto cixx = read_file("src/compiler/coercion_map.ixx");
     CHECK(cixx.find("Issue #2979") != std::string::npos, "AC6: coercion_map cites #2979");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1055,12 +1055,12 @@ static void ac2979_6_source_and_linter() {
 
 void run_phase5_consume_force_full_sample() {
     std::println("\n=== Issue #2979: Phase-5 consume + Full sample ===");
-    ac2979_1_phase5_consume_sample();
-    ac2979_2_soft_observe_only();
-    ac2979_3_quiet_zero_cost();
-    ac2979_4_hard_force_reason();
-    ac2979_5_additive_schema();
-    ac2979_6_source_and_linter();
+    case1_phase5_consume_sample();
+    case2_soft_observe_only();
+    case3_quiet_zero_cost();
+    case4_hard_force_reason();
+    case5_additive_schema();
+    case6_source_and_linter();
 }
 
 } // namespace detail_p

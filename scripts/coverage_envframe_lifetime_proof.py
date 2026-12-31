@@ -130,12 +130,12 @@ def main() -> int:
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("Issue #2711", "AC6", efl)
     must("Issue #2711", "AC6", q)
-    must("ac2711_1_proof_struct_and_function", "AC6", t)
-    must("ac2711_2_soft_zero_cost", "AC6", t)
-    must("ac2711_3_scan_fail_reflected_in_proof", "AC6", t)
-    must("ac2711_4_read_only_snapshot", "AC6", t)
-    must("ac2711_5_query_keys_added", "AC6", t)
-    must("ac2711_6_source_and_linter", "AC6", t)
+    must("case1_proof_struct_and_function", "AC6", t)
+    must("case2_soft_zero_cost", "AC6", t)
+    must("case3_scan_fail_reflected_in_proof", "AC6", t)
+    must("case4_read_only_snapshot", "AC6", t)
+    must("case5_query_keys_added", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_core", "AC6", wired_text)
     if _read("docs/design/2711-envframe-lifetime-proof.md"):
         fails.append("AC6: docs/design/2711-* exists (forbidden per #1655)")

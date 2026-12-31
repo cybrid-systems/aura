@@ -99,7 +99,7 @@ def main() -> int:
         wired_text,
     )
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("ac3656_threshold_source_cite", "AC5 threshold suite", thr)
+    must("threshold_source_cite", "AC5 threshold suite", thr)
     must("query:incremental-relower-stats", "AC5 query retained", q)
     must_not("schema-3656", "AC5 no new query key", q)
     if _read("tests/compiler/test_issue_3656.cpp"):

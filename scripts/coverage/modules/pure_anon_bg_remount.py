@@ -98,7 +98,7 @@ def main() -> int:
     # AC6
     must("aura_pure_anon_bg_enqueue", "AC6", sh)
     must("aura_pure_anon_bg_enqueue", "AC6", stub)
-    must("ac2950", "AC6", test)
+    must("case1_enqueue_and_drain", "AC6", test)
     must("check_domain_misc", "AC6", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2950.cpp").is_file():
         fails.append("AC6: test_issue_2950.cpp present (forbidden per #81967)")

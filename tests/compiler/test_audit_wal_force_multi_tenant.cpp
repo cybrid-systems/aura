@@ -262,7 +262,7 @@ static void ac5_flush_and_schema() {
 // InvariantFail / hygiene / mid-fallback-refused mids lived only in the
 // 1024 SE ring until some Evaluator called enable_mutation_audit_wal —
 // after wrap they looked like "never audited".
-static void ac3460_se_sidecar_pairs_force_wal() {
+static void se_sidecar_pairs_force_wal() {
     std::println("\n--- #3460 AC1: security defaults pair the SE side-car ---");
     reset_process();
     set_mode(SandboxMode::Restricted);
@@ -322,8 +322,8 @@ static void ac3460_se_sidecar_pairs_force_wal() {
     CHECK(g_mutation_audit_wal().is_enabled(), "3460 AC3: mutation WAL on via defaults");
     CHECK(g_security_event_wal().is_enabled(),
           "3460 AC3: SE side-car on via defaults (no Evaluator)");
-    constexpr std::uint64_t kMid3460 = 3460001;
-    aura::compiler::typed_audit::emit_invariant_deny_se(kMid3460, /*tenant_id=*/9, /*fiber_id=*/3,
+    constexpr std::uint64_t kMid = 3460001;
+    aura::compiler::typed_audit::emit_invariant_deny_se(kMid, /*tenant_id=*/9, /*fiber_id=*/3,
                                                         /*epoch=*/1, "op-3460", "invariant-denied");
     int segs_a = 0;
     for (const auto& ent : std::filesystem::directory_iterator(dir_d, ec_h)) {
@@ -332,10 +332,10 @@ static void ac3460_se_sidecar_pairs_force_wal() {
             ++segs_a;
     }
     CHECK(segs_a >= 1, "3460 AC3: side-car segment present in the same dir");
-    auto hit_b = g_security_event_wal().find_recent_by_mutation_id(kMid3460);
+    auto hit_b = g_security_event_wal().find_recent_by_mutation_id(kMid);
     CHECK(hit_b.has_value(), "3460 AC3: side-car holds the deny mid");
     if (hit_b)
-        CHECK(hit_b->mutation_id == kMid3460, "3460 AC3: rec mid matches");
+        CHECK(hit_b->mutation_id == kMid, "3460 AC3: rec mid matches");
     // Ring wrap: fill the 1024-ring with unrelated appends; the mid is
     // gone from the live ring but still found via the side-car.
     for (std::uint64_t i = 0; i < aura::core::security_event::kSecurityEventRingSize + 10; ++i) {
@@ -346,10 +346,10 @@ static void ac3460_se_sidecar_pairs_force_wal() {
     auto& ring_a = g_security_event_ring();
     (void)ring_a; // ring wrap semantics covered by #2225 AC1 (wrap counter)
     hit_b = g_security_event_wal().find_recent_by_mutation_id(
-        kMid3460, aura::core::wal_slo::wal_mid_lookup_segments());
+        kMid, aura::core::wal_slo::wal_mid_lookup_segments());
     CHECK(hit_b.has_value(), "3460 AC3: wrap does not lose the mid while WAL is on");
     if (hit_b)
-        CHECK(hit_b->mutation_id == kMid3460, "3460 AC3: rec mid still matches after wrap");
+        CHECK(hit_b->mutation_id == kMid, "3460 AC3: rec mid still matches after wrap");
     g_mutation_audit_wal().disable();
     g_security_event_wal().disable();
     clear_env("AURA_MUTATION_AUDIT_WAL");
@@ -369,7 +369,7 @@ int run_test_audit_wal_force_multi_tenant() {
     ac3_replay_security_events();
     ac4_explicit_path_wins();
     ac5_flush_and_schema();
-    ac3460_se_sidecar_pairs_force_wal();
+    se_sidecar_pairs_force_wal();
 
     reset_process();
     std::println("\n=== #2150 audit WAL force: {} passed, {} failed ===", g_passed, g_failed);

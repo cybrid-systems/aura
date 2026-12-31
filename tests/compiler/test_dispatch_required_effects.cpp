@@ -123,7 +123,7 @@ void reset_all() {
 // residual; expand sites were already closed by #3378). Behavioral ACs
 // mirror the #2152 harness (Restricted face + synthetic prim + counters).
 
-static void ac3596_1_infer_mse_bits() {
+static void case1_infer_mse_bits() {
     std::println("\n--- #3596 AC1: infer includes MSE bits for the three prefixes ---");
     constexpr auto kReq = static_cast<std::uint16_t>(aura::compiler::security::kEffectMutate |
                                                      aura::compiler::security::kEffectMacroSelfEvo);
@@ -141,7 +141,7 @@ static void ac3596_1_infer_mse_bits() {
           "3596 AC1: ffi: unchanged");
 }
 
-static void ac3596_2_mutate_only_dispatch_deny() {
+static void case2_mutate_only_dispatch_deny() {
     std::println("\n--- #3596 AC2: Mutate-only tenant -> synthesize: dispatch deny ---");
     reset_all();
     // Live Mutation epoch: Restricted provenance join is fail-closed on
@@ -178,7 +178,7 @@ static void ac3596_2_mutate_only_dispatch_deny() {
           "3596 AC2: dispatch deny counter advanced");
 }
 
-static void ac3596_3_mutate_mse_allow() {
+static void case3_mutate_mse_allow() {
     std::println("\n--- #3596 AC3: Mutate|MSE tenant -> allowed under Restricted ---");
     reset_all();
     aura::core::bump_mutation_epoch(1);
@@ -210,7 +210,7 @@ static void ac3596_3_mutate_mse_allow() {
     CHECK(body_ran, "3596 AC3: body ran");
 }
 
-static void ac3596_4_explicit_ta_unchanged() {
+static void case4_explicit_ta_unchanged() {
     std::println("\n--- #3596 AC4: explicit TenantAdmin meta not weakened by infer ---");
     reset_all();
     aura::core::bump_mutation_epoch(1);
@@ -255,7 +255,7 @@ static void ac3596_4_explicit_ta_unchanged() {
     CHECK(!body_ran, "3596 AC4: body not entered");
 }
 
-static void ac3596_5_soft_zero_extra() {
+static void case5_soft_zero_extra() {
     std::println("\n--- #3596 AC5: Soft/Off -> no new checks (require_effect no-op) ---");
     reset_all();
     CompilerService cs;
@@ -283,8 +283,7 @@ static void ac3596_5_soft_zero_extra() {
 // Issue #4037: merr values are (kind . message) pairs — is_error() does not
 // flag them; read the deny kind off the car string (same shape as merr_kind
 // in test_workspace_lock_unlock.cpp).
-static std::string ac4037_merr_kind(CompilerService& cs,
-                                    const aura::compiler::types::EvalValue& v) {
+static std::string merr_kind(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     if (!is_pair(v))
         return {};
     auto idx = as_pair_idx(v);
@@ -309,7 +308,7 @@ static std::string ac4037_merr_kind(CompilerService& cs,
 // ungated (sandbox-mode guard). Deny reason = require_effect default
 // "capability-effect-deny" (TenantAdmin-only, no Mutate/Ffi/Render bits).
 
-static void ac4037_meta_contract() {
+static void meta_contract() {
     std::println("\n--- #4037 meta: non-exempt, TA required, enforced in body ---");
     reset_all();
     CompilerService cs;
@@ -332,7 +331,7 @@ static void ac4037_meta_contract() {
           "4037 meta: still guard_exempt (metadata-only, no AST write)");
 }
 
-static void ac4037_1_deny_no_grant() {
+static void case1_deny_no_grant() {
     std::println("\n--- #4037 AC1: Restricted no grant → non-zero set denies, store unchanged ---");
     reset_all();
     aura::core::bump_mutation_epoch(1);
@@ -346,7 +345,7 @@ static void ac4037_1_deny_no_grant() {
     ev.note_boundary_audit_mid_for_test(live_mid);
     CHECK(ev.current_agent_fingerprint() == 0, "4037 AC1: store starts 0");
     auto r = cs.eval("(mutate :set-agent-fingerprint 4242)");
-    CHECK(r && ac4037_merr_kind(cs, *r) == "capability-effect-deny",
+    CHECK(r && merr_kind(cs, *r) == "capability-effect-deny",
           "4037 AC1: non-zero set denies with empty grants");
     CHECK(ev.current_agent_fingerprint() == 0, "4037 AC1: store unchanged after deny");
     std::size_t denies = 0;
@@ -369,7 +368,7 @@ static void ac4037_1_deny_no_grant() {
     set_mode(SandboxMode::Off);
 }
 
-static void ac4037_1b_batch_blame_stays_zero() {
+static void case1b_batch_blame_stays_zero() {
     std::println("\n--- #4037 AC1b: denied set → next atomic batch author stays 0 ---");
     reset_all();
     aura::core::bump_mutation_epoch(1);
@@ -388,7 +387,7 @@ static void ac4037_1b_batch_blame_stays_zero() {
     ev.clear_boundary_audit_mid_for_test();
     ev.note_boundary_audit_mid_for_test(live_mid);
     auto r = cs.eval("(mutate :set-agent-fingerprint 4242)");
-    CHECK(r && ac4037_merr_kind(cs, *r) == "capability-effect-deny",
+    CHECK(r && merr_kind(cs, *r) == "capability-effect-deny",
           "4037 AC1b: non-zero set denied under Restricted (no TenantAdmin)");
     CHECK(ev.current_agent_fingerprint() == 0, "4037 AC1b: store still 0 after deny");
     // Disarm for the batch: the blame stamping (TypedTransactionGuard copying
@@ -409,7 +408,7 @@ static void ac4037_1b_batch_blame_stays_zero() {
           "4037 AC1b: batch record author-fingerprint stays 0 (no forged label)");
 }
 
-static void ac4037_2_ta_allow_batch_blame() {
+static void case2_ta_allow_batch_blame() {
     std::println("\n--- #4037 AC2: explicit TenantAdmin → set lands, batch blames 4242 ---");
     reset_all();
     aura::core::bump_mutation_epoch(1);
@@ -457,7 +456,7 @@ static void ac4037_2_ta_allow_batch_blame() {
     CHECK(q && is_int(*q) && as_int(*q) == 4242, "4037 AC2: batch records author-fingerprint 4242");
 }
 
-static void ac4037_3_wildcard_insufficient() {
+static void case3_wildcard_insufficient() {
     std::println(
         "\n--- #4037 AC3: wildcard-only * does NOT pass (effects_for strips TA, #3144) ---");
     reset_all();
@@ -483,13 +482,12 @@ static void ac4037_3_wildcard_insufficient() {
     ev.clear_boundary_audit_mid_for_test();
     ev.note_boundary_audit_mid_for_test(live_mid);
     auto r = cs.eval("(mutate :set-agent-fingerprint 4242)");
-    CHECK(r && ac4037_merr_kind(cs, *r) == "capability-effect-deny",
-          "4037 AC3: wildcard-only denies");
+    CHECK(r && merr_kind(cs, *r) == "capability-effect-deny", "4037 AC3: wildcard-only denies");
     CHECK(ev.current_agent_fingerprint() == 0, "4037 AC3: store unchanged");
     set_mode(SandboxMode::Off);
 }
 
-static void ac4037_4_clear_zero_ungated() {
+static void case4_clear_zero_ungated() {
     std::println("\n--- #4037 AC4: set-to-0 without TenantAdmin restores 0 ---");
     reset_all();
     CompilerService cs;
@@ -507,12 +505,12 @@ static void ac4037_4_clear_zero_ungated() {
           "4037 AC4: clear to 0 allowed without TA");
     CHECK(ev.current_agent_fingerprint() == 0, "4037 AC4: store restored 0");
     auto rn = cs.eval("(mutate :set-agent-fingerprint 9)");
-    CHECK(rn && ac4037_merr_kind(cs, *rn) == "capability-effect-deny",
+    CHECK(rn && merr_kind(cs, *rn) == "capability-effect-deny",
           "4037 AC4: non-zero direction still gated");
     set_mode(SandboxMode::Off);
 }
 
-static void ac4037_5_off_ungated() {
+static void case5_off_ungated() {
     std::println("\n--- #4037 AC5: Off face (AURA_SANDBOX=off) → store stays ungated ---");
     reset_all();
     CompilerService cs;
@@ -525,7 +523,7 @@ static void ac4037_5_off_ungated() {
     CHECK(ev.current_agent_fingerprint() == 777, "4037 AC5: store = 777");
 }
 
-static void ac4037_source_cite() {
+static void merr_kind_source_cite() {
     std::println("\n--- #4037 source-cite: conditional in-body require + non-exempt meta ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     // Issue #5144: dispatch-only registration, possibly wrapped.
@@ -652,7 +650,7 @@ static std::string brace_block_after(const std::string& text, std::size_t from) 
     return {};
 }
 
-static void ac4093_source_cite() {
+static void foreign_deny_source_cite() {
     std::println("\n--- #4093 cite: stamps, gates, seams, hooks, resets ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("static std::vector<std::uint64_t> g_cell_tenants;") != std::string::npos,
@@ -778,7 +776,7 @@ static void ac4093_source_cite() {
           "4093 cite: set-car!/set-cdr! #4057 compare intact");
 }
 
-static void ac4093_1_foreign_deny() {
+static void foreign_deny_case1_foreign_deny() {
     std::println("\n--- #4093 AC1: foreign tenant JIT cell/hash/pair access denied ---");
     reset_all();
     // Two principals, distinct stamps, production face. The checked seams
@@ -841,7 +839,7 @@ static void ac4093_1_foreign_deny() {
           "4093 AC1: A pair unchanged");
 }
 
-static void ac4093_2_unstamped_and_single_tenant() {
+static void case2_unstamped_and_single_tenant() {
     std::println(
         "\n--- #4093 AC2: unstamped cell fails closed armed, single-tenant permissive ---");
     reset_all();
@@ -859,7 +857,7 @@ static void ac4093_2_unstamped_and_single_tenant() {
           "4093 AC2: single-tenant Restricted stays permissive");
 }
 
-static void ac4093_3_soft_shares() {
+static void case3_soft_shares() {
     std::println("\n--- #4093 AC3: Soft/Off still shares the tables ---");
     reset_all();
     const auto cell_a = aura_new_cell_tenant(4093);
@@ -881,7 +879,7 @@ static void ac4093_3_soft_shares() {
 // binaries shadow the owner hooks, so the behavior arms drive
 // aura_pair_car_checked / aura_pair_cdr_checked (the body those symbols
 // delegate to). OpCar/OpCdr still CreateCall the production symbols.
-static void ac4441_source_cite() {
+static void slow_path_gate_source_cite() {
     std::println("\n--- #4441 cite: slow and non-L2 car/cdr share the pair gate ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto car = rt.find("int64_t aura_pair_car(int64_t pair_val)");
@@ -938,7 +936,7 @@ static void ac4441_source_cite() {
           "4441 cite: runtime_shared.h declares the slow-path seams");
 }
 
-static void ac4441_slow_path_gate() {
+static void slow_path_gate() {
     std::println("\n--- #4441: slow-path car/cdr fail closed on the production pair face ---");
     reset_all();
     constexpr std::uint64_t tenant_a = 7;
@@ -1025,7 +1023,7 @@ static void ac4441_slow_path_gate() {
 // aura_closure_get_env_gen). B's own Mutate-grant behavior on the choke is
 // #3720/#4018-covered; the arms below isolate the #4094 owner-compare
 // semantics.
-static void ac4094_source_cite() {
+static void foreign_deny_source_cite_secondary() {
     std::println("\n--- #4094 cite: capture gate, choke, seams, observation read ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("extern \"C\" void aura_closure_capture_checked(") != std::string::npos,
@@ -1087,7 +1085,7 @@ static void ac4094_source_cite() {
           "4094 cite: runtime_shared.h declares the seam + observation read");
 }
 
-static void ac4094_1_foreign_deny() {
+static void case1_foreign_deny() {
     std::println(
         "\n--- #4094 AC1: foreign tenant capture of A's closure denied, env unchanged ---");
     reset_all();
@@ -1118,7 +1116,7 @@ static void ac4094_1_foreign_deny() {
     CHECK(aura_closure_env_get(cid_a, 0) == 111, "4094 AC1: A env unchanged");
 }
 
-static void ac4094_2_unstamped_fail_closed() {
+static void case2_unstamped_fail_closed() {
     std::println("\n--- #4094 AC2: unstamped closure fails closed under Strict/MT, single-tenant "
                  "permissive ---");
     reset_all();
@@ -1143,7 +1141,7 @@ static void ac4094_2_unstamped_fail_closed() {
     set_mode(SandboxMode::Off);
 }
 
-static void ac4094_3_soft_writes() {
+static void case3_soft_writes() {
     std::println("\n--- #4094 AC3: Soft/Off keeps today's store ---");
     reset_all();
     const auto cid_a = aura_alloc_closure_tenant(4094, 4094);
@@ -1178,7 +1176,7 @@ static void ac4094_3_soft_writes() {
 // stubs (#4036 rationale), so the behavioral arms drive the gate through
 // the explicit-context seams with real tenant stamps; the hook-driven
 // production wiring is pinned by the cite arm + the linter.
-static void ac4110_source_cite() {
+static void tree_walker_agrees_source_cite() {
     std::println("\n--- #4110 cite: stamp helper, sweep, tree-walker gate, seam ---");
     const auto hdr = read_file("src/compiler/runtime_shared.h");
     CHECK(hdr.find("void aura_hash_stamp_new_table_owner();") != std::string::npos,
@@ -1302,7 +1300,7 @@ static void ac4110_source_cite() {
     }
 }
 
-static void ac4110_1_query_find_stamped_jit_ref() {
+static void case1_query_find_stamped_jit_ref() {
     std::println("\n--- #4110 AC1: query:find mint stamps the owner; JIT hash-ref reads it ---");
     reset_all();
     CompilerService cs;
@@ -1366,7 +1364,7 @@ static void ac4110_1_query_find_stamped_jit_ref() {
           "4110 AC1: foreign JIT ref still denied (sentinel 11)");
 }
 
-static void ac4110_2_tree_walker_agrees() {
+static void case2_tree_walker_agrees() {
     std::println("\n--- #4110 AC2: tree-walker hash-ref agrees with the JIT result ---");
     reset_all();
     CompilerService cs;
@@ -1394,7 +1392,7 @@ static void ac4110_2_tree_walker_agrees() {
     CHECK(has.has_value() && is_bool(*has) && as_bool(*has), "4110 AC2: hash-has-key? agrees (#t)");
 }
 
-static void ac4110_3_foreign_tree_walker_gate() {
+static void case3_foreign_tree_walker_gate() {
     std::println("\n--- #4110 AC3: foreign tree-walker access skipped, no store ---");
     reset_all();
     // Tenant-stamped table via the #4093 seam (the light-link binary's weak
@@ -1434,7 +1432,7 @@ static void ac4110_3_foreign_tree_walker_gate() {
           "4110 AC3: B insert not stored (not found for A)");
 }
 
-static void ac4110_4_unarmed_face_no_tenant_load() {
+static void case4_unarmed_face_no_tenant_load() {
     std::println("\n--- #4110 AC4: Soft/Off stays a face probe — no tenant consult ---");
     reset_all();
     constexpr std::uint64_t tenant_a = 4110;
@@ -1478,7 +1476,7 @@ static void ac4110_4_unarmed_face_no_tenant_load() {
 // gates never arm). Light-link binaries shadow the strong owner hooks with
 // the weak stubs (#4036 rationale), so the direct hook calls below exercise
 // the fail-closed stub; the strong-def shape is source-cited.
-static void ac4134_source_cite() {
+static void unwired_hook_denies_source_cite() {
     std::println(
         "\n--- #4134 cite: fail-closed isolation hook (strong + stub), zero-cost intact ---");
     const auto svc = aura_test::service_module_source();
@@ -1523,7 +1521,7 @@ static void ac4134_source_cite() {
           "4134 cite: gate comment documents the fail-closed hook return");
 }
 
-static void ac4134_1_owner_wired_deny_unchanged() {
+static void case1_owner_wired_deny_unchanged() {
     std::println("\n--- #4134 AC1: foreign access still skipped with the face armed ---");
     reset_all();
     constexpr std::uint64_t tenant_a = 4134;
@@ -1541,7 +1539,7 @@ static void ac4134_1_owner_wired_deny_unchanged() {
     CHECK(aura_closure_env_get(cid_a, 0) == 3134, "4134 AC1: B foreign capture still skipped");
 }
 
-static void ac4134_2_unwired_hook_denies() {
+static void case2_unwired_hook_denies() {
     std::println("\n--- #4134 AC2: unwired isolation hook returns 0 (deny) ---");
     reset_all();
     // Light-link: the weak stub IS the hook (no owner Evaluator wired). The
@@ -1553,7 +1551,7 @@ static void ac4134_2_unwired_hook_denies() {
           "4134 AC2: unwired hook denies regardless of stamps");
 }
 
-static void ac4134_3_soft_zero_cost() {
+static void case3_soft_zero_cost() {
     std::println("\n--- #4134 AC3: Soft/Off face 0 keeps the zero-cost contract ---");
     reset_all();
     constexpr std::uint64_t tenant_a = 4134;
@@ -1577,7 +1575,7 @@ static void ac4134_3_soft_zero_cost() {
           "4134 AC3: unarmed hash gate is probe-only");
 }
 
-static void ac4134_4_require_effect_precedes_store() {
+static void case4_require_effect_precedes_store() {
     std::println("\n--- #4134 AC4: unwired require_effect deny still precedes the store ---");
     reset_all();
     // Unwired owner → require_effect denies (0); the JIT mutate chokes run
@@ -1701,7 +1699,7 @@ template <typename F> static std::string with_stdout_capture(F&& fn) {
     return out;
 }
 
-static void ac4296_executing_evaluator_hash_gate() {
+static void executing_evaluator_hash_gate() {
     std::println("\n--- #4296: hash stamp/gate uses the executing Evaluator ---");
     reset_all();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -1865,7 +1863,7 @@ static void ac4296_executing_evaluator_hash_gate() {
 // Issue #4298: in-range cons/vector slots on one Evaluator are mailbox
 // indices. TenantScope rebinds the same heap; the prod face must refuse a
 // foreign set-car!/set-cdr!/vector-set! and must not return the payload.
-static void ac4298_inrange_pair_vector_tenant() {
+static void inrange_pair_vector_tenant() {
     std::println("\n--- #4298: in-range pair/vector tenant stamp ---");
     reset_all();
     aura::core::bump_mutation_epoch(1);
@@ -2003,7 +2001,7 @@ static void ac4298_inrange_pair_vector_tenant() {
 // face that reads it, and leaves with the closure (explicit free here; the GC
 // sweep path is covered by tests/python/test_issue_4890_4891.py). Before the
 // fix every closure ever minted kept an 8-byte slot in a dense vector.
-static void ac4891_closure_stamp_reclaim() {
+static void closure_stamp_reclaim() {
     std::println("\n--- #4891: closure owner stamps gated + reclaimed ---");
     using aura::compiler::types::make_closure;
     reset_all();
@@ -2055,7 +2053,7 @@ static void ac4891_closure_stamp_reclaim() {
 // production face and leave the slot in place. Soft/Off does not read
 // the stamp. Direct prim calls (same as #4298): dispatch under MT would
 // deny an unstamped ref before the body, which would make this gate vacuous.
-static void ac4428_string_fill_and_closure_value() {
+static void string_fill_and_closure_value() {
     std::println("\n--- #4428: string-fill! and closure:free! value owner ---");
     using aura::compiler::types::make_closure;
     using aura::compiler::types::make_string;
@@ -2222,7 +2220,7 @@ static void ac4428_string_fill_and_closure_value() {
 // face must return an empty result and copy no pairs. IsolationDeny is
 // recorded only when the strong owner hook is the one ELF resolved; the
 // light-link stub returns 0 and writes no ring event (#4296).
-static void ac4429_hash_enumerator_gate() {
+static void hash_enumerator_gate() {
     std::println("\n--- #4429: hash enumerators use the hash tenant gate ---");
     using aura::compiler::types::as_pair_idx;
     using aura::compiler::types::as_string_idx;
@@ -2448,7 +2446,7 @@ static void ac4429_hash_enumerator_gate() {
 // TenantScope rebinds the principal and used to leave string-only caps
 // (compile / sandbox) visible to the next tenant. Production compares the
 // stamp. Scope release retires that principal's write-side rows only.
-static void ac4430_string_cap_tenant_mirror() {
+static void string_cap_tenant_mirror() {
     std::println("\n--- #4430: string-only caps follow the tenant principal ---");
     using aura::compiler::security::kCapCompile;
     using aura::compiler::security::kCapCompileDirty;
@@ -2597,7 +2595,7 @@ static void ac4430_string_cap_tenant_mirror() {
 // spines pushed pairs without note_inrange_pair_mint. Record 0 stays the
 // documented allow. The production face stamps those user-visible cells so
 // a foreign set-car! / set-cdr! / car hits the existing mismatch arm.
-static void ac4431_user_visible_pair_mint() {
+static void user_visible_pair_mint() {
     std::println("\n--- #4431: user-visible pair lists carry the mint stamp ---");
     using aura::compiler::types::EvalValue;
     using aura::compiler::types::is_pair;
@@ -2795,7 +2793,7 @@ static void ac4431_user_visible_pair_mint() {
 // before any payload is copied, returned, formatted, or printed. Same
 // helper contract as car/vector-ref/string-fill!; no Effect bit, no
 // second require_effect, no query key.
-static void ac4505_inrange_reader_prims() {
+static void inrange_reader_prims() {
     std::println("\n--- #4505: in-range reader prims tenant gate ---");
     using aura::compiler::types::as_error_idx;
     using aura::compiler::types::as_pair_idx;
@@ -3232,7 +3230,7 @@ static void ac4505_inrange_reader_prims() {
 // eval_hash_key_hash and the copy; a refused key reads as absent, the
 // 2-arg raise names it "<key>", and exactly one IsolationDeny row lands.
 // Record 0 and Soft/Off stay allow (the helper's early return).
-static void ac4905_hash_ref_missing_key_error() {
+static void hash_ref_missing_key_error() {
     std::println("\n--- #4905: hash-ref missing-key error key gate ---");
     using aura::compiler::types::as_error_idx;
     using aura::compiler::types::as_int;
@@ -3365,7 +3363,7 @@ static void ac4905_hash_ref_missing_key_error() {
 // the already-gated #4428 sibling and stays on kEffectMutate. Record 0 /
 // short stamp arrays / Soft-Off stay allow; no Effect bit, no second body
 // require_effect, no new query key.
-static void ac4518_inrange_apply_encoding_f64_readers() {
+static void inrange_apply_encoding_f64_readers() {
     std::println("\n--- #4518: apply / %-encoding / f64 reader tenant gate ---");
     using aura::compiler::types::as_bool;
     using aura::compiler::types::as_error_idx;
@@ -3711,7 +3709,7 @@ static void ac4518_inrange_apply_encoding_f64_readers() {
 // sections made string_heap_[idx] an OOB write). The fix is the existing
 // alloc_storage_lock_ only — no pin registry, no LifetimePin row, no new
 // query key, no moving-window-green change.
-static void ac4519_source_cite() {
+static void source_cite() {
     std::println("\n--- #4519 cite: checkpoint heap lock + set! second-section bounds ---");
     const auto wt = read_file("src/compiler/evaluator_workspace_tree.cpp");
     const auto save_fn = wt.find("bool Evaluator::save_panic_checkpoint()");
@@ -3784,7 +3782,7 @@ static void ac4519_source_cite() {
     }
 }
 
-static void ac4519_f64set_second_section_bounds() {
+static void f64set_second_section_bounds() {
     std::println("\n--- #4519: f64vector-set! second critical section bounds ---");
     using aura::compiler::types::as_float;
     using aura::compiler::types::as_string_idx;
@@ -3878,7 +3876,7 @@ static void ac4519_f64set_second_section_bounds() {
         ev.commit_panic_checkpoint();
 }
 
-static void ac4519_checkpoint_heap_lock() {
+static void checkpoint_heap_lock() {
     std::println("\n--- #4519: panic checkpoint save/restore under the heap lock ---");
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
@@ -4038,7 +4036,7 @@ static void ac4519_checkpoint_heap_lock() {
 // string-index, string->number, or equal?. Same helper contract: one
 // IsolationDeny per denied prim call, source slot unchanged, owner calls
 // still copy.
-static void ac4530_string_gate_siblings() {
+static void string_gate_siblings() {
     std::println("\n--- #4530: string gate siblings (format/join/cmp/equal?) ---");
     using aura::compiler::types::EvalValue;
     using aura::compiler::types::is_error;
@@ -4583,11 +4581,11 @@ int run_test_dispatch_required_effects() {
         CHECK(rc_live == 0 || rc_live2 == 0, "#3524 AC: production dispatch TUs pass --strict");
     }
 
-    ac3596_1_infer_mse_bits();
-    ac3596_2_mutate_only_dispatch_deny();
-    ac3596_3_mutate_mse_allow();
-    ac3596_4_explicit_ta_unchanged();
-    ac3596_5_soft_zero_extra();
+    case1_infer_mse_bits();
+    case2_mutate_only_dispatch_deny();
+    case3_mutate_mse_allow();
+    case4_explicit_ta_unchanged();
+    case5_soft_zero_extra();
 
     // ── Issue #3720: hash-set! / hash-remove! / vector-set! infer Mutate ──
     {
@@ -5109,21 +5107,21 @@ int run_test_dispatch_required_effects() {
         // Mutation epoch (#4057 observable; record_audit single path).
         const auto seq1 = g_security_event_ring().seq.load(std::memory_order_relaxed);
         const std::size_t rn1 = std::min<std::size_t>(seq1, g_security_event_ring().ring.size());
-        bool saw_iso4057_car = false;
-        bool saw_iso4057_cdr = false;
+        bool saw_iso_car = false;
+        bool saw_iso_cdr = false;
         for (std::size_t i = 0; i < rn1; ++i) {
             const auto& e = g_security_event_ring().ring[i];
             const auto op_sv = std::string_view(e.op);
             if (e.denied && e.epoch == iso_epoch && e.fiber_id == fiber_now &&
                 e.kind == aura::core::security_event::SecurityEventKind::IsolationDeny) {
                 if (op_sv.find("set-car") != std::string_view::npos)
-                    saw_iso4057_car = true;
+                    saw_iso_car = true;
                 if (op_sv.find("set-cdr") != std::string_view::npos)
-                    saw_iso4057_cdr = true;
+                    saw_iso_cdr = true;
             }
         }
-        CHECK(saw_iso4057_car, "4057 AC1: IsolationDeny op set-car! fiber+Mutation epoch");
-        CHECK(saw_iso4057_cdr, "4057 AC1: IsolationDeny op set-cdr! fiber+Mutation epoch");
+        CHECK(saw_iso_car, "4057 AC1: IsolationDeny op set-car! fiber+Mutation epoch");
+        CHECK(saw_iso_cdr, "4057 AC1: IsolationDeny op set-cdr! fiber+Mutation epoch");
         aura::core::provenance::set_multi_tenant_env_active(false);
     }
 
@@ -5227,10 +5225,11 @@ int run_test_dispatch_required_effects() {
         aura::core::provenance::set_multi_tenant_env_active(true);
         g_pair_slots.clear();
         g_pair_slot_tenants.clear();
-        auto* foreign4111 = static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
-        foreign4111->car = make_int(11).val;
-        foreign4111->cdr = make_int(22).val;
-        const auto foreign_id = publish_process_pair(foreign4111, 77);
+        auto* set_multi_tenant_cast_pairslot_foreign =
+            static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
+        set_multi_tenant_cast_pairslot_foreign->car = make_int(11).val;
+        set_multi_tenant_cast_pairslot_foreign->cdr = make_int(22).val;
+        const auto foreign_id = publish_process_pair(set_multi_tenant_cast_pairslot_foreign, 77);
         auto car_fn = ev.primitives().lookup("car");
         auto cdr_fn = ev.primitives().lookup("cdr");
         CHECK(car_fn.has_value() && cdr_fn.has_value(), "4111 AC1: pair readers present");
@@ -5238,30 +5237,32 @@ int run_test_dispatch_required_effects() {
         const auto fiber_now = static_cast<std::int64_t>(aura_fiber_current_id());
         auto rc = (*car_fn)({aura::compiler::types::make_pair(foreign_id)});
         CHECK(is_error(rc), "4111 AC1: foreign JIT pair car denied");
-        CHECK(foreign4111->car == make_int(11).val && foreign4111->cdr == make_int(22).val,
+        CHECK(set_multi_tenant_cast_pairslot_foreign->car == make_int(11).val &&
+                  set_multi_tenant_cast_pairslot_foreign->cdr == make_int(22).val,
               "4111 AC1: slot never read (deny before any read)");
         CHECK(std::string_view(ev.last_mutate_error()).find("car") != std::string_view::npos,
               "4111 AC1: deny reason names car (isolation, not wildcard)");
         auto rd = (*cdr_fn)({aura::compiler::types::make_pair(foreign_id)});
         CHECK(is_error(rd), "4111 AC1: foreign JIT pair cdr denied");
-        CHECK(foreign4111->cdr == make_int(22).val, "4111 AC1: slot cdr still unread");
+        CHECK(set_multi_tenant_cast_pairslot_foreign->cdr == make_int(22).val,
+              "4111 AC1: slot cdr still unread");
         const auto seq1 = g_security_event_ring().seq.load(std::memory_order_relaxed);
         const std::size_t rn1 = std::min<std::size_t>(seq1, g_security_event_ring().ring.size());
-        bool saw_car4111 = false;
-        bool saw_cdr4111 = false;
+        bool saw_car = false;
+        bool saw_cdr = false;
         for (std::size_t i = 0; i < rn1; ++i) {
             const auto& e = g_security_event_ring().ring[i];
             const auto op_sv = std::string_view(e.op);
             if (e.denied && e.epoch == iso_epoch && e.fiber_id == fiber_now &&
                 e.kind == aura::core::security_event::SecurityEventKind::IsolationDeny) {
                 if (op_sv == "car")
-                    saw_car4111 = true;
+                    saw_car = true;
                 if (op_sv == "cdr")
-                    saw_cdr4111 = true;
+                    saw_cdr = true;
             }
         }
-        CHECK(saw_car4111, "4111 AC1: IsolationDeny op car, fiber+Mutation epoch");
-        CHECK(saw_cdr4111, "4111 AC1: IsolationDeny op cdr, fiber+Mutation epoch");
+        CHECK(saw_car, "4111 AC1: IsolationDeny op car, fiber+Mutation epoch");
+        CHECK(saw_cdr, "4111 AC1: IsolationDeny op cdr, fiber+Mutation epoch");
         aura::core::provenance::set_multi_tenant_env_active(false);
     }
 
@@ -5277,16 +5278,18 @@ int run_test_dispatch_required_effects() {
         aura::core::provenance::set_multi_tenant_env_active(true);
         g_pair_slots.clear();
         g_pair_slot_tenants.clear();
-        auto* legacy4111 = static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
-        legacy4111->car = make_int(101).val;
-        legacy4111->cdr = make_int(102).val;
-        const auto legacy_id =
-            publish_process_pair(legacy4111, 0); // unstamped - fails closed under MT
+        auto* set_multi_tenant_cast_pairslot_legacy =
+            static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
+        set_multi_tenant_cast_pairslot_legacy->car = make_int(101).val;
+        set_multi_tenant_cast_pairslot_legacy->cdr = make_int(102).val;
+        const auto legacy_id = publish_process_pair(set_multi_tenant_cast_pairslot_legacy,
+                                                    0); // unstamped - fails closed under MT
         auto car_fn = ev.primitives().lookup("car");
         CHECK(car_fn.has_value(), "4111 AC2: car reader present");
         auto r = (*car_fn)({aura::compiler::types::make_pair(legacy_id)});
         CHECK(is_error(r), "4111 AC2: unstamped slot car denied");
-        CHECK(legacy4111->car == make_int(101).val && legacy4111->cdr == make_int(102).val,
+        CHECK(set_multi_tenant_cast_pairslot_legacy->car == make_int(101).val &&
+                  set_multi_tenant_cast_pairslot_legacy->cdr == make_int(102).val,
               "4111 AC2: unstamped slot never read");
         aura::core::provenance::set_multi_tenant_env_active(false);
     }
@@ -5303,10 +5306,11 @@ int run_test_dispatch_required_effects() {
         aura::core::provenance::set_multi_tenant_env_active(true);
         g_pair_slots.clear();
         g_pair_slot_tenants.clear();
-        auto* own4111 = static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
-        own4111->car = make_int(11).val;
-        own4111->cdr = make_int(22).val;
-        const auto own_id = publish_process_pair(own4111, 77);
+        auto* set_multi_tenant_cast_pairslot_own =
+            static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
+        set_multi_tenant_cast_pairslot_own->car = make_int(11).val;
+        set_multi_tenant_cast_pairslot_own->cdr = make_int(22).val;
+        const auto own_id = publish_process_pair(set_multi_tenant_cast_pairslot_own, 77);
         auto car_fn = ev.primitives().lookup("car");
         auto cdr_fn = ev.primitives().lookup("cdr");
         CHECK(car_fn.has_value() && cdr_fn.has_value(), "4111 AC3: pair readers present");
@@ -5328,10 +5332,12 @@ int run_test_dispatch_required_effects() {
         set_mode(SandboxMode::Off);
         g_pair_slots.clear();
         g_pair_slot_tenants.clear();
-        auto* foreign4111 = static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
-        foreign4111->car = make_int(11).val;
-        foreign4111->cdr = make_int(22).val;
-        const auto soft_id = publish_process_pair(foreign4111, 77); // unread on Soft/Off
+        auto* set_multi_tenant_cast_pairslot_foreign =
+            static_cast<PairSlot*>(std::malloc(sizeof(PairSlot)));
+        set_multi_tenant_cast_pairslot_foreign->car = make_int(11).val;
+        set_multi_tenant_cast_pairslot_foreign->cdr = make_int(22).val;
+        const auto soft_id =
+            publish_process_pair(set_multi_tenant_cast_pairslot_foreign, 77); // unread on Soft/Off
         const auto se0 = g_security_event_ring().total.load(std::memory_order_relaxed);
         auto car_fn = ev.primitives().lookup("car");
         auto cdr_fn = ev.primitives().lookup("cdr");
@@ -5425,11 +5431,11 @@ int run_test_dispatch_required_effects() {
         }
         auto r1 = cs.eval(std::format("(with-capability \"*\" (read-file \"{}\"))", secret));
         CHECK(r1 && is_error(*r1), "4058 AC1: stack-disguised read-file denied");
-        bool leaked4058 = false;
+        bool dispatch_effect_leaked = false;
         for (const auto& s : ev.string_heap())
             if (s.find("aura-4058-secret") != std::string::npos)
-                leaked4058 = true;
-        CHECK(!leaked4058, "4058 AC1: file content did not enter the string heap");
+                dispatch_effect_leaked = true;
+        CHECK(!dispatch_effect_leaked, "4058 AC1: file content did not enter the string heap");
         // A real io-read registry grant keeps reading (non-MT Restricted:
         // the #3802 host-path gate stays passthrough for /tmp).
         ev.grant_capability(aura::compiler::security::kCapIoRead);
@@ -5457,11 +5463,11 @@ int run_test_dispatch_required_effects() {
         auto e1 =
             cs.eval("(with-capability \"exception-control\" (mutate :exception-fibers-clear))");
         CHECK(e1 && is_error(*e1), "4058 AC2: stack-disguised exception-fibers-clear denied");
-        bool reason4058 = false;
+        bool dispatch_effect_reason_seen = false;
         for (const auto& s : ev.string_heap())
             if (s.find("exception-control required") != std::string::npos)
-                reason4058 = true;
-        CHECK(reason4058, "4058 AC2: deny names the exception-control gate");
+                dispatch_effect_reason_seen = true;
+        CHECK(dispatch_effect_reason_seen, "4058 AC2: deny names the exception-control gate");
         CHECK(!ev.has_capability(aura::compiler::security::kCapExceptionControl),
               "4058 AC2: no capability leaked from the push");
         // Off-face control: the same form executes — the deny above is the
@@ -5488,11 +5494,11 @@ int run_test_dispatch_required_effects() {
         auto s1 = cs.eval("(with-capability \"sandbox\" (mutation-log-compact))");
         CHECK(s1 && is_error(*s1),
               "4058 AC3: stack-disguised sandbox push does not open the dispatch gate");
-        bool sandbox_deny4058 = false;
+        bool sandbox_deny = false;
         for (const auto& s : ev.string_heap())
             if (s.find("sandboxed primitive requires kCapSandbox") != std::string::npos)
-                sandbox_deny4058 = true;
-        CHECK(sandbox_deny4058, "4058 AC3: deny names the kCapSandbox gate");
+                sandbox_deny = true;
+        CHECK(sandbox_deny, "4058 AC3: deny names the kCapSandbox gate");
         // A REAL sandbox string grant (grant_capability → granted_capabilities_
         // + registry) opens the sandbox gate and the prim executes — the
         // disguise deny above disappears. (Its Mutate meta is
@@ -5895,74 +5901,74 @@ int run_test_dispatch_required_effects() {
     }
 
     // ── Issue #4037: author-fingerprint identity write gate ──
-    ac4037_meta_contract();
-    ac4037_1_deny_no_grant();
-    ac4037_1b_batch_blame_stays_zero();
-    ac4037_2_ta_allow_batch_blame();
-    ac4037_3_wildcard_insufficient();
-    ac4037_4_clear_zero_ungated();
-    ac4037_5_off_ungated();
-    ac4037_source_cite();
+    meta_contract();
+    case1_deny_no_grant();
+    case1b_batch_blame_stays_zero();
+    case2_ta_allow_batch_blame();
+    case3_wildcard_insufficient();
+    case4_clear_zero_ungated();
+    case5_off_ungated();
+    merr_kind_source_cite();
 
     // ── Issue #4093: JIT cell/hash heap tenant isolation ──
-    ac4093_source_cite();
-    ac4093_1_foreign_deny();
-    ac4093_2_unstamped_and_single_tenant();
-    ac4093_3_soft_shares();
+    foreign_deny_source_cite();
+    foreign_deny_case1_foreign_deny();
+    case2_unstamped_and_single_tenant();
+    case3_soft_shares();
 
     // ── Issue #4441: JIT slow-path and non-L2 pair car/cdr tenant gate ──
-    ac4441_source_cite();
-    ac4441_slow_path_gate();
-    ac4094_source_cite();
-    ac4094_1_foreign_deny();
-    ac4094_2_unstamped_fail_closed();
-    ac4094_3_soft_writes();
+    slow_path_gate_source_cite();
+    slow_path_gate();
+    foreign_deny_source_cite_secondary();
+    case1_foreign_deny();
+    case2_unstamped_fail_closed();
+    case3_soft_writes();
 
     // ── Issue #4110: evaluator-minted hash stamps + tree-walker gate ──
-    ac4110_source_cite();
-    ac4110_1_query_find_stamped_jit_ref();
-    ac4110_2_tree_walker_agrees();
-    ac4110_3_foreign_tree_walker_gate();
-    ac4110_4_unarmed_face_no_tenant_load();
+    tree_walker_agrees_source_cite();
+    case1_query_find_stamped_jit_ref();
+    case2_tree_walker_agrees();
+    case3_foreign_tree_walker_gate();
+    case4_unarmed_face_no_tenant_load();
 
     // ── Issue #4134: fail-closed aura_jit_owner_check_isolation unwired ──
-    ac4134_source_cite();
-    ac4134_1_owner_wired_deny_unchanged();
-    ac4134_2_unwired_hook_denies();
-    ac4134_3_soft_zero_cost();
-    ac4134_4_require_effect_precedes_store();
+    unwired_hook_denies_source_cite();
+    case1_owner_wired_deny_unchanged();
+    case2_unwired_hook_denies();
+    case3_soft_zero_cost();
+    case4_require_effect_precedes_store();
 
     // ── Issue #4296: interpreter hash principal is the executing Evaluator ──
-    ac4296_executing_evaluator_hash_gate();
+    executing_evaluator_hash_gate();
 
     // ── Issue #4298: in-range cons/vector tenant stamp ──
-    ac4298_inrange_pair_vector_tenant();
+    inrange_pair_vector_tenant();
 
     // ── Issue #4428: string-fill! and closure:free! value owner ──
-    ac4428_string_fill_and_closure_value();
-    ac4891_closure_stamp_reclaim();
+    string_fill_and_closure_value();
+    closure_stamp_reclaim();
 
     // ── Issue #4429: hash enumerator tenant gate ──
-    ac4429_hash_enumerator_gate();
+    hash_enumerator_gate();
 
     // ── Issue #4430: string-only caps keyed by the tenant principal ──
-    ac4430_string_cap_tenant_mirror();
+    string_cap_tenant_mirror();
 
     // ── Issue #4431: stamp user-visible pair lists at the mint ──
-    ac4431_user_visible_pair_mint();
+    user_visible_pair_mint();
 
     // ── Issue #4505: in-range reader prims tenant gate ──
-    ac4505_inrange_reader_prims();
+    inrange_reader_prims();
     // ── Issue #4905: hash-ref missing-key error key gate ──
-    ac4905_hash_ref_missing_key_error();
-    ac4530_string_gate_siblings();
+    hash_ref_missing_key_error();
+    string_gate_siblings();
 
     // ── Issue #4518: apply / %-encoding / f64 reader tenant gate ──
-    ac4518_inrange_apply_encoding_f64_readers();
+    inrange_apply_encoding_f64_readers();
     // ── Issue #4519: checkpoint heap lock + f64vector-set! bounds ──
-    ac4519_source_cite();
-    ac4519_f64set_second_section_bounds();
-    ac4519_checkpoint_heap_lock();
+    source_cite();
+    f64set_second_section_bounds();
+    checkpoint_heap_lock();
 
     std::println("\n=== #2152/#3524 dispatch required_effects: {} passed, {} failed ===", g_passed,
                  g_failed);

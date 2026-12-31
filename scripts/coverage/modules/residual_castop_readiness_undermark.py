@@ -58,7 +58,7 @@ def main() -> int:
     must("note_residual_castop_undermark_pending", "AC1 latch", dirty)
     must("aura_force_residual_castop_undermark_into_cone", "AC1 C ABI decl", tma)
     must("aura_residual_castop_undermark_pending", "AC1 pending decl", tma)
-    must("ac3347_1_live_policy_remirrors_before_auto_partial", "AC1 test", t)
+    must("case1_live_policy_remirrors_before_auto_partial", "AC1 test", t)
 
     live_idx = tma.find("inline CommitReadinessInput commit_readiness_live_policy() noexcept {")
     fill_idx = tma.find("aura_typed_audit_fill_from_live_tc", live_idx if live_idx >= 0 else 0)
@@ -79,13 +79,13 @@ def main() -> int:
         fails.append("AC1: grant_type_export_authority does not remirror")
 
     must("clear_residual_castop_undermark_pending", "AC2 infer clear", impl)
-    must("ac3347_2_soft_quiet", "AC2/AC4 test", t)
+    must("invalidate_gen_success_case2_soft_quiet", "AC2/AC4 test", t)
     if impl.count("clear_residual_castop_undermark_pending") < 2:
         fails.append("AC2: expected clear on empty-affected + post-infer remirror")
 
     must("note_residual_castop_undermark_pending", "AC3 bump site", dirty)
     must("bump_dead_coercion_decision_invalidate", "AC3 abort bump retained", dirty)
-    must("ac3347_3_invalidate_gen_success_path", "AC3 test", t)
+    must("case3_invalidate_gen_success_path", "AC3 test", t)
     if "schema-3347" in q:
         fails.append("AC3: new schema-3347 query key")
     if "g_3347_" in dirty or "g_3347_" in tma:
@@ -103,7 +103,7 @@ def main() -> int:
     must("3347", "AC4 columnar", col)
     must("3347", "AC4 cascade", batch)
     must("3347", "AC4 incremental_type", inc)
-    must("ac3347_4_linter_no_invent", "AC4 test", t)
+    must("invalidate_gen_success_case4_linter_no_invent", "AC4 test", t)
     if (ROOT / "tests" / "issues" / "test_issue_3347.cpp").is_file():
         fails.append("AC4: forbidden tests/issues/test_issue_3347.cpp")
     if (ROOT / "tests" / "compiler" / "test_issue_3347.cpp").is_file():

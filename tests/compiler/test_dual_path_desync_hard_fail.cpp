@@ -216,7 +216,7 @@ static void ac6_check_once_per_snapshot() {
 // Issue #5660: the O(1) post-bind assertion still records a real drift.
 // A SymId the pool cannot resolve leaves bindings_ one entry short of
 // bindings_symid_, exactly the asymmetry the old full walk caught.
-static void ac5660_bind_path_drift() {
+static void bind_path_drift() {
     std::println("\n--- #5660: O(1) post-bind drift detection ---");
     Evaluator ev;
     StringPool pool;
@@ -285,7 +285,7 @@ int run_test_dual_path_desync_hard_fail() {
     ac4_query();
     ac5_source();
     ac6_check_once_per_snapshot();
-    ac5660_bind_path_drift();
+    bind_path_drift();
     Evaluator::reset_envframe_dual_path_desync_mode_for_test();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

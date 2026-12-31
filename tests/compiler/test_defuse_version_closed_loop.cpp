@@ -134,7 +134,7 @@ static std::string read_file_a(const char* path) {
     return {};
 }
 
-static void ac2860_1_source() {
+static void case1_source() {
     std::println("\n--- #2860 AC1: source — primitive registered + hash builder ---");
     const auto q = read_file_a("src/compiler/evaluator_primitives_query.cpp");
     CHECK(q.find("query:evolution-epoch-snapshot") != std::string::npos,
@@ -162,7 +162,7 @@ static void ac2860_1_source() {
           "#2860 AC1: no docs/design/2860-* per #1655");
 }
 
-static void ac2860_2_additive_keys() {
+static void case2_additive_keys() {
     std::println("\n--- #2860 AC2: additive-keys contract (no regression) ---");
     const auto q = read_file_a("src/compiler/evaluator_primitives_query.cpp");
     // Existing surfaces preserved (additive, not replaced).
@@ -186,7 +186,7 @@ int main() {
     aura::compiler::CompilerService cs;
     aura_detail_r::run_matrix(cs);
     std::println("\n=== #2860: unified evolution-epoch-snapshot (source-cite gate-only) ===");
-    ac2860_1_source();
-    ac2860_2_additive_keys();
+    case1_source();
+    case2_additive_keys();
     return RUN_ALL_TESTS();
 }

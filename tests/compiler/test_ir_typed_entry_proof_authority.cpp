@@ -81,7 +81,7 @@ using aura::test::g_passed;
 //        #3416 / #3419 stay green).
 //   AC4: Soft / Off is zero-cost (one production_defaults load).
 // ═══════════════════════════════════════════════════════════════════
-static void ac4667_per_op_readiness_resample() {
+static void per_op_readiness_resample() {
     std::println("\n--- #4667: per-op readiness re-sample denies after a mid-function flip ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -131,7 +131,7 @@ static void ac4667_per_op_readiness_resample() {
     apply_dev_audit_defaults();
 }
 
-static void ac4667_op_wiring_source_cite() {
+static void op_wiring_source_cite() {
     std::println("\n--- #4667: per-op readiness wiring (source-cite) ---");
     auto h = read_file("src/compiler/typed_mutation_audit.h");
     auto ir = read_file("src/compiler/ir_executor_impl.cpp");
@@ -207,7 +207,7 @@ static void ac4667_op_wiring_source_cite() {
           "4667 AC3: #3419 entry contract unchanged");
 }
 
-static void ac4667_soft_zero_cost() {
+static void op_wiring_source_soft_zero_cost() {
     std::println("\n--- #4667: Soft / Off is zero-cost ---");
     apply_dev_audit_defaults();
     // A negative face must not refuse under Soft / Off (the shared face
@@ -245,7 +245,7 @@ static void ac4667_soft_zero_cost() {
 //   AC5: the entry contract (#3224 / #3414 / #3416 / #3419) and the
 //        Move/Drop elision face (#3130 / #3186) are unchanged.
 // ===========================================================================
-static void ac4671_jit_per_op_readiness_source_cite() {
+static void jit_per_op_readiness_source_cite() {
     std::println("\n--- #4671: JIT per-op readiness wiring (source-cite) ---");
     auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
@@ -348,7 +348,7 @@ static void ac4671_jit_per_op_readiness_source_cite() {
           "4671 AC5: the JIT entry-readiness registration is unchanged");
 }
 
-static void ac4671_jit_per_op_readiness_runtime() {
+static void jit_per_op_readiness_runtime() {
     std::println("\n--- #4671: the JIT per-op sample is the #4667 readiness face ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -400,7 +400,7 @@ static void ac4671_jit_per_op_readiness_runtime() {
     apply_dev_audit_defaults();
 }
 
-static void ac4671_soft_zero_cost() {
+static void soft_zero_cost() {
     std::println("\n--- #4671: Soft / Off is zero-cost ---");
     apply_dev_audit_defaults();
     // A negative face must not refuse under Soft / Off (the shared face
@@ -674,16 +674,16 @@ int run_test_ir_typed_entry_proof_authority() {
     }
 
     std::println("\n=== Issue #4667: per-op typed-entry readiness re-sample ===");
-    ac4667_per_op_readiness_resample();
-    ac4667_op_wiring_source_cite();
-    ac4667_soft_zero_cost();
+    per_op_readiness_resample();
+    op_wiring_source_cite();
+    op_wiring_source_soft_zero_cost();
     apply_dev_audit_defaults();
     reset_for_test();
 
     std::println("\n=== Issue #4671: JIT per-op typed-entry readiness re-sample ===");
-    ac4671_jit_per_op_readiness_source_cite();
-    ac4671_jit_per_op_readiness_runtime();
-    ac4671_soft_zero_cost();
+    jit_per_op_readiness_source_cite();
+    jit_per_op_readiness_runtime();
+    soft_zero_cost();
     apply_dev_audit_defaults();
     reset_for_test();
 

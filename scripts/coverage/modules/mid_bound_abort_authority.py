@@ -110,7 +110,7 @@ def main() -> int:
         "g_mid_abort_authority_mismatch_total" in typed,
         "G6: mismatch counter observable (AC5)",
     )
-    must("test_ac3281_mid_bound_abort_authority" in test, "G7: test AC present")
+    must("test_mid_bound_abort_authority" in test, "G7: test AC present")
     must(
         "check_domain_core.py" in wired_text,
         "G8: run_checks.py gates linter",

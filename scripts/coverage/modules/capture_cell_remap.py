@@ -62,8 +62,8 @@ def main() -> int:
     must("capture-cell-remap-wired", "AC4", q)
 
     must("aura_set_densify_object_remap", "AC5", rp)
-    must("void ac2297_structural_cell_remap", "AC5", test)
-    must("ac2297_structural_cell_remap(cs)", "AC5", test)
+    must("void structural_cell_remap", "AC5", test)
+    must("structural_cell_remap(cs)", "AC5", test)
 
     if fails:
         for f in fails:

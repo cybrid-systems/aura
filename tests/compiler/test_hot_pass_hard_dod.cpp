@@ -109,7 +109,7 @@ static IRModule make_mod(std::size_t n_blocks) {
 // Issue #3870: the residual admit shape — DirtyAware + SoA, no purity
 // declaration — and its explicitly marked twin. Namespace scope: local
 // classes cannot carry static data members (kPureWrap).
-struct DirtyAwareNoMarkerStub3870 {
+struct DirtyAwareNoMarkerStub {
     void run(aura::ir::IRModule&) {}
     bool has_error() const { return false; }
     std::string_view name() const { return "dirty-no-marker"; }
@@ -117,7 +117,7 @@ struct DirtyAwareNoMarkerStub3870 {
     bool is_block_dirty(std::uint32_t) const { return true; }
 };
 
-struct MarkedPureWrapStub3870 {
+struct MarkedPureWrapStub {
     void run(aura::ir::IRModule&) {}
     bool has_error() const { return false; }
     std::string_view name() const { return "marked-pure-wrap"; }
@@ -126,7 +126,7 @@ struct MarkedPureWrapStub3870 {
     static constexpr bool kPureWrap = true;
 };
 
-struct SoftImpurePass3870 {
+struct SoftImpurePass {
     void run(aura::ir::IRModule&) {}
     bool has_error() const { return false; }
 };
@@ -415,15 +415,15 @@ int run_test_hot_pass_hard_dod() {
         CHECK(core.find("set_block_dirty_pred([") == std::string::npos &&
                   impls.find("set_block_dirty_pred([") == std::string::npos,
               "3315 AC1: no capturing lambda");
-        CompilerService cs3315;
-        CHECK(cs3315.eval("(+ 1 2)").has_value(), "3315 eval ok");
-        CHECK(href(cs3315, "query:soa-view-enforcement-stats",
+        CompilerService hot_pass_dod_service;
+        CHECK(hot_pass_dod_service.eval("(+ 1 2)").has_value(), "3315 eval ok");
+        CHECK(href(hot_pass_dod_service, "query:soa-view-enforcement-stats",
                    "schema-pure-wrap-no-std-function-dirty-wired-compat") == 3315,
               "3315 AC1: schema-pure-wrap-no-std-function-dirty-wired-compat");
-        CHECK(href(cs3315, "query:soa-view-enforcement-stats",
+        CHECK(href(hot_pass_dod_service, "query:soa-view-enforcement-stats",
                    "signature-pure-wrap-no-std-function-dirty-wired-compat") == 3315,
               "3315 AC1: signature-pure-wrap-no-std-function-dirty-wired-compat");
-        CHECK(href(cs3315, "query:soa-view-enforcement-stats",
+        CHECK(href(hot_pass_dod_service, "query:soa-view-enforcement-stats",
                    "production-dirty-soa-entry-no-pred-wired") == 1,
               "3315 AC1: wired");
 
@@ -521,17 +521,17 @@ int run_test_hot_pass_hard_dod() {
     {
         std::println("\n--- #3870 AC1: DirtyAware alone cannot enter the production fold ---");
         CHECK(aura::compiler::kProductionPurityDeclaredIssue == 3870, "3870 AC1: issue constant");
-        static_assert(aura::compiler::DirtyAwarePass<DirtyAwareNoMarkerStub3870>);
-        static_assert(!PureWrapPass<DirtyAwareNoMarkerStub3870>);
-        static_assert(!ProductionPipelinePass<DirtyAwareNoMarkerStub3870>);
-        CHECK(static_cast<bool>(aura::compiler::DirtyAwarePass<DirtyAwareNoMarkerStub3870>),
+        static_assert(aura::compiler::DirtyAwarePass<DirtyAwareNoMarkerStub>);
+        static_assert(!PureWrapPass<DirtyAwareNoMarkerStub>);
+        static_assert(!ProductionPipelinePass<DirtyAwareNoMarkerStub>);
+        CHECK(static_cast<bool>(aura::compiler::DirtyAwarePass<DirtyAwareNoMarkerStub>),
               "3870 AC1: stub is DirtyAware (the residual admit shape)");
-        CHECK(!static_cast<bool>(ProductionPipelinePass<DirtyAwareNoMarkerStub3870>),
+        CHECK(!static_cast<bool>(ProductionPipelinePass<DirtyAwareNoMarkerStub>),
               "3870 AC1: unmarked DirtyAware stub rejected");
 
         std::println("\n--- #3870 AC2: explicit kPureWrap marker admits the fold ---");
-        static_assert(ProductionPipelinePass<MarkedPureWrapStub3870>);
-        CHECK(static_cast<bool>(ProductionPipelinePass<MarkedPureWrapStub3870>),
+        static_assert(ProductionPipelinePass<MarkedPureWrapStub>);
+        CHECK(static_cast<bool>(ProductionPipelinePass<MarkedPureWrapStub>),
               "3870 AC2: explicit kPureWrap author marker admits");
         CHECK(static_cast<bool>(PureWrapPass<ConstantFoldingWrap>),
               "3870 AC2: real pack stage declares purity");
@@ -544,32 +544,32 @@ int run_test_hot_pass_hard_dod() {
         CHECK(run_production_pipeline(mod3, cf3, ck3, dce3), "3870 AC3: production fold ok");
         // Soft face unchanged by #3870: the impure stub remains a valid Pass
         // (Soft admit); run_pipeline itself stays Pass + DOD (#2434, untouched).
-        static_assert(aura::compiler::Pass<SoftImpurePass3870>);
-        CHECK(static_cast<bool>(aura::compiler::Pass<SoftImpurePass3870>),
+        static_assert(aura::compiler::Pass<SoftImpurePass>);
+        CHECK(static_cast<bool>(aura::compiler::Pass<SoftImpurePass>),
               "3870 AC3: Soft Pass admit unchanged");
 
         std::println("\n--- #3870 AC4: concept source-cite + linter wired ---");
-        auto cc3870 = read_file("src/core/concept_constraints.ixx");
-        auto core3870 = read_file("src/compiler/pass_pipeline_core.ixx");
-        auto build3870 = read_file("build.py");
-        CHECK(cc3870.find("concept ProductionPipelinePass") != std::string::npos,
+        auto println_read_file_cc = read_file("src/core/concept_constraints.ixx");
+        auto println_read_file_core = read_file("src/compiler/pass_pipeline_core.ixx");
+        auto println_read_file_build = read_file("build.py");
+        CHECK(println_read_file_cc.find("concept ProductionPipelinePass") != std::string::npos,
               "3870 AC4: concept");
-        CHECK(cc3870.find("PureWrapPass<P>") != std::string::npos,
+        CHECK(println_read_file_cc.find("PureWrapPass<P>") != std::string::npos,
               "3870 AC4: declared-purity requires PureWrapPass");
-        CHECK(cc3870.find("DirtyAwareNoPurityMarkerStub") != std::string::npos,
+        CHECK(println_read_file_cc.find("DirtyAwareNoPurityMarkerStub") != std::string::npos,
               "3870 AC4: negative stub pin");
-        CHECK(cc3870.find(
+        CHECK(println_read_file_cc.find(
                   "!ProductionPipelinePass<pass_purity_detail::DirtyAwareNoPurityMarkerStub>") !=
                   std::string::npos,
               "3870 AC4: negative static_assert");
-        CHECK(core3870.find("purity declared") != std::string::npos,
+        CHECK(println_read_file_core.find("purity declared") != std::string::npos,
               "3870 AC4: entry gate message updated");
-        CHECK(build3870.find("check_domain_compiler") != std::string::npos,
+        CHECK(println_read_file_build.find("check_domain_compiler") != std::string::npos,
               "3870 AC4: build.py wires linter");
         CHECK(read_file("tests/compiler/test_issue_3870.cpp").empty(), "3870 AC4: no invent");
         CHECK(read_file("docs/design/3870-pass-purity-declared.md").empty(),
               "3870 AC4: no docs/design");
-        CHECK(cc3870.find("g_3870_") == std::string::npos, "3870 AC4: no g_3870_*");
+        CHECK(println_read_file_cc.find("g_3870_") == std::string::npos, "3870 AC4: no g_3870_*");
     }
 
     // ── #4007: production named factory is V2 PureWrap pack ──

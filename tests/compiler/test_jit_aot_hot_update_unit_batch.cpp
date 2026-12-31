@@ -994,9 +994,9 @@ namespace {
         return {};
     }
 
-    static std::atomic<int> g_ac4100_hits{0};
-    static std::int64_t ac4100_scalar(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-        g_ac4100_hits.fetch_add(1, std::memory_order_relaxed);
+    static std::atomic<int> g_ac_hits{0};
+    static std::int64_t scalar(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+        g_ac_hits.fetch_add(1, std::memory_order_relaxed);
         return 77;
     }
 
@@ -1062,8 +1062,8 @@ namespace {
         CHECK(aura_production_defaults_active_probe() != 0, "4100: production face");
         aura_set_aot_emit_fn(nullptr, nullptr);
         aura_set_reemit_candidate_fn(nullptr, nullptr);
-        g_ac4100_hits.store(0, std::memory_order_relaxed);
-        aura_register_fn_named("ac4100f", 410, ac4100_scalar, 4, 1, 0);
+        g_ac_hits.store(0, std::memory_order_relaxed);
+        aura_register_fn_named("ac4100f", 410, scalar, 4, 1, 0);
         const auto dropped = aura_alloc_closure(410);
         CHECK(dropped >= 0, "4100: closure alloc");
         aura_closure_set_name(dropped, "ac4100f");
@@ -1071,17 +1071,17 @@ namespace {
         aura_closure_set_env_gen(dropped, aura_get_aot_live_env_frame_version());
         std::int64_t args[1] = {1};
         CHECK(aura_closure_call(dropped, args, 1) == 77, "4100: warm call runs the native");
-        CHECK(g_ac4100_hits.load(std::memory_order_relaxed) == 1, "4100: one warm hit");
+        CHECK(g_ac_hits.load(std::memory_order_relaxed) == 1, "4100: one warm hit");
         {
             aura::compiler::CompilerService cs;
             cs.public_invalidate_function("ac4100f");
         }
         CHECK(aura_lookup_fn_by_name("ac4100f", nullptr, nullptr, nullptr) == 0,
               "4100: production facade dropped the pre-mutate ScalarFn");
-        const auto hits_after_drop = g_ac4100_hits.load(std::memory_order_relaxed);
+        const auto hits_after_drop = g_ac_hits.load(std::memory_order_relaxed);
         CHECK(aura_closure_call(dropped, args, 1) == 0,
               "4100: post-facade call does not return 77");
-        CHECK(g_ac4100_hits.load(std::memory_order_relaxed) == hits_after_drop,
+        CHECK(g_ac_hits.load(std::memory_order_relaxed) == hits_after_drop,
               "4100: post-facade call does not execute the pre-mutate native");
         aura_free_closure(dropped);
 
@@ -1095,8 +1095,8 @@ namespace {
             reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x4100)));
         aura_set_aot_emit_region_mask(0);
         aura_set_aot_emit_fn(nullptr, nullptr);
-        g_ac4100_hits.store(0, std::memory_order_relaxed);
-        aura_register_fn_named("ac4100keep", 411, ac4100_scalar, 4, 1, 0);
+        g_ac_hits.store(0, std::memory_order_relaxed);
+        aura_register_fn_named("ac4100keep", 411, scalar, 4, 1, 0);
         const auto kept = aura_alloc_closure(411);
         CHECK(kept >= 0, "4100: keep closure");
         aura_closure_set_name(kept, "ac4100keep");
@@ -1120,10 +1120,10 @@ namespace {
         CHECK(aura_closure_get_must_deopt(kept) == 1, "4100: skeleton does not clear MustDeopt");
         CHECK(aura_lookup_fn_by_name("ac4100keep", nullptr, nullptr, nullptr) == ptr_before,
               "4100: skeleton does not replace g_jit_fns");
-        const auto hits_mid = g_ac4100_hits.load(std::memory_order_relaxed);
+        const auto hits_mid = g_ac_hits.load(std::memory_order_relaxed);
         CHECK(aura_closure_call(kept, args, 1) == 0,
               "4100: MustDeopt still refuses the old native");
-        CHECK(g_ac4100_hits.load(std::memory_order_relaxed) == hits_mid,
+        CHECK(g_ac_hits.load(std::memory_order_relaxed) == hits_mid,
               "4100: refused call does not enter the pre-mutate native");
         // Force-deopt poisons bridge_epoch (#2128). That consume is the
         // refuse; a later clear does not make the old native callable.
@@ -1134,8 +1134,8 @@ namespace {
 
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         aura_hot_update_set_reemit_boundary_policy(0);
-        g_ac4100_hits.store(0, std::memory_order_relaxed);
-        aura_register_fn_named("ac4100soft", 412, ac4100_scalar, 4, 0, 0);
+        g_ac_hits.store(0, std::memory_order_relaxed);
+        aura_register_fn_named("ac4100soft", 412, scalar, 4, 0, 0);
         const auto soft_ptr = aura_lookup_fn_by_name("ac4100soft", nullptr, nullptr, nullptr);
         CHECK(soft_ptr != 0, "4100: soft native installed");
         {
@@ -1150,23 +1150,23 @@ namespace {
     // Issue #4126 adversarial fixtures: A keeps a PRE-MUTATE native while
     // the host emit returns true WITHOUT installing; B installs a new
     // ScalarFn in the same dirty batch (#4100 residual R1).
-    static std::atomic<int> g_ac4126_a_hits{0};
-    static std::atomic<int> g_ac4126_b_hits{0};
-    static std::int64_t ac4126_scalar_a(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-        g_ac4126_a_hits.fetch_add(1, std::memory_order_relaxed);
+    static std::atomic<int> g_ac_a_hits{0};
+    static std::atomic<int> g_ac_b_hits{0};
+    static std::int64_t scalar_a(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+        g_ac_a_hits.fetch_add(1, std::memory_order_relaxed);
         return 4126;
     }
     // Throwaway pre-mutate body for B — replaced by the batch emit, never
     // called (a hit would fail the AC3 return-value check loudly).
-    static std::int64_t ac4126_scalar_b_pre(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+    static std::int64_t scalar_b_pre(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
         return 0;
     }
-    static std::int64_t ac4126_scalar_b(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
-        g_ac4126_b_hits.fetch_add(1, std::memory_order_relaxed);
+    static std::int64_t scalar_b(std::int64_t* /*locals*/, std::uint32_t /*argc*/) {
+        g_ac_b_hits.fetch_add(1, std::memory_order_relaxed);
         return 4127;
     }
 
-    struct Emit4126Fixture {
+    struct EmitFixture {
         std::atomic<std::uint32_t> a_metric_trues{0};
         std::atomic<std::uint32_t> b_installs{0};
     };
@@ -1175,7 +1175,7 @@ namespace {
     // jit_fn_is_new_install sees pre_fn == post_fn), real new ScalarFn
     // install for B.
     static bool emit_fn_a(const char* name, std::uint64_t /*region*/, void* userdata) {
-        auto* f = static_cast<Emit4126Fixture*>(userdata);
+        auto* f = static_cast<EmitFixture*>(userdata);
         if (!name)
             return false;
         if (std::string_view(name) == "ac4126a") {
@@ -1183,7 +1183,7 @@ namespace {
             return true;
         }
         if (std::string_view(name) == "ac4126b") {
-            aura_register_fn_named("ac4126b", 4127, ac4126_scalar_b, 4, 1, 0);
+            aura_register_fn_named("ac4126b", 4127, scalar_b, 4, 1, 0);
             f->b_installs.fetch_add(1, std::memory_order_relaxed);
             return true;
         }
@@ -1221,7 +1221,7 @@ namespace {
 
         // A: pre-mutate native installed; the batch emit returns true
         // without replacing it (installed=false).
-        aura_register_fn_named("ac4126a", 4126, ac4126_scalar_a, 4, 1, 0);
+        aura_register_fn_named("ac4126a", 4126, scalar_a, 4, 1, 0);
         const auto a_cl = aura_alloc_closure(4126);
         CHECK(a_cl >= 0, "4126: A closure alloc");
         aura_closure_set_name(a_cl, "ac4126a");
@@ -1229,11 +1229,11 @@ namespace {
         aura_closure_set_env_gen(a_cl, aura_get_aot_live_env_frame_version());
         std::int64_t args[1] = {1};
         CHECK(aura_closure_call(a_cl, args, 1) == 4126, "4126: A warm call runs the native");
-        CHECK(g_ac4126_a_hits.load(std::memory_order_relaxed) == 1, "4126: A one warm hit");
+        CHECK(g_ac_a_hits.load(std::memory_order_relaxed) == 1, "4126: A one warm hit");
 
         // B: pre-mutate throwaway native so the closure exists before the
         // batch; the emit replaces it with a new ScalarFn (installed=true).
-        aura_register_fn_named("ac4126b", 4127, ac4126_scalar_b_pre, 4, 1, 0);
+        aura_register_fn_named("ac4126b", 4127, scalar_b_pre, 4, 1, 0);
         const auto b_cl = aura_alloc_closure(4127);
         CHECK(b_cl >= 0, "4126: B closure alloc");
         aura_closure_set_name(b_cl, "ac4126b");
@@ -1247,7 +1247,7 @@ namespace {
 
         aura::compiler::CompilerMetrics metrics{};
         aura_set_aot_metrics(&metrics);
-        Emit4126Fixture fx;
+        EmitFixture fx;
         ReemitFixture feed;
         feed.candidates = {{"ac4126a", 1, false}, {"ac4126b", 1, false}};
         aura_set_aot_emit_fn(&emit_fn_a, &fx);
@@ -1268,13 +1268,13 @@ namespace {
         CHECK(aura_closure_get_must_deopt(a_cl) == 1,
               "4126 AC3: A stays MustDeopt (not in the remount id list)");
         CHECK(aura_closure_call(a_cl, args, 1) == 0, "4126 AC3: A refuses the pre-mutate native");
-        CHECK(g_ac4126_a_hits.load(std::memory_order_relaxed) == 1,
+        CHECK(g_ac_a_hits.load(std::memory_order_relaxed) == 1,
               "4126 AC3: A pre-mutate native not executed post-batch");
         // AC3: B remounts OK — MustDeopt cleared, first call enters the
         // freshly installed ScalarFn.
         CHECK(aura_closure_get_must_deopt(b_cl) == 0, "4126 AC3: B remounted (MustDeopt clear)");
         CHECK(aura_closure_call(b_cl, args, 1) == 4127, "4126 AC3: B call enters the new native");
-        CHECK(g_ac4126_b_hits.load(std::memory_order_relaxed) == 1,
+        CHECK(g_ac_b_hits.load(std::memory_order_relaxed) == 1,
               "4126 AC3: B hit the post-install ScalarFn exactly once");
 
         aura_free_closure(a_cl);
@@ -1537,22 +1537,22 @@ extern "C" std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id);
 extern "C" void aura_drop_jit_fn_native_for_define(const char* name);
 
 namespace {
-    std::atomic<int> g_ac4648_nested_hits{0};
-    std::atomic<int> g_ac4648_other_hits{0};
+    std::atomic<int> g_ac_nested_hits{0};
+    std::atomic<int> int64_t_std_atomic_g_ac_other_hits{0};
 
     // The pre-mutate nested-lambda body. Any hit after the define's
     // hot update is the bug.
-    std::int64_t ac4648_nested_scalar(std::int64_t* locals, std::uint32_t argc) {
+    std::int64_t nested_scalar(std::int64_t* locals, std::uint32_t argc) {
         (void)locals;
         (void)argc;
-        g_ac4648_nested_hits.fetch_add(1, std::memory_order_relaxed);
+        g_ac_nested_hits.fetch_add(1, std::memory_order_relaxed);
         return 464801;
     }
     // An unrelated define's nested lambda — the negative control.
-    std::int64_t ac4648_other_scalar(std::int64_t* locals, std::uint32_t argc) {
+    std::int64_t other_scalar(std::int64_t* locals, std::uint32_t argc) {
         (void)locals;
         (void)argc;
-        g_ac4648_other_hits.fetch_add(1, std::memory_order_relaxed);
+        int64_t_std_atomic_g_ac_other_hits.fetch_add(1, std::memory_order_relaxed);
         return 464802;
     }
 
@@ -1571,8 +1571,8 @@ namespace {
 
 // AC1: the owner edge is published by the JIT and consumed by the
 // runtime's define drop.
-bool ac4648_owner_edge_wired() {
-    std::println("\n--- 4648 AC1 (ac4648_owner_edge_wired): the JIT publishes the "
+bool owner_edge_wired() {
+    std::println("\n--- 4648 AC1 (owner_edge_wired): the JIT publishes the "
                  "closure-body owner edge ---");
     const auto jit = read_source_a("src/compiler/aura_jit.cpp");
     const auto rt = read_source_a("src/compiler/aura_jit_runtime.cpp");
@@ -1591,8 +1591,8 @@ bool ac4648_owner_edge_wired() {
 
 // AC2: the define drop retires the nested lambda's slot and MustDeopts
 // the held closure — the pre-mutate ScalarFn is not entered.
-bool ac4648_nested_lambda_leaves_native() {
-    std::println("\n--- 4648 AC2 (ac4648_nested_lambda_leaves_native): the define drop "
+bool nested_lambda_leaves_native() {
+    std::println("\n--- 4648 AC2 (nested_lambda_leaves_native): the define drop "
                  "retires the __lambda__#<id> slot ---");
     constexpr std::int64_t kNested = 480;
     constexpr std::int64_t kOther = 481;
@@ -1602,9 +1602,9 @@ bool ac4648_nested_lambda_leaves_native() {
     aura_note_ir_func_owner(kOther, "ac4648_other");
     // Production publish order (mirror of register_fn_func): the named
     // publish first, then the func_id -> name binding.
-    aura_register_fn_named("__lambda__#480", kNested, ac4648_nested_scalar, 1, 0, 0);
+    aura_register_fn_named("__lambda__#480", kNested, nested_scalar, 1, 0, 0);
     aura_note_ir_func_define(kNested, "__lambda__#480");
-    aura_register_fn_named("__lambda__#481", kOther, ac4648_other_scalar, 1, 0, 0);
+    aura_register_fn_named("__lambda__#481", kOther, other_scalar, 1, 0, 0);
     aura_note_ir_func_define(kOther, "__lambda__#481");
     const auto cid = aura_alloc_closure(kNested);
     const auto oid = aura_alloc_closure(kOther);
@@ -1614,7 +1614,7 @@ bool ac4648_nested_lambda_leaves_native() {
     const auto pre_other = aura_closure_call(oid, args, 0);
     CHECK(pre == 464801, "4648 AC2: the held closure runs the native body before the update");
     CHECK(pre_other == 464802, "4648 AC2: the peer closure runs its native body before the update");
-    const auto hits0 = g_ac4648_nested_hits.load(std::memory_order_relaxed);
+    const auto hits0 = g_ac_nested_hits.load(std::memory_order_relaxed);
     const auto pending0 = aura_jit_deopt_pending_count();
     const auto table0 = aura_aot_func_table_epoch();
     // The production hot update of the enclosing define.
@@ -1633,7 +1633,7 @@ bool ac4648_nested_lambda_leaves_native() {
           "4648 AC2: the drop does not bump the table epoch");
     const auto post = aura_closure_call(cid, args, 0);
     CHECK(post != 464801, "4648 AC2: the held closure does not run the stale ScalarFn");
-    CHECK(g_ac4648_nested_hits.load(std::memory_order_relaxed) == hits0,
+    CHECK(g_ac_nested_hits.load(std::memory_order_relaxed) == hits0,
           "4648 AC2: the stale ScalarFn is not entered at all");
     CHECK(aura_closure_call(oid, args, 0) == 464802,
           "4648 AC2: the peer closure still enters native");
@@ -1645,8 +1645,8 @@ bool ac4648_nested_lambda_leaves_native() {
 // AC3: the production face (Restricted sandbox default, production
 // security defaults) — the CompilerService hot update retires the
 // nested lambda too.
-bool ac4648_production_invalidate_retires_nested() {
-    std::println("\n--- 4648 AC3 (ac4648_production_invalidate_retires_nested): the "
+bool production_invalidate_retires_nested() {
+    std::println("\n--- 4648 AC3 (production_invalidate_retires_nested): the "
                  "production hot update retires the nested lambda ---");
     // A primary-range func_id (the dispatch's primary slot table);
     // the overflow range is the AOT constructor path, not this issue.
@@ -1659,14 +1659,14 @@ bool ac4648_production_invalidate_retires_nested() {
         // pure-anon fail-closed shape), so the reachability probe has
         // to happen while the closure is still warm.
         aura_note_ir_func_owner(kNested, "ac4648_prod");
-        aura_register_fn_named("__lambda__#484", kNested, ac4648_nested_scalar, 1, 0, 0);
+        aura_register_fn_named("__lambda__#484", kNested, nested_scalar, 1, 0, 0);
         aura_note_ir_func_define(kNested, "__lambda__#484");
         cid = aura_alloc_closure(kNested);
         CHECK(cid >= 0, "4648 AC3: nested-lambda closure allocated");
         const auto pre = aura_closure_call(cid, args, 0);
         CHECK(pre == 464801, "4648 AC3: the held closure runs the native body before the update");
     }
-    const auto hits0 = g_ac4648_nested_hits.load(std::memory_order_relaxed);
+    const auto hits0 = g_ac_nested_hits.load(std::memory_order_relaxed);
     aura::compiler::typed_audit::apply_production_audit_defaults();
     {
         // Owner-scoped production face (the #4405 shape): the facade
@@ -1685,7 +1685,7 @@ bool ac4648_production_invalidate_retires_nested() {
     const auto post = aura_closure_call(cid, args, 0);
     CHECK(post != 464801,
           "4648 AC3: the held closure leaves native after the production hot update");
-    CHECK(g_ac4648_nested_hits.load(std::memory_order_relaxed) == hits0,
+    CHECK(g_ac_nested_hits.load(std::memory_order_relaxed) == hits0,
           "4648 AC3: the stale ScalarFn is not entered after the hot update");
     aura_free_closure(cid);
     aura_aot_set_reemit_owner_eval(nullptr);
@@ -1696,14 +1696,14 @@ bool ac4648_production_invalidate_retires_nested() {
 
 // AC4: the define's own name / name# drop is unchanged (the #4521 /
 // #4577 / #4578 contract) — the nested-lambda edge does not widen it.
-bool ac4648_define_own_drop_unchanged() {
-    std::println("\n--- 4648 AC4 (ac4648_define_own_drop_unchanged): the define's own "
+bool define_own_drop_unchanged() {
+    std::println("\n--- 4648 AC4 (define_own_drop_unchanged): the define's own "
                  "name / name# drop is unchanged ---");
     constexpr std::int64_t kOwn = 482;
     constexpr std::int64_t kBundle = 483;
-    aura_register_fn_named("ac4648_own", kOwn, ac4648_nested_scalar, 1, 0, 0);
+    aura_register_fn_named("ac4648_own", kOwn, nested_scalar, 1, 0, 0);
     aura_note_ir_func_define(kOwn, "ac4648_own");
-    aura_register_fn_named("ac4648_own#0", kBundle, ac4648_other_scalar, 1, 0, 0);
+    aura_register_fn_named("ac4648_own#0", kBundle, other_scalar, 1, 0, 0);
     aura_note_ir_func_define(kBundle, "ac4648_own#0");
     const auto cid = aura_alloc_closure(kOwn);
     const auto bid = aura_alloc_closure(kBundle);
@@ -1725,10 +1725,10 @@ bool ac4648_define_own_drop_unchanged() {
 
 int run_hot_update_nested_lambda() {
     std::println("\n=== Issue #4648: define hot-update retires a nested lambda's ScalarFn ===");
-    ac4648_owner_edge_wired();
-    ac4648_nested_lambda_leaves_native();
-    ac4648_production_invalidate_retires_nested();
-    ac4648_define_own_drop_unchanged();
+    owner_edge_wired();
+    nested_lambda_leaves_native();
+    production_invalidate_retires_nested();
+    define_own_drop_unchanged();
     std::println("\n=== Results: {} passed, {} failed ===", ::aura::test::g_passed,
                  ::aura::test::g_failed);
     return ::aura::test::g_failed == 0 ? 0 : 1;
@@ -1757,43 +1757,42 @@ extern "C" std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id);
 extern "C" void aura_drop_jit_fn_native_for_define(const char* name);
 
 namespace {
-    std::atomic<int> g_ac4924_stale_hits{0};
-    std::atomic<int> g_ac4924_other_hits{0};
+    std::atomic<int> g_ac_stale_hits{0};
+    std::atomic<int> g_ac_other_hits{0};
 
     // Every nested lambda gets its OWN ScalarFn, like the JIT (one compiled
     // body per "__lambda__#<id>"). A shared pointer would let the define
     // drop's pointer scan clear the evicted slot by accident and hide the
     // missing-edge defect.
-    template <int N> std::int64_t ac4924_nested_scalar_n(std::int64_t* locals, std::uint32_t argc) {
+    template <int N> std::int64_t nested_scalar_n(std::int64_t* locals, std::uint32_t argc) {
         (void)locals;
         (void)argc;
-        g_ac4924_stale_hits.fetch_add(1, std::memory_order_relaxed);
+        g_ac_stale_hits.fetch_add(1, std::memory_order_relaxed);
         return 492401 + N;
     }
-    using Ac4924ScalarFn = std::int64_t (*)(std::int64_t*, std::uint32_t);
+    using ScalarsScalarFn = std::int64_t (*)(std::int64_t*, std::uint32_t);
     template <std::size_t... I>
-    constexpr std::array<Ac4924ScalarFn, sizeof...(I)>
-    ac4924_scalar_table(std::index_sequence<I...>) {
-        return {&ac4924_nested_scalar_n<static_cast<int>(I)>...};
+    constexpr std::array<ScalarsScalarFn, sizeof...(I)> scalar_table(std::index_sequence<I...>) {
+        return {&nested_scalar_n<static_cast<int>(I)>...};
     }
-    const std::array<Ac4924ScalarFn, 72>& ac4924_scalars() {
-        static const auto table = ac4924_scalar_table(std::make_index_sequence<72>{});
+    const std::array<ScalarsScalarFn, 72>& scalars() {
+        static const auto table = scalar_table(std::make_index_sequence<72>{});
         return table;
     }
     // An unrelated define's nested lambda — the negative control.
-    std::int64_t ac4924_other_scalar(std::int64_t* locals, std::uint32_t argc) {
+    std::int64_t other_scalar(std::int64_t* locals, std::uint32_t argc) {
         (void)locals;
         (void)argc;
-        g_ac4924_other_hits.fetch_add(1, std::memory_order_relaxed);
+        g_ac_other_hits.fetch_add(1, std::memory_order_relaxed);
         return 499999;
     }
 
     // The JIT's production publish order: the MakeClosure owner edge, the
     // named ScalarFn publish, then the func_id -> "__lambda__#<id>" binding.
-    void ac4924_install_lambda(std::int64_t fid, const char* owner, std::size_t slot) {
+    void install_lambda(std::int64_t fid, const char* owner, std::size_t slot) {
         const std::string sym = "__lambda__#" + std::to_string(fid);
         aura_note_ir_func_owner(fid, owner);
-        aura_register_fn_named(sym.c_str(), fid, ac4924_scalars()[slot], 1, 0, 0);
+        aura_register_fn_named(sym.c_str(), fid, scalars()[slot], 1, 0, 0);
         aura_note_ir_func_define(fid, sym.c_str());
     }
 } // namespace
@@ -1801,16 +1800,16 @@ namespace {
 // AC1 (the defect): 33 nested lambdas overflow the 32-edge table. The
 // evicted (oldest) edge still belongs to the define, so the drop must
 // retire it and MustDeopt the live closure that indexes it.
-bool ac4924_evicted_edge_retired() {
-    std::println("\n--- 4924 AC1 (ac4924_evicted_edge_retired): the 32-edge cap "
+bool evicted_edge_retired() {
+    std::println("\n--- 4924 AC1 (evicted_edge_retired): the 32-edge cap "
                  "does not leak an evicted nested lambda ---");
     constexpr std::int64_t kFirst = 200;
     constexpr std::int64_t kCount = 33;
     constexpr std::int64_t kOther = 280;
     for (std::int64_t i = 0; i < kCount; ++i)
-        ac4924_install_lambda(kFirst + i, "ac4924_owner", static_cast<std::size_t>(i));
+        install_lambda(kFirst + i, "ac4924_owner", static_cast<std::size_t>(i));
     aura_note_ir_func_owner(kOther, "ac4924_other");
-    aura_register_fn_named("__lambda__#280", kOther, ac4924_other_scalar, 1, 0, 0);
+    aura_register_fn_named("__lambda__#280", kOther, other_scalar, 1, 0, 0);
     aura_note_ir_func_define(kOther, "__lambda__#280");
     const auto cid = aura_alloc_closure(kFirst);      // evicted edge
     const auto kept = aura_alloc_closure(kFirst + 1); // retained edge
@@ -1825,7 +1824,7 @@ bool ac4924_evicted_edge_retired() {
           "4924 AC1: a retained-edge closure runs the native body before the update");
     CHECK(aura_closure_call(oid, args, 0) == 499999,
           "4924 AC1: the unrelated closure runs its native body before the update");
-    const auto hits0 = g_ac4924_stale_hits.load(std::memory_order_relaxed);
+    const auto hits0 = g_ac_stale_hits.load(std::memory_order_relaxed);
     const auto pending0 = aura_jit_deopt_pending_count();
     aura_drop_jit_fn_native_for_define("ac4924_owner");
     CHECK(aura_jit_fn_ptr_for_test(kFirst) == 0,
@@ -1838,7 +1837,7 @@ bool ac4924_evicted_edge_retired() {
           "4924 AC1: the retained nested lambda's closure is MustDeopt'ed");
     CHECK(aura_closure_call(cid, args, 0) != 492401,
           "4924 AC1: the evicted-edge closure does not return the pre-rebind value");
-    CHECK(g_ac4924_stale_hits.load(std::memory_order_relaxed) == hits0,
+    CHECK(g_ac_stale_hits.load(std::memory_order_relaxed) == hits0,
           "4924 AC1: the pre-mutate ScalarFn is not entered after the drop");
     CHECK(aura_jit_fn_ptr_for_test(kOther) != 0,
           "4924 AC1: an unrelated define's nested lambda slot stays installed");
@@ -1856,13 +1855,13 @@ bool ac4924_evicted_edge_retired() {
 
 // AC2: at or below the cap there is no eviction and the #4648 drop walk is
 // unchanged — every owned nested lambda is retired.
-bool ac4924_below_cap_unchanged() {
-    std::println("\n--- 4924 AC2 (ac4924_below_cap_unchanged): 32 edges still "
+bool below_cap_unchanged() {
+    std::println("\n--- 4924 AC2 (below_cap_unchanged): 32 edges still "
                  "retire without eviction ---");
     constexpr std::int64_t kFirst = 300;
     constexpr std::int64_t kCount = 32;
     for (std::int64_t i = 0; i < kCount; ++i)
-        ac4924_install_lambda(kFirst + i, "ac4924_owner32", 40u + static_cast<std::size_t>(i));
+        install_lambda(kFirst + i, "ac4924_owner32", 40u + static_cast<std::size_t>(i));
     const auto cid = aura_alloc_closure(kFirst);
     const auto last = aura_alloc_closure(kFirst + kCount - 1);
     CHECK(cid >= 0 && last >= 0, "4924 AC2: closures allocated");
@@ -1887,8 +1886,8 @@ bool ac4924_below_cap_unchanged() {
 
 int run_hot_update_closure_edge_cap() {
     std::println("\n=== Issue #4924: the creator-edge cap must not leak a nested lambda ===");
-    ac4924_evicted_edge_retired();
-    ac4924_below_cap_unchanged();
+    evicted_edge_retired();
+    below_cap_unchanged();
     std::println("\n=== Results: {} passed, {} failed ===", ::aura::test::g_passed,
                  ::aura::test::g_failed);
     return ::aura::test::g_failed == 0 ? 0 : 1;

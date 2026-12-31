@@ -41,7 +41,7 @@ def main() -> int:
     must("owner_eval", "AC1", cpp)
     must("filter_by_eval", "AC1", cpp)
     must("want_owner", "AC1", cpp)
-    must("ac2299_per_eval_slot_invalidate", "AC1", test)
+    must("per_eval_slot_invalidate", "AC1", test)
     must("AC1: eval B slot remains", "AC1", test)
 
     # AC2: nullptr process-default
@@ -66,8 +66,8 @@ def main() -> int:
     # AC5: RegisterOwnerGuard + tests + #2271 retained
     must("RegisterOwnerGuard", "AC5", cpp)
     must("aura_aot_set_register_owner_eval", "AC5", h)
-    must("ac2299_per_eval_slot_invalidate(cs)", "AC5", test)
-    must("ac2271_physical_invalidate", "AC5", test)
+    must("per_eval_slot_invalidate(cs)", "AC5", test)
+    must("physical_invalidate", "AC5", test)
     must("aura_aot_invalidate_all_stale_slots_for_eval", "AC5", h)
 
     if fails:

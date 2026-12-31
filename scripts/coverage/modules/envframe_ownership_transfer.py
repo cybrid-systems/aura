@@ -64,8 +64,8 @@ def main() -> int:
     must("envframe-ownership-drop-total", "AC5", prim_q)
     must("schema-envframe-ownership-drop-wired-compat", "AC5", prim_q)
     must("signature-envframe-ownership-drop-wired-compat", "AC5", prim_q)
-    must("void ac2295_ownership_transfer", "AC5", test)
-    must("ac2295_ownership_transfer(cs)", "AC5", test)
+    must("void ownership_transfer", "AC5", test)
+    must("ownership_transfer(cs)", "AC5", test)
     must("AC #2295: EnvFrame ownership transfer protocol", "AC5", test)
 
     # AC6: Issue #2340 — post-densify ownership-exit scan surface.
@@ -86,11 +86,11 @@ def main() -> int:
     must("envframe-densify-ownership-scan-wired", "AC6", prim_q)
     must('"schema-envframe-densify-ownership-scan-wired-compat"', "AC6", prim_q)
     must('"signature-envframe-densify-ownership-scan-wired-compat"', "AC6", prim_q)
-    must("void ac2340_1_densify_scan_counter_queryable", "AC6", test)
-    must("void ac2340_2_soft_no_densify_no_scan", "AC6", test)
-    must("void ac2340_3_compact_sweep_site_metric", "AC6", test)
-    must("void ac2340_4_query_schema", "AC6", test)
-    must("void ac2340_5_source_cite", "AC6", test)
+    must("void case1_densify_scan_counter_queryable", "AC6", test)
+    must("void case2_soft_no_densify_no_scan", "AC6", test)
+    must("void case3_compact_sweep_site_metric", "AC6", test)
+    must("void case4_query_schema", "AC6", test)
+    must("void case5_source_cite", "AC6", test)
     must("Issue #2340", "AC6", test)
 
     if failures:

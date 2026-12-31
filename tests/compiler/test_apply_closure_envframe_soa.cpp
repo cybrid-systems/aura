@@ -136,7 +136,7 @@ static void ac3_distinct_metrics() {
 // on materialize-legacy-copy-total. A linear-clean lambda stays on the
 // fast path and does not count. The share path (copy_capture_vectors)
 // does not rebuild either hash index; only a snapshot miss does.
-static void ac5654_legacy_index_share() {
+static void legacy_index_share() {
     std::println("\n--- #5654: legacy materialize shares snapshot indexes ---");
     {
         CompilerService cs;
@@ -298,7 +298,7 @@ static void ac7_lineage() {
 }
 
 
-static void ac3832_tls_cache_happy_path() {
+static void tls_cache_happy_path() {
     std::println("\n--- #3832 AC1/AC3: TLS cache skips closures_mtx_ on hot apply ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -356,7 +356,7 @@ static void ac3832_tls_cache_happy_path() {
     CHECK(ev.apply_closure_mtx_lookup_total() > mtx_before, "3832: epoch bump forces mtx refill");
 }
 
-static void ac3832_tombstone_and_source() {
+static void tombstone_and_source() {
     std::println("\n--- #3832 AC2: tombstone refuse + densify-stale family + source ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -398,7 +398,7 @@ static void ac3832_tombstone_and_source() {
 // apply per fiber took the closures-shard shared_lock + refuse consult —
 // a multi-fiber miss storm under densify windows. The epoch owns content
 // invalidation; the publish now only re-stamps the resident slot.
-static void ac4169_seq_stable_survive() {
+static void seq_stable_survive() {
     std::println("\n--- #4169 AC1/AC2/AC3: seq-stable TLS hits survive publish storm ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -451,7 +451,7 @@ static void ac4169_seq_stable_survive() {
     CHECK(got && is_int(*got) && as_int(*got) == 2, "4169 AC3: post-refill apply correct");
 }
 
-static void ac4169_source_cite() {
+static void source_cite() {
     std::println("\n--- #4169 AC4/AC5: seq-survive stamp + correctness nets retained ---");
     const auto flat = [&] {
         for (const char* p :
@@ -487,7 +487,7 @@ static void ac4169_source_cite() {
 // payload, not a densify-old env cell key. The #4124 bind contract gives the
 // tree-walk apply its write-back; the JIT fast/slow copy loops now route
 // through NativeMovingCanary::rewrite_cell (bound_by_cell chase results).
-static void ac4328_dispatch_bind_rewrite() {
+static void dispatch_bind_rewrite() {
     std::println("\n--- #4328: dispatch env copy derefs the bound payload ---");
     const auto jit = [&] {
         for (const char* p :
@@ -528,7 +528,7 @@ static void ac4328_dispatch_bind_rewrite() {
 // closure-shard map the cache reads. An IR define's id is not in that
 // map; those calls miss forever and would hide the hit rate. `anchor`
 // is only there so this form is tree-walked (env closure call).
-static void ac5532_alternating_tw_meta() {
+static void alternating_tw_meta() {
     std::println("\n--- #5532: alternating two closures, N-way TW meta ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -574,7 +574,7 @@ static void ac5532_alternating_tw_meta() {
 } // namespace
 
 // ── #3867: closures 16-shard conversion (TLS-miss lock amplification) ──
-static void ac3867_shard_source_cite() {
+static void shard_source_cite() {
     std::println("\n--- #3867: closures shard source-cite ---");
     std::ifstream ix("src/compiler/evaluator.ixx");
     std::string ix_s((std::istreambuf_iterator<char>(ix)), std::istreambuf_iterator<char>());
@@ -600,7 +600,7 @@ static void ac3867_shard_source_cite() {
 }
 
 // Issue #6196: unified WorkspaceBodyReaderGuard + CellHeap acquire.
-static void ac6196_workspace_reader_guard_contract() {
+static void workspace_reader_guard_contract() {
     std::println("\n--- #6196: WorkspaceBodyReaderGuard + CellHeap acquire ---");
     auto read_repo = [](const char* rel) {
         for (const char* prefix : {"", "../", "../../"}) {
@@ -643,19 +643,19 @@ int run_test_apply_closure_envframe_soa() {
     ac1_unified_helper();
     ac2_envframe_soa();
     ac3_distinct_metrics();
-    ac5654_legacy_index_share();
+    legacy_index_share();
     ac4_schema_b();
     ac5_mutate_apply();
     ac6_materialize_stress();
     ac7_lineage();
-    ac3832_tls_cache_happy_path();
-    ac5532_alternating_tw_meta();
-    ac3867_shard_source_cite();
-    ac3832_tombstone_and_source();
-    ac4169_seq_stable_survive();
-    ac4169_source_cite();
-    ac4328_dispatch_bind_rewrite();
-    ac6196_workspace_reader_guard_contract();
+    tls_cache_happy_path();
+    alternating_tw_meta();
+    shard_source_cite();
+    tombstone_and_source();
+    seq_stable_survive();
+    source_cite();
+    dispatch_bind_rewrite();
+    workspace_reader_guard_contract();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

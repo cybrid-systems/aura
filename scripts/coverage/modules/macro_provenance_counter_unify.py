@@ -57,7 +57,7 @@ def main() -> int:
     must("if (was_violation)", "AC1 gated hygiene", hwin)
     must("Issue #3260", "AC1 hook cite", hwin)
     must("/*was_violation=*/0", "AC1 clone", me)
-    must("ac3260_1_clone_does_not_bump_hygiene", "AC1 test", test)
+    must("case1_clone_does_not_bump_hygiene", "AC1 test", test)
 
     must("aura_bump_macro_provenance_repin_on_steal_total", "AC2 repin bump", hdr)
     must("aura_bump_hygiene_violation_prevented_on_boundary_total(1)", "AC2 fiber hygiene", fiber)
@@ -75,18 +75,18 @@ def main() -> int:
     swin = fiber[steal : steal + 700] if steal >= 0 else ""
     must("aura_bump_macro_provenance_repin_on_steal_total(1)", "AC2 steal repin", swin)
     must("aura_bump_hygiene_violation_prevented_on_boundary_total(1)", "AC2 steal hygiene", swin)
-    must("ac3260_2_violation_and_accessor_mirror", "AC2 test", test)
-    must("ac3261_2_hygiene_hoisted_off_dirty_fn", "AC2 3261 hoist", test)
+    must("case2_violation_and_accessor_mirror", "AC2 test", test)
+    must("case2_hygiene_hoisted_off_dirty_fn", "AC2 3261 hoist", test)
 
-    must("ac3260_3_soft_clone_zero_extra_hygiene", "AC3 test", test)
+    must("case3_soft_clone_zero_extra_hygiene", "AC3 test", test)
     must("was_violation=0", "AC3 clone comment", me)
 
     must("g_repin_stub_total", "AC4 stub atomic", stub)
-    must("ac3260_4_stub_not_hard_zero", "AC4 test", test)
+    must("case4_stub_not_hard_zero", "AC4 test", test)
     if "return 0; // file-level fallback lives in full bridge only" in stub:
         fails.append("AC4: stub total still hard-zero")
 
-    must("ac3260_5_source_and_linter", "AC5 test", test)
+    must("stub_not_hard_case5_source_and_linter", "AC5 test", test)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

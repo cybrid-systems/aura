@@ -64,8 +64,8 @@ def ac3_test_wired_no_invent() -> bool:
     wired = (
         "3903 AC1" in text
         and "3903 AC2" in text
-        and "ac3903_1_correlate_tenant_passthrough" in text
-        and "ac3903_2_default_tenant_zero_unchanged" in text
+        and "case1_correlate_tenant_passthrough" in text
+        and "case2_default_tenant_zero_unchanged" in text
     )
     docs = list(ROOT.glob("docs/design/3903-*"))
     invented = (ROOT / "tests" / "issues" / "test_issue_3903.cpp").exists()

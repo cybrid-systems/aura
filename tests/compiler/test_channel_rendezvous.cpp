@@ -728,7 +728,7 @@ static void ac_park_deadline_survives_expiry_before_waiting() {
 // (a) A live expired deadline whose fiber has not committed its park yet
 // used to `break` the expiry scan and stall every later timer. The deferred
 // pass must still expire the later parked fiber.
-static void ac6180_timer_head_of_line_no_stall() {
+static void timer_head_of_line_no_stall() {
     std::println("\n--- #6180: deferred expired deadline does not stall later timers ---");
     auto* sched = new aura::serve::Scheduler(2);
     sched->set_idle_auto_stop(false);
@@ -786,7 +786,7 @@ static void ac6180_timer_head_of_line_no_stall() {
 
 // (b) wait_fd ready-before-park, concurrent multi-worker wake, and
 // timer-vs-IO race: every waiter must observe readiness, never strand.
-static void ac6180_wait_fd_ready_and_stress() {
+static void wait_fd_ready_and_stress() {
     std::println("\n--- #6180: wait_fd ready-before-park and concurrent wake ---");
     auto* sched = new aura::serve::Scheduler(4);
     sched->set_idle_auto_stop(false);
@@ -897,7 +897,7 @@ static void ac6180_wait_fd_ready_and_stress() {
 
 // (c) Stale-park watchdog recovers a lost timer deadline entry and a lost
 // eventfd epoll registration (fallback self-check).
-static void ac6180_stale_park_watchdog() {
+static void stale_park_watchdog() {
     std::println("\n--- #6180: stale-park watchdog recovers lost timer / eventfd wakes ---");
     auto* sched = new aura::serve::Scheduler(2);
     sched->set_idle_auto_stop(false);
@@ -979,7 +979,7 @@ static void ac6180_stale_park_watchdog() {
 
 // Issue #6229: concurrent retire_done_fiber from worker/joiner threads while
 // IO thread runs recover_stale_parks must defer destruction to IO tick (no UAF).
-static void ac6229_concurrent_retire_and_stale_park_probe() {
+static void concurrent_retire_and_stale_park_probe() {
     std::println("\n--- #6229: concurrent retire_done_fiber vs recover_stale_parks no-UAF ---");
     auto* sched = new aura::serve::Scheduler(2);
     sched->set_idle_auto_stop(false);
@@ -1090,10 +1090,10 @@ int run_test_channel_rendezvous() {
     // Timed park deadline race — expiry while the fiber is not yet Waiting.
     ac_park_deadline_survives_expiry_before_waiting();
     // Issue #6180: fiber/epoll/timer wakeup regression.
-    ac6180_timer_head_of_line_no_stall();
-    ac6180_wait_fd_ready_and_stress();
-    ac6180_stale_park_watchdog();
-    ac6229_concurrent_retire_and_stale_park_probe();
+    timer_head_of_line_no_stall();
+    wait_fd_ready_and_stress();
+    stale_park_watchdog();
+    concurrent_retire_and_stale_park_probe();
     std::println("\n=== #2483 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

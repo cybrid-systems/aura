@@ -70,7 +70,7 @@ def main() -> int:
     must("3832 AC1", "AC3 test AC1", test)
     must("3832 AC3", "AC3 microbench", test)
     must("3832 AC2", "AC3 tombstone", test)
-    must("ac3832_tls_cache_happy_path", "AC3 runner", test)
+    must("tls_cache_happy_path", "AC3 runner", test)
     must("check_domain_gc", "AC3 wiring", wired_text)
 
     if "schema-3832" in flat or "schema-3832" in ev:

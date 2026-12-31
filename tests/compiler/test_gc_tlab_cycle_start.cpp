@@ -50,7 +50,7 @@ std::string read_source(const char* rel) {
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-void ac5929_start_window_disables_tlab() {
+void start_window_disables_tlab() {
     std::println("\n--- #5929 AC1/AC2: the cycle-start window disables TLAB ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -75,7 +75,7 @@ void ac5929_start_window_disables_tlab() {
           "5929: the TLAB fast path resumes after the window");
 }
 
-void ac5929_abort_clears_the_window() {
+void abort_clears_the_window() {
     std::println("\n--- #5929 AC3: abort clears the start window ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -85,7 +85,7 @@ void ac5929_abort_clears_the_window() {
     CHECK(!ev.inc_gc_starting_probe(), "5929: abort clears the start window");
 }
 
-void ac5929_drain_asserts_the_window() {
+void drain_asserts_the_window() {
     std::println("\n--- #5929 AC4: the drain asserts the invariant ---");
     const auto gc = read_source("src/compiler/evaluator_gc.cpp");
     CHECK(!gc.empty(), "5929: evaluator_gc.cpp is readable");
@@ -100,9 +100,9 @@ void ac5929_drain_asserts_the_window() {
 
 int run_test_gc_tlab_cycle_start() {
     std::println("=== Issue #5929: TLAB and the incremental cycle-start window ===");
-    ac5929_start_window_disables_tlab();
-    ac5929_abort_clears_the_window();
-    ac5929_drain_asserts_the_window();
+    start_window_disables_tlab();
+    abort_clears_the_window();
+    drain_asserts_the_window();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -94,10 +94,10 @@ def main() -> int:
     must("export names (#4132)" in t, "AC3: roundtrip table row present")
     must("static bool has_empty_export(" in t, "AC3: has_empty_export helper defined")
     for fn in (
-        "ac4132_1_unparse_preserves_export_names",
-        "ac4132_2_export_roundtrip_reparse",
-        "ac4132_3_storage_and_eval_unchanged",
-        "ac4132_4_source_cite",
+        "case1_unparse_preserves_export_names",
+        "case2_export_roundtrip_reparse",
+        "case3_storage_and_eval_unchanged",
+        "case4_source_cite",
     ):
         must(f"static void {fn}(" in t, f"AC3: {fn} declared")
         must(f"{fn}();" in t, f"AC3: {fn} dispatched in the runner")

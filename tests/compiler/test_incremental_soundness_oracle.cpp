@@ -431,7 +431,7 @@ static bool file_exists_cwd_i(const char* rel) {
 
 // Issue #3585: sampled production shadow oracle — MapInconsistent closed
 // loop, frame_budget skip, Soft/Off zero extra.
-static void ac3585_1_soak_mismatch_zero() {
+static void case1_soak_mismatch_zero() {
     std::println("\n--- #3585 AC1: production soak sampled mismatch == 0 ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -457,7 +457,7 @@ static void ac3585_1_soak_mismatch_zero() {
     apply_dev_audit_defaults();
 }
 
-static void ac3585_2_frame_budget_bounded() {
+static void case2_frame_budget_bounded() {
     std::println("\n--- #3585 AC2: frame_budget::active skips sample; budget intact ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -484,7 +484,7 @@ static void ac3585_2_frame_budget_bounded() {
     apply_dev_audit_defaults();
 }
 
-static void ac3585_3_inject_map_inconsistent() {
+static void case3_inject_map_inconsistent() {
     std::println("\n--- #3585 AC3: inject under-mark → MapInconsistent ---");
     using namespace aura::compiler::typed_audit;
     apply_production_audit_defaults();
@@ -522,7 +522,7 @@ static void ac3585_3_inject_map_inconsistent() {
     apply_dev_audit_defaults();
 }
 
-static void ac3585_4_soft_zero_no_invent() {
+static void case4_soft_zero_no_invent() {
     std::println("\n--- #3585 AC4: Soft/Off zero extra; no invent ---");
     using namespace aura::compiler::typed_audit;
     apply_dev_audit_defaults();
@@ -545,7 +545,7 @@ static void ac3585_4_soft_zero_no_invent() {
           "3585 AC4: production-gated sample");
     CHECK(dirty.find("schema-3585") == std::string::npos, "3585 AC4: no schema-3585");
     CHECK(obs.find("g_3585_") == std::string::npos, "3585 AC4: no g_3585_*");
-    CHECK(t.find("ac3585_1_soak_mismatch_zero") != std::string::npos, "3585 AC4: soak present");
+    CHECK(t.find("case1_soak_mismatch_zero") != std::string::npos, "3585 AC4: soak present");
     CHECK(!file_exists_cwd_i("tests/compiler/test_issue_3585.cpp"),
           "3585 AC4: no test_issue_3585.cpp");
     CHECK(!file_exists_cwd_i("docs/design/3585-prod-soundness-shadow.md"),
@@ -557,7 +557,7 @@ static void ac3585_4_soft_zero_no_invent() {
 // Issue #3987 AC3: distinguish correct skip vs miss-compile with existing
 // counters only (no new query key). lookup==0 iff clean; lookup==1 or
 // partial_forced_full when the type/IR cone is nonempty after mutate.
-static void ac3987_skip_vs_miss_compile_soak() {
+static void skip_vs_miss_compile_soak() {
     std::println("\n--- #3987 AC3: skip vs miss-compile soak (existing counters) ---");
     using aura::compiler::kQuietForcedThrCapIssue;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -627,11 +627,11 @@ int run_test_incremental_soundness_oracle() {
     ac10_prod_sample_real_compare();
     ac11_prod_inject_mismatch_forces_full();
     ac12_sample_bp_zero_no_full_lower();
-    ac3585_1_soak_mismatch_zero();
-    ac3585_2_frame_budget_bounded();
-    ac3585_3_inject_map_inconsistent();
-    ac3585_4_soft_zero_no_invent();
-    ac3987_skip_vs_miss_compile_soak();
+    case1_soak_mismatch_zero();
+    case2_frame_budget_bounded();
+    case3_inject_map_inconsistent();
+    case4_soft_zero_no_invent();
+    skip_vs_miss_compile_soak();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

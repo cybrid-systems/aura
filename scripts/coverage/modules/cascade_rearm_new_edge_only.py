@@ -142,27 +142,27 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # Test extension: AC1..AC8 source-cite.
     (
         "tests/compiler/test_cascade_decision_residual_atomic.cpp",
-        r"ac3168_1_production_rearm_new_edge_only",
+        r"case1_production_rearm_new_edge_only",
         "test: AC1 production rearm new-edge-only",
     ),
     (
         "tests/compiler/test_cascade_decision_residual_atomic.cpp",
-        r"ac3168_2_soft_zero_extra",
+        r"case2_soft_zero_extra",
         "test: AC2 soft zero extra",
     ),
     (
         "tests/compiler/test_cascade_decision_residual_atomic.cpp",
-        r"ac3168_3_partial_peel_preserved",
+        r"case3_partial_peel_preserved",
         "test: AC3 partial peel preserved",
     ),
     (
         "tests/compiler/test_cascade_decision_residual_atomic.cpp",
-        r"ac3168_4_existing_preserved",
+        r"case4_existing_preserved",
         "test: AC4 existing 3067/3097/3135 preserved",
     ),
     (
         "tests/compiler/test_cascade_decision_residual_atomic.cpp",
-        r"ac3168_5_source_and_linter",
+        r"existing_preserved_case5_source_and_linter",
         "test: AC8 source/linter suite",
     ),
     # Gate wiring is asserted through run_checks.py discovery (#5246).
@@ -244,11 +244,11 @@ def _self_test() -> int:
         graph_grew_mid_loop;
     }
     // tests/compiler/test_cascade_decision_residual_atomic.cpp
-    ac3168_1_production_rearm_new_edge_only();
-    ac3168_2_soft_zero_extra();
-    ac3168_3_partial_peel_preserved();
-    ac3168_4_existing_preserved();
-    ac3168_5_source_and_linter();
+    case1_production_rearm_new_edge_only();
+    case2_soft_zero_extra();
+    case3_partial_peel_preserved();
+    case4_existing_preserved();
+    existing_preserved_case5_source_and_linter();
     // build.py
     cmd_cascade_rearm_new_edge_only_3168
     cascade_rearm_new_edge_only

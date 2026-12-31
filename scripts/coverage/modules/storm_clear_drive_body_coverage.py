@@ -150,21 +150,21 @@ def main() -> int:
     # AC6: test file coverage — #2669 ACs present + main() invokes them.
     test_text = _read("tests/compiler/test_exhausted_min_dirty_reemit.cpp")
     for ac_fn in (
-        "ac2669_drive_deferred_branch",
-        "ac2669_drive_force_jit_branch",
-        "ac2669_quiet_path_zero_cost",
-        "ac2669_storm_reentry_skips",
-        "ac2669_schema_and_source",
+        "drive_deferred_branch",
+        "drive_force_jit_branch",
+        "quiet_path_zero_cost",
+        "storm_reentry_skips",
+        "schema_and_source",
     ):
         if ac_fn not in test_text:
             failures.append(f"AC6: test missing {ac_fn} function")
     if "main()" in test_text or "run_test_exhausted_min_dirty_reemit" in test_text:
         for ac_fn in (
-            "ac2669_drive_deferred_branch",
-            "ac2669_drive_force_jit_branch",
-            "ac2669_quiet_path_zero_cost",
-            "ac2669_storm_reentry_skips",
-            "ac2669_schema_and_source",
+            "drive_deferred_branch",
+            "drive_force_jit_branch",
+            "quiet_path_zero_cost",
+            "storm_reentry_skips",
+            "schema_and_source",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: main() does not call {ac_fn}()")

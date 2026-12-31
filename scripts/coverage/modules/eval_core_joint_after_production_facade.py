@@ -119,7 +119,7 @@ def main() -> int:
     if "query:eval-core-joint" in svc or "query:eval-core-joint" in hur:
         fails.append("AC4: new query:* name (reuse existing epochs)")
 
-    must("ac3219_eval_core_joint_after_production_facade", "AC5 test fn", t)
+    must("eval_core_joint_after_production_facade", "AC5 test fn", t)
     must("check_domain_core", "AC5 wiring", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3219.cpp").is_file():
         fails.append("AC5: tests/compiler/test_issue_3219.cpp present (forbidden #81967)")

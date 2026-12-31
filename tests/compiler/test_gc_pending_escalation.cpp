@@ -50,7 +50,7 @@ std::vector<EvalValue> make_live_spine(Evaluator& ev, int n) {
     return head;
 }
 
-void ac5930_pending_escalates_to_a_burst() {
+void pending_escalates_to_a_burst() {
     std::println("\n--- #5930 AC1/AC2: a waiting request escalates to a burst ---");
     (void)::setenv("AURA_GC_SLICE_US", "200", 1);
     aura::config::reload();
@@ -97,7 +97,7 @@ void ac5930_pending_escalates_to_a_burst() {
     aura_gc_clear_pending_reclaim();
 }
 
-void ac5930_byte_growth_escalates() {
+void byte_growth_escalates() {
     std::println("\n--- #5930 AC4: 8 MiB growth escalates a waiting request ---");
     (void)::setenv("AURA_GC_SLICE_US", "200", 1);
     aura::config::reload();
@@ -133,8 +133,8 @@ void ac5930_byte_growth_escalates() {
 
 int run_test_gc_pending_escalation() {
     std::println("=== Issue #5930: pending reclaim escalation ===");
-    ac5930_pending_escalates_to_a_burst();
-    ac5930_byte_growth_escalates();
+    pending_escalates_to_a_burst();
+    byte_growth_escalates();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

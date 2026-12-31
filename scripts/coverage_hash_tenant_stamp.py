@@ -264,8 +264,8 @@ def main() -> int:
 
     # ── AC8: test home + no new test file / design doc ──
     test_src = _read("tests/compiler/test_dispatch_required_effects.cpp")
-    if "ac4110_source_cite" not in test_src:
-        fails.append("AC8: test_dispatch_required_effects.cpp missing ac4110_source_cite")
+    if "tree_walker_agrees_source_cite" not in test_src:
+        fails.append("AC8: test_dispatch_required_effects.cpp missing tree_walker_agrees_source_cite")
     if "aura_hash_gate_checked" not in test_src and "g_hash_tenants" not in test_src:
         fails.append("AC8: test_dispatch_required_effects.cpp missing #4110 behavioral arms")
     if (ROOT / "tests/core/test_issue_4110.cpp").exists():

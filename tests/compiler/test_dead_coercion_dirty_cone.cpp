@@ -304,7 +304,7 @@ static IRFunction make_two_block_identity_typed() {
 }
 
 // ── Issue #3007: Production hot residual CastOp ──
-static void ac3007_1_production_sweeps_cone_external() {
+static void case1_production_sweeps_cone_external() {
     std::println("\n--- #3007 AC1: Production sweeps cone-external identity CastOp ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -330,7 +330,7 @@ static void ac3007_1_production_sweeps_cone_external() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3007_2_soft_keeps_cone_skip() {
+static void case2_soft_keeps_cone_skip() {
     std::println("\n--- #3007 AC2: Soft keeps cone-external CastOp ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -357,7 +357,7 @@ static void ac3007_2_soft_keeps_cone_skip() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3007_3_schema_and_source() {
+static void case3_schema_and_source() {
     std::println("\n--- #3007 AC3: schema-hot-residual-wired-compat + source-cite ---");
     CHECK(kDeadCoercionHotResidualIssue == 3007, "3007 AC3: issue constant");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
@@ -389,14 +389,14 @@ static void ac3007_3_schema_and_source() {
           "3007 AC3: schema-pipeline-runs-total-compat preserved");
 }
 
-static void ac3007_4_linter_no_design() {
+static void case4_linter_no_design() {
     std::println("\n--- #3007 AC4: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3007_1_production_sweeps_cone_external") != std::string::npos, "3007 AC4: AC1");
-    CHECK(t.find("ac3007_2_soft_keeps_cone_skip") != std::string::npos, "3007 AC4: AC2");
-    CHECK(t.find("ac3007_3_schema_and_source") != std::string::npos, "3007 AC4: AC3");
+    CHECK(t.find("case1_production_sweeps_cone_external") != std::string::npos, "3007 AC4: AC1");
+    CHECK(t.find("case2_soft_keeps_cone_skip") != std::string::npos, "3007 AC4: AC2");
+    CHECK(t.find("case3_schema_and_source") != std::string::npos, "3007 AC4: AC3");
     CHECK(!lint.empty() && lint.find("\"issue\": 3007") != std::string::npos, "3007 AC4: linter");
     CHECK(build.find("check_dead_coercion_hot_residual_3007") != std::string::npos,
           "3007 AC4: build.py gate");
@@ -406,7 +406,7 @@ static void ac3007_4_linter_no_design() {
           "3007 AC4: no test_issue_3007.cpp");
 }
 
-static void ac3046_nonidentity_density_cite() {
+static void nonidentity_density_cite() {
     std::println("\n--- #3046: DCE leftover CastOp density-policy ---");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
     CHECK(opt.find("count_all_castops") != std::string::npos, "3046: count leftover CastOps");
@@ -469,7 +469,7 @@ struct SoftAuditScope {
 };
 
 // ── Issue #3065: remirror elim'd / residual CastOp into type cone ──
-static void ac3065_1_production_elim_reenters_cone() {
+static void case1_production_elim_reenters_cone() {
     std::println("\n--- #3065 AC1: Production elim re-enters typecheck cone ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -533,7 +533,7 @@ static void ac3065_1_production_elim_reenters_cone() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3065_2_soft_no_permanent_bits() {
+static void case2_soft_no_permanent_bits() {
     std::println("\n--- #3065 AC2: Soft/quiet no new permanent dirty bits ---");
     SoftAuditScope soft;
 
@@ -568,7 +568,7 @@ static void ac3065_2_soft_no_permanent_bits() {
           "3065 AC2: Soft apply force-total unchanged");
 }
 
-static void ac3065_3_schema_and_union_metrics() {
+static void case3_schema_and_union_metrics() {
     std::println("\n--- #3065 AC3: schema-hot-residual-soft-must-deopt-wired-compat + union cone "
                  "metrics ---");
     CHECK(kDeadCoercionElimConeIssue == 3065, "3065 AC3: issue constant");
@@ -603,7 +603,7 @@ static void ac3065_3_schema_and_union_metrics() {
           "3065 AC3: schema-hot-residual-wired-compat preserved");
 }
 
-static void ac3065_4_residual_and_linter() {
+static void case4_residual_and_linter() {
     std::println("\n--- #3065 AC4: residual CastOp cone + linter ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -641,9 +641,9 @@ static void ac3065_4_residual_and_linter() {
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3065_1_production_elim_reenters_cone") != std::string::npos, "3065 AC4: AC1");
-    CHECK(t.find("ac3065_2_soft_no_permanent_bits") != std::string::npos, "3065 AC4: AC2");
-    CHECK(t.find("ac3065_3_schema_and_union_metrics") != std::string::npos, "3065 AC4: AC3");
+    CHECK(t.find("case1_production_elim_reenters_cone") != std::string::npos, "3065 AC4: AC1");
+    CHECK(t.find("case2_soft_no_permanent_bits") != std::string::npos, "3065 AC4: AC2");
+    CHECK(t.find("case3_schema_and_union_metrics") != std::string::npos, "3065 AC4: AC3");
     CHECK(!lint.empty() && lint.find("\"issue\": 3065") != std::string::npos, "3065 AC4: linter");
     CHECK(build.find("check_dead_coercion_elim_cone_3065") != std::string::npos,
           "3065 AC4: build.py gate");
@@ -654,7 +654,7 @@ static void ac3065_4_residual_and_linter() {
 }
 
 // ── Issue #3120: persist residual CastOp across type-txn wipe ──
-static void ac3120_1_type_txn_remirrors_skipped_castop() {
+static void case1_type_txn_remirrors_skipped_castop() {
     std::println("\n--- #3120 AC1: type-txn remirror previously cone-skipped CastOp ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -723,7 +723,7 @@ static void ac3120_1_type_txn_remirrors_skipped_castop() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3120_2_soft_zero_cost() {
+static void case2_soft_zero_cost() {
     std::println("\n--- #3120 AC2: Soft persist / remirror no-ops ---");
     SoftAuditScope soft;
     reset_residual_castop_persist_for_test();
@@ -743,7 +743,7 @@ static void ac3120_2_soft_zero_cost() {
     reset_residual_castop_persist_for_test();
 }
 
-static void ac3120_3_no_new_query_keys() {
+static void case3_no_new_query_keys() {
     std::println("\n--- #3120 AC3: reuse residual / type_cone counters ---");
     CHECK(kResidualCastopTypeTxnRemirrorIssue == 3120, "3120 AC3: issue constant");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
@@ -768,15 +768,14 @@ static void ac3120_3_no_new_query_keys() {
           "3120 AC3: remirror reuses #3065 force");
 }
 
-static void ac3120_4_linter_no_invent() {
+static void type_txn_remirrors_case4_linter_no_invent() {
     std::println("\n--- #3120 AC4: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3120_1_type_txn_remirrors_skipped_castop") != std::string::npos,
-          "3120 AC4: AC1");
-    CHECK(t.find("ac3120_2_soft_zero_cost") != std::string::npos, "3120 AC4: AC2");
-    CHECK(t.find("ac3120_3_no_new_query_keys") != std::string::npos, "3120 AC4: AC3");
+    CHECK(t.find("case1_type_txn_remirrors_skipped_castop") != std::string::npos, "3120 AC4: AC1");
+    CHECK(t.find("case2_soft_zero_cost") != std::string::npos, "3120 AC4: AC2");
+    CHECK(t.find("case3_no_new_query_keys") != std::string::npos, "3120 AC4: AC3");
     CHECK(!lint.empty() && lint.find("\"issue\": 3120") != std::string::npos, "3120 AC4: linter");
     CHECK(build.find("check_residual_castop_type_txn_3120") != std::string::npos,
           "3120 AC4: build.py gate");
@@ -787,7 +786,7 @@ static void ac3120_4_linter_no_invent() {
 }
 
 // ── Issue #3228: empty cone + residual persist must remirror (under-mark) ──
-static void ac3228_1_empty_cone_remirrors_residual() {
+static void case1_empty_cone_remirrors_residual() {
     std::println("\n--- #3228 AC1: empty cone + residual persist remirrors ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -822,7 +821,7 @@ static void ac3228_1_empty_cone_remirrors_residual() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3228_2_soft_quiet() {
+static void empty_cone_remirrors_case2_soft_quiet() {
     std::println("\n--- #3228 AC2: Soft observe; quiet empty persist ---");
     SoftAuditScope soft;
     reset_residual_castop_persist_for_test();
@@ -837,7 +836,7 @@ static void ac3228_2_soft_quiet() {
     reset_residual_castop_persist_for_test();
 }
 
-static void ac3228_3_no_regression() {
+static void case3_no_regression() {
     std::println("\n--- #3228 AC3: #3065 / #3120 surfaces retained ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
@@ -856,7 +855,7 @@ static void ac3228_3_no_regression() {
           "3228 AC3: #3228 issue");
 }
 
-static void ac3228_4_linter_suites() {
+static void case4_linter_suites() {
     std::println("\n--- #3228 AC4: linter + suite cites ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
     const auto col = read_file("tests/compiler/test_dead_coercion_columnar.cpp");
@@ -866,7 +865,7 @@ static void ac3228_4_linter_suites() {
     const auto build = read_file("build.py");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto passes = read_file("src/compiler/pass_impls.ixx");
-    CHECK(t.find("ac3228_1_empty_cone_remirrors_residual") != std::string::npos, "3228 AC4: suite");
+    CHECK(t.find("case1_empty_cone_remirrors_residual") != std::string::npos, "3228 AC4: suite");
     CHECK(col.find("3228") != std::string::npos, "3228 AC4: columnar suite");
     CHECK(batch.find("3228") != std::string::npos, "3228 AC4: dirty_cascade suite");
     CHECK(inc.find("3228") != std::string::npos, "3228 AC4: incremental_type suite");
@@ -882,7 +881,7 @@ static void ac3228_4_linter_suites() {
 }
 
 // ── Issue #3347: single-boundary commit_readiness remirrors before grant ──
-static void ac3347_1_live_policy_remirrors_before_auto_partial() {
+static void case1_live_policy_remirrors_before_auto_partial() {
     std::println("\n--- #3347 AC1: live_policy remirror before auto_partial / empty_cs ---");
     using aura::compiler::typed_audit::commit_readiness;
     using aura::compiler::typed_audit::commit_readiness_live_policy;
@@ -933,7 +932,7 @@ static void ac3347_1_live_policy_remirrors_before_auto_partial() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3347_2_soft_quiet() {
+static void invalidate_gen_success_case2_soft_quiet() {
     std::println("\n--- #3347 AC2/AC4: Soft observe; quiet empty persist ---");
     SoftAuditScope soft;
     reset_residual_castop_persist_for_test();
@@ -952,7 +951,7 @@ static void ac3347_2_soft_quiet() {
     CHECK(aura_residual_castop_undermark_pending() == 0, "3347 AC4: quiet no pending");
 }
 
-static void ac3347_3_invalidate_gen_success_path() {
+static void case3_invalidate_gen_success_path() {
     std::println("\n--- #3347 AC3: success-path invalidate; post-infer remirror no bump ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -988,7 +987,7 @@ static void ac3347_3_invalidate_gen_success_path() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3347_4_linter_no_invent() {
+static void invalidate_gen_success_case4_linter_no_invent() {
     std::println("\n--- #3347 AC4: linter + no invent / no new query keys ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
     const auto lint = read_file("scripts/coverage/modules/residual_castop_readiness_undermark.py");
@@ -998,7 +997,7 @@ static void ac3347_4_linter_no_invent() {
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto stubs = read_file("src/compiler/test_concurrent_stubs.cpp");
-    CHECK(t.find("ac3347_1_live_policy_remirrors_before_auto_partial") != std::string::npos,
+    CHECK(t.find("case1_live_policy_remirrors_before_auto_partial") != std::string::npos,
           "3347 AC4: suite");
     CHECK(!lint.empty() && lint.find("3347") != std::string::npos, "3347 AC4: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3347 AC4: build.py");
@@ -1015,7 +1014,7 @@ static void ac3347_4_linter_no_invent() {
 }
 
 // ── Issue #3349: persist re-union before partial-relower impact_ub ──
-static void ac3349_1_relower_remirrors_before_impact_ub() {
+static void case1_relower_remirrors_before_impact_ub() {
     std::println("\n--- #3349 AC1: remirror before impact_ub / partial commit ---");
     CHECK(kDeadCoercionPersistBeforePartialIssue == 3349, "3349 AC1: issue stamp");
     const auto sixx = aura_test::service_module_source();
@@ -1038,7 +1037,7 @@ static void ac3349_1_relower_remirrors_before_impact_ub() {
           "3349 AC1: service_dirty remirror");
 }
 
-static void ac3349_2_soft_quiet() {
+static void case2_soft_quiet() {
     std::println("\n--- #3349 AC2: Soft / empty persist → 0 extra ---");
     SoftAuditScope soft;
     reset_residual_castop_persist_for_test();
@@ -1054,7 +1053,7 @@ static void ac3349_2_soft_quiet() {
     reset_residual_castop_persist_for_test();
 }
 
-static void ac3349_3_production_persist_marks_or_force_full() {
+static void case3_production_persist_marks_or_force_full() {
     std::println("\n--- #3349 AC3: production persist remirrors; cone nonempty ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1107,7 +1106,7 @@ static void ac3349_3_production_persist_marks_or_force_full() {
 //        lookup) → tail gate must not force full on its own.
 //   AC3: Soft persist stays empty → gate inert (zero extra).
 //   AC5: no new query key; service.ixx cites #3618.
-static void ac3618_persist_attribution_forces_full() {
+static void persist_attribution_forces_full() {
     std::println("\n--- #3618: unmatched persist → full with non-empty map ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1229,7 +1228,7 @@ static void ac3618_persist_attribution_forces_full() {
 // ── Issue #3986: Shape-flip empty persist vs attributed partial ──
 //   AC2: Shape-only + adaptive partial + persist attributed → partial allowed
 //   AC4: type-change CastOp soak under Shape storm; skips not the only signal
-static void ac3986_shape_partial_attributed_and_typechange_soak() {
+static void shape_partial_attributed_and_typechange_soak() {
     std::println("\n--- #3986: Shape adaptive-partial attributed + type-change soak ---");
     using aura::compiler::apply_shape_storm_partial_preference;
     using aura::compiler::decide_workload_adaptive_partial_relower;
@@ -1340,14 +1339,14 @@ static void ac3986_shape_partial_attributed_and_typechange_soak() {
     }
 }
 
-static void ac3349_4_linter_no_invent() {
+static void case4_linter_no_invent() {
     std::println("\n--- #3349 AC4: linter + no invent / no new query keys ---");
     const auto t = read_file("tests/compiler/test_dead_coercion_dirty_cone.cpp");
     const auto lint = read_file("scripts/coverage/modules/dead_coercion_persist_before_partial.py");
     const auto build = read_file("build.py");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
-    CHECK(t.find("ac3349_1_relower_remirrors_before_impact_ub") != std::string::npos,
+    CHECK(t.find("case1_relower_remirrors_before_impact_ub") != std::string::npos,
           "3349 AC4: suite");
     CHECK(!lint.empty() && lint.find("3349") != std::string::npos, "3349 AC4: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3349 AC4: build.py");
@@ -1360,7 +1359,7 @@ static void ac3349_4_linter_no_invent() {
 }
 
 // Issue #3547: dirty-cone DeadCoercion re-verify type_id / stamper_bound.
-static void ac3547_1_stamper_unbound_drops_cone() {
+static void case1_stamper_unbound_drops_cone() {
     std::println("\n--- #3547 AC1: production stamper_bound=0 drops dirty-cone cache ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1390,7 +1389,7 @@ static void ac3547_1_stamper_unbound_drops_cone() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3547_2_type_id_drift_invalidates_site() {
+static void case2_type_id_drift_invalidates_site() {
     std::println("\n--- #3547 AC2: type_id drift invalidates deopt-meta site ---");
     using aura::compiler::dce_deopt::clear_elided_cast_deopt_meta_for_test;
     using aura::compiler::dce_deopt::lookup_elided_cast_deopt_meta;
@@ -1415,7 +1414,7 @@ static void ac3547_2_type_id_drift_invalidates_site() {
     clear_elided_cast_deopt_meta_for_test();
 }
 
-static void ac3547_3_soft_keeps_cone() {
+static void case3_soft_keeps_cone() {
     std::println("\n--- #3547 AC4: Soft stamper_bound=0 keeps dirty cone ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -1436,7 +1435,7 @@ static void ac3547_3_soft_keeps_cone() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3547_4_source_cite_no_invent() {
+static void case4_source_cite_no_invent() {
     std::println("\n--- #3547 AC5: source-cite + no invent / no new query ---");
     const auto opt = read_file("src/compiler/optimization_passes.ixx");
     const auto meta = read_file("src/compiler/dce_elided_deopt_meta.h");
@@ -1451,7 +1450,7 @@ static void ac3547_4_source_cite_no_invent() {
     CHECK(meta.find("reverify_elided_cast_deopt_site") != std::string::npos, "3547 AC5: reverify");
     CHECK(emb.find("invalidate_elided_cast_deopt_meta") != std::string::npos,
           "3547 AC5: persist-reject");
-    CHECK(t.find("ac3547_1_stamper_unbound_drops_cone") != std::string::npos, "3547 AC5: AC1");
+    CHECK(t.find("case1_stamper_unbound_drops_cone") != std::string::npos, "3547 AC5: AC1");
     CHECK(opt.find("schema-3547") == std::string::npos, "3547 AC5: no new query key");
     CHECK(read_file("tests/compiler/test_issue_3547.cpp").empty(), "3547 AC5: no invent");
     CHECK(read_file("tests/issues/test_issue_3547.cpp").empty(), "3547 AC5: no tests/issues");
@@ -1506,7 +1505,7 @@ static IRFunction make_cone_skip_type_changed_castop(aura::compiler::dirty::Node
     return fn;
 }
 
-static void ac3581_1_castop_type_change_cone_skip_either_owner() {
+static void case1_castop_type_change_cone_skip_either_owner() {
     std::println("\n--- #3581 AC1: CastOp type-change + cone-skip → remirror or completeness ---");
     using aura::compiler::populate_source_to_ir_map_from_irs;
     using aura::compiler::should_partial_relower_impact_checked_prod;
@@ -1570,7 +1569,7 @@ static void ac3581_1_castop_type_change_cone_skip_either_owner() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3581_2_double_miss_unreachable() {
+static void case2_double_miss_unreachable() {
     std::println("\n--- #3581 AC2: double-miss form unreachable under production ---");
     using aura::compiler::populate_source_to_ir_map_from_irs;
     using aura::compiler::should_partial_relower_impact_checked_prod;
@@ -1620,7 +1619,7 @@ static void ac3581_2_double_miss_unreachable() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3689_partial_peel_aos_dce_uses_mask() {
+static void partial_peel_aos_dce_uses_mask() {
     std::println("\n--- #3689: partial peel AoS DCE uses dirty mask ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1688,7 +1687,7 @@ static void ac3689_partial_peel_aos_dce_uses_mask() {
     CHECK(!production_hard_face_active(), "3689 AC4: Soft/Off hard-face off");
 }
 
-static void ac3581_3_dual_owner_source_cite() {
+static void case3_dual_owner_source_cite() {
     std::println("\n--- #3581 AC3: dual-owner source-cite #3065 / #3068 ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto pure = read_file("src/compiler/ir_cache_pure.ixx");
@@ -1702,9 +1701,9 @@ static void ac3581_3_dual_owner_source_cite() {
     CHECK(pure.find("CastOp / type-cone is the motivating case") != std::string::npos,
           "3581 AC3: #3068 cites CastOp type-cone");
     CHECK(pure.find("#3065") != std::string::npos, "3581 AC3: #3068 names remirror owner");
-    CHECK(t.find("ac3581_1_castop_type_change_cone_skip_either_owner") != std::string::npos,
+    CHECK(t.find("case1_castop_type_change_cone_skip_either_owner") != std::string::npos,
           "3581 AC3: AC1 present");
-    CHECK(t.find("ac3581_2_double_miss_unreachable") != std::string::npos, "3581 AC3: AC2 present");
+    CHECK(t.find("case2_double_miss_unreachable") != std::string::npos, "3581 AC3: AC2 present");
     CHECK(!file_exists_cwd_e("tests/compiler/test_issue_3581.cpp"),
           "3581 AC3: no test_issue_3581.cpp");
     CHECK(!file_exists_cwd_e("docs/design/3581-cross-owner-castop.md"),
@@ -1714,7 +1713,7 @@ static void ac3581_3_dual_owner_source_cite() {
 }
 
 // ── Issue #4154: remirror added==0 + union-empty latches #3031 face ──
-static void ac4154_1_miss_column_latches_face() {
+static void case1_miss_column_latches_face() {
     std::println("\n--- #4154 AC1: dirty miss-column (added==0, union empty) latches face ---");
     using aura::compiler::typed_audit::commit_readiness_live_policy;
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -1755,7 +1754,7 @@ static void ac4154_1_miss_column_latches_face() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4154_2_keep_alive_stays_clear() {
+static void case2_keep_alive_stays_clear() {
     std::println("\n--- #4154 AC2: durable keep-alive remirror stays latch-free ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     using aura::compiler::typed_audit::pending_full_solve_residual_face_hit;
@@ -1787,7 +1786,7 @@ static void ac4154_2_keep_alive_stays_clear() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4154_3_readiness_deny_and_authority() {
+static void case3_readiness_deny_and_authority() {
     std::println("\n--- #4154 AC3: latched face denies commit / typed-entry authority ---");
     using aura::compiler::typed_audit::clear_occurrence_partial_drift_grant_refuse;
     using aura::compiler::typed_audit::commit_readiness;
@@ -1822,7 +1821,7 @@ static void ac4154_3_readiness_deny_and_authority() {
     CHECK(type_export_residual_faces_clear(), "4154 AC3: clear restores authority");
 }
 
-static void ac4154_4_quiet_soft_source_cite() {
+static void case4_quiet_soft_source_cite() {
     std::println("\n--- #4154 AC4: Soft/quiet zero-extra + source-cite ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     using aura::compiler::typed_audit::pending_full_solve_residual_face_hit;
@@ -1862,9 +1861,9 @@ static void ac4154_4_quiet_soft_source_cite() {
     CHECK(dirty.find("note_pending_full_solve_residual") != std::string::npos,
           "4154 AC4: latches existing #3031 face (no new model)");
     CHECK(aud.find("Issue #4154") != std::string::npos, "4154 AC4: live-policy cite");
-    CHECK(t.find("ac4154_1_miss_column_latches_face") != std::string::npos, "4154 AC4: AC1");
-    CHECK(t.find("ac4154_2_keep_alive_stays_clear") != std::string::npos, "4154 AC4: AC2");
-    CHECK(t.find("ac4154_3_readiness_deny_and_authority") != std::string::npos, "4154 AC4: AC3");
+    CHECK(t.find("case1_miss_column_latches_face") != std::string::npos, "4154 AC4: AC1");
+    CHECK(t.find("case2_keep_alive_stays_clear") != std::string::npos, "4154 AC4: AC2");
+    CHECK(t.find("case3_readiness_deny_and_authority") != std::string::npos, "4154 AC4: AC3");
     CHECK(!lint.empty() && lint.find("Issue #4154") != std::string::npos, "4154 AC4: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "4154 AC4: build.py");
     CHECK(allow.find("check_domain_misc.py") != std::string::npos, "4154 AC4: allowlist");
@@ -1875,7 +1874,7 @@ static void ac4154_4_quiet_soft_source_cite() {
 }
 
 // ── Issue #4155: densify success must clear residual CastOp persist NodeIds ──
-static void ac4155_1_densify_clears_stale_persist() {
+static void case1_densify_clears_stale_persist() {
     std::println("\n--- #4155 AC1: densify-invalid drops stale persist + bumps gen ---");
     // Full production face via apply_production_audit_defaults (the #3985
     // shape in test_source_to_ir_desync_recovery): the v2 define-cache
@@ -1935,7 +1934,7 @@ static void ac4155_1_densify_clears_stale_persist() {
     apply_dev_audit_defaults();
 }
 
-static void ac4155_2_stale_ids_cannot_drive_remirror() {
+static void case2_stale_ids_cannot_drive_remirror() {
     std::println("\n--- #4155 AC2: cleared persist cannot remirror / false-attribute ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     using aura::compiler::typed_audit::pending_full_solve_residual_face_hit;
@@ -1976,7 +1975,7 @@ static void ac4155_2_stale_ids_cannot_drive_remirror() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4155_3_empty_persist_and_soft_zero_cost() {
+static void case3_empty_persist_and_soft_zero_cost() {
     std::println("\n--- #4155 AC3: empty persist no bump; Soft untouched ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2006,7 +2005,7 @@ static void ac4155_3_empty_persist_and_soft_zero_cost() {
     reset_residual_castop_persist_for_test();
 }
 
-static void ac4155_4_source_cite_and_wiring() {
+static void case4_source_cite_and_wiring() {
     std::println("\n--- #4155 AC4: source-cite + wiring, prior faces intact ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     const auto svc = aura_test::service_module_source();
@@ -2048,11 +2047,10 @@ static void ac4155_4_source_cite_and_wiring() {
           "4155 AC4: #3618 fail-closed row unchanged");
     CHECK(svc.find("force_ir_cache_dirty_after_abort") != std::string::npos,
           "4155 AC4: abort densify path unchanged");
-    CHECK(t.find("ac4155_1_densify_clears_stale_persist") != std::string::npos, "4155 AC4: AC1");
-    CHECK(t.find("ac4155_2_stale_ids_cannot_drive_remirror") != std::string::npos, "4155 AC4: AC2");
-    CHECK(t.find("ac4155_3_empty_persist_and_soft_zero_cost") != std::string::npos,
-          "4155 AC4: AC3");
-    CHECK(t.find("ac4155_4_source_cite_and_wiring") != std::string::npos, "4155 AC4: AC4");
+    CHECK(t.find("case1_densify_clears_stale_persist") != std::string::npos, "4155 AC4: AC1");
+    CHECK(t.find("case2_stale_ids_cannot_drive_remirror") != std::string::npos, "4155 AC4: AC2");
+    CHECK(t.find("case3_empty_persist_and_soft_zero_cost") != std::string::npos, "4155 AC4: AC3");
+    CHECK(t.find("case4_source_cite_and_wiring") != std::string::npos, "4155 AC4: AC4");
     CHECK(!lint.empty() && lint.find("Issue #4155") != std::string::npos, "4155 AC4: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "4155 AC4: build.py");
     CHECK(allow.find("check_domain_gc.py") != std::string::npos, "4155 AC4: allowlist");
@@ -2112,7 +2110,7 @@ static void arm_undermark_latch() {
     CHECK(residual_castop_undermark_pending(), "4172 setup: dirty pending latch");
 }
 
-static void ac4172_1_production_hard_reject() {
+static void case1_production_hard_reject() {
     std::println(
         "\n--- #4172 AC1: Production undermark + unannotated survivor → density gate reject ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -2142,7 +2140,7 @@ static void ac4172_1_production_hard_reject() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4172_2_full_peel_reelides_identity() {
+static void case2_full_peel_reelides_identity() {
     std::println("\n--- #4172 AC2: full peel re-runs the fold — identity survivors eliminated ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2171,7 +2169,7 @@ static void ac4172_2_full_peel_reelides_identity() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4172_3_soft_disarmed() {
+static void case3_soft_disarmed() {
     std::println("\n--- #4172 AC3: Soft / Off — face disarmed, commit may succeed ---");
     SoftAuditScope soft;
     reset_residual_castop_persist_for_test();
@@ -2194,7 +2192,7 @@ static void ac4172_3_soft_disarmed() {
     reset_residual_castop_persist_for_test();
 }
 
-static void ac4172_4_annotated_leftover_keeps() {
+static void case4_annotated_leftover_keeps() {
     std::println("\n--- #4172 AC4: annotated leftover keeps the density path (#3699 AC4) ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     auto save =
@@ -2223,7 +2221,7 @@ static void ac4172_4_annotated_leftover_keeps() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4172_5_partial_counts_without_reelide() {
+static void case5_partial_counts_without_reelide() {
     std::println("\n--- #4172 AC5: partial peel counts survivors without re-running DCE (no #3689 "
                  "reopen) ---");
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
@@ -2253,7 +2251,7 @@ static void ac4172_5_partial_counts_without_reelide() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac4172_6_schema_and_source() {
+static void case6_schema_and_source() {
     std::println("\n--- #4172 AC6: schema + source-cite + wiring ---");
     CHECK(aura::compiler::castop_density::kResidualUndermarkRejectIssue == 4172,
           "4172 AC6: issue constant");
@@ -2298,55 +2296,55 @@ int run_test_dead_coercion_dirty_cone() {
     ac3_identity_in_cone();
     ac4_soft_empty();
     ac5_source_schema();
-    ac3007_1_production_sweeps_cone_external();
-    ac3007_2_soft_keeps_cone_skip();
-    ac3007_3_schema_and_source();
-    ac3007_4_linter_no_design();
-    ac3046_nonidentity_density_cite();
-    ac3065_1_production_elim_reenters_cone();
-    ac3065_2_soft_no_permanent_bits();
-    ac3065_3_schema_and_union_metrics();
-    ac3065_4_residual_and_linter();
-    ac3120_1_type_txn_remirrors_skipped_castop();
-    ac3120_2_soft_zero_cost();
-    ac3120_3_no_new_query_keys();
-    ac3120_4_linter_no_invent();
-    ac3228_1_empty_cone_remirrors_residual();
-    ac3228_2_soft_quiet();
-    ac3228_3_no_regression();
-    ac3228_4_linter_suites();
-    ac3347_1_live_policy_remirrors_before_auto_partial();
-    ac3347_2_soft_quiet();
-    ac3347_3_invalidate_gen_success_path();
-    ac3347_4_linter_no_invent();
-    ac3349_1_relower_remirrors_before_impact_ub();
-    ac3349_2_soft_quiet();
-    ac3349_3_production_persist_marks_or_force_full();
-    ac3349_4_linter_no_invent();
-    ac3618_persist_attribution_forces_full();
-    ac3986_shape_partial_attributed_and_typechange_soak();
-    ac3547_1_stamper_unbound_drops_cone();
-    ac3547_2_type_id_drift_invalidates_site();
-    ac3547_3_soft_keeps_cone();
-    ac3547_4_source_cite_no_invent();
-    ac3581_1_castop_type_change_cone_skip_either_owner();
-    ac3581_2_double_miss_unreachable();
-    ac3581_3_dual_owner_source_cite();
-    ac3689_partial_peel_aos_dce_uses_mask();
-    ac4154_1_miss_column_latches_face();
-    ac4154_2_keep_alive_stays_clear();
-    ac4154_3_readiness_deny_and_authority();
-    ac4154_4_quiet_soft_source_cite();
-    ac4155_1_densify_clears_stale_persist();
-    ac4155_2_stale_ids_cannot_drive_remirror();
-    ac4155_3_empty_persist_and_soft_zero_cost();
-    ac4155_4_source_cite_and_wiring();
-    ac4172_1_production_hard_reject();
-    ac4172_2_full_peel_reelides_identity();
-    ac4172_3_soft_disarmed();
-    ac4172_4_annotated_leftover_keeps();
-    ac4172_5_partial_counts_without_reelide();
-    ac4172_6_schema_and_source();
+    case1_production_sweeps_cone_external();
+    case2_soft_keeps_cone_skip();
+    case3_schema_and_source();
+    case4_linter_no_design();
+    nonidentity_density_cite();
+    case1_production_elim_reenters_cone();
+    case2_soft_no_permanent_bits();
+    case3_schema_and_union_metrics();
+    case4_residual_and_linter();
+    case1_type_txn_remirrors_skipped_castop();
+    case2_soft_zero_cost();
+    case3_no_new_query_keys();
+    type_txn_remirrors_case4_linter_no_invent();
+    case1_empty_cone_remirrors_residual();
+    empty_cone_remirrors_case2_soft_quiet();
+    case3_no_regression();
+    case4_linter_suites();
+    case1_live_policy_remirrors_before_auto_partial();
+    invalidate_gen_success_case2_soft_quiet();
+    case3_invalidate_gen_success_path();
+    invalidate_gen_success_case4_linter_no_invent();
+    case1_relower_remirrors_before_impact_ub();
+    case2_soft_quiet();
+    case3_production_persist_marks_or_force_full();
+    case4_linter_no_invent();
+    persist_attribution_forces_full();
+    shape_partial_attributed_and_typechange_soak();
+    case1_stamper_unbound_drops_cone();
+    case2_type_id_drift_invalidates_site();
+    case3_soft_keeps_cone();
+    case4_source_cite_no_invent();
+    case1_castop_type_change_cone_skip_either_owner();
+    case2_double_miss_unreachable();
+    case3_dual_owner_source_cite();
+    partial_peel_aos_dce_uses_mask();
+    case1_miss_column_latches_face();
+    case2_keep_alive_stays_clear();
+    case3_readiness_deny_and_authority();
+    case4_quiet_soft_source_cite();
+    case1_densify_clears_stale_persist();
+    case2_stale_ids_cannot_drive_remirror();
+    case3_empty_persist_and_soft_zero_cost();
+    case4_source_cite_and_wiring();
+    case1_production_hard_reject();
+    case2_full_peel_reelides_identity();
+    case3_soft_disarmed();
+    case4_annotated_leftover_keeps();
+    case5_partial_counts_without_reelide();
+    case6_schema_and_source();
     reset_residual_castop_persist_for_test();
     std::println(
         "\n=== "

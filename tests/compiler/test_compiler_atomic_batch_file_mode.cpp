@@ -71,7 +71,7 @@ int run_cli(const std::string& bin, const char* src_path, const char* out_path,
 
 // Issue #4476 AC1: a top-level form that runs a two-op mutate:atomic-batch
 // and then ast:restore + eval-current runs the file exactly once.
-void ac4476_cli_batch_restore_once() {
+void cli_batch_restore_once() {
     std::printf("\n--- #4476 AC1: two-op batch + restore runs the file once ---\n");
     const auto bin = aura_binary();
     CHECK(!bin.empty(), "4476: aura binary");
@@ -118,7 +118,7 @@ void ac4476_cli_batch_restore_once() {
 }
 
 // Issue #4476 AC2: a define whose RHS runs a mutate:atomic-batch is bound.
-void ac4476_cli_define_rhs_batch_bound() {
+void cli_define_rhs_batch_bound() {
     std::printf("\n--- #4476 AC2: define with batch RHS binds ---\n");
     const auto bin = aura_binary();
     CHECK(!bin.empty(), "4476: aura binary");
@@ -156,7 +156,7 @@ void ac4476_cli_define_rhs_batch_bound() {
 }
 
 // Issue #4476 AC3: the fix is source-cited on the touched surface.
-void ac4476_source_cite() {
+void source_cite() {
     std::printf("\n--- #4476 AC3: source cite ---\n");
     const auto eval_flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(eval_flat.find("Issue #4476") != std::string::npos,
@@ -167,9 +167,9 @@ void ac4476_source_cite() {
 
 int main() {
     std::printf("=== Issue #4476: atomic-batch top-level file mode ===\n");
-    ac4476_cli_batch_restore_once();
-    ac4476_cli_define_rhs_batch_bound();
-    ac4476_source_cite();
+    cli_batch_restore_once();
+    cli_define_rhs_batch_bound();
+    source_cite();
     std::println("Total: {} passed, {} failed", ::aura::test::g_passed, ::aura::test::g_failed);
     return ::aura::test::g_failed == 0 ? 0 : 1;
 }

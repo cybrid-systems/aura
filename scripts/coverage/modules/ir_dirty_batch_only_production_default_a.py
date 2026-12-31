@@ -115,9 +115,9 @@ def main() -> int:
         )
 
     # ── G5: test ACs in src-aligned suite (#81967) ──
-    must("ac3293_1_production_hard_face" in t, "G5: AC1 SIGABRT fixture present")
-    must("ac3293_2_soft_metric_only" in t, "G5: AC2 Soft metric-only present")
-    must("ac3293_3_source_and_linter" in t, "G5: AC3 source/linter present")
+    must("case1_production_hard_face" in t, "G5: AC1 SIGABRT fixture present")
+    must("production_hard_face_case2_soft_metric_only" in t, "G5: AC2 Soft metric-only present")
+    must("case3_source_and_linter" in t, "G5: AC3 source/linter present")
 
     # ── G6: no invent files / docs ──
     must(not _read("tests/compiler/test_issue_3293.cpp"), "G6: no test_issue_3293.cpp (#81967)")

@@ -108,11 +108,11 @@ def main() -> int:
     # (no tests/issues/ file), source-cites present, no docs/design.
     must("Issue #2892", "AC5", test)
     for fn in (
-        "ac2892_1_single_entry",
-        "ac2892_2_order_fixed_and_documented",
-        "ac2892_3_soft_zero_work",
-        "ac2892_4_full_run_bumps_ran",
-        "ac2892_5_source_and_linter",
+        "case1_single_entry",
+        "case2_order_fixed_and_documented",
+        "case3_soft_zero_work",
+        "case4_full_run_bumps_ran",
+        "case5_source_and_linter",
     ):
         must(fn, "AC5", test)
     must("Issue #2892", "AC5", tst2)

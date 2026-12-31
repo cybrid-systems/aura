@@ -33,9 +33,9 @@ Contract (one row per AC):
        production_apply_closure_densify_hard_refuse, #4006
        densify_refuse_seq_skip, g_apply_densify_window_consult_total
   AC4  runtime ACs dispatched in test_apply_closure_envframe_soa.cpp
-       (ac4169_seq_stable_survive publish storm: TLS hits survive, no mtx
+       (seq_stable_survive publish storm: TLS hits survive, no mtx
        storm, consult bounded, epoch refill still fires) + source-cite ACs
-       (ac4169_source_cite); the #3832 fixture label re-anchored to the
+       (source_cite); the #3832 fixture label re-anchored to the
        re-stamp contract; no tests/**/test_issue_4169.cpp; no
        docs/design/4169-*
   AC5  batch runtime door: the wave-8 (#1978) rename had dropped the
@@ -130,10 +130,10 @@ def main() -> int:
     must("closure_apply_use_site_ok", "AC3 tombstone protocol", flat)
 
     # ── AC4: runtime + source-cite ACs dispatched in the existing test ──
-    must("static void ac4169_seq_stable_survive()", "AC4 runtime AC fn", test)
-    must("static void ac4169_source_cite()", "AC4 source-cite AC fn", test)
-    must("ac4169_seq_stable_survive();", "AC4 runtime dispatch", test)
-    must("ac4169_source_cite();", "AC4 source-cite dispatch", test)
+    must("static void seq_stable_survive()", "AC4 runtime AC fn", test)
+    must("static void source_cite()", "AC4 source-cite AC fn", test)
+    must("seq_stable_survive();", "AC4 runtime dispatch", test)
+    must("source_cite();", "AC4 source-cite dispatch", test)
     must("publish_last_moving_densify_window(false, true, false,", "AC4 publish storm", test)
     must("4169 AC1: no closures-shard mtx miss storm across seq bumps", "AC4 mtx-storm row", test)
     must("4169 AC2: g_apply_densify_window_consult_total bounded", "AC4 consult bound row", test)

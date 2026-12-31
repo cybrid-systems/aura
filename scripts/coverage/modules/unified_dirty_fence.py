@@ -115,11 +115,11 @@ def main() -> int:
     must("schema-soa-batch-dirty-wired-compat", "AC4", obs)
 
     # AC5 — tests + wire
-    must("ac2773_1_batch_one_fence_one_logical", "AC5", test)
-    must("ac2773_2_single_separate", "AC5", test)
-    must("ac2773_3_shape_isolation", "AC5", test)
-    must("ac2773_4_obs_schema", "AC5", test)
-    must("ac2773_5_source_cite_quiet", "AC5", test)
+    must("case1_batch_one_fence_one_logical", "AC5", test)
+    must("case2_single_separate", "AC5", test)
+    must("case3_shape_isolation", "AC5", test)
+    must("obs_schema_case4_obs_schema", "AC5", test)
+    must("case5_source_cite_quiet", "AC5", test)
     must("check_domain_compiler", "AC5", wired_text)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

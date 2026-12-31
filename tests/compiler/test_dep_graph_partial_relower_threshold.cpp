@@ -175,7 +175,7 @@ static void ac7_service_smoke() {
     CHECK(href(cs, "schema-partial-relower-threshold-wired-compat") == 2032, "schema after");
 }
 
-static void ac3656_threshold_source_cite() {
+static void threshold_source_cite() {
     std::println("\n--- #3656: caller partial absorbs callee cone (threshold suite) ---");
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
     auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -203,7 +203,7 @@ int main() {
     ac5_query_schema();
     ac6_threshold_visible();
     ac7_service_smoke();
-    ac3656_threshold_source_cite();
+    threshold_source_cite();
     if (g_failed)
         return 1;
     std::println("dep_graph + partial relower threshold (#2032/#3656): OK ({} passed)", g_passed);

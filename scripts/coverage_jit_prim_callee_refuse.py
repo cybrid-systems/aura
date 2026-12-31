@@ -125,10 +125,10 @@ def main() -> int:
         must(sent >= 0 and fb > sent, "AC2: the sentinel gates the interpreter fallback")
 
     # ── AC3: runtime test face ─────────────────────────────────────
-    must("ac4606_prim_word_refuse" in tst, "AC3: ac4606_prim_word_refuse defined")
-    must("ac4606_prim_word_refuse();" in tst, "AC3: refuse face registered in the runner")
-    must("ac4606_source_cite();" in tst, "AC3: source-cite face registered in the runner")
-    must("ac4606_gate_wiring();" in tst, "AC3: gate-wiring face registered in the runner")
+    must("prim_word_refuse" in tst, "AC3: prim_word_refuse defined")
+    must("prim_word_refuse();" in tst, "AC3: refuse face registered in the runner")
+    must("source_cite();" in tst, "AC3: source-cite face registered in the runner")
+    must("gate_wiring();" in tst, "AC3: gate-wiring face registered in the runner")
     must("make_ref(vt::RefPrimitive, 58) == 3733" in tst, "AC3: string? raw word pinned as make_ref(RefPrimitive, 58)")
     must(
         "make_ref(vt::RefPrimitive, 371) == 23765" in tst, "AC3: getenv raw word pinned as make_ref(RefPrimitive, 371)"

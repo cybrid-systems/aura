@@ -196,7 +196,7 @@ def main() -> int:
     must("schema-soa-batch-blocks-per-cascade-bp-compat", "AC5-2681", q)
     must("signature-soa-batch-blocks-per-cascade-bp-compat", "AC5-2681", q)
     must("soa-batch-dirty-discipline-hardened", "AC5-2681", q)
-    must("ac2681_blocks_per_cascade_bp", "AC5-2681", test)
+    must("blocks_per_cascade_bp", "AC5-2681", test)
 
     # AC6 (#2681 self-coverage): #2681 sentinel in ir_soa.ixx + production
     # cascade files + linter self-reference + build.py wired. Check for "#2681"
@@ -206,7 +206,7 @@ def main() -> int:
     must("#2681", "AC6", dce)
     must("#2681", "AC6", svc)
     must("#2681", "AC6", q)
-    must("ac2681_source_cite", "AC6", test)
+    must("source_cite", "AC6", test)
     must("check_domain_compiler", "AC6", wired_text)  # linter already wired
 
     if fails:

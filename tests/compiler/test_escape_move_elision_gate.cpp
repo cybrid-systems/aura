@@ -544,7 +544,7 @@ static void ac16_schema_source() {
 
 // ── Issue #2899: proven Move/Drop IR fast-path after TypeLinear proof ──
 
-static void ac2899_1_proof_fresh_skips() {
+static void case1_proof_fresh_skips() {
     std::println("\n--- #2899 AC1: proof linear_ok + no escape → fastpath skip ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -567,7 +567,7 @@ static void ac2899_1_proof_fresh_skips() {
     reset_linear_ir_fastpath_counters_for_test();
 }
 
-static void ac2899_2_escape_or_reject_blocks() {
+static void case2_escape_or_reject_blocks() {
     std::println("\n--- #2899 AC2: escape active / proof Reject → no skip ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -596,7 +596,7 @@ static void ac2899_2_escape_or_reject_blocks() {
     reset_linear_ir_fastpath_counters_for_test();
 }
 
-static void ac2899_3_no_proof_or_mid_boundary() {
+static void case3_no_proof_or_mid_boundary() {
     std::println("\n--- #2899 AC3: no proof / mid-boundary → full check ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -624,7 +624,7 @@ static void ac2899_3_no_proof_or_mid_boundary() {
     reset_linear_ir_fastpath_counters_for_test();
 }
 
-static void ac2899_4_additive_query() {
+static void case4_additive_query() {
     std::println("\n--- #2899 AC4: additive query keys + prior surfaces ---");
     CompilerService cs;
     CHECK(href(cs, "schema-linear-ir-fastpath-wired-compat") == 2899,
@@ -642,7 +642,7 @@ static void ac2899_4_additive_query() {
     CHECK(aura::compiler::typed_audit::kLinearIrFastpathIssue == 2899, "2899 AC4: issue constant");
 }
 
-static void ac2899_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #2899 AC5: source-cite + no docs/design ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
@@ -664,10 +664,10 @@ static void ac2899_5_source_cite() {
     CHECK(q.find("schema-ownership-rebind-same-tx-wired-compat") != std::string::npos ||
               aud.find("2854") != std::string::npos,
           "2899 AC5: #2854 lineage retained");
-    CHECK(t.find("ac2899_1_proof_fresh_skips") != std::string::npos, "2899 AC5: AC1 test");
-    CHECK(t.find("ac2899_2_escape_or_reject_blocks") != std::string::npos, "2899 AC5: AC2 test");
-    CHECK(t.find("ac2899_3_no_proof_or_mid_boundary") != std::string::npos, "2899 AC5: AC3 test");
-    CHECK(t.find("ac2899_4_additive_query") != std::string::npos, "2899 AC5: AC4 test");
+    CHECK(t.find("case1_proof_fresh_skips") != std::string::npos, "2899 AC5: AC1 test");
+    CHECK(t.find("case2_escape_or_reject_blocks") != std::string::npos, "2899 AC5: AC2 test");
+    CHECK(t.find("case3_no_proof_or_mid_boundary") != std::string::npos, "2899 AC5: AC3 test");
+    CHECK(t.find("case4_additive_query") != std::string::npos, "2899 AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2899") != std::string::npos, "2899 AC5: linter");
     CHECK(build.find("check_linear_ir_fastpath_2899") != std::string::npos,
           "2899 AC5: build.py gate");
@@ -682,7 +682,7 @@ static void ac2899_5_source_cite() {
 // !densify_pending. IR elision only when true. !ok on outermost success
 // under production/Full forces revalidate; Soft observe-only; quiet zero.
 
-static void ac2964_1_unified_predicate() {
+static void case1_unified_predicate() {
     std::println("\n--- #2964 AC1: linear_fast_path_ok single predicate ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -705,7 +705,7 @@ static void ac2964_1_unified_predicate() {
     reset_linear_ir_fastpath_counters_for_test();
 }
 
-static void ac2964_2_force_revalidate_production() {
+static void case2_force_revalidate_production() {
     std::println("\n--- #2964 AC2: !ok under production → ForceRevalidate ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -737,7 +737,7 @@ static void ac2964_2_force_revalidate_production() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac2964_3_independent_arms() {
+static void case3_independent_arms() {
     std::println("\n--- #2964 AC3: mid-boundary / escape / densify each disable ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -775,7 +775,7 @@ static void ac2964_3_independent_arms() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac2964_4_soft_and_quiet() {
+static void case4_soft_and_quiet() {
     std::println("\n--- #2964 AC2/AC4: Soft observe + quiet zero cost ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -810,7 +810,7 @@ static void ac2964_4_soft_and_quiet() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac2964_5_additive_schema() {
+static void case5_additive_schema() {
     std::println("\n--- #2964 AC5: additive schema + #2899 preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-linear-fast-path-unified-wired-compat") == 2964,
@@ -830,7 +830,7 @@ static void ac2964_5_additive_schema() {
           "2964 AC5: issue constant");
 }
 
-static void ac2964_6_source_cite() {
+static void case6_source_cite() {
     std::println("\n--- #2964 AC6: source-cite + linter + no design ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
@@ -853,8 +853,8 @@ static void ac2964_6_source_cite() {
     CHECK(low.find("2964") != std::string::npos, "2964 AC6: lowering cites #2964");
     CHECK(q.find("schema-linear-fast-path-unified-wired-compat") != std::string::npos,
           "2964 AC6: query schema");
-    CHECK(t.find("ac2964_1_unified_predicate") != std::string::npos, "2964 AC6: AC1 test");
-    CHECK(t.find("ac2964_3_independent_arms") != std::string::npos, "2964 AC6: densify/depth arms");
+    CHECK(t.find("case1_unified_predicate") != std::string::npos, "2964 AC6: AC1 test");
+    CHECK(t.find("case3_independent_arms") != std::string::npos, "2964 AC6: densify/depth arms");
     CHECK(!lint.empty() && lint.find("2964") != std::string::npos, "2964 AC6: linter");
     CHECK(build.find("check_linear_fast_path_unified_2964") != std::string::npos,
           "2964 AC6: build.py gate");
@@ -868,7 +868,7 @@ static void ac2964_6_source_cite() {
 // Residual of #2964: late re-eval after Phase 1; render_fast cannot skip;
 // Production never elides under a false predicate.
 
-static void ac3006_1_production_dirty_root() {
+static void case1_production_dirty_root() {
     std::println("\n--- #3006 AC1: Production !ok → dirty-root ForceRevalidate ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -897,7 +897,7 @@ static void ac3006_1_production_dirty_root() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3006_2_no_elide_under_false() {
+static void case2_no_elide_under_false() {
     std::println("\n--- #3006 AC2: Production never elides under false predicate ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -935,7 +935,7 @@ static void ac3006_2_no_elide_under_false() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3006_3_late_reeval_and_render_fast() {
+static void case3_late_reeval_and_render_fast() {
     std::println("\n--- #3006 AC3: late re-eval + render_fast cannot skip ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("linear_fast_path_maybe_force_dirty_revalidate") != std::string::npos,
@@ -950,7 +950,7 @@ static void ac3006_3_late_reeval_and_render_fast() {
           "3006 AC3: lowering hard-block depth/densify");
 }
 
-static void ac3006_4_soft_observe() {
+static void case4_soft_observe() {
     std::println("\n--- #3006 AC4: Soft observe only ---");
     using namespace aura::compiler::typed_audit;
     clear_type_linear_commit_proof_for_test();
@@ -969,7 +969,7 @@ static void ac3006_4_soft_observe() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3006_5_schema_lineage() {
+static void case5_schema_lineage() {
     std::println("\n--- #3006 AC5: schema-linear-fast-path-dirty-revalidate-wired-compat + "
                  "#2964/#2899 lineage ---");
     CompilerService cs;
@@ -990,16 +990,16 @@ static void ac3006_5_schema_lineage() {
           "3006 AC5: issue constant");
 }
 
-static void ac3006_6_linter_no_design() {
+static void production_dirty_root_case6_linter_no_design() {
     std::println("\n--- #3006 AC6: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3006_1_production_dirty_root") != std::string::npos, "3006 AC6: AC1");
-    CHECK(t.find("ac3006_2_no_elide_under_false") != std::string::npos, "3006 AC6: AC2");
-    CHECK(t.find("ac3006_3_late_reeval_and_render_fast") != std::string::npos, "3006 AC6: AC3");
-    CHECK(t.find("ac3006_4_soft_observe") != std::string::npos, "3006 AC6: AC4");
-    CHECK(t.find("ac3006_5_schema_lineage") != std::string::npos, "3006 AC6: AC5");
+    CHECK(t.find("case1_production_dirty_root") != std::string::npos, "3006 AC6: AC1");
+    CHECK(t.find("case2_no_elide_under_false") != std::string::npos, "3006 AC6: AC2");
+    CHECK(t.find("case3_late_reeval_and_render_fast") != std::string::npos, "3006 AC6: AC3");
+    CHECK(t.find("case4_soft_observe") != std::string::npos, "3006 AC6: AC4");
+    CHECK(t.find("case5_schema_lineage") != std::string::npos, "3006 AC6: AC5");
     CHECK(!lint.empty() && lint.find("\"issue\": 3006") != std::string::npos, "3006 AC6: linter");
     CHECK(build.find("check_linear_fast_path_dirty_revalidate_3006") != std::string::npos,
           "3006 AC6: build.py gate");
@@ -1011,7 +1011,7 @@ static void ac3006_6_linter_no_design() {
 
 // ── Issue #3030: abort/restore clears TypeLinearCommitProof face ──
 
-static void ac3030_1_abort_clears_fast_path() {
+static void case1_abort_clears_fast_path() {
     std::println("\n--- #3030 AC1: production abort → !linear_fast_path_ok ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -1056,7 +1056,7 @@ static void ac3030_1_abort_clears_fast_path() {
     clear_type_linear_proof_outcome_for_test();
 }
 
-static void ac3030_2_fresh_stamp_restores() {
+static void case2_fresh_stamp_restores() {
     std::println("\n--- #3030 AC2: fresh outermost stamp restores fast-path ---");
     using namespace aura::compiler::typed_audit;
     clear_type_linear_commit_proof_for_test();
@@ -1078,7 +1078,7 @@ static void ac3030_2_fresh_stamp_restores() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3030_3_soft_observe() {
+static void case3_soft_observe() {
     std::println("\n--- #3030 AC3: Soft observe-only counter ---");
     using namespace aura::compiler::typed_audit;
     clear_type_linear_commit_proof_for_test();
@@ -1104,7 +1104,7 @@ static void ac3030_3_soft_observe() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3030_4_quiet_zero_cost() {
+static void case4_quiet_zero_cost() {
     std::println("\n--- #3030 AC4: quiet abort (no face) zero extra counter ---");
     using namespace aura::compiler::typed_audit;
     clear_type_linear_commit_proof_for_test();
@@ -1118,7 +1118,7 @@ static void ac3030_4_quiet_zero_cost() {
           "3030 AC4: no observe");
 }
 
-static void ac3030_5_schema_and_wire() {
+static void case5_schema_and_wire() {
     std::println(
         "\n--- #3030 AC5: schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort + "
         "abort sites wired ---");
@@ -1149,13 +1149,13 @@ static void ac3030_5_schema_and_wire() {
     CHECK(clears >= 3, "3030 AC5: clear on every restore site");
 }
 
-static void ac3030_6_linter_no_design() {
+static void case6_linter_no_design() {
     std::println("\n--- #3030 AC6: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
     const auto lint = read_file("scripts/coverage/modules/type_linear_proof_clear_on_abort.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3030_1_abort_clears_fast_path") != std::string::npos, "3030 AC6: AC1");
-    CHECK(t.find("ac3030_2_fresh_stamp_restores") != std::string::npos, "3030 AC6: AC2");
+    CHECK(t.find("case1_abort_clears_fast_path") != std::string::npos, "3030 AC6: AC1");
+    CHECK(t.find("case2_fresh_stamp_restores") != std::string::npos, "3030 AC6: AC2");
     CHECK(!lint.empty() && lint.find("#3030") != std::string::npos, "3030 AC6: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3030 AC6: build.py gate");
     CHECK(read_file("tests/compiler/test_issue_3030.cpp").empty(),
@@ -1164,7 +1164,7 @@ static void ac3030_6_linter_no_design() {
           "3030 AC6: no docs/design/");
 }
 
-static void ac3032_hermetic_invalidate() {
+static void hermetic_invalidate() {
     std::println("\n--- #3032 AC: hermetic invalidate blocks Move/Drop skip ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -1198,7 +1198,7 @@ static void ac3032_hermetic_invalidate() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3063_hermetic_success_invalidate() {
+static void hermetic_success_invalidate() {
     std::println("\n--- #3063 AC: hermetic steal/densify success blocks skip ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -1232,7 +1232,7 @@ static void ac3063_hermetic_success_invalidate() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3085_hermetic_lowering_block() {
+static void hermetic_lowering_block() {
     std::println("\n--- #3085 AC: hermetic miss blocks lowering helper ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -1268,7 +1268,7 @@ static void ac3085_hermetic_lowering_block() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3171_hermetic_clear_and_invalidate() {
+static void hermetic_clear_and_invalidate() {
     std::println("\n--- #3171 AC: hermetic clear + invalidate blocks skip ---");
     using namespace aura::compiler::typed_audit;
     using aura::compiler::clear_escape_move_elision_gate_for_eval;
@@ -1312,7 +1312,7 @@ static void ac3171_hermetic_clear_and_invalidate() {
 }
 
 // ── Issue #3238: densify/escape under live mutation forces !ok + dirty-root ──
-static void ac3238_1_live_densify_production() {
+static void case1_live_densify_production() {
     std::println("\n--- #3238 AC1: Production densify under live mutation ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -1339,7 +1339,7 @@ static void ac3238_1_live_densify_production() {
     CHECK(!linear_fast_path_ok(), "3238 AC1: depth!=0 → !ok");
     CHECK(linear_fast_path_live_mutation_active(), "3238 AC1: live mutation");
     CHECK(note_densify_entry_under_live_mutation(),
-          "ac3238_1_live_densify_production: dirty-root required");
+          "case1_live_densify_production: dirty-root required");
     CHECK(!linear_fast_path_ok(), "3238 AC1: still !ok after densify entry");
     CHECK(!linear_ir_fastpath_try_skip(), "3238 AC1: no elision grant");
     CHECK(linear_fast_path_dirty_revalidate_total_v_read() > 0,
@@ -1353,7 +1353,7 @@ static void ac3238_1_live_densify_production() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3238_2_soft_quiet() {
+static void case2_soft_quiet() {
     std::println("\n--- #3238 AC2: Soft observe; quiet zero extra ---");
     using namespace aura::compiler::typed_audit;
     clear_type_linear_commit_proof_for_test();
@@ -1368,7 +1368,7 @@ static void ac3238_2_soft_quiet() {
     CHECK(!linear_fast_path_live_mutation_active(), "3238 AC2: quiet not live");
     const auto obs0 = linear_fast_path_force_revalidate_observe_total_v_read();
     const auto dirty0 = linear_fast_path_dirty_revalidate_total_v_read();
-    CHECK(!note_densify_entry_under_live_mutation(), "ac3238_2_soft_quiet: quiet false");
+    CHECK(!note_densify_entry_under_live_mutation(), "case2_soft_quiet: quiet false");
     CHECK(linear_fast_path_force_revalidate_observe_total_v_read() == obs0,
           "3238 AC2: quiet no observe");
     CHECK(linear_fast_path_dirty_revalidate_total_v_read() == dirty0, "3238 AC2: quiet no dirty");
@@ -1385,7 +1385,7 @@ static void ac3238_2_soft_quiet() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3238_3_lineage() {
+static void case3_lineage() {
     std::println("\n--- #3238 AC3: lineage #2964/#3006/#3224/#3227 ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1401,12 +1401,12 @@ static void ac3238_3_lineage() {
     CHECK(mb.find("Issue #3238") != std::string::npos, "3238 AC3: densify entry cite");
 }
 
-static void ac3238_4_source_linter() {
+static void case4_source_linter() {
     std::println("\n--- #3238 AC4: source-cite + linter + no invent ---");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
     const auto build = read_file("build.py");
     CHECK(aud.find("kLinearFastPathLiveMutationDensifyIssue = 3238") != std::string::npos,
-          "ac3238_4_source_linter: stamp");
+          "case4_source_linter: stamp");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3238 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3238.cpp").empty(), "3238 AC4: no invent");
     CHECK(read_file("docs/design/3238-linear-fast-path-live-densify.md").empty(),
@@ -1417,7 +1417,7 @@ static void ac3238_4_source_linter() {
 // Residual of #3186/#3130/#3305/#3224: probe deopt_inc then continues;
 // fence only skipped the body on epoch-stale.
 
-static void ac3446_1_fence_or_skips_move_body() {
+static void case1_fence_or_skips_move_body() {
     std::println("\n--- #3446 AC1: fence ORs elision+typed-entry; reject skips Move ---");
     using namespace aura::compiler::typed_audit;
     const auto jit = read_file("src/compiler/aura_jit.cpp");
@@ -1466,7 +1466,7 @@ static void ac3446_1_fence_or_skips_move_body() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3446_2_drop_borrow_same_fence() {
+static void case2_drop_borrow_same_fence() {
     std::println("\n--- #3446 AC2: Drop/Borrow inherit the same fence ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto drop = case_body(jit, "case OpDropOp:");
@@ -1482,7 +1482,7 @@ static void ac3446_2_drop_borrow_same_fence() {
           "3446 AC2: Borrow/MutBorrow inherit fence");
 }
 
-static void ac3446_3_interpreter_unchanged() {
+static void case3_interpreter_unchanged() {
     std::println("\n--- #3446 AC3: interpreter path unchanged (#3224/#3305) ---");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
     CHECK(ir.find("linear_state_allows_op") != std::string::npos,
@@ -1495,7 +1495,7 @@ static void ac3446_3_interpreter_unchanged() {
           "3446 AC3: interpreter refuse message kept");
 }
 
-static void ac3446_4_prologue_guardshape_kept() {
+static void case4_prologue_guardshape_kept() {
     std::println("\n--- #3446 AC4: Apply prologue + GuardShape probe kept ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     CHECK(jit.find("Issue #3419") != std::string::npos, "3446 AC4: #3419 prologue cite kept");
@@ -1508,7 +1508,7 @@ static void ac3446_4_prologue_guardshape_kept() {
           "3446 AC4: probe still continues to bb_ok after deopt_inc");
 }
 
-static void ac3446_5_soft_no_new_key() {
+static void case5_soft_no_new_key() {
     std::println("\n--- #3446 AC5: Soft/Off quiet allow; no new query key ---");
     using namespace aura::compiler::typed_audit;
     auto save =
@@ -1548,7 +1548,7 @@ static void ac3446_5_soft_no_new_key() {
 // ── Issue #3759: linear_safety_probe typed-entry fail must skip Apply/Capture ──
 // Residual of #3446: probe deopt_inc then continued into native Capture /
 // Apply. Fence already skipped Move/Drop. Linear locals now reuse the fence.
-static void ac3759_1_apply_capture_linear_uses_fence() {
+static void case1_apply_capture_linear_uses_fence() {
     std::println("\n--- #3759 AC1: linear Apply/Capture reuse fence; skip body ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
@@ -1605,7 +1605,7 @@ static void ac3759_1_apply_capture_linear_uses_fence() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3759_2_move_drop_fence_unchanged() {
+static void case2_move_drop_fence_unchanged() {
     std::println("\n--- #3759 AC2: Move/Drop fence unchanged ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto move = case_body(jit, "case OpMoveOp:");
@@ -1630,7 +1630,7 @@ static void ac3759_2_move_drop_fence_unchanged() {
           "3759 AC2: fence still ORs typed-entry==0");
 }
 
-static void ac3759_3_soft_probe_may_continue() {
+static void case3_soft_probe_may_continue() {
     std::println("\n--- #3759 AC3: Soft probe may continue; no invent ---");
     using namespace aura::compiler::typed_audit;
     auto save =
@@ -1664,7 +1664,7 @@ static void ac3759_3_soft_probe_may_continue() {
 // ── Issue #3448: last==0 green face must drop on remount so Move/Drop
 // elision cannot ride a pre-remount stamp (residual of #3227/#2984).
 
-static void ac3448_1_last0_green_blocks_elision() {
+static void case1_last0_green_blocks_elision() {
     std::println("\n--- #3448 AC1: production last==0 green remount blocks elision ---");
     using namespace aura::compiler::typed_audit;
     clear_escape_move_elision_gate();
@@ -1689,7 +1689,7 @@ static void ac3448_1_last0_green_blocks_elision() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3448_4_soft_no_schema() {
+static void case4_soft_no_schema() {
     std::println("\n--- #3448 AC4: Soft last==0 green does not hard-drop; no schema ---");
     using namespace aura::compiler::typed_audit;
     auto save =
@@ -1720,7 +1720,7 @@ static void ac3448_4_soft_no_schema() {
 }
 
 // Issue #3982: IR LinearOp slow path must pass live EnvFrame/bridge, not 0/0.
-static void ac3982_1_source_live_pair() {
+static void case1_source_live_pair() {
     std::println("\n--- #3982 AC1: slow path passes live Evaluator pair ---");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
     CHECK(ir.find("Issue #3982") != std::string::npos, "3982 AC1: cpp cites #3982");
@@ -1743,7 +1743,7 @@ static void ac3982_1_source_live_pair() {
           "3982 AC1: no docs/design/3982-* per #1655");
 }
 
-static void ac3982_2_remount_slow_path_refuses() {
+static void case2_remount_slow_path_refuses() {
     std::println("\n--- #3982 AC2: remount last==0 Move slow path force-rollback ---");
     using namespace aura::compiler::typed_audit;
     using aura::compiler::CompilerMetrics;
@@ -1810,7 +1810,7 @@ static void ac3982_2_remount_slow_path_refuses() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3982_3_soft_elision_true_no_extra() {
+static void case3_soft_elision_true_no_extra() {
     std::println("\n--- #3982 AC3: Soft elision-true path unchanged ---");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
     const auto fn = brace_body(ir, "static bool enforce_linear_ownership_state(");
@@ -1821,7 +1821,7 @@ static void ac3982_3_soft_elision_true_no_extra() {
           "3982 AC3: elision-true returns before Evaluator loads");
 }
 
-static void ac3519_escape_active_depth_emits() {
+static void escape_active_depth_emits() {
     std::println("\n--- #3519 AC3: escape-active + depth/densify emits MoveOp ---");
     using aura::compiler::kEscapeActiveMoveElisionDepthIssue;
     CHECK(kEscapeActiveMoveElisionDepthIssue == 3519, "3519: stamp");
@@ -1863,7 +1863,7 @@ static void ac3519_escape_active_depth_emits() {
     CHECK(read_file("tests/compiler/test_issue_3519.cpp").empty(), "3519 AC5: no invent");
 }
 
-static void ac3591_1_elision_routes_predicate() {
+static void case1_elision_routes_predicate() {
     std::println("\n--- #3591 AC1: owned elision routes #3006 predicate ---");
     using aura::compiler::kLinearElisionEpochFenceIssue;
     CHECK(kLinearElisionEpochFenceIssue == 3591, "3591: stamp");
@@ -1905,7 +1905,7 @@ static void ac3591_1_elision_routes_predicate() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3591_2_linter_rejects_unsynced_elide() {
+static void case2_linter_rejects_unsynced_elide() {
     std::println("\n--- #3591 AC2: linter rejects unsynced elision ---");
     const auto lint = read_file("scripts/coverage/modules/linear_elision_fast_path.py");
     CHECK(lint.find("Issue #3591") != std::string::npos, "3591 AC2: linter cites #3591");
@@ -1924,7 +1924,7 @@ static void ac3591_2_linter_rejects_unsynced_elide() {
 // elision_ok (abort-in-flight + live commit_readiness). Residual of
 // #3186/#3446/#3591. Soft #2263 clean elide unchanged. Drop always emit.
 
-static void ac3663_1_abort_in_flight_emits() {
+static void case1_abort_in_flight_emits() {
     std::println("\n--- #3663 AC1: Production abort-in-flight does not elide Move ---");
     using aura::compiler::kLinearMoveElisionAbortLiveIssue;
     using namespace aura::compiler::typed_audit;
@@ -1962,7 +1962,7 @@ static void ac3663_1_abort_in_flight_emits() {
     clear_type_linear_commit_proof_for_test();
 }
 
-static void ac3663_2_still_emit() {
+static void case2_still_emit() {
     std::println("\n--- #3663 AC2: #3591 !ok and #3519 depth/escape still emit ---");
     const auto lin = read_file("src/compiler/lowering_linear_types_impl.cpp");
     CHECK(lin.find("Issue #3591") != std::string::npos, "3663 AC2: #3591 cite kept");
@@ -1973,9 +1973,11 @@ static void ac3663_2_still_emit() {
           "3663 AC2: #3519 depth arm kept");
     CHECK(lin.find("escape_blocks_move_elision_for_current") != std::string::npos,
           "3663 AC2: blocked-escape arm kept");
-    const auto p3519 = lin.find("Issue #3519");
-    const auto p3663 = lin.find("Issue #3663");
-    CHECK(p3519 != std::string::npos && p3663 != std::string::npos && p3519 < p3663,
+    const auto move_elision_cite_pos = lin.find("Issue #3519");
+    const auto move_elision_linear_cite_pos = lin.find("Issue #3663");
+    CHECK(move_elision_cite_pos != std::string::npos &&
+              move_elision_linear_cite_pos != std::string::npos &&
+              move_elision_cite_pos < move_elision_linear_cite_pos,
           "3663 AC2: depth/densify still before abort/live conjunct");
     reset_fast_path_block_for_elision_test();
     clear_escape_move_elision_gate();
@@ -2013,7 +2015,7 @@ static void ac3663_2_still_emit() {
     clear_escape_move_elision_gate();
 }
 
-static void ac3663_3_soft_still_elides() {
+static void case3_soft_still_elides() {
     std::println("\n--- #3663 AC3: Soft escape-clean still elides ---");
     using namespace aura::compiler::typed_audit;
     reset_fast_path_block_for_elision_test();
@@ -2055,7 +2057,7 @@ static void ac3663_3_soft_still_elides() {
     clear_escape_move_elision_gate();
 }
 
-static void ac3663_4_drop_and_executor_unchanged() {
+static void case4_drop_and_executor_unchanged() {
     std::println("\n--- #3663 AC4: Drop always emit; IR/JIT #3446 OR unchanged ---");
     using namespace aura::compiler::typed_audit;
     const auto lin = read_file("src/compiler/lowering_linear_types_impl.cpp");
@@ -2104,7 +2106,7 @@ static void ac3663_4_drop_and_executor_unchanged() {
           "3663 AC4: IR executor AND elision_ok kept");
 }
 
-static void ac3663_5_suite_linter_no_invent() {
+static void case5_suite_linter_no_invent() {
     std::println("\n--- #3663 AC5: suite + linter; no invent / docs / query key ---");
     const auto lint = read_file("scripts/coverage/modules/linear_move_elision_abort_live.py");
     CHECK(lint.find("Issue #3663") != std::string::npos, "3663 AC5: linter cites #3663");
@@ -2113,9 +2115,12 @@ static void ac3663_5_suite_linter_no_invent() {
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3663 AC5: build.py wires linter");
-    const auto p3662 = build.find("check_is_coercible_dynamic_prod_3662");
-    const auto p3663 = build.find("check_linear_move_elision_abort_live_3663");
-    CHECK(p3662 != std::string::npos && p3663 != std::string::npos && p3662 < p3663,
+    const auto coercible_dynamic_prod_pos = build.find("check_is_coercible_dynamic_prod_3662");
+    const auto move_elision_linear_cite_pos =
+        build.find("check_linear_move_elision_abort_live_3663");
+    CHECK(coercible_dynamic_prod_pos != std::string::npos &&
+              move_elision_linear_cite_pos != std::string::npos &&
+              coercible_dynamic_prod_pos < move_elision_linear_cite_pos,
           "3663 AC5: linter AFTER #3662");
     CHECK(read_file("tests/compiler/test_issue_3663.cpp").empty() &&
               read_file("tests/issues/test_issue_3663.cpp").empty(),
@@ -2136,16 +2141,16 @@ int run_test_escape_move_elision_gate() {
     ac1_escape_blocks_elision();
     ac2_clean_path_elides();
     ac3_null_summary_legacy();
-    ac3519_escape_active_depth_emits();
+    escape_active_depth_emits();
     std::println("\n=== Issue #3591: linear elision #3006 epoch-fence machine proof ===");
-    ac3591_1_elision_routes_predicate();
-    ac3591_2_linter_rejects_unsynced_elide();
+    case1_elision_routes_predicate();
+    case2_linter_rejects_unsynced_elide();
     std::println("\n=== Issue #3663: Production Move elision consults elision_ok abort/live ===");
-    ac3663_1_abort_in_flight_emits();
-    ac3663_2_still_emit();
-    ac3663_3_soft_still_elides();
-    ac3663_4_drop_and_executor_unchanged();
-    ac3663_5_suite_linter_no_invent();
+    case1_abort_in_flight_emits();
+    case2_still_emit();
+    case3_soft_still_elides();
+    case4_drop_and_executor_unchanged();
+    case5_suite_linter_no_invent();
     ac4_schema_source();
     ac6_cross_eval_isolation();
     ac7_same_eval_parity();
@@ -2161,62 +2166,62 @@ int run_test_escape_move_elision_gate() {
     ac15_happy_path_empty_blocked_elides();
     ac16_schema_source();
     std::println("\n=== Issue #2899: proven Move/Drop IR fast-path ===");
-    ac2899_1_proof_fresh_skips();
-    ac2899_2_escape_or_reject_blocks();
-    ac2899_3_no_proof_or_mid_boundary();
-    ac2899_4_additive_query();
-    ac2899_5_source_cite();
+    case1_proof_fresh_skips();
+    case2_escape_or_reject_blocks();
+    case3_no_proof_or_mid_boundary();
+    case4_additive_query();
+    case5_source_cite();
     std::println("\n=== Issue #2964: unified linear_fast_path_ok gate ===");
-    ac2964_1_unified_predicate();
-    ac2964_2_force_revalidate_production();
-    ac2964_3_independent_arms();
-    ac2964_4_soft_and_quiet();
-    ac2964_5_additive_schema();
-    ac2964_6_source_cite();
+    case1_unified_predicate();
+    case2_force_revalidate_production();
+    case3_independent_arms();
+    case4_soft_and_quiet();
+    case5_additive_schema();
+    case6_source_cite();
     std::println("\n=== Issue #3006: Production dirty-root revalidate on !ok ===");
-    ac3006_1_production_dirty_root();
-    ac3006_2_no_elide_under_false();
-    ac3006_3_late_reeval_and_render_fast();
-    ac3006_4_soft_observe();
-    ac3006_5_schema_lineage();
-    ac3006_6_linter_no_design();
+    case1_production_dirty_root();
+    case2_no_elide_under_false();
+    case3_late_reeval_and_render_fast();
+    case4_soft_observe();
+    case5_schema_lineage();
+    production_dirty_root_case6_linter_no_design();
     std::println("\n=== Issue #3030: abort clears TypeLinearCommitProof face ===");
-    ac3030_1_abort_clears_fast_path();
-    ac3030_2_fresh_stamp_restores();
-    ac3030_3_soft_observe();
-    ac3030_4_quiet_zero_cost();
-    ac3030_5_schema_and_wire();
-    ac3030_6_linter_no_design();
+    case1_abort_clears_fast_path();
+    case2_fresh_stamp_restores();
+    case3_soft_observe();
+    case4_quiet_zero_cost();
+    case5_schema_and_wire();
+    case6_linter_no_design();
     std::println("\n=== Issue #3032: rehydrate-miss invalidates linear_fast_path ===");
-    ac3032_hermetic_invalidate();
+    hermetic_invalidate();
     std::println("\n=== Issue #3063: steal/densify success invalidate-before-restamp ===");
-    ac3063_hermetic_success_invalidate();
+    hermetic_success_invalidate();
     std::println("\n=== Issue #3085: densify/steal miss blocks lowering elision ===");
-    ac3085_hermetic_lowering_block();
+    hermetic_lowering_block();
     std::println("\n=== Issue #3171: steal/densify restamp complete-clear ===");
-    ac3171_hermetic_clear_and_invalidate();
+    hermetic_clear_and_invalidate();
     std::println("\n=== Issue #3238: densify under live mutation forces !ok ===");
-    ac3238_1_live_densify_production();
-    ac3238_2_soft_quiet();
-    ac3238_3_lineage();
-    ac3238_4_source_linter();
+    case1_live_densify_production();
+    case2_soft_quiet();
+    case3_lineage();
+    case4_source_linter();
     std::println("\n=== Issue #3446: JIT Move/Drop fence ORs elision + typed-entry ---");
-    ac3446_1_fence_or_skips_move_body();
-    ac3446_2_drop_borrow_same_fence();
-    ac3446_3_interpreter_unchanged();
-    ac3446_4_prologue_guardshape_kept();
-    ac3446_5_soft_no_new_key();
+    case1_fence_or_skips_move_body();
+    case2_drop_borrow_same_fence();
+    case3_interpreter_unchanged();
+    case4_prologue_guardshape_kept();
+    case5_soft_no_new_key();
     std::println("\n=== Issue #3759: linear Apply/Capture skip body on typed-entry fail ---");
-    ac3759_1_apply_capture_linear_uses_fence();
-    ac3759_2_move_drop_fence_unchanged();
-    ac3759_3_soft_probe_may_continue();
+    case1_apply_capture_linear_uses_fence();
+    case2_move_drop_fence_unchanged();
+    case3_soft_probe_may_continue();
     std::println("\n=== Issue #3448: last==0 green face drops on remount ---");
-    ac3448_1_last0_green_blocks_elision();
-    ac3448_4_soft_no_schema();
+    case1_last0_green_blocks_elision();
+    case4_soft_no_schema();
     std::println("\n=== Issue #3982: LinearOp slow path live EnvFrame/bridge ---");
-    ac3982_1_source_live_pair();
-    ac3982_2_remount_slow_path_refuses();
-    ac3982_3_soft_elision_true_no_extra();
+    case1_source_live_pair();
+    case2_remount_slow_path_refuses();
+    case3_soft_elision_true_no_extra();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

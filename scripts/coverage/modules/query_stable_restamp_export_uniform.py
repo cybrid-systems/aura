@@ -97,16 +97,16 @@ def main() -> int:
     if "budget-exceeded: :as-query-result:" not in hash_win:
         fails.append("AC1: make_query_result_hash missing :as-query-result restamp-lag")
 
-    must("ac3198_1_production_export_uniform", "AC1 test", t)
+    must("case1_production_export_uniform", "AC1 test", t)
     must("ac3198_export_ref_fail_closed", "AC1 provenance batch", batch)
 
     # AC2
-    must("ac3198_2_soft_shape_unchanged", "AC2 test", t)
+    must("case2_soft_shape_unchanged", "AC2 test", t)
     must("make_stamped_ref", "AC2 in-process", t)
     must("should_hard_reject_soft_sibling", "AC2 Soft gate", sec)
 
     # AC3
-    must("ac3198_3_under_budget_green", "AC3 test", t)
+    must("under_budget_green_case3_under_budget_green_secondary", "AC3 test", t)
     must("!ws->restamp_last_budget_exceeded()", "AC3 quiet allow", sec)
 
     # AC4 — no new public query key / invented counter
@@ -118,7 +118,7 @@ def main() -> int:
     must("kRestampLagReasonBudgetExceeded", "AC4 reuse reason", restamp)
 
     # AC5
-    must("ac3198_4_source_and_linter", "AC5 test", t)
+    must("under_budget_green_case4_source_and_linter_secondary", "AC5 test", t)
     must("check_domain_observability", "AC5 wiring", wired_text)
     must("3198", "AC5 query-result provenance", qrp)
     must(

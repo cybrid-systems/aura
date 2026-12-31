@@ -273,8 +273,8 @@ static void ac_s4_single_helper_used_by_boundary_and_query(CompilerService& cs) 
 //      + schema-layout-stamp-resume-wired-compat lineage.
 // AC5: dual-worker steal + concurrent reemit — mismatch counter
 //      bumps, never old-generation native hit.
-void ac2250_fiber_resume_fence() {
-    std::print("\n[ac2250_fiber_resume_fence] running\n");
+void fiber_resume_fence() {
+    std::print("\n[fiber_resume_fence] running\n");
     auto serve_fiber_h = read_file("src/serve/fiber.h");
     auto mut_boundary = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto fiber_mut = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -363,7 +363,7 @@ int run_test_layout_stamp() {
     ac_s2_boundary_exit_publishes_stamp(cs);
     ac_s3_concurrent_mutate_compact_monotonic(cs);
     ac_s4_single_helper_used_by_boundary_and_query(cs);
-    ac2250_fiber_resume_fence();
+    fiber_resume_fence();
 
     std::print("[test_layout_stamp] passed={} failed={}\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

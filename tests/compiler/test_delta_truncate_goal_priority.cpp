@@ -185,7 +185,7 @@ static void ac5_query_and_source() {
 // the table 4× larger on every mutate:rebind once any goal existed
 // (a self-recursive define's occurrence narrowing). Re-seed of the
 // same occurrence var must not append either.
-static void ac4583_replay_does_not_duplicate_goals() {
+static void replay_does_not_duplicate_goals() {
     std::println("\n--- #4583: occurrence replay does not duplicate goals ---");
     UnitCs u;
     auto v = u.cs.fresh_var();
@@ -214,7 +214,7 @@ int run_test_delta_truncate_goal_priority() {
     ac3_still_truncated_full_solve();
     ac4_no_truncate_zero_cost();
     ac5_query_and_source();
-    ac4583_replay_does_not_duplicate_goals();
+    replay_does_not_duplicate_goals();
     if (g_failed)
         return 1;
     std::println("delta truncate goal priority #2508: OK ({} passed)", g_passed);

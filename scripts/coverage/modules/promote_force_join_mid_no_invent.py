@@ -80,10 +80,10 @@ def main() -> int:
     must("Soft quiet — no invent", "AC3 Soft quiet return", promo_win)
 
     # AC4 — suite + wiring; not dup of #3837/#3838
-    must("ac3845_1_hard_promote_zero_no_invent", "AC4 test AC1", test)
-    must("ac3845_2_nonzero_deny_mid_unchanged", "AC4 test AC2", test)
-    must("ac3845_3_soft_no_observe_invent_documented", "AC4 test AC3", test)
-    must("ac3845_4_source_cite_wiring_no_invent", "AC4 test AC4", test)
+    must("case1_hard_promote_zero_no_invent", "AC4 test AC1", test)
+    must("case2_nonzero_deny_mid_unchanged", "AC4 test AC2", test)
+    must("case3_soft_no_observe_invent_documented", "AC4 test AC3", test)
+    must("case4_source_cite_wiring_no_invent", "AC4 test AC4", test)
     must("Issue #3845", "AC4 test cite", test)
     must("#3837", "AC4 not-dup-of-3837 cite", test + tma)
     must("#3838", "AC4 not-dup-of-3838 cite", test + tma)

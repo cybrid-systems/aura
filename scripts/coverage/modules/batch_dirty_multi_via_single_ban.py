@@ -85,11 +85,11 @@ def main() -> int:
     # AC2 — single path retained
     must("g_ir_soa_single_dirty_marks_total", "AC2", soa)
     must("mark_block_dirty", "AC2", soa)
-    must("ac2774_2_single_allowed", "AC2", test)
+    must("empty_quiet_case2_single_allowed", "AC2", test)
 
     # AC3 — quiet empty span
     must("AC3 quiet", "AC3", soa)
-    must("ac2774_3_empty_quiet", "AC3", test)
+    must("case3_empty_quiet", "AC3", test)
 
     # AC4 — observability
     must("schema-unified-dirty-fence-wired-compat", "AC4", obs)
@@ -98,11 +98,11 @@ def main() -> int:
     must("soa-residual-multi-via-single-ban-wired", "AC4", obs)
     must("schema-soa-dirty-finish-wired-compat-a", "AC4", obs)
     must("schema-soa-batch-dirty-wired-compat", "AC4", obs)
-    must("ac2774_4_residual_trips_and_schema", "AC4", test)
+    must("case4_residual_trips_and_schema", "AC4", test)
 
     # AC5 — tests + wire
-    must("ac2774_1_batch_no_residual", "AC5", test)
-    must("ac2774_5_source_cite", "AC5", test)
+    must("case1_batch_no_residual", "AC5", test)
+    must("case5_source_cite", "AC5", test)
     must("check_domain_compiler", "AC5", wired_text)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

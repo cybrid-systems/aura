@@ -49,14 +49,14 @@ static std::string read_first(std::initializer_list<const char*> paths) {
 
 // ── Block 1: Issue #1858 (3 ACs) ──
 // Original: tests/test_env_lookup_depth_1858.cpp
-struct Chain1858 {
+struct Chain {
     std::vector<std::unique_ptr<Env>> envs; // [0]=leaf, back()=root
     Env* leaf() { return envs.front().get(); }
     Env* root() { return envs.back().get(); }
 };
 
-static Chain1858 make_parent_chain(std::size_t n_frames) {
-    Chain1858 c;
+static Chain make_parent_chain(std::size_t n_frames) {
+    Chain c;
     c.envs.reserve(n_frames);
     for (std::size_t i = 0; i < n_frames; ++i)
         c.envs.push_back(std::make_unique<Env>());

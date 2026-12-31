@@ -94,9 +94,9 @@ def main() -> int:
     must("epoch-invariant-wired", "AC5", obs)
 
     # AC6 — test file extension
-    must("ac2668_1_event_driven_walk_wired", "AC6", test)
-    must("ac2668_2_query_keys_added", "AC6", test)
-    must("ac2668_3_build_linter_wired", "AC6", test)
+    must("case1_event_driven_walk_wired", "AC6", test)
+    must("case2_query_keys_added", "AC6", test)
+    must("case3_build_linter_wired", "AC6", test)
     must("Issue #2668", "AC6", test)
 
     # AC7 — run_checks.py gates the linter

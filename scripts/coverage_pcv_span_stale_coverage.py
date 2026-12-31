@@ -138,12 +138,12 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # Test extension: AC3 #2906 non-regression + AC5/AC6 source/lint
     (
         "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
-        r"ac3167_3_non_regression",
+        r"non_regression_case3_non_regression",
         "test: AC3 #2906 non-regression",
     ),
     (
         "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
-        r"ac3167_6_source_and_linter",
+        r"non_regression_case6_source_and_linter",
         "test: AC6 source/lint suite",
     ),
     # Batch smoke check (delegates to run_test_pcv_exclusive_with_set)
@@ -219,8 +219,8 @@ def _self_test() -> int:
     case2_happy_path_zero_extra();
     case4_additive_counter_only();
     // tests/compiler/test_hygiene_mutate_closed_loop.cpp
-    ac3167_3_non_regression();
-    ac3167_6_source_and_linter();
+    non_regression_case3_non_regression();
+    non_regression_case6_source_and_linter();
     // tests/core/test_pcv_workspace_batch.cpp
     // Issue #3167: SafePCVSpan stale-across-guard batch smoke check
     """

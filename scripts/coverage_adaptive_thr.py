@@ -41,7 +41,7 @@ ACs:
        consult_workload_adaptive_partial_ cites #4156 (clamp applied
        inside decide_workload_adaptive_partial_relower).
   AC7  test home + registry: test_adaptive_partial_relower_threshold.cpp
-       hosts ac4156_adaptive_thr_feeds_peel_inverted with the
+       hosts adaptive_thr_feeds_peel_inverted with the
        prefer-full-under-risk runtime CHECK; no tests/compiler/
        test_issue_4156.cpp; no docs/design/4156-*; build.py registers
        this linter and scripts/coverage/root_check_allowlist.txt lists
@@ -153,11 +153,11 @@ def main() -> int:
     )
 
     # ── AC7: test home + registry ──
-    must("ac4156_adaptive_thr_feeds_peel_inverted" in tst, "AC7: ac4156 AC function present")
+    must("adaptive_thr_feeds_peel_inverted" in tst, "AC7: ac4156 AC function present")
     must(
         "4156 AC1: peel prefers full under correctness risk" in tst, "AC7: prefer-full-under-risk runtime CHECK present"
     )
-    must("ac4156_adaptive_thr_feeds_peel_inverted();" in tst, "AC7: dispatcher invokes the runtime door")
+    must("adaptive_thr_feeds_peel_inverted();" in tst, "AC7: dispatcher invokes the runtime door")
     must("check_domain_misc.py" in wired_text, "AC7: run_checks.py registers this linter")
     must("check_domain_misc.py" in allow, "AC7: root_check_allowlist.txt lists this linter")
     must(

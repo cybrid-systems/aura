@@ -322,7 +322,7 @@ static void ac6_contract_docs() {
     return n.find(key) != std::string::npos;
 }
 
-static void ac2762_1_cascade_wires_reexpand() {
+static void case1_cascade_wires_reexpand() {
     std::println("\n--- #2762 AC1: cascade wires post_mutation_macro_reexpand ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -343,7 +343,7 @@ static void ac2762_1_cascade_wires_reexpand() {
           "AC1: MacroDef body dirty / #2762 path in reexpand");
 }
 
-static void ac2762_2_closed_loop_expand_mutate_reexpand() {
+static void case2_closed_loop_expand_mutate_reexpand() {
     std::println("\n--- #2762 AC2: expand → mutate → re-expand closed loop ---");
     CompilerService cs;
     if (!setup_macro_ws(cs)) {
@@ -367,7 +367,7 @@ static void ac2762_2_closed_loop_expand_mutate_reexpand() {
           "schema-mutate-hotpath-hygiene-wired-compat still queryable or light-link skip");
 }
 
-static void ac2762_3_quiet_non_macro_path() {
+static void case3_quiet_non_macro_path() {
     std::println("\n--- #2762 AC3: quiet path when no macros ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -379,7 +379,7 @@ static void ac2762_3_quiet_non_macro_path() {
           "AC3: reexpand gated (not unconditional full walk)");
 }
 
-static void ac2762_5_observability() {
+static void case5_observability() {
     std::println("\n--- #2762 AC5: metrics + query keys ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -405,7 +405,7 @@ static void ac2762_5_observability() {
           "AC5: schema-post-mutate-push-cascade-wired-compat preserved");
 }
 
-static void ac2762_6_source_and_linter() {
+static void observability_case6_source_and_linter() {
     std::println("\n--- #2762 AC6: source-cite + linter ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -414,10 +414,10 @@ static void ac2762_6_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/post_mutate_macro_reexpand.py");
     CHECK(mut.find("#2762") != std::string::npos, "AC6: mutate cites #2762");
     CHECK(efl.find("#2762") != std::string::npos, "AC6: eval_flat cites #2762");
-    CHECK(t.find("ac2762_1_cascade_wires_reexpand") != std::string::npos, "AC6: AC1 test present");
-    CHECK(t.find("ac2762_2_closed_loop_expand_mutate_reexpand") != std::string::npos,
+    CHECK(t.find("case1_cascade_wires_reexpand") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_closed_loop_expand_mutate_reexpand") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2762_5_observability") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case5_observability") != std::string::npos, "AC6: AC5 test present");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
     CHECK(read_file("docs/design/2762-post-mutate-macro-reexpand.md").empty(),
@@ -435,7 +435,7 @@ static void ac2762_6_source_and_linter() {
 // `:no-auto-restamp? #t` opt-out for advanced callers. Source-cite + linter
 // gates prevent regression.
 
-static void ac2858_1_source() {
+static void case1_source() {
     std::println("\n--- #2858 AC1: source — new counters + getters + cascade + opt-out ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     const auto ev_xx = read_file("src/compiler/evaluator.ixx");
@@ -462,7 +462,7 @@ static void ac2858_1_source() {
           "AC1: no docs/design/2858-* per #1655");
 }
 
-static void ac2858_2_cascade_descendants() {
+static void case2_cascade_descendants() {
     std::println("\n--- #2858 AC2: cascade stamps root + descendants ---");
     CompilerService cs;
     if (!setup_macro_ws(cs)) {
@@ -495,7 +495,7 @@ static void ac2858_2_cascade_descendants() {
     CHECK(n && is_int(*n) && as_int(*n) >= 1, "AC2: macro-introduced still visible after restamp");
 }
 
-static void ac2858_3_default_rejects() {
+static void case3_default_rejects() {
     std::println("\n--- #2858 AC3: default MacroIntroduced mutate fails closed ---");
     CompilerService cs;
     if (!setup_macro_ws(cs)) {
@@ -526,7 +526,7 @@ static void ac2858_3_default_rejects() {
     CHECK(restamp1 == restamp0, "AC3: default-rejected mutate does not bump auto-restamp counter");
 }
 
-static void ac2858_4_opt_out() {
+static void case4_opt_out() {
     std::println("\n--- #2858 AC4: :no-auto-restamp? #t suppresses cascade ---");
     CompilerService cs;
     if (!setup_macro_ws(cs)) {
@@ -552,7 +552,7 @@ static void ac2858_4_opt_out() {
     }
 }
 
-static void ac2858_5_kMacroExpansion_dirty() {
+static void case5_kMacroExpansion_dirty() {
     std::println("\n--- #2858 AC5: kMacroExpansion dirty bit set on cascade ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     // Cascade walks replacement subtree and ORs kMacroExpansion on every node.
@@ -568,7 +568,7 @@ static void ac2858_5_kMacroExpansion_dirty() {
     CHECK(cascade_block != std::string::npos, "AC5: helper present");
 }
 
-static void ac2858_6_multi_round() {
+static void case6_multi_round() {
     std::println("\n--- #2858 AC6: multi-round expand → mutate → query closed loop ---");
     CompilerService cs;
     if (!setup_macro_ws(cs)) {
@@ -594,7 +594,7 @@ static void ac2858_6_multi_round() {
     }
 }
 
-static void ac2858_7_getters_and_schema() {
+static void case7_getters_and_schema() {
     std::println("\n--- #2858 AC7: Evaluator getter accessors + schema keys ---");
     const auto ev_xx = read_file("src/compiler/evaluator.ixx");
     CHECK(ev_xx.find("get_macro_mutate_auto_restamp_total()") != std::string::npos,
@@ -611,7 +611,7 @@ static void ac2858_7_getters_and_schema() {
 // ── Issue #2863: mutate:replace-subtree full safety contract
 // Source-cite ACs (gate-only ship; runtime verifies on CI).
 
-static void ac2863_1_source_atomics() {
+static void mutate_replace_subtree_case1_source_atomics() {
     std::println("\n--- #2863 AC1: source — 5 new safety atomics present ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     CHECK(met.find("mutate_replace_subtree_calls_total") != std::string::npos,
@@ -628,7 +628,7 @@ static void ac2863_1_source_atomics() {
           "#2863 AC1: comment block cites #2863 contract surfaces");
 }
 
-static void ac2863_2_source_primitive() {
+static void mutate_replace_subtree_case2_source_primitive() {
     std::println("\n--- #2863 AC2: source — query:replace-subtree-stats primitive ---");
     const auto q = aura::test::aura_query_prims_source();
     CHECK(q.find("query:replace-subtree-stats") != std::string::npos,
@@ -648,7 +648,7 @@ static void ac2863_2_source_primitive() {
           "#2863 AC2: #2858 dependency present (auto-restamp surface)");
 }
 
-static void ac2863_3_no_docs() {
+static void mutate_replace_subtree_case3_no_docs() {
     std::println("\n--- #2863 AC3: no docs/design/ + lineage refs ---");
     CHECK(read_file("docs/design/2863-replace-subtree-contract.md").empty(),
           "#2863 AC3: no docs/design/2863-* per #1655");
@@ -662,7 +662,7 @@ static void ac2863_3_no_docs() {
 // ── Issue #2864: mutate:remove-node full safety contract
 // Source-cite ACs (gate-only ship; runtime verifies on CI).
 
-static void ac2864_1_source_atomics() {
+static void case1_source_atomics() {
     std::println("\n--- #2864 AC1: source — 5 new safety atomics present ---");
     const auto met = read_file("src/compiler/observability_metrics.h");
     CHECK(met.find("mutate_remove_node_calls_total") != std::string::npos,
@@ -679,7 +679,7 @@ static void ac2864_1_source_atomics() {
           "#2864 AC1: comment block cites #2864 contract surfaces");
 }
 
-static void ac2864_2_source_primitive() {
+static void case2_source_primitive() {
     std::println("\n--- #2864 AC2: source — query:remove-node-stats primitive ---");
     const auto q = aura::test::aura_query_prims_source();
     CHECK(q.find("query:remove-node-stats") != std::string::npos,
@@ -701,7 +701,7 @@ static void ac2864_2_source_primitive() {
           "#2864 AC2: sibling #2863 query:replace-subtree-stats preserved");
 }
 
-static void ac2864_3_no_docs() {
+static void case3_no_docs() {
     std::println("\n--- #2864 AC3: no docs/design/ + lineage refs ---");
     CHECK(read_file("docs/design/2864-remove-node-contract.md").empty(),
           "#2864 AC3: no docs/design/2864-* per #1655");
@@ -714,7 +714,7 @@ static void ac2864_3_no_docs() {
 
 // ── Issue #2961: rename-symbol / replace-pattern Guard + hygiene + restamp ──
 
-static void ac2961_1_source_guard_hygiene_restamp() {
+static void case1_source_guard_hygiene_restamp() {
     std::println("\n--- #2961 AC1: Guard + hygiene + restamp on rename/replace-pattern ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -756,7 +756,7 @@ static void ac2961_1_source_guard_hygiene_restamp() {
           "AC1: cites #2961");
 }
 
-static void ac2961_2_include_without_allow_rejects() {
+static void case2_include_without_allow_rejects() {
     std::println("\n--- #2961 AC2: include-macro without allow-macro rejects ---");
     CompilerService cs;
     if (!setup_macro_ws(cs)) {
@@ -780,7 +780,7 @@ static void ac2961_2_include_without_allow_rejects() {
     }
 }
 
-static void ac2961_3_rename_user_symbol_restamps() {
+static void case3_rename_user_symbol_restamps() {
     std::println("\n--- #2961 AC3: rename user symbol restamps StableNodeRef gens ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1)) (+ (f 2) 3)\")").has_value(), "set-code");
@@ -811,7 +811,7 @@ static void ac2961_3_rename_user_symbol_restamps() {
     }
 }
 
-static void ac2961_4_query_schema() {
+static void case4_query_schema() {
     std::println(
         "\n--- #2961 AC4: query schema-rename-replace-hygiene-restamp-wired-compat keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -833,14 +833,14 @@ static void ac2961_4_query_schema() {
         CHECK(true, "AC4: light-link skip (schema not registered)");
 }
 
-static void ac2961_5_no_docs_linter() {
+static void case5_no_docs_linter() {
     std::println("\n--- #2961 AC5: no docs/design + linter + suite ---");
     CHECK(read_file("docs/design/2961-rename-replace-hygiene.md").empty(),
           "AC5: no docs/design/2961-*");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
     const auto t = read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
-    CHECK(t.find("ac2961_1_source_guard_hygiene_restamp") != std::string::npos,
+    CHECK(t.find("case1_source_guard_hygiene_restamp") != std::string::npos,
           "AC5: AC1 test present");
     CHECK(t.find("#2961") != std::string::npos, "AC5: suite cites #2961");
 }
@@ -891,7 +891,7 @@ static aura::ast::NodeId first_lagging(aura::ast::FlatAST& ws) {
     return aura::ast::NULL_NODE;
 }
 
-static void ac3000_1_production_reject_or_post_mutate() {
+static void case1_production_reject_or_post_mutate() {
     std::println("\n--- #3000 AC1: production children-stable / stable-ref fail-closed or "
                  "post-mutate gen ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
@@ -966,7 +966,7 @@ static void ac3000_1_production_reject_or_post_mutate() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3000_2_soft_observe_unlimited_green() {
+static void case2_soft_observe_unlimited_green() {
     std::println("\n--- #3000 AC2: Soft observe; unlimited identical to #2960 ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -1025,7 +1025,7 @@ static void ac3000_2_soft_observe_unlimited_green() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3000_4_schema_and_source() {
+static void case4_schema_and_source() {
     std::println("\n--- #3000 AC4/AC6: schema + source-cite + no docs ---");
     const auto q = aura::test::aura_query_prims_source();
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -1127,7 +1127,7 @@ static aura::ast::NodeId first_tag(aura::ast::FlatAST* ws, aura::ast::NodeTag ta
 
 // ── Issue #3027: residual MacroIntroduced gates on structural mutate prims ──
 
-static void ac3027_1_default_reject_all_prims() {
+static void case1_default_reject_all_prims() {
     std::println("\n--- #3027 AC1: structural prims reject MacroIntroduced by default ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) (+ x 1))) (define g (lambda () (f 2)))\")")
@@ -1195,7 +1195,7 @@ static void ac3027_1_default_reject_all_prims() {
     }
 }
 
-static void ac3027_2_allow_macro_permits() {
+static void allow_macro_permits_case2_allow_macro_permits() {
     std::println("\n--- #3027 AC2: :allow-macro? #t permits + restamps ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) (+ x 1)))\")").has_value(),
@@ -1213,7 +1213,7 @@ static void ac3027_2_allow_macro_permits() {
           "3027 AC2: :allow-macro? #t permits set-body");
 }
 
-static void ac3027_3_extract_no_stamp_without_allow() {
+static void case3_extract_no_stamp_without_allow() {
     std::println("\n--- #3027 AC3: extract-function never stamps without allow ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) (+ x 1)))\")").has_value(),
@@ -1247,7 +1247,7 @@ static void ac3027_3_extract_no_stamp_without_allow() {
     CHECK(!stamped, "3027 AC3: extract did not invent MacroIntroduced");
 }
 
-static void ac3027_4_soft_non_macro_unchanged() {
+static void allow_macro_permits_case4_soft_non_macro_unchanged() {
     std::println("\n--- #3027 AC4: Soft / non-macro structural mutate still works ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define f (lambda (x) (+ x 1)))\")").has_value(),
@@ -1259,7 +1259,7 @@ static void ac3027_4_soft_non_macro_unchanged() {
         CHECK(as_bool(*r), "3027 AC4: set-body success bool");
 }
 
-static void ac3027_5_source_and_linter() {
+static void allow_macro_permits_case5_source_and_linter() {
     std::println("\n--- #3027 AC5: source-cite + linter ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -1302,7 +1302,7 @@ static std::string merr_cadr(CompilerService& cs, const EvalValue& v) {
     return std::string(heap[sidx]);
 }
 
-static void ac3121_1_production_structured_lag() {
+static void case1_production_structured_lag() {
     std::println("\n--- #3121 AC1: production budget=1 → structured restamp-lag ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::kQueryStableRestampLagStructuredIssue;
@@ -1364,7 +1364,7 @@ static void ac3121_1_production_structured_lag() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3121_2_soft_shape_unchanged() {
+static void under_budget_green_case2_soft_shape_unchanged() {
     std::println("\n--- #3121 AC2: Soft observe-only, return shape unchanged ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -1401,7 +1401,7 @@ static void ac3121_2_soft_shape_unchanged() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3121_3_under_budget_green() {
+static void under_budget_green_case3_under_budget_green() {
     std::println("\n--- #3121 AC3: under-budget path unchanged ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1438,7 +1438,7 @@ static void ac3121_3_under_budget_green() {
     apply_dev_audit_defaults();
 }
 
-static void ac3121_4_source_and_linter() {
+static void under_budget_green_case4_source_and_linter() {
     std::println("\n--- #3121 AC4/AC5: source-cite + linter + no invent ---");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -1458,9 +1458,11 @@ static void ac3121_4_source_and_linter() {
           "3121 AC4: as-stable-ref structured (not void)");
     CHECK(sec.find("Issue #3121") != std::string::npos || sec.find("#3121") != std::string::npos,
           "3121 AC4: allow-gate cites");
-    CHECK(t.find("ac3121_1_production_structured_lag") != std::string::npos, "3121 AC5: AC1");
-    CHECK(t.find("ac3121_2_soft_shape_unchanged") != std::string::npos, "3121 AC5: AC2");
-    CHECK(t.find("ac3121_3_under_budget_green") != std::string::npos, "3121 AC5: AC3");
+    CHECK(t.find("case1_production_structured_lag") != std::string::npos, "3121 AC5: AC1");
+    CHECK(t.find("under_budget_green_case2_soft_shape_unchanged") != std::string::npos,
+          "3121 AC5: AC2");
+    CHECK(t.find("under_budget_green_case3_under_budget_green") != std::string::npos,
+          "3121 AC5: AC3");
     CHECK(!lint.empty() && lint.find("Issue #3121") != std::string::npos, "3121 AC5: linter");
     CHECK(build.find("check_domain_observability") != std::string::npos, "3121 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3121.cpp").empty(),
@@ -1469,7 +1471,7 @@ static void ac3121_4_source_and_linter() {
           "3121 AC4: no docs/design");
 }
 
-static void ac3000_5_linter_and_suites() {
+static void production_reject_or_case5_linter_and_suites() {
     std::println("\n--- #3000 AC5/AC6: linter + isolation/tenant-capture ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
@@ -1490,7 +1492,7 @@ static aura::ast::NodeId first_non_eager(aura::ast::FlatAST& ws) {
     return aura::ast::NULL_NODE;
 }
 
-static void ac3037_1_production_torn_after_lazy_align() {
+static void case1_production_torn_after_lazy_align() {
     std::println("\n--- #3037 AC1: over-budget + production → torn reject after lazy-align ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -1532,7 +1534,7 @@ static void ac3037_1_production_torn_after_lazy_align() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3037_2_soft_observe_only() {
+static void under_budget_zero_case2_soft_observe_only() {
     std::println("\n--- #3037 AC2: Soft observe only ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -1570,7 +1572,7 @@ static void ac3037_2_soft_observe_only() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3037_3_under_budget_zero_regression() {
+static void case3_under_budget_zero_regression() {
     std::println("\n--- #3037 AC3: under-budget path identical restamp ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1615,7 +1617,7 @@ static void ac3037_3_under_budget_zero_regression() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3037_4_schema() {
+static void case4_schema() {
     std::println("\n--- #3037 AC4: schema-aura-core-provenance-k-query-stable-ref-restamp-torn on "
                  "stable-ref-stats ---");
     const auto q = aura::test::aura_query_prims_source();
@@ -1652,15 +1654,14 @@ static void ac3037_4_schema() {
         CHECK(true, "3037 AC4: light-link skip generation-stats");
 }
 
-static void ac3037_5_linter_and_suites() {
+static void case5_linter_and_suites() {
     std::println("\n--- #3037 AC5: linter + #2960 isolation suites ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/manifests/core.json");
     const auto iso = read_file("tests/core/test_tenant_isolation_enforcement.cpp");
     const auto cap = read_file("tests/core/test_stable_ref_tenant_capture.cpp");
     const auto t = read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
-    CHECK(t.find("ac3037_1_production_torn_after_lazy_align") != std::string::npos,
-          "3037 AC5: AC1");
+    CHECK(t.find("case1_production_torn_after_lazy_align") != std::string::npos, "3037 AC5: AC1");
     CHECK(iso.find("#3037") != std::string::npos, "3037 AC5: isolation cites #3037");
     CHECK(cap.find("#3037") != std::string::npos, "3037 AC5: tenant-capture cites #3037");
     CHECK(!lint.empty() && lint.find("3037") != std::string::npos, "3037 AC5: linter");
@@ -1673,7 +1674,7 @@ static void ac3037_5_linter_and_suites() {
 }
 
 // ── Issue #3076: Soft-observe is not a Hard production guarantee ──
-static void ac3076_1_production_soft_observe_stays_zero() {
+static void case1_production_soft_observe_stays_zero() {
     std::println("\n--- #3076 AC1: production + torn → Hard reject, Soft observe stays 0 ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -1718,7 +1719,7 @@ static void ac3076_1_production_soft_observe_stays_zero() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3076_2_soft_observe_only() {
+static void production_soft_observe_case2_soft_observe_only() {
     std::println("\n--- #3076 AC2: Soft / sandbox=off observe only ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -1753,7 +1754,7 @@ static void ac3076_2_soft_observe_only() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3076_4_schema_and_linter() {
+static void case4_schema_and_linter() {
     std::println("\n--- #3076 AC4/AC5/AC6: schema + source-cite + linter ---");
     const auto q = aura::test::aura_query_prims_source();
     const auto gen = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
@@ -1811,7 +1812,7 @@ static aura::ast::NodeId first_lit_int(aura::ast::FlatAST* ws) {
     return aura::ast::NULL_NODE;
 }
 
-static void ac3115_1_default_reject() {
+static void default_reject_case1_default_reject() {
     std::println("\n--- 3115 AC1: replace-type/value reject MacroIntroduced ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3115 AC1: set-code");
@@ -1831,7 +1832,7 @@ static void ac3115_1_default_reject() {
           "3115 AC1: replace-value hygiene");
 }
 
-static void ac3115_2_allow_macro_permits() {
+static void case2_allow_macro_permits() {
     std::println("\n--- 3115 AC2: :allow-macro? #t permits + restamps ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3115 AC2: set-code");
@@ -1855,7 +1856,7 @@ static void ac3115_2_allow_macro_permits() {
     CHECK(ws->is_macro_introduced(lit), "3115 AC2: marker preserved after replace-type");
 }
 
-static void ac3115_3_atomic_batch_respects() {
+static void case3_atomic_batch_respects() {
     std::println("\n--- 3115 AC5: atomic-batch scalar mutate of MacroIntroduced ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3115 AC5: set-code");
@@ -1876,7 +1877,7 @@ static void ac3115_3_atomic_batch_respects() {
     CHECK(ws->get(lit).int_value == old_val, "3115 AC5: value unchanged after batch reject");
 }
 
-static void ac3115_4_soft_non_macro() {
+static void case4_soft_non_macro() {
     std::println("\n--- 3115 AC6: Soft / non-macro scalar mutate still works ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3115 AC6: set-code");
@@ -1894,7 +1895,7 @@ static void ac3115_4_soft_non_macro() {
           "3115 AC6: non-macro replace-type ok");
 }
 
-static void ac3115_5_source_and_linter() {
+static void default_reject_case5_source_and_linter() {
     std::println("\n--- 3115 AC4: source-cite + linter ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -1922,7 +1923,7 @@ static void ac3115_5_source_and_linter() {
 // tweak-literal only. Global allow still unlocks. Soft/Off: zero extra
 // cost on non-macro target. Tests: extend this suite; no invent.
 
-static void ac3191_1_default_reject() {
+static void case1_default_reject() {
     std::println("\n--- 3191 AC1: tweak-literal default-deny MacroIntroduced ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3191 AC1: set-code");
@@ -1946,7 +1947,7 @@ static void ac3191_1_default_reject() {
           "3191 AC1: hygiene violation counter bumped");
 }
 
-static void ac3191_2_sv_default_reject() {
+static void case2_sv_default_reject() {
     std::println("\n--- 3191 AC2: SV mutate prims retired (#3239) ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("add_mutate(\"mutate:sv-add-coverpoint\"") == std::string::npos,
@@ -1955,7 +1956,7 @@ static void ac3191_2_sv_default_reject() {
           "3191 AC2: mutate:sv-weaken-property not registered");
 }
 
-static void ac3191_3_global_allow_unlocks() {
+static void case3_global_allow_unlocks() {
     std::println("\n--- 3191 AC3: global allow_macro_mutate still unlocks all three paths ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -1981,7 +1982,7 @@ static void ac3191_3_global_allow_unlocks() {
     cs.eval("(mutate :set-allow-macro-mutate #f)");
 }
 
-static void ac3191_4_soft_non_macro_zero_cost() {
+static void case4_soft_non_macro_zero_cost() {
     std::println("\n--- 3191 AC4: Soft / non-macro target zero extra cost ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3191 AC4: set-code");
@@ -2001,7 +2002,7 @@ static void ac3191_4_soft_non_macro_zero_cost() {
     CHECK(ws->get(lit).int_value == old_val + 5, "3191 AC4: non-macro tweak-literal commits");
 }
 
-static void ac3191_5_existing_surfaces_preserved() {
+static void case5_existing_surfaces_preserved() {
     std::println("\n--- 3191 AC5: existing #3027 / #3076 / #3115 / #3131 surfaces preserved ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3191 AC5: set-code");
@@ -2021,15 +2022,15 @@ static void ac3191_5_existing_surfaces_preserved() {
     // #3027 / #3115 / #3131 lineage keys are additive when present on
     // query:macro-hygiene-provenance-stats; missing (-1) means the
     // surface moved (replace-type/value still reject above).
-    const auto s3027 = href(cs, "schema-3027");
-    const auto s3115 = href(cs, "schema-3115");
-    const auto s3131 = href(cs, "schema-3131");
-    CHECK(s3027 == 3027 || s3027 < 0, "3191 AC5: schema-3027 preserved");
-    CHECK(s3115 == 3115 || s3115 < 0, "3191 AC5: schema-3115 preserved");
-    CHECK(s3131 == 3131 || s3131 < 0, "3191 AC5: schema-3131 preserved");
+    const auto schema_href_first = href(cs, "schema-3027");
+    const auto schema_href_second = href(cs, "schema-3115");
+    const auto schema_href_third = href(cs, "schema-3131");
+    CHECK(schema_href_first == 3027 || schema_href_first < 0, "3191 AC5: schema-3027 preserved");
+    CHECK(schema_href_second == 3115 || schema_href_second < 0, "3191 AC5: schema-3115 preserved");
+    CHECK(schema_href_third == 3131 || schema_href_third < 0, "3191 AC5: schema-3131 preserved");
 }
 
-static void ac3191_6_source_and_linter() {
+static void default_reject_case6_source_and_linter() {
     std::println("\n--- 3191 AC6: source-cite + linter + no docs/design/ ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -2050,19 +2051,19 @@ static void ac3191_6_source_and_linter() {
           "3191 AC6: record_hygiene_violation_attempt bumped");
     // Test file has the new AC functions.
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3191_1_default_reject") != std::string::npos,
+                  .find("case1_default_reject") != std::string::npos,
           "3191 AC6: AC1");
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3191_2_sv_default_reject") != std::string::npos,
+                  .find("case2_sv_default_reject") != std::string::npos,
           "3191 AC6: AC2");
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3191_3_global_allow_unlocks") != std::string::npos,
+                  .find("case3_global_allow_unlocks") != std::string::npos,
           "3191 AC6: AC3");
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3191_4_soft_non_macro_zero_cost") != std::string::npos,
+                  .find("case4_soft_non_macro_zero_cost") != std::string::npos,
           "3191 AC6: AC4");
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3191_5_existing_surfaces_preserved") != std::string::npos,
+                  .find("case5_existing_surfaces_preserved") != std::string::npos,
           "3191 AC6: AC5");
     // Linter exists.
     CHECK(!lint.empty() && lint.find("3191") != std::string::npos, "3191 AC6: linter");
@@ -2082,7 +2083,7 @@ static void ac3191_6_source_and_linter() {
 // reject_structural_macro_hygiene (or documented HYGIENE_EXEMPT /
 // GUARD_EXEMPT). Golden list stays this suite. No second hygiene model.
 
-static void ac3344_1_discovers_mutate_entries() {
+static void case1_discovers_mutate_entries() {
     std::println("\n--- 3344 AC1: linter discovers add_mutate + lockless helpers ---");
     const auto lint = read_file("scripts/coverage/modules/mutate_hygiene_continuous_gate.py");
     CHECK(!lint.empty(), "3344 AC1: linter present");
@@ -2099,7 +2100,7 @@ static void ac3344_1_discovers_mutate_entries() {
           "3344 AC1: refactor/extract gated");
 }
 
-static void ac3344_2_existing_closed_loop_prims() {
+static void case2_existing_closed_loop_prims() {
     std::println("\n--- 3344 AC2: existing structural prims remain on the golden list ---");
     const auto t = read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
     CHECK(t.find("mutate:rename-symbol") != std::string::npos, "3344 AC2: rename-symbol");
@@ -2123,7 +2124,7 @@ static void ac3344_2_existing_closed_loop_prims() {
     CHECK(t.find("mutate:refactor/extract") != std::string::npos, "3344 AC2: refactor/extract");
 }
 
-static void ac3344_3_missing_gate_fails() {
+static void case3_missing_gate_fails() {
     std::println("\n--- 3344 AC3: new prim without hygiene call fails the coverage check ---");
     const auto lint = read_file("scripts/coverage/modules/mutate_hygiene_continuous_gate.py");
     CHECK(lint.find("missing hygiene helper") != std::string::npos,
@@ -2131,7 +2132,7 @@ static void ac3344_3_missing_gate_fails() {
     CHECK(lint.find("ADD_MUTATE_RE") != std::string::npos, "3344 AC3: discovery not a stale list");
 }
 
-static void ac3344_4_soft_non_macro_unchanged() {
+static void case4_soft_non_macro_unchanged() {
     std::println("\n--- 3344 AC4: Soft / non-macro target zero extra cost ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3344 AC4: set-code");
@@ -2148,14 +2149,17 @@ static void ac3344_4_soft_non_macro_unchanged() {
           "3344 AC4: helper short-circuits on non-macro");
 }
 
-static void ac3344_5_source_and_linter() {
+static void missing_gate_fails_case5_source_and_linter() {
     std::println("\n--- 3344 AC5: linter AFTER #3191; no invent / docs / schema ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/mutate_hygiene_continuous_gate.py");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3344 AC5: build.py");
-    const auto p3191 = build.find("check_macro_hygiene_default_deny_3191");
-    const auto p3344 = build.find("check_mutate_hygiene_continuous_gate_3344");
-    CHECK(p3191 != std::string::npos && p3344 != std::string::npos && p3344 > p3191,
+    const auto macro_hygiene_default_deny_pos = build.find("check_macro_hygiene_default_deny_3191");
+    const auto mutate_hygiene_continuous_gate_pos =
+        build.find("check_mutate_hygiene_continuous_gate_3344");
+    CHECK(macro_hygiene_default_deny_pos != std::string::npos &&
+              mutate_hygiene_continuous_gate_pos != std::string::npos &&
+              mutate_hygiene_continuous_gate_pos > macro_hygiene_default_deny_pos,
           "3344 AC5: wired after #3191");
     CHECK(!lint.empty() && lint.find("3344") != std::string::npos, "3344 AC5: linter");
     CHECK(read_file("docs/design/3344-mutate-hygiene-continuous-gate.md").empty(),
@@ -2201,7 +2205,7 @@ static std::string eval_flat_fn_win(const std::string& src, const char* name) {
     return src.substr(pos, end - pos);
 }
 
-static void ac3213_1_source_all_gates_parse() {
+static void case1_source_all_gates_parse() {
     std::println("\n--- 3213 AC1: every lockless MacroIntroduced gate parses :allow-macro? ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -2225,7 +2229,7 @@ static void ac3213_1_source_all_gates_parse() {
     }
 }
 
-static void ac3213_2_per_op_opt_in_no_global() {
+static void case2_per_op_opt_in_no_global() {
     std::println("\n--- 3213 AC2: :allow-macro? #t in batch op args, global not required ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -2251,7 +2255,7 @@ static void ac3213_2_per_op_opt_in_no_global() {
     CHECK(!cs.evaluator().get_allow_macro_mutate(), "3213 AC2: global still false after opt-in");
 }
 
-static void ac3213_3_default_deny() {
+static void case3_default_deny() {
     std::println("\n--- 3213 AC3: default (no keyword, global=false) still rejects ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 10) (define b 20)\")").has_value(), "3213 AC3: set-code");
@@ -2273,7 +2277,7 @@ static void ac3213_3_default_deny() {
           "3213 AC3: hygiene violation counter bumped");
 }
 
-static void ac3213_4_surgical_sibling_denied() {
+static void case4_surgical_sibling_denied() {
     std::println("\n--- 3213 AC4: opt-in one MacroIntroduced op, sibling in same batch denied ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 10) (define b 20)\")").has_value(), "3213 AC4: set-code");
@@ -2301,7 +2305,7 @@ static void ac3213_4_surgical_sibling_denied() {
     CHECK(ws->get(b).int_value == old_b, "3213 AC4: denied sibling unchanged");
 }
 
-static void ac3213_5_soft_non_macro_zero_extra() {
+static void case5_soft_non_macro_zero_extra() {
     std::println("\n--- 3213 AC5: Soft/Off non-macro zero extra parse ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 10)\")").has_value(), "3213 AC5: set-code");
@@ -2328,7 +2332,7 @@ static void ac3213_5_soft_non_macro_zero_extra() {
           "3213 AC5: C++ || skips parse when global already true");
 }
 
-static void ac3213_6_linter_no_docs() {
+static void default_deny_case6_linter_no_docs() {
     std::println("\n--- 3213 AC6: linter + no docs/design / no invent test ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/atomic_batch_allow_macro.py");
@@ -2405,7 +2409,7 @@ static void grant_production_mutate(CompilerService& cs) {
         aura_test_grant_prov(), false, false, /*caller_principal=*/1);
 }
 
-static void ac3301_1_batch_level_deny_production() {
+static void case1_batch_level_deny_production() {
     std::println("\n--- 3301 AC1: production batch-level MacroIntroduced deny ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -2443,7 +2447,7 @@ static void ac3301_1_batch_level_deny_production() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3301_2_batch_form_allow_macro() {
+static void case2_batch_form_allow_macro() {
     std::println(
         "\n--- 3301 AC2: batch-form :allow-macro? #t skips batch audit; per-op allow commits ---");
     CompilerService cs;
@@ -2468,7 +2472,7 @@ static void ac3301_2_batch_form_allow_macro() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3301_3_per_op_allow_still_respected() {
+static void case3_per_op_allow_still_respected() {
     std::println("\n--- 3301 AC3: per-sub-op :allow-macro? still respected (#3213) ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 10)\")").has_value(), "3301 AC3: set-code");
@@ -2488,7 +2492,7 @@ static void ac3301_3_per_op_allow_still_respected() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3301_4_soft_off_contract() {
+static void case4_soft_off_contract() {
     std::println("\n--- 3301 AC4: Soft/Off contract unchanged (audit production-gated) ---");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     {
@@ -2532,7 +2536,7 @@ static void ac3301_4_soft_off_contract() {
     }
 }
 
-static void ac3301_5_lockless_rebind_gate() {
+static void case5_lockless_rebind_gate() {
     std::println("\n--- 3301 AC5: lockless batch :rebind hygiene gate (name-based parity) ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 10)\")").has_value(), "3301 AC5: set-code");
@@ -2556,7 +2560,7 @@ static void ac3301_5_lockless_rebind_gate() {
     CHECK(r2.has_value(), "3301 AC5: allowed rebind returns");
 }
 
-static void ac3301_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- 3301 AC6: source-cite + linter + no docs/design / no invent ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -2589,7 +2593,7 @@ static void ac3301_6_source_and_linter() {
 // Tests: extend this suite; no tests/issues/test_issue_3239.cpp per #81967;
 // no docs/design/3239-* per #1655.
 
-static void ac3239_1_sv_prims_gone() {
+static void case1_sv_prims_gone() {
     std::println("\n--- 3239 AC1: SV mutate prims not registered ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto gendocs = read_file("scripts/tools/gen_docs.py");
@@ -2603,7 +2607,7 @@ static void ac3239_1_sv_prims_gone() {
           "3239 AC1: weaken not in gen_docs.py");
 }
 
-static void ac3239_2_no_kSva_no_sv_mutate_no_closedloop() {
+static void case2_no_kSva_no_sv_mutate_no_closedloop() {
     std::println("\n--- 3239 AC2: kSvaDirty / sv_mutate_* / closedloop gone ---");
     const auto ast = read_file("src/core/ast.ixx");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -2616,17 +2620,17 @@ static void ac3239_2_no_kSva_no_sv_mutate_no_closedloop() {
           "3239 AC2: maybe_sv_hardware_closedloop gone");
 }
 
-static void ac3239_3_hygiene_linters_rewritten() {
+static void case3_hygiene_linters_rewritten() {
     std::println("\n--- 3239 AC3: 3218 linter deleted; 3191 rewritten ---");
     CHECK(read_file("scripts/coverage/checks/check_sv_hygiene_merr_surface_3218.py").empty(),
           "3239 AC3: 3218 linter deleted");
-    const auto l3191 = read_file("scripts/coverage/manifests/compiler.json");
-    CHECK(!l3191.empty(), "3239 AC3: 3191 linter still present (tweak-literal)");
-    CHECK(l3191.find("sv-add-coverpoint cannot") == std::string::npos,
+    const auto compiler_manifest_text = read_file("scripts/coverage/manifests/compiler.json");
+    CHECK(!compiler_manifest_text.empty(), "3239 AC3: 3191 linter still present (tweak-literal)");
+    CHECK(compiler_manifest_text.find("sv-add-coverpoint cannot") == std::string::npos,
           "3239 AC3: 3191 no longer requires SV prim gates");
 }
 
-static void ac3239_6_linter_no_docs() {
+static void case6_linter_no_docs() {
     std::println("\n--- 3239 AC6: linter + no invent / docs ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/sv_eda_surface_retired.py");
@@ -2684,7 +2688,7 @@ static std::size_t find_mutate_registration(const std::string& mut, const std::s
     return std::string::npos;
 }
 
-static void ac3192_1_set_body_uses_ssol_acquire() {
+static void case1_set_body_uses_ssol_acquire() {
     std::println("\n--- 3192 AC1: mutate:set-body uses mutate_dispatch_try_acquire ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     // Locate the add_mutate("mutate:set-body", ...) block and verify it
@@ -2699,7 +2703,7 @@ static void ac3192_1_set_body_uses_ssol_acquire() {
     CHECK(block.find("Issue #3192") != std::string::npos, "3192 AC1: set-body cites #3192");
 }
 
-static void ac3192_2_all_structural_primitives_acquire() {
+static void case2_all_structural_primitives_acquire() {
     std::println("\n--- 3192 AC2: every structural mutate primitive has the acquire ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     // The linter scans all 13 primitives; this test re-verifies the SSOT
@@ -2733,7 +2737,7 @@ static void ac3192_2_all_structural_primitives_acquire() {
     }
 }
 
-static void ac3192_3_nested_batch_unchanged() {
+static void case3_nested_batch_unchanged() {
     std::println("\n--- 3192 AC3: nested atomic-batch semantics preserved (no #3019 / #3166 "
                  "regression) ---");
     const auto mut_boundary = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2751,7 +2755,7 @@ static void ac3192_3_nested_batch_unchanged() {
           "3192 AC3: atomic-batch uses mutate_dispatch_try_acquire");
 }
 
-static void ac3192_4_source_cite_and_linter() {
+static void case4_source_cite_and_linter() {
     std::println("\n--- 3192 AC4: source-cite + linter + no docs/design/ ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto dispatch = read_file("src/compiler/mutate_dispatch.hh");
@@ -2764,13 +2768,13 @@ static void ac3192_4_source_cite_and_linter() {
     CHECK(mut.find("Issue #3192") != std::string::npos, "3192 AC4: mutate cites #3192");
     // Test file has the new AC functions.
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3192_1_set_body_uses_ssol_acquire") != std::string::npos,
+                  .find("case1_set_body_uses_ssol_acquire") != std::string::npos,
           "3192 AC4: AC1");
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3192_2_all_structural_primitives_acquire") != std::string::npos,
+                  .find("case2_all_structural_primitives_acquire") != std::string::npos,
           "3192 AC4: AC2");
     CHECK(read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp")
-                  .find("ac3192_3_nested_batch_unchanged") != std::string::npos,
+                  .find("case3_nested_batch_unchanged") != std::string::npos,
           "3192 AC4: AC3");
     // Linter exists.
     CHECK(!lint.empty() && lint.find("3192") != std::string::npos, "3192 AC4: linter");
@@ -2787,7 +2791,7 @@ static void ac3192_4_source_cite_and_linter() {
           "3192 AC4: no tests/compiler/test_issue_3192");
 }
 
-static void ac3166_1_production_forced_invalidate() {
+static void case1_production_forced_invalidate() {
     std::println(
         "\n--- #3166 AC1: Production + nested structural mutate → forced counter bumped ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2824,7 +2828,7 @@ static void ac3166_1_production_forced_invalidate() {
     apply_dev_audit_defaults();
 }
 
-static void ac3166_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println(
         "\n--- #3166 AC2: Soft / Off + nested structural mutate → observe counter bumped ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2857,7 +2861,7 @@ static void ac3166_2_soft_observe_only() {
     }
 }
 
-static void ac3166_3_outermost_zero_regression() {
+static void case3_outermost_zero_regression() {
     std::println("\n--- #3166 AC3: outermost-only path zero regression ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2886,7 +2890,7 @@ static void ac3166_3_outermost_zero_regression() {
     apply_dev_audit_defaults();
 }
 
-static void ac3166_4_nested_abort_outermost_no_double() {
+static void case4_nested_abort_outermost_no_double() {
     std::println("\n--- #3166 AC4: nested abort + outermost → no double counter bump ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -2936,7 +2940,7 @@ static void ac3166_4_nested_abort_outermost_no_double() {
     apply_dev_audit_defaults();
 }
 
-static void ac3166_5_source_and_linter() {
+static void outermost_zero_regression_case5_source_and_linter() {
     std::println("\n--- #3166 AC5/AC6: source-cite + linter + no docs/design/* ---");
     // Run the linter programmatically — its --strict mode fails on missing
     // patterns; we just want to assert the script is wired (it executes).
@@ -2967,7 +2971,7 @@ static void ac3166_5_source_and_linter() {
     }
 }
 
-static void ac3196_1_production_nested_export_fail_closed() {
+static void case1_production_nested_export_fail_closed() {
     std::println("\n--- #3196 AC1: production nested success → export fail-closed ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3022,7 +3026,7 @@ static void ac3196_1_production_nested_export_fail_closed() {
     apply_dev_audit_defaults();
 }
 
-static void ac3196_2_soft_zero_extra() {
+static void outermost_clears_gap_case2_soft_zero_extra() {
     std::println("\n--- #3196 AC2: Soft nested success → zero extra ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -3052,7 +3056,7 @@ static void ac3196_2_soft_zero_extra() {
     }
 }
 
-static void ac3196_3_outermost_clears_gap() {
+static void case3_outermost_clears_gap() {
     std::println("\n--- #3196 AC3: outermost-only path does not set gap ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3077,7 +3081,7 @@ static void ac3196_3_outermost_clears_gap() {
     apply_dev_audit_defaults();
 }
 
-static void ac3196_4_source_and_linter() {
+static void outermost_clears_gap_case4_source_and_linter() {
     std::println("\n--- #3196 AC4/AC5: source-cite + no invent / docs ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -3104,7 +3108,7 @@ static void ac3196_4_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3196.cpp").empty(), "3196 AC5: no invent compiler");
 }
 
-static void ac3312_1_nested_hot_cone_or_gap() {
+static void case1_nested_hot_cone_or_gap() {
     std::println("\n--- #3312 AC1: production nested-touched exportable; outside stays gap ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3170,7 +3174,7 @@ static void ac3312_1_nested_hot_cone_or_gap() {
     apply_dev_audit_defaults();
 }
 
-static void ac3312_2_soft_zero_extra() {
+static void nested_hot_cone_case2_soft_zero_extra() {
     std::println("\n--- #3312 AC2: Soft nested success → zero extra ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -3197,7 +3201,7 @@ static void ac3312_2_soft_zero_extra() {
           "3312 AC2: Soft no triad flag");
 }
 
-static void ac3312_3_outermost_and_abort_unchanged() {
+static void case3_outermost_and_abort_unchanged() {
     std::println("\n--- #3312 AC3: outermost triad + nested abort unchanged ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3235,7 +3239,7 @@ static void ac3312_3_outermost_and_abort_unchanged() {
     apply_dev_audit_defaults();
 }
 
-static void ac3312_4_never_green_pre_mutate() {
+static void case4_never_green_pre_mutate() {
     std::println("\n--- #3312 AC4: never green pre-mutate gen ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3280,7 +3284,7 @@ static void ac3312_4_never_green_pre_mutate() {
     apply_dev_audit_defaults();
 }
 
-static void ac3312_5_source_and_linter() {
+static void nested_hot_cone_case5_source_and_linter() {
     std::println("\n--- #3312 AC5: source-cite + no invent / docs ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -3316,7 +3320,7 @@ static void ac3312_5_source_and_linter() {
 
 // Issue #4071: nested hot-cone must not treat add_mutation's 0/0 payload
 // as NodeId 0, and must not stamp a free-list slot's generation or eager bit.
-static void ac4071_nested_zero_payload_not_node() {
+static void nested_zero_payload_not_node() {
     std::println("\n--- #4071: nested hot-cone does not eager-export node 0 ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3384,7 +3388,7 @@ static aura::core::QueryResult make_pre_nested_schema2_qr(const aura::ast::FlatA
     return qr;
 }
 
-static void ac3451_1_nested_held_query_result_stale() {
+static void case1_nested_held_query_result_stale() {
     std::println("\n--- #3451 AC1: production nested leftover QR stale; eager cone Fresh ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3468,7 +3472,7 @@ static void ac3451_1_nested_held_query_result_stale() {
     apply_dev_audit_defaults();
 }
 
-static void ac3451_2_nested_touched_export_unchanged() {
+static void case2_nested_touched_export_unchanged() {
     std::println("\n--- #3451 AC2: nested-touched query:*-stable still follows #3312 ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3511,7 +3515,7 @@ static void ac3451_2_nested_touched_export_unchanged() {
     apply_dev_audit_defaults();
 }
 
-static void ac3451_3_outermost_clears_new_capture_fresh() {
+static void case3_outermost_clears_new_capture_fresh() {
     std::println("\n--- #3451 AC3: outermost clears gap; new capture fresh ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3593,7 +3597,7 @@ static void ac3451_3_outermost_clears_new_capture_fresh() {
     apply_dev_audit_defaults();
 }
 
-static void ac3451_4_soft_zero_extra() {
+static void case4_soft_zero_extra() {
     std::println("\n--- #3451 AC4: Soft nested success → no poison / no extra atomic ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -3634,7 +3638,7 @@ static void ac3451_4_soft_zero_extra() {
           "3451 AC4: Soft no extra g_query_result_stale_total");
 }
 
-static void ac3661_hygiene_source_cite() {
+static void hygiene_source_cite() {
     std::println("\n--- #3661: production packed v2 resolve does not occupancy remake ---");
     auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -3650,7 +3654,7 @@ static void ac3661_hygiene_source_cite() {
           "3661 hygiene: #3395 retained");
 }
 
-static void ac3451_5_source_and_linter() {
+static void nested_held_query_case5_source_and_linter() {
     std::println("\n--- #3451 AC5: source-cite + no invent / docs ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto dec = read_file("src/compiler/query_result_decode.hh");
@@ -3678,7 +3682,7 @@ static void ac3451_5_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3451.cpp").empty(), "3451 AC5: no invent compiler");
 }
 
-static void ac3322_1_nested_closes_window() {
+static void case1_nested_closes_window() {
     std::println("\n--- #3322 AC1: production nested exit closes observation window ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3709,7 +3713,7 @@ static void ac3322_1_nested_closes_window() {
     apply_dev_audit_defaults();
 }
 
-static void ac3322_2_soft_zero_extra() {
+static void case2_soft_zero_extra() {
     std::println("\n--- #3322 AC2: Soft nested → no observation-window close ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -3730,7 +3734,7 @@ static void ac3322_2_soft_zero_extra() {
           "3322 AC2: Soft no close bump");
 }
 
-static void ac3322_3_outermost_happy_unchanged() {
+static void case3_outermost_happy_unchanged() {
     std::println("\n--- #3322 AC3: outermost happy path does not bump nested close ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -3750,7 +3754,7 @@ static void ac3322_3_outermost_happy_unchanged() {
     apply_dev_audit_defaults();
 }
 
-static void ac3322_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3322 AC4: source-cite + no invent / docs ---");
     auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     auto met = read_file("src/compiler/observability_metrics.h");
@@ -3774,7 +3778,7 @@ static void ac3322_4_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3322.cpp").empty(), "3322 AC4: no invent compiler");
 }
 
-static void ac3198_1_production_export_uniform() {
+static void case1_production_export_uniform() {
     std::println("\n--- #3198 AC1: production children-stable / :as-query-result / export_ref "
                  "fail-closed ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
@@ -3847,7 +3851,7 @@ static void ac3198_1_production_export_uniform() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3198_2_soft_shape_unchanged() {
+static void case2_soft_shape_unchanged() {
     std::println(
         "\n--- #3198 AC2: Soft observe-only, export / :as-query-result shape unchanged ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
@@ -3891,7 +3895,7 @@ static void ac3198_2_soft_shape_unchanged() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3198_3_under_budget_green() {
+static void under_budget_green_case3_under_budget_green_secondary() {
     std::println("\n--- #3198 AC3: under-budget path unchanged ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -3920,7 +3924,7 @@ static void ac3198_3_under_budget_green() {
     apply_dev_audit_defaults();
 }
 
-static void ac3198_4_source_and_linter() {
+static void under_budget_green_case4_source_and_linter_secondary() {
     std::println("\n--- #3198 AC4/AC5: source-cite + linter + no invent ---");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -3944,9 +3948,10 @@ static void ac3198_4_source_and_linter() {
     CHECK(qws.find("ref.id == aura::ast::NULL_NODE") != std::string::npos,
           "3198 AC4: children-stable nulled-ref");
     CHECK(asr.find("Issue #3198") != std::string::npos, "3198 AC4: as-stable-ref cites");
-    CHECK(t.find("ac3198_1_production_export_uniform") != std::string::npos, "3198 AC5: AC1");
-    CHECK(t.find("ac3198_2_soft_shape_unchanged") != std::string::npos, "3198 AC5: AC2");
-    CHECK(t.find("ac3198_3_under_budget_green") != std::string::npos, "3198 AC5: AC3");
+    CHECK(t.find("case1_production_export_uniform") != std::string::npos, "3198 AC5: AC1");
+    CHECK(t.find("case2_soft_shape_unchanged") != std::string::npos, "3198 AC5: AC2");
+    CHECK(t.find("under_budget_green_case3_under_budget_green_secondary") != std::string::npos,
+          "3198 AC5: AC3");
     CHECK(batch.find("3198") != std::string::npos, "3198 AC5: provenance batch extended");
     CHECK(qrp.find("3198") != std::string::npos, "3198 AC5: query-result provenance extended");
     CHECK(!lint.empty() && lint.find("Issue #3198") != std::string::npos, "3198 AC5: linter");
@@ -3958,7 +3963,7 @@ static void ac3198_4_source_and_linter() {
           "3198 AC4: no docs/design");
 }
 
-static void ac3230_1_production_stamp_before_layout() {
+static void case1_production_stamp_before_layout() {
     std::println("\n--- #3230 AC1: production over-budget never stamps green lagging gen ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::kQueryStableRestampLagHardRejectIssue;
@@ -4011,7 +4016,7 @@ static void ac3230_1_production_stamp_before_layout() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3230_2_soft_and_quiet() {
+static void case2_soft_and_quiet() {
     std::println("\n--- #3230 AC2: Soft observe; budget=0 quiet ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -4042,7 +4047,7 @@ static void ac3230_2_soft_and_quiet() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3230_3_under_budget_green() {
+static void case3_under_budget_green() {
     std::println("\n--- #3230 AC3: under-budget restamp_all unchanged ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -4068,7 +4073,7 @@ static void ac3230_3_under_budget_green() {
     CHECK(sr.has_value() && merr_kind_a(cs, *sr) != "restamp-lag", "3230 AC3: stable-ref not lag");
 }
 
-static void ac3230_4_source_and_linter() {
+static void under_budget_green_case4_source_and_linter_extra() {
     std::println("\n--- #3230 AC4/AC5/AC6: source-cite + linter + no invent ---");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto astx = read_file("src/core/ast.ixx");
@@ -4091,9 +4096,9 @@ static void ac3230_4_source_and_linter() {
           "3230 AC4: evaluator comment");
     CHECK(qws.find("Issue #3230") != std::string::npos, "3230 AC4: ensure-ref before layout");
     CHECK(qws.find("make_stamped_safe_ref") != std::string::npos, "3230 AC4: ensure-ref layout");
-    CHECK(t.find("ac3230_1_production_stamp_before_layout") != std::string::npos, "3230 AC6: AC1");
-    CHECK(t.find("ac3230_2_soft_and_quiet") != std::string::npos, "3230 AC6: AC2");
-    CHECK(t.find("ac3230_3_under_budget_green") != std::string::npos, "3230 AC6: AC3");
+    CHECK(t.find("case1_production_stamp_before_layout") != std::string::npos, "3230 AC6: AC1");
+    CHECK(t.find("case2_soft_and_quiet") != std::string::npos, "3230 AC6: AC2");
+    CHECK(t.find("case3_under_budget_green") != std::string::npos, "3230 AC6: AC3");
     CHECK(batch.find("3230") != std::string::npos, "3230 AC6: provenance batch");
     CHECK(qrp.find("3230") != std::string::npos, "3230 AC6: query-result suite");
     CHECK(!lint.empty() && lint.find("3230") != std::string::npos, "3230 AC6: linter");
@@ -4104,7 +4109,7 @@ static void ac3230_4_source_and_linter() {
           "3230 AC6: no docs/design");
 }
 
-static void ac3487_1_latch_torn_restamp_lag() {
+static void case1_latch_torn_restamp_lag() {
     std::println("\n--- #3487 AC1: latch==1 + torn → restamp-lag even if defaults flipped ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::kQueryStableRestampLatchExportIssue;
@@ -4162,7 +4167,7 @@ static void ac3487_1_latch_torn_restamp_lag() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3487_2_soft_unlatched_under_budget() {
+static void case2_soft_unlatched_under_budget() {
     std::println("\n--- #3487 AC2: Soft + unlatched + under-budget zero extra ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -4194,7 +4199,7 @@ static void ac3487_2_soft_unlatched_under_budget() {
     CHECK(sr.has_value() && merr_kind_a(cs, *sr) != "restamp-lag", "3487 AC2: stable-ref not lag");
 }
 
-static void ac3487_5_source_and_linter() {
+static void latch_torn_restamp_case5_source_and_linter() {
     std::println("\n--- #3487 AC3/AC4/AC5/AC6: source-cite + linter + no invent ---");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto astx = read_file("src/core/ast.ixx");
@@ -4219,8 +4224,8 @@ static void ac3487_5_source_and_linter() {
     CHECK(qws.find("Issue #3487") != std::string::npos, "3487 AC6: query:*-stable cites");
     CHECK(qws.find("allow_query_stable_ref_export") != std::string::npos,
           "3487 AC6: export helpers reuse allow");
-    CHECK(t.find("ac3487_1_latch_torn_restamp_lag") != std::string::npos, "3487 AC5: AC1");
-    CHECK(t.find("ac3487_2_soft_unlatched_under_budget") != std::string::npos, "3487 AC5: AC2");
+    CHECK(t.find("case1_latch_torn_restamp_lag") != std::string::npos, "3487 AC5: AC1");
+    CHECK(t.find("case2_soft_unlatched_under_budget") != std::string::npos, "3487 AC5: AC2");
     CHECK(gate.find("3487") != std::string::npos, "3487 AC5: #3386 suite cites");
     CHECK(qrp.find("3487") != std::string::npos, "3487 AC5: #3449 suite cites");
     CHECK(restamp.find("kRestampHotConeHeldOverflowIssue") != std::string::npos,
@@ -4244,7 +4249,7 @@ static void seed_over_budget_dirty_a(aura::ast::FlatAST& ws) {
     }
 }
 
-static void ac3259_1_hot_cone_query_stable() {
+static void case1_hot_cone_query_stable() {
     std::println("\n--- #3259 AC1: query:*-stable succeeds for hot-cone node ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::kRestampHotConeBudgetIssue;
@@ -4290,7 +4295,7 @@ static void ac3259_1_hot_cone_query_stable() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3259_2_outside_cone_query_lag() {
+static void case2_outside_cone_query_lag() {
     std::println("\n--- #3259 AC2: query:*-stable restamp-lag outside hot cone ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::restamp_hot_cone_budget;
@@ -4322,7 +4327,7 @@ static void ac3259_2_outside_cone_query_lag() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3259_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3259 AC3: Soft / budget==0 zero extra ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::restamp_hot_cone_budget;
@@ -4376,7 +4381,7 @@ static void case5_source_and_linter() {
           "3327 AC4: hygiene cites Agent-held hot-cone stamp");
 }
 
-static void ac3327_multi_round_held_cite() {
+static void multi_round_held_cite() {
     std::println("\n--- #3327: multi-round held-set hot-cone cite ---");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto impl = read_file("src/core/ast_impl.cpp");
@@ -4386,7 +4391,7 @@ static void ac3327_multi_round_held_cite() {
           "3327: cone unions held set");
 }
 
-static void ac3095_1_post_restore_invariant_keys() {
+static void case1_post_restore_invariant_keys() {
     std::println("\n--- #3095 AC1: post-restore macro hygiene invariant keys ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define a 1) (define b 2)\")").has_value(), "set-code");
@@ -4423,7 +4428,7 @@ static void ac3095_1_post_restore_invariant_keys() {
 }
 
 // ── Issue #3167 ACs ──
-static void ac3167_3_non_regression() {
+static void non_regression_case3_non_regression() {
     std::println("\n--- #3167 AC3: #2906 non-regression — fingerprint does not regress "
                  "flatast-locked exclusive move-out ---");
     CompilerService cs;
@@ -4469,7 +4474,7 @@ static void case3_non_regression() {
           "3328 AC3: #3167 additive counter still surfaces");
 }
 
-static void ac3328_5_source_and_linter() {
+static void hygiene_mutate_closed_loop_case5_source_and_linter() {
     std::println("\n--- #3328 AC5: source-cite production children_stable / query re-use ---");
     const auto ast = read_file("src/core/ast.ixx");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -4491,7 +4496,7 @@ static void ac3328_5_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3328.cpp").empty(), "3328 AC4: no invent");
 }
 
-static void ac3167_6_source_and_linter() {
+static void non_regression_case6_source_and_linter() {
     std::println("\n--- #3167 AC5/AC6: source-cite + linter + no docs/design/* ---");
     int rc = std::system("python3 scripts/coverage_pcv_span_stale_coverage.py "
                          "--self-test > /dev/null 2>&1");
@@ -4523,7 +4528,7 @@ static void ac3167_6_source_and_linter() {
 
 // Issue #3215: Agent-stable hygiene-macro-introduced reason string on
 // default-deny MacroIntroduced mutate (residual of #3029 limit strings).
-static void ac3215_macro_introduced_reason_string() {
+static void macro_introduced_reason_string() {
     std::println("\n--- #3215: hygiene-macro-introduced reason after default-deny ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -4562,10 +4567,11 @@ static void ac3215_macro_introduced_reason_string() {
     CHECK(rs != nullptr && std::string(rs) == "hygiene-macro-introduced",
           "3215: last reason hygiene-macro-introduced");
     CHECK(atom == 4, "3215: reason enum 4");
-    auto q3215 = cs.eval("(hash-ref (engine:metrics \"query:macro-hygiene-stats\") "
-                         "\"schema-hygiene-limit-reason-wired-compat-a\")");
-    if (q3215 && is_int(*q3215))
-        CHECK(as_int(*q3215) == 3215,
+    auto macro_hygiene_stats_query =
+        cs.eval("(hash-ref (engine:metrics \"query:macro-hygiene-stats\") "
+                "\"schema-hygiene-limit-reason-wired-compat-a\")");
+    if (macro_hygiene_stats_query && is_int(*macro_hygiene_stats_query))
+        CHECK(as_int(*macro_hygiene_stats_query) == 3215,
               "3215: query:macro-hygiene-stats schema-hygiene-limit-reason-wired-compat-a");
     else
         CHECK(true, "3215: light-link skip schema-hygiene-limit-reason-wired-compat-a");
@@ -4583,7 +4589,7 @@ static void ac3215_macro_introduced_reason_string() {
 
 // Issue #3341: per-fiber last_limit_reason + steal-abort-mid-expand
 // last_mutate_error_ (process-global last_limit_reason was last-writer-wins).
-static void ac3341_per_fiber_reason_and_steal_abort_string() {
+static void per_fiber_reason_and_steal_abort_string() {
     std::println("\n--- #3341: per-fiber last_limit_reason + steal-abort-mid-expand ---");
     auto ixx = read_file("src/compiler/macro_expansion.ixx");
     auto me = read_file("src/compiler/macro_expansion.cpp");
@@ -4608,7 +4614,7 @@ static void ac3341_per_fiber_reason_and_steal_abort_string() {
 
 // Issue #3468: remaining User args in a rest list are not hygiene-blocked
 // solely because they sat in the wrap; the list Call spine still rejects.
-static void ac3468_rest_remaining_not_hygiene_blocked() {
+static void rest_remaining_not_hygiene_blocked() {
     std::println("\n--- #3468: remaining User args not hygiene-blocked by rest wrap ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -4665,7 +4671,7 @@ static void ac3468_rest_remaining_not_hygiene_blocked() {
 }
 
 // Issue #3509: query-and-replace-batch default-denies MacroIntroduced.
-static void ac3509_batch_default_deny() {
+static void batch_default_deny() {
     std::println("\n--- #3509: query-and-replace-batch MacroIntroduced default-deny ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -4739,7 +4745,7 @@ static bool ring_has_reason_a(std::string_view needle) {
     return false;
 }
 
-static void ac3542_wildcard_allow_macro_denied() {
+static void wildcard_allow_macro_denied() {
     std::println("\n--- #3542 AC1: wildcard + :allow-macro? #t denied without MacroSelfEvo ---");
     using aura::core::capability::g_capability_effect_metrics;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -4771,7 +4777,7 @@ static void ac3542_wildcard_allow_macro_denied() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3542_mse_grant_allow_macro_ok() {
+static void mse_grant_allow_macro_ok() {
     std::println("\n--- #3542 AC2: explicit MacroSelfEvo + :allow-macro? #t still works ---");
     using aura::core::capability::g_capability_registry;
     using aura::core::capability::MacroSelfEvoPolicy;
@@ -4798,7 +4804,7 @@ static void ac3542_mse_grant_allow_macro_ok() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3542_soft_opt_out_unchanged() {
+static void soft_opt_out_unchanged() {
     std::println("\n--- #3542 AC3: Soft/Off :allow-macro? #t unchanged ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -4816,12 +4822,12 @@ static void ac3542_soft_opt_out_unchanged() {
           "3542 AC3: Soft opt-out still permits");
 }
 
-static void ac3542_soft_no_abort() {
+static void soft_no_abort() {
     std::println("\n--- #3542 AC4: capability deny returns (no abort) ---");
     CHECK(true, "3542 AC4: AC1 returned");
 }
 
-static void ac3542_source_query() {
+static void source_query() {
     std::println("\n--- #3542 AC5: source-cite + "
                  "schema-capability-macro-self-evo-grant-deny-total-compat ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -4857,7 +4863,7 @@ static void ac3542_source_query() {
 }
 
 // ── Issue #3652: lockless / atomic-batch allow arms require MacroSelfEvo ──
-static void ac3652_1_batch_allow_denied_without_mse() {
+static void case1_batch_allow_denied_without_mse() {
     std::println("\n--- #3652 AC1: atomic-batch allow arms denied without MacroSelfEvo ---");
     using aura::core::capability::reset_capability_effects_for_test;
     using aura::core::security_event::reset_security_event_ring_for_test;
@@ -4936,7 +4942,7 @@ static void ac3652_1_batch_allow_denied_without_mse() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3652_2_public_prim_still_denied() {
+static void case2_public_prim_still_denied() {
     std::println("\n--- #3652 AC2: public mutate prim still denied (#3542 no regression) ---");
     using aura::core::capability::reset_capability_effects_for_test;
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -4959,7 +4965,7 @@ static void ac3652_2_public_prim_still_denied() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3652_3_mse_grant_batch_allow_ok() {
+static void case3_mse_grant_batch_allow_ok() {
     std::println("\n--- #3652 AC3: MacroSelfEvo + :allow-macro? #t batch write succeeds ---");
     using aura::core::capability::MacroSelfEvoPolicy;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -4987,7 +4993,7 @@ static void ac3652_3_mse_grant_batch_allow_ok() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3652_4_soft_off_unchanged() {
+static void case4_soft_off_unchanged() {
     std::println("\n--- #3652 AC4: Soft/Off allow arm unchanged (no MSE scan) ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -5009,7 +5015,7 @@ static void ac3652_4_soft_off_unchanged() {
     reset_capability_effects_for_test();
 }
 
-static void ac3652_5_set_allow_flag_gate() {
+static void case5_set_allow_flag_gate() {
     std::println("\n--- #3652 AC5: hygiene:set-allow-macro-mutate! gated under Restricted ---");
     using aura::core::capability::MacroSelfEvoPolicy;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -5047,7 +5053,7 @@ static void ac3652_5_set_allow_flag_gate() {
 }
 
 // ── Issue #3786: *allow-macro-inline* requires MacroSelfEvo under Restricted ──
-static void ac3786_1_allow_macro_inline_denied() {
+static void case1_allow_macro_inline_denied() {
     std::println("\n--- #3786 AC1: (*allow-macro-inline* #t) denied without MacroSelfEvo ---");
     using aura::core::capability::reset_capability_effects_for_test;
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -5069,7 +5075,7 @@ static void ac3786_1_allow_macro_inline_denied() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3786_2_mse_grant_toggle_ok() {
+static void case2_mse_grant_toggle_ok() {
     std::println("\n--- #3786 AC2: MacroSelfEvo + (*allow-macro-inline* #t) commits ---");
     using aura::core::capability::MacroSelfEvoPolicy;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -5091,7 +5097,7 @@ static void ac3786_2_mse_grant_toggle_ok() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3786_3_soft_ungated() {
+static void case3_soft_ungated() {
     std::println("\n--- #3786 AC3: Soft toggle without MSE ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -5103,7 +5109,7 @@ static void ac3786_3_soft_ungated() {
     reset_capability_effects_for_test();
 }
 
-static void ac3786_4_mutate_flag_unchanged_and_cite() {
+static void case4_mutate_flag_unchanged_and_cite() {
     std::println("\n--- #3786 AC4: set-allow-macro-mutate! unchanged + source-cite ---");
     const auto cp = read_file("src/compiler/evaluator_primitives_compile.cpp");
     CHECK(cp.find("Issue #3786") != std::string::npos, "3786 AC4: cites #3786");
@@ -5120,7 +5126,7 @@ static void ac3786_4_mutate_flag_unchanged_and_cite() {
           "3786 AC4: no test_issue_3786.cpp");
 }
 
-static void ac3652_6_source_cite() {
+static void case6_source_cite() {
     std::println("\n--- #3652 AC6: source-cite + no artifacts ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("deny_macro_opt_out_without_mse") != std::string::npos,
@@ -5144,7 +5150,7 @@ static void ac3652_6_source_cite() {
 }
 
 // ── Issue #3755: public mutate:rename-symbol :allow-macro? still MSE ──
-static void ac3755_1_public_rename_allow_denied_without_mse() {
+static void case1_public_rename_allow_denied_without_mse() {
     std::println("\n--- #3755 AC1: public rename-symbol :allow-macro? denied without MSE ---");
     using aura::core::capability::g_capability_effect_metrics;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -5179,7 +5185,7 @@ static void ac3755_1_public_rename_allow_denied_without_mse() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3755_2_mse_grant_rename_ok() {
+static void case2_mse_grant_rename_ok() {
     std::println("\n--- #3755 AC2: Restricted + MSE + allow rename commits ---");
     using aura::core::capability::MacroSelfEvoPolicy;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -5205,7 +5211,7 @@ static void ac3755_2_mse_grant_rename_ok() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3755_3_lockless_twin_unchanged() {
+static void case3_lockless_twin_unchanged() {
     std::println("\n--- #3755 AC3: lockless / atomic-batch twin still MSE ---");
     using aura::core::capability::reset_capability_effects_for_test;
     using aura::core::security_event::reset_security_event_ring_for_test;
@@ -5238,7 +5244,7 @@ static void ac3755_3_lockless_twin_unchanged() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3755_4_soft_allow_without_mse() {
+static void case4_soft_allow_without_mse() {
     std::println("\n--- #3755 AC4: Soft allow without MSE still works ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -5259,7 +5265,7 @@ static void ac3755_4_soft_allow_without_mse() {
     reset_capability_effects_for_test();
 }
 
-static void ac3755_5_source_and_no_artifacts() {
+static void mse_grant_rename_case5_source_and_no_artifacts() {
     std::println("\n--- #3755 AC5: source-cite + no artifacts ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto rs = mut.find("add_mutate(\"mutate:rename-symbol\"");
@@ -5282,7 +5288,7 @@ static void ac3755_5_source_and_no_artifacts() {
 // table. Allowlist is the documented non-structural face. No prim
 // behavior change; #3542 already fences :allow-macro? opt-out.
 
-struct HygieneExempt3576 {
+struct HygieneExempt {
     const char* name;
     const char* reason;
     const char* source_cite;
@@ -5291,7 +5297,7 @@ struct HygieneExempt3576 {
 // One-line reason + source-cite (GUARD_EXEMPT / HYGIENE_EXEMPT /
 // SECURITY_EXEMPT registration comments). New metadata/policy prims
 // must append a row here or AC2 fails them as ungated structural.
-static constexpr HygieneExempt3576 kMutateHygieneExempt3576[] = {
+static constexpr HygieneExempt kMutateHygieneExempt[] = {
     {"mutate:set-agent-fingerprint", "metadata fingerprint; raw add, not an AST write",
      "GUARD_EXEMPT: metadata-only agent identity stamp (#2986)"},
     {"mutate:check-stable-ref", "read-only stable-ref probe; no AST write",
@@ -5328,7 +5334,7 @@ static bool file_exists_cwd(const char* rel) {
 }
 
 static bool is_hygiene_exempt(std::string_view name) {
-    for (const auto& e : kMutateHygieneExempt3576) {
+    for (const auto& e : kMutateHygieneExempt) {
         if (name == e.name)
             return true;
     }
@@ -5379,7 +5385,7 @@ static bool error_names_prim(CompilerService& cs, const EvalValue& v, std::strin
     return false;
 }
 
-static void ac3576_1_list_from_registration() {
+static void case1_list_from_registration() {
     std::println("\n--- #3576 AC1: mutate:* list from primitives() registration ---");
     CompilerService cs;
     const auto names = registered_mutate_star(cs);
@@ -5476,7 +5482,7 @@ static bool invoke_until_hygiene(CompilerService& cs, std::string_view name,
     return false;
 }
 
-static void ac3576_2_each_non_exempt_default_rejects() {
+static void case2_each_non_exempt_default_rejects() {
     std::println("\n--- #3576 AC2: each non-exempt mutate:* default-rejects MacroIntroduced ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -5525,7 +5531,7 @@ static void ac3576_2_each_non_exempt_default_rejects() {
     apply_dev_audit_defaults();
 }
 
-static void ac3576_3_allowlist_reason_source_cite() {
+static void case3_allowlist_reason_source_cite() {
     std::println("\n--- #3576 AC3: allowlist items have reason + source-cite ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto qtail = read_file("src/compiler/evaluator_primitives_query_tail.cpp");
@@ -5537,7 +5543,7 @@ static void ac3576_3_allowlist_reason_source_cite() {
     const auto eval = read_file("src/compiler/evaluator_primitives_eval.cpp");
     CHECK(!mut.empty(), "3576 AC3: mutate.cpp readable");
     CHECK(!eval.empty(), "3576 AC3: evaluator_primitives_eval.cpp readable");
-    for (const auto& e : kMutateHygieneExempt3576) {
+    for (const auto& e : kMutateHygieneExempt) {
         CHECK(e.reason != nullptr && e.reason[0] != '\0',
               std::string("3576 AC3: reason for ") + e.name);
         CHECK(e.source_cite != nullptr && e.source_cite[0] != '\0',
@@ -5573,7 +5579,7 @@ static void ac3576_3_allowlist_reason_source_cite() {
     }
 }
 
-static void ac3889_revival_hygiene_gate() {
+static void revival_hygiene_gate() {
     std::println("\n--- #3889 AC1: dormant still #f; revival write hits hygiene gate ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(!mut.empty(), "3889 AC1: mutate.cpp readable");
@@ -5601,18 +5607,18 @@ static void ac3889_revival_hygiene_gate() {
           "3889 AC: no docs/design/3889-*");
 }
 
-static void ac3576_4_existing_point_tests_not_reimplemented() {
+static void case4_existing_point_tests_not_reimplemented() {
     std::println("\n--- #3576 AC4: existing per-prim tests cross-cited, not reimplemented ---");
     const auto t = read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
     CHECK(t.find("ac2_default_fail_closed") != std::string::npos, "3576 AC4: #2037 AC2");
-    CHECK(t.find("ac3027_1_default_reject_all_prims") != std::string::npos, "3576 AC4: #3027");
-    CHECK(t.find("ac3115_1_default_reject") != std::string::npos, "3576 AC4: #3115");
-    CHECK(t.find("ac3191_1_default_reject") != std::string::npos, "3576 AC4: #3191");
-    CHECK(t.find("ac2961_2_include_without_allow_rejects") != std::string::npos, "3576 AC4: #2961");
-    CHECK(t.find("ac3509_batch_default_deny") != std::string::npos, "3576 AC4: #3509");
-    CHECK(t.find("ac3213_3_default_deny") != std::string::npos, "3576 AC4: #3213");
-    CHECK(t.find("ac3301_1_batch_level_deny_production") != std::string::npos, "3576 AC4: #3301");
-    CHECK(t.find("ac3344_2_existing_closed_loop_prims") != std::string::npos, "3576 AC4: #3344");
+    CHECK(t.find("case1_default_reject_all_prims") != std::string::npos, "3576 AC4: #3027");
+    CHECK(t.find("default_reject_case1_default_reject") != std::string::npos, "3576 AC4: #3115");
+    CHECK(t.find("case1_default_reject") != std::string::npos, "3576 AC4: #3191");
+    CHECK(t.find("case2_include_without_allow_rejects") != std::string::npos, "3576 AC4: #2961");
+    CHECK(t.find("batch_default_deny") != std::string::npos, "3576 AC4: #3509");
+    CHECK(t.find("case3_default_deny") != std::string::npos, "3576 AC4: #3213");
+    CHECK(t.find("case1_batch_level_deny_production") != std::string::npos, "3576 AC4: #3301");
+    CHECK(t.find("case2_existing_closed_loop_prims") != std::string::npos, "3576 AC4: #3344");
     CHECK(!file_exists_cwd("tests/compiler/test_issue_3576.cpp"),
           "3576 AC4: no test_issue_3576.cpp");
     CHECK(!file_exists_cwd("docs/design/3576-mutate-hygiene-enumerative.md"),
@@ -5624,7 +5630,7 @@ static void ac3576_4_existing_point_tests_not_reimplemented() {
 } // namespace
 
 // ── Issue #3637: MutationBoundary macro-dirty backstop ──
-static void ac3637_production_net() {
+static void production_net() {
     std::println("\n--- 3637 AC1: production net fail-closes on enumeration escape ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -5668,7 +5674,7 @@ static void ac3637_production_net() {
     apply_dev_audit_defaults();
 }
 
-static void ac3637_soft_observe() {
+static void soft_observe() {
     std::println("\n--- 3637 AC2: Soft observe-only + quiet path ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::production_defaults_active;
@@ -5707,7 +5713,7 @@ static void ac3637_soft_observe() {
           "3637 AC2: observe counter bumped");
 }
 
-static void ac3637_allow_pass() {
+static void allow_pass() {
     std::println("\n--- 3637 AC4: recorded allow passes the net (never widens) ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -5747,7 +5753,7 @@ static void ac3637_allow_pass() {
 // shallow parse read the wrap_epoch slot as ref_tenant (wrap == caller
 // masked foreign tenants past the occupancy consult; wrap != caller
 // IsolationDeny'd legitimate same-tenant packed mutates).
-static void ac3640_packed_gate_spine() {
+static void packed_gate_spine() {
     // Quarantine from earlier hygiene sections (isolation links, stamps,
     // grants, SE ring, sandbox authority) — this family needs a clean
     // production slate per AC.
@@ -5875,7 +5881,7 @@ static void ac3640_packed_gate_spine() {
 }
 
 // ── Issue #3650: rollback / set-marker clear requires MacroSelfEvo ──
-static void ac3650_1_rollback_denied_without_mse() {
+static void case1_rollback_denied_without_mse() {
     std::println("\n--- #3650 AC1: rollback-macro-introduced denied without MSE ---");
     using aura::core::capability::g_capability_effect_metrics;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -5908,7 +5914,7 @@ static void ac3650_1_rollback_denied_without_mse() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3650_2_set_marker_clear_denied() {
+static void case2_set_marker_clear_denied() {
     std::println("\n--- #3650 AC2: set-marker MacroIntroduced→User denied without MSE ---");
     using aura::core::capability::reset_capability_effects_for_test;
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -5942,7 +5948,7 @@ static void ac3650_2_set_marker_clear_denied() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3650_3_rollback_with_mse_unstamps() {
+static void case3_rollback_with_mse_unstamps() {
     std::println("\n--- #3650 AC3: rollback with MacroSelfEvo still unstamps ---");
     using aura::core::capability::g_capability_registry;
     using aura::core::capability::MacroSelfEvoPolicy;
@@ -5971,7 +5977,7 @@ static void ac3650_3_rollback_with_mse_unstamps() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3650_4_soft_rollback_unchanged() {
+static void case4_soft_rollback_unchanged() {
     std::println("\n--- #3650 AC4: Soft rollback / clear unchanged (one load, no MSE scan) ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -5995,7 +6001,7 @@ static void ac3650_4_soft_rollback_unchanged() {
 }
 
 // ── Issue #3683: MacroIntroduced deny kind unified (hygiene-protected) ──
-static void ac3683_deny_kind_unified() {
+static void deny_kind_unified() {
     std::println("\n--- #3683: deny kind unified across reject_structural / lockless / batch ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -6033,7 +6039,7 @@ static void ac3683_deny_kind_unified() {
 }
 
 // ── Issue #3684: eval_flat / inner expand refuse half-expanded trees ──
-static void ac3684_inner_expand_refuse() {
+static void inner_expand_refuse() {
     std::println("\n--- #3684: deny consult after clone + eval_flat; 8/9/10 in helper ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -6056,7 +6062,7 @@ static void ac3684_inner_expand_refuse() {
           "3684: eval_flat skips eval on deny");
 }
 
-static void ac3650_5_source_and_no_artifacts() {
+static void set_marker_clear_case5_source_and_no_artifacts() {
     std::println("\n--- #3650 AC5: source-cite + no forbidden artifacts ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto cmp = read_file("src/compiler/evaluator_primitives_compile.cpp");
@@ -6079,7 +6085,7 @@ static void ac3650_5_source_and_no_artifacts() {
 }
 
 // ── Issue #3752: syntax:propagate-marker clear requires MacroSelfEvo ──
-static void ac3752_1_propagate_clear_denied_without_mse() {
+static void case1_propagate_clear_denied_without_mse() {
     std::println(
         "\n--- #3752 AC1: propagate-marker 0 denied without MSE; mutate still protected ---");
     using aura::core::capability::g_capability_effect_metrics;
@@ -6150,7 +6156,7 @@ static void ac3752_1_propagate_clear_denied_without_mse() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3752_2_propagate_clear_with_mse() {
+static void case2_propagate_clear_with_mse() {
     std::println("\n--- #3752 AC2: propagate-marker 0 with MacroSelfEvo unstamps ---");
     using aura::core::capability::g_capability_registry;
     using aura::core::capability::MacroSelfEvoPolicy;
@@ -6179,7 +6185,7 @@ static void ac3752_2_propagate_clear_with_mse() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3752_3_set_marker_gate_unchanged() {
+static void case3_set_marker_gate_unchanged() {
     std::println("\n--- #3752 AC3: syntax:set-marker clear gate unchanged (#3650) ---");
     const auto cmp = read_file("src/compiler/evaluator_primitives_compile.cpp");
     const auto set_pos = cmp.find("add_hidden(\"mw:set-marker\"");
@@ -6192,7 +6198,7 @@ static void ac3752_3_set_marker_gate_unchanged() {
           "3752 AC3: set-marker still gates only the clear direction");
 }
 
-static void ac3752_4_soft_propagate_unchanged() {
+static void case4_soft_propagate_unchanged() {
     std::println("\n--- #3752 AC4: Soft propagate-marker 0 unstamps without MSE ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -6213,7 +6219,7 @@ static void ac3752_4_soft_propagate_unchanged() {
     CHECK(!ws.is_macro_introduced(id), "3752 AC4: marker cleared under Soft");
 }
 
-static void ac3752_5_source_and_no_artifacts() {
+static void propagate_clear_with_case5_source_and_no_artifacts() {
     std::println("\n--- #3752 AC5: source-cite + no forbidden artifacts ---");
     const auto cmp = read_file("src/compiler/evaluator_primitives_compile.cpp");
     const auto prop = cmp.find("add_hidden(\"mw:propagate-marker\"");
@@ -6240,7 +6246,7 @@ static void ac3752_5_source_and_no_artifacts() {
 // structural default-deny without MacroSelfEvo. Same MSE gate as
 // rollback-macro-introduced (#3650); blame = first demoted node.
 
-static void ac3858_1_restore_demote_denied_without_mse() {
+static void case1_restore_demote_denied_without_mse() {
     std::println("\n--- #3858 AC1: restore demoting MacroIntroduced denied without MSE ---");
     using aura::core::capability::g_capability_effect_metrics;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -6277,7 +6283,7 @@ static void ac3858_1_restore_demote_denied_without_mse() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3858_2_restore_with_mse_demotes() {
+static void case2_restore_with_mse_demotes() {
     std::println(
         "\n--- #3858 AC2: restore with MacroSelfEvo demotes; denied handle not consumed ---");
     using aura::core::capability::g_capability_registry;
@@ -6308,7 +6314,7 @@ static void ac3858_2_restore_with_mse_demotes() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3858_3_soft_restore_unchanged() {
+static void case3_soft_restore_unchanged() {
     std::println("\n--- #3858 AC3: Soft / Off restore unchanged, MSE never consulted ---");
     using aura::core::capability::g_capability_effect_metrics;
     using aura::core::capability::reset_capability_effects_for_test;
@@ -6335,7 +6341,7 @@ static void ac3858_3_soft_restore_unchanged() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3858_4_no_demote_restore_allowed() {
+static void case4_no_demote_restore_allowed() {
     std::println(
         "\n--- #3858 AC4: non-demoting restore (MI checkpointed) allowed under Restricted ---");
     using aura::core::capability::reset_capability_effects_for_test;
@@ -6364,7 +6370,7 @@ static void ac3858_4_no_demote_restore_allowed() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3858_5_source_and_no_artifacts() {
+static void case5_source_and_no_artifacts() {
     std::println("\n--- #3858 AC5: source-cite + no invent ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -6390,7 +6396,7 @@ static void ac3858_5_source_and_no_artifacts() {
 }
 
 // ── Issue #3979: reexpand_call inner-deny truncates MI orphans under Guard ──
-static void ac3979_1_source_truncate_under_guard() {
+static void case1_source_truncate_under_guard() {
     std::println("\n--- #3979 AC1: reexpand_call inner-deny truncates clone_ckpt ---");
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(eef.find("Issue #3979") != std::string::npos, "3979 AC1: eval_flat cites #3979");
@@ -6415,7 +6421,7 @@ static void ac3979_1_source_truncate_under_guard() {
           "3979 AC1: no docs/design/3979-* per #1655");
 }
 
-static void ac3979_2_reexpand_truncate_not_depth0_gated() {
+static void case2_reexpand_truncate_not_depth0_gated() {
     std::println("\n--- #3979 AC2: reexpand truncate is not #3890 depth==0 gated ---");
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto fn = eef.find("Evaluator::post_mutation_macro_reexpand(");
@@ -6484,7 +6490,7 @@ static aura::ast::NodeId parented_lit(aura::ast::FlatAST* ws) {
     return aura::ast::NULL_NODE;
 }
 
-static void ac4076_production_abort_restores_marker() {
+static void production_abort_restores_marker() {
     std::println("\n--- #4076 AC1: production abort restores marker with macro_dirty ---");
     using aura::compiler::castop_density::g_density_gate_reject_pending;
     using aura::compiler::castop_density::reset_density_gate_reject_pending_for_test;
@@ -6557,7 +6563,7 @@ static void ac4076_production_abort_restores_marker() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac4076_success_unstamp_stays_user() {
+static void success_unstamp_stays_user() {
     std::println("\n--- #4076 AC3: successful MSE unstamp stays User ---");
     using aura::compiler::castop_density::reset_density_gate_reject_pending_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -6612,7 +6618,7 @@ static void ac4076_success_unstamp_stays_user() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac4076_soft_failure_does_not_restore() {
+static void soft_failure_does_not_restore() {
     std::println("\n--- #4076 AC4: Soft guard failure does not restore marker ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::production_hard_face_active;
@@ -6653,7 +6659,7 @@ static void ac4076_soft_failure_does_not_restore() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac4076_source_cite() {
+static void success_unstamp_stays_source_cite() {
     std::println("\n--- #4076: source-cite abort restores marker, Soft does not copy ---");
     const auto ast = read_file("src/core/ast.ixx");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -6694,7 +6700,7 @@ static void ac4076_source_cite() {
           "4076: no docs/design/4076-* per #1655");
 }
 
-static void ac3979_3_soft_off_half_write() {
+static void case3_soft_off_half_write() {
     std::println("\n--- #3979 AC3: Soft/Off half-write unchanged (one sandbox load) ---");
     const auto eef = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto exp_pos = eef.find("expand_inner_macros(&flat, &pool, expanded, 0, 10,");
@@ -6714,7 +6720,7 @@ static void ac3979_3_soft_off_half_write() {
 // query:pattern on Defines untouched by the write must return the durable
 // schema-2 QueryResult (reserved == kQueryResultMatchSchema2Prod), never
 // restamp-lag; nested_authority_gap() must be false after the body returns.
-static void ac4087_1_agent_body_write_query_schema2() {
+static void case1_agent_body_write_query_schema2() {
     std::println("\n--- #4087 AC1: agent-body write → immediate query schema-2, gap clear ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -6755,13 +6761,15 @@ static void ac4087_1_agent_body_write_query_schema2() {
     // held-mirror publish is the #2515 serve face — not needed for the gap
     // lifecycle under test). A real Fiber object backs g_current_fiber_void
     // so active_mutation_stack_static() resolves the fiber's own stack.
-    aura::serve::Fiber fiber4087([] {}, 64 * 1024);
-    Evaluator::set_current_fiber(&fiber4087);
-    Evaluator::MutationCheckpoint soft4087{};
-    soft4087.version = cs.evaluator().defuse_version_for_test();
-    soft4087.evaluator_id = &cs.evaluator();
-    soft4087.orch_soft_frame = true;
-    Evaluator::active_mutation_stack_static().push_back(soft4087);
+    aura::serve::Fiber hygiene_loop_fiber([] {}, 64 * 1024);
+    Evaluator::set_current_fiber(&hygiene_loop_fiber);
+    Evaluator::MutationCheckpoint set_current_fiber_evaluator_mutationcheckpoint_soft{};
+    set_current_fiber_evaluator_mutationcheckpoint_soft.version =
+        cs.evaluator().defuse_version_for_test();
+    set_current_fiber_evaluator_mutationcheckpoint_soft.evaluator_id = &cs.evaluator();
+    set_current_fiber_evaluator_mutationcheckpoint_soft.orch_soft_frame = true;
+    Evaluator::active_mutation_stack_static().push_back(
+        set_current_fiber_evaluator_mutationcheckpoint_soft);
     // First real write in the agent body: pre-#4089 this Guard saw
     // prev = size()+1 != 1 → nested → its exit stamped the gap and the query
     // below printed restamp-lag. With the #4089 soft-only-below flip the
@@ -6801,9 +6809,10 @@ static void ac4087_1_agent_body_write_query_schema2() {
     CHECK(!ws->nested_authority_gap(), "4087 AC1: no gap face after the in-body write");
     CHECK(cs.evaluator().allow_query_stable_ref_export(untouched),
           "4087 AC1: untouched Define exports (no restamp-lag gate)");
-    const auto qr4087 = make_pre_nested_schema2_qr(*ws, untouched);
+    const auto nested_schema_query_result = make_pre_nested_schema2_qr(*ws, untouched);
     CHECK(aura::compiler::query_result_decode::query_result_is_fresh_with_refs(
-              qr4087, *ws, /*tenant=*/0, /*fiber=*/0) == aura::core::QueryResultFreshness::Fresh,
+              nested_schema_query_result, *ws, /*tenant=*/0, /*fiber=*/0) ==
+              aura::core::QueryResultFreshness::Fresh,
           "4087 AC1: untouched Define schema-2 QR fresh (no restamp-lag face)");
     // Body returns: orch_soft_boundary_exit pops the soft frame; the fiber
     // face clears. No nested stamp may survive the body.
@@ -6820,7 +6829,7 @@ static void ac4087_1_agent_body_write_query_schema2() {
 // old-int) and (query:ref-counts old-int) are stale-ref, never the new
 // occupant's reaches or parent count. query:macro-provenance-chain is
 // currently sunk (#3175); the sink + body-gate pin composes with it.
-static void ac4106_read_trio() {
+static void read_trio() {
     std::println("\n=== Issue #4106: read trio refuses bare int under production ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -6833,50 +6842,53 @@ static void ac4106_read_trio() {
     apply_production_audit_defaults();
     CompilerService cs;
     CHECK(setup_dense_ws(cs), "4106: dense workspace");
-    auto* ws4106 = cs.evaluator().workspace_flat();
-    CHECK(ws4106 != nullptr, "4106: workspace");
-    aura::ast::NodeId live4106 = aura::ast::NULL_NODE;
-    for (aura::ast::NodeId id = 1; ws4106 && id < ws4106->size(); ++id) {
-        if (ws4106->is_live_node(id) && !ws4106->is_free_slot(id) &&
-            ws4106->get(id).tag == aura::ast::NodeTag::Define) {
-            live4106 = id;
+    auto* hygiene_workspace = cs.evaluator().workspace_flat();
+    CHECK(hygiene_workspace != nullptr, "4106: workspace");
+    aura::ast::NodeId hygiene_live_node = aura::ast::NULL_NODE;
+    for (aura::ast::NodeId id = 1; hygiene_workspace && id < hygiene_workspace->size(); ++id) {
+        if (hygiene_workspace->is_live_node(id) && !hygiene_workspace->is_free_slot(id) &&
+            hygiene_workspace->get(id).tag == aura::ast::NodeTag::Define) {
+            hygiene_live_node = id;
             break;
         }
     }
-    if (live4106 == aura::ast::NULL_NODE && ws4106) {
-        for (aura::ast::NodeId id = 1; id < ws4106->size(); ++id) {
-            if (ws4106->is_live_node(id) && !ws4106->is_free_slot(id)) {
-                live4106 = id;
+    if (hygiene_live_node == aura::ast::NULL_NODE && hygiene_workspace) {
+        for (aura::ast::NodeId id = 1; id < hygiene_workspace->size(); ++id) {
+            if (hygiene_workspace->is_live_node(id) && !hygiene_workspace->is_free_slot(id)) {
+                hygiene_live_node = id;
                 break;
             }
         }
     }
-    CHECK(live4106 != aura::ast::NULL_NODE, "4106: live node");
+    CHECK(hygiene_live_node != aura::ast::NULL_NODE, "4106: live node");
     // reaches: the #3395 stale-ref face, never the current slot's reaches.
-    auto re4106 = cs.eval(std::format("(query :reaches {})", live4106));
-    CHECK(re4106.has_value() && merr_kind_a(cs, *re4106) == "stale-ref",
+    auto reaches_query = cs.eval(std::format("(query :reaches {})", hygiene_live_node));
+    CHECK(reaches_query.has_value() && merr_kind_a(cs, *reaches_query) == "stale-ref",
           "4106: reaches bare int → stale-ref");
     // ref-counts (stats facade): stale-ref, never the slot's parent count.
-    auto rc4106 = cs.eval(std::format("(engine:metrics \"query:ref-counts\" {})", live4106));
-    CHECK(rc4106.has_value() && merr_kind_a(cs, *rc4106) == "stale-ref",
+    auto ref_counts_query =
+        cs.eval(std::format("(engine:metrics \"query:ref-counts\" {})", hygiene_live_node));
+    CHECK(ref_counts_query.has_value() && merr_kind_a(cs, *ref_counts_query) == "stale-ref",
           "4106: ref-counts bare int → stale-ref");
     // macro-provenance-chain: sunk (#3175) — no chain from any occupant.
-    auto mp4106 = cs.eval(std::format("(query:macro-provenance-chain {})", live4106));
-    CHECK(!mp4106 || is_error(*mp4106),
+    auto macro_provenance_chain =
+        cs.eval(std::format("(query:macro-provenance-chain {})", hygiene_live_node));
+    CHECK(!macro_provenance_chain || is_error(*macro_provenance_chain),
           "4106: macro-provenance-chain stays sunk (#3175), no chain");
     // Recycle realism: after a mutate advances the workspace the same int
     // still refuses — the bare-int reject is face-complete (occupancy, not
     // identity).
     CHECK(cs.eval("(mutate :rename-symbol \"f\" \"ff4106\")").has_value(), "4106: mutate ran");
-    auto re2 = cs.eval(std::format("(query :reaches {})", live4106));
+    auto re2 = cs.eval(std::format("(query :reaches {})", hygiene_live_node));
     CHECK(re2.has_value() && merr_kind_a(cs, *re2) == "stale-ref",
           "4106: reaches still stale-ref after recycle");
     // Soft keeps the historical bare-int walk (no error).
     apply_dev_audit_defaults();
-    auto resoft = cs.eval(std::format("(query :reaches {})", live4106));
+    auto resoft = cs.eval(std::format("(query :reaches {})", hygiene_live_node));
     CHECK(resoft.has_value() && merr_kind_a(cs, *resoft) != "stale-ref",
           "4106: Soft reaches still walks (no production reject)");
-    auto rcsoft = cs.eval(std::format("(engine:metrics \"query:ref-counts\" {})", live4106));
+    auto rcsoft =
+        cs.eval(std::format("(engine:metrics \"query:ref-counts\" {})", hygiene_live_node));
     CHECK(rcsoft.has_value() && merr_kind_a(cs, *rcsoft).empty(),
           "4106: Soft ref-counts still counts (not an error)");
     // Source-cite: each touched body carries the gate + issue cite.
@@ -6922,7 +6934,7 @@ static void ac4106_read_trio() {
 
 // ── Issue #4127: lockless atomic-batch allow arms drop MacroIntroduced and
 // skip the #3637 latch (public path does both) ──
-static void ac4127_1_replace_subtree_commit_marker() {
+static void case1_replace_subtree_commit_marker() {
     std::println("\n--- #4127 AC1+AC2: Restricted+MSE allowed batch commits, "
                  "marker survives, net quiet ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -7038,7 +7050,7 @@ static void ac4127_1_replace_subtree_commit_marker() {
     apply_dev_audit_defaults();
 }
 
-static void ac4127_2_allow_denied_without_mse() {
+static void case2_allow_denied_without_mse() {
     std::println(
         "\n--- #4127 AC3a: Restricted without MacroSelfEvo — lockless allow arm denies ---");
     using aura::core::capability::g_capability_effect_metrics;
@@ -7098,7 +7110,7 @@ static void ac4127_2_allow_denied_without_mse() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4127_3_default_deny_unchanged() {
+static void case3_default_deny_unchanged() {
     std::println("\n--- #4127 AC3b: no allow at all — lockless MI default-deny unchanged ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -7137,7 +7149,7 @@ static void ac4127_3_default_deny_unchanged() {
           "4127 AC3b: hygiene violation counter bumped");
 }
 
-static void ac4127_4_soft_paths_unchanged() {
+static void case4_soft_paths_unchanged() {
     std::println(
         "\n--- #4127 AC4: Soft — non-MI batch unchanged; MI allow propagates without MSE ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -7206,7 +7218,7 @@ static void ac4127_4_soft_paths_unchanged() {
 }
 
 // ── Issue #4248: remaining lockless allow arms latch + propagate ──
-static void ac4248_source_cite_remaining_arms() {
+static void source_cite_remaining_arms() {
     std::println("\n--- #4248 AC1: remaining lockless arms latch + propagate (#4127 siblings) ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("Issue #4248") != std::string::npos, "4248 AC1: lockless cite");
@@ -7227,7 +7239,7 @@ static void ac4248_source_cite_remaining_arms() {
     CHECK(read_file("docs/design/4248-lockless-latch.md").empty(), "4248: no docs/design");
 }
 
-static void ac4127_5_source_cite_no_artifacts() {
+static void default_deny_unchanged_case5_source_cite_no_artifacts() {
     std::println("\n--- #4127 AC5: source-cite, public parity, net untouched, no artifacts ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
@@ -7286,7 +7298,7 @@ static void ac4127_5_source_cite_no_artifacts() {
 
 // ── Issue #4149: MSE allow-arm deny stamps capability-deny (7) on the
 //    unified hygiene last-limit surface (public + lockless twins) ──
-static void ac4149_1_public_allow_arm_capability_deny() {
+static void case1_public_allow_arm_capability_deny() {
     std::println("\n--- #4149 AC1: public mutate:* allow-arm deny stamps capability-deny (7) ---");
     using aura::core::capability::reset_capability_effects_for_test;
     using aura::core::security_event::reset_security_event_ring_for_test;
@@ -7339,7 +7351,7 @@ static void ac4149_1_public_allow_arm_capability_deny() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac4149_2_lockless_batch_subops_capability_deny() {
+static void case2_lockless_batch_subops_capability_deny() {
     std::println("\n--- #4149 AC2: lockless atomic-batch sub-op deny stamps 7 (not 4) ---");
     using aura::core::capability::reset_capability_effects_for_test;
     using aura::core::security_event::reset_security_event_ring_for_test;
@@ -7396,7 +7408,7 @@ static void ac4149_2_lockless_batch_subops_capability_deny() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac4149_3_soft_off_allow_one_load() {
+static void case3_soft_off_allow_one_load() {
     std::println("\n--- #4149 AC3: Soft/Off allow path stays one-load (no stamp) ---");
     using aura::core::capability::reset_capability_effects_for_test;
     reset_capability_effects_for_test();
@@ -7420,7 +7432,7 @@ static void ac4149_3_soft_off_allow_one_load() {
           "4149 AC3: allow path stamps nothing (zero-cost contract)");
 }
 
-static void ac4149_4_naked_default_deny_stays_4() {
+static void case4_naked_default_deny_stays_4() {
     std::println(
         "\n--- #4149 AC4: naked default-deny still stamps hygiene-macro-introduced (4) ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -7442,7 +7454,7 @@ static void ac4149_4_naked_default_deny_stays_4() {
           "4149 AC4: contrast reason 4 preserved");
 }
 
-static void ac4149_5_source_cite_no_artifacts() {
+static void case5_source_cite_no_artifacts() {
     std::println("\n--- #4149 AC5: source-cite + ceiling guard + linter wiring ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -7527,11 +7539,11 @@ static void ac4149_5_source_cite_no_artifacts() {
 // ── Issue #4150: Agent string/query face prefers the fiber's
 //    last_limit_reason; process atomic stays the dashboard aggregate /
 //    slot-0 fallback ──
-static void ac4150_1_fiber_preferring_string_and_query() {
+static void case1_fiber_preferring_string_and_query() {
     std::println("\n--- #4150 AC1: fiber-preferring string + query face ---");
     CompilerService cs;
-    constexpr std::uint32_t kPeerA4150 = 0x41500001u;
-    constexpr std::uint32_t kPeerB4150 = 0x41500002u;
+    constexpr std::uint32_t kPeerA = 0x41500001u;
+    constexpr std::uint32_t kPeerB = 0x41500002u;
     // String-face ladder — sampled WITHOUT interleaved evals: a cs.eval can
     // run successful top-level expansions whose #4034 success-path clear
     // wipes the calling fiber's deny-code slot, so an eval between stamp
@@ -7541,7 +7553,7 @@ static void ac4150_1_fiber_preferring_string_and_query() {
     // Agent face through the process aggregate (#4149 mutate-deny
     // boundary — process-only sentinel visible to the string/query).
     aura::compiler::macro_exp::note_hygiene_last_limit_reason_for_fiber(
-        kPeerA4150, aura::compiler::macro_exp::kHygieneLimitReasonSameFlatReject);
+        kPeerA, aura::compiler::macro_exp::kHygieneLimitReasonSameFlatReject);
     CHECK(std::string(aura::compiler::macro_exp::hygiene_last_limit_reason_string()) ==
               "same-flat-clone-reject",
           "4150 AC1: slot-0 fallback reports the process aggregate");
@@ -7557,7 +7569,7 @@ static void ac4150_1_fiber_preferring_string_and_query() {
     // (the mis-attribution the issue removes: A's ceiling no longer
     // disappears when B denies afterwards).
     aura::compiler::macro_exp::note_hygiene_last_limit_reason_for_fiber(
-        kPeerB4150, aura::compiler::macro_exp::kHygieneLimitReasonStealAbort);
+        kPeerB, aura::compiler::macro_exp::kHygieneLimitReasonStealAbort);
     CHECK(aura::compiler::macro_exp::g_macro_hygiene_last_limit_reason.load(
               std::memory_order_relaxed) ==
               aura::compiler::macro_exp::kHygieneLimitReasonStealAbort,
@@ -7572,7 +7584,7 @@ static void ac4150_1_fiber_preferring_string_and_query() {
     // process fallback agree), keeping the value deterministic.
     aura_test_reset_macro_hygiene_last_limit_reason_full();
     aura::compiler::macro_exp::note_hygiene_last_limit_reason_for_fiber(
-        kPeerA4150, aura::compiler::macro_exp::kHygieneLimitReasonSameFlatReject);
+        kPeerA, aura::compiler::macro_exp::kHygieneLimitReasonSameFlatReject);
     auto q8 = cs.eval(
         "(hash-ref (engine:metrics \"query:macro-hygiene-stats\") \"last-hygiene-limit-reason\")");
     // In light-link test executables the weak jit-bridge stub (returns 0)
@@ -7601,17 +7613,17 @@ static void ac4150_1_fiber_preferring_string_and_query() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
 }
 
-static void ac4150_2_expand_deny_authority_and_boundary() {
+static void case2_expand_deny_authority_and_boundary() {
     std::println("\n--- #4150 AC2: expand-deny stays fiber-authoritative; #4149 fallback ---");
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
     aura_test_reset_macro_hygiene_last_limit_reason_full();
-    constexpr std::uint32_t kPeerA4150 = 0x41500001u;
+    constexpr std::uint32_t kPeerA = 0x41500001u;
     // Peer capability-deny (7) must not refuse THIS fiber's evals
     // (#4034/#4078 fiber authority unchanged), while the Agent string
     // face still surfaces the process sentinel via the slot-0 fallback
     // (#4149 Agent boundary preserved).
     aura::compiler::macro_exp::note_hygiene_last_limit_reason_for_fiber(
-        kPeerA4150, aura::compiler::macro_exp::kHygieneLimitReasonCapabilityDeny);
+        kPeerA, aura::compiler::macro_exp::kHygieneLimitReasonCapabilityDeny);
     CHECK(aura_hygiene_expand_deny_blocks_eval() == 0,
           "4150 AC2: peer fiber's 7 does not refuse this fiber");
     CHECK(std::string(aura::compiler::macro_exp::hygiene_last_limit_reason_string()) ==
@@ -7628,7 +7640,7 @@ static void ac4150_2_expand_deny_authority_and_boundary() {
     aura_test_reset_macro_hygiene_last_limit_reason_full();
 }
 
-static void ac4150_3_source_cite_no_artifacts() {
+static void case3_source_cite_no_artifacts() {
     std::println("\n--- #4150 AC3: source-cite + wiring + no artifacts ---");
     const auto mcx = read_file("src/compiler/macro_expansion.cpp");
     CHECK(mcx.find("Issue #4150") != std::string::npos, "4150 AC3: macro_expansion cites #4150");
@@ -7712,7 +7724,7 @@ static bool ring_hygiene_epoch(std::uint64_t epoch_before) {
     return false;
 }
 
-static void ac4406_displaced_child_default_reject() {
+static void displaced_child_default_reject() {
     std::println("\n=== Issue #4406: displaced MacroIntroduced child default-reject ===");
     using aura::core::capability::reset_capability_effects_for_test;
     using aura::core::security_event::reset_security_event_ring_for_test;
@@ -7845,7 +7857,7 @@ static void ac4406_displaced_child_default_reject() {
 
 // Issue #4434: replace-subtree / remove-node / replace-pattern (public and
 // lockless) must refuse to unlink a MacroIntroduced child of a User node.
-static void ac4434_unlink_macro_child_default_reject() {
+static void unlink_macro_child_default_reject() {
     std::println("\n=== Issue #4434: unlink of a macro-introduced child ===");
     using aura::core::capability::reset_capability_effects_for_test;
     using aura::core::security_event::reset_security_event_ring_for_test;
@@ -8027,7 +8039,7 @@ static void ac4434_unlink_macro_child_default_reject() {
 // Issue #4435: workspace:rollback-latest reparses subtree text. On the
 // production face the displaced MacroIntroduced marker must come back
 // with the node. Soft/Off keeps the text reparse.
-static void ac4435_rollback_restores_macro_marker() {
+static void rollback_restores_macro_marker() {
     using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     using aura::core::capability::reset_capability_effects_for_test;
     auto set_prod = [](bool on) {
@@ -8236,7 +8248,7 @@ static std::size_t live_nodes_a(aura::ast::FlatAST* ws) {
 
 // The rejected template "1)" parses the literal 1 and then hard-fails on
 // the extra ")" - the literal row stays appended to the SoA columns.
-static void ac4652_1_rejected_parse_frees_orphans() {
+static void case1_rejected_parse_frees_orphans() {
     std::println("\n--- #4652 AC1: a rejected query-and-replace frees the parse orphans ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -8287,7 +8299,7 @@ static void ac4652_1_rejected_parse_frees_orphans() {
     apply_dev_audit_defaults();
 }
 
-static void ac4652_2_production_boundary_aborts() {
+static void case2_production_boundary_aborts() {
     std::println("\n--- #4652 AC2: production - a rejected query-and-replace aborts the "
                  "boundary ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -8336,7 +8348,7 @@ static void ac4652_2_production_boundary_aborts() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac4652_3_bad_template_fails_boundary() {
+static void case3_bad_template_fails_boundary() {
     std::println("\n--- #4652 AC3: a bad template / predicate fails the boundary ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -8403,7 +8415,7 @@ static std::string gate_script() {
     return {};
 }
 
-static void ac4665_1_registration_gate_catches_ungated_prim() {
+static void case1_registration_gate_catches_ungated_prim() {
     std::println("\n--- #4665 AC1: a throwaway ungated prim is caught and named ---");
     const auto script = gate_script();
     CHECK(!script.empty(), "4665 AC1: gate script found");
@@ -8501,7 +8513,7 @@ void probe_register() {
     CHECK(st_rc == 0, "4665 AC1: gate self-test clean");
 }
 
-static void ac4665_2_exempt_inventory_records_reason() {
+static void case2_exempt_inventory_records_reason() {
     std::println("\n--- #4665 AC2: exempt metadata prims pass via the inventory, reason kept ---");
     CompilerService cs;
     const auto& prims = cs.evaluator().primitives();
@@ -8550,7 +8562,7 @@ static void ac4665_2_exempt_inventory_records_reason() {
     }
 }
 
-static void ac4665_3_closed_point_fixes_stay_green() {
+static void case3_closed_point_fixes_stay_green() {
     std::println("\n--- #4665 AC3: the closed point fixes stay green ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     aura_test_reset_macro_hygiene_last_limit_reason_for_test();
@@ -8597,7 +8609,7 @@ static void ac4665_3_closed_point_fixes_stay_green() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4665_4_inventory_is_one_file() {
+static void case4_inventory_is_one_file() {
     std::println("\n--- #4665 AC4: the inventory is reviewable in ONE file ---");
     std::string src_dir;
     for (const auto& p : {std::string("src"), std::string("../src"), std::string("../../src")}) {
@@ -8642,280 +8654,280 @@ int main() {
     ac1_source();
     ac2_default_fail_closed();
     std::println("\n=== Issue #3215: Agent-stable hygiene-macro-introduced reason ===");
-    ac3215_macro_introduced_reason_string();
+    macro_introduced_reason_string();
     std::println("\n=== Issue #3341: per-fiber last_limit_reason + steal-abort-mid-expand ===");
-    ac3341_per_fiber_reason_and_steal_abort_string();
+    per_fiber_reason_and_steal_abort_string();
     std::println("\n=== Issue #3239: residual EDA/SV mutate surface retired ===");
-    ac3239_1_sv_prims_gone();
-    ac3239_2_no_kSva_no_sv_mutate_no_closedloop();
-    ac3239_3_hygiene_linters_rewritten();
-    ac3239_6_linter_no_docs();
+    case1_sv_prims_gone();
+    case2_no_kSva_no_sv_mutate_no_closedloop();
+    case3_hygiene_linters_rewritten();
+    case6_linter_no_docs();
     ac3_allowed_propagate();
     ac4_closed_loop();
     ac5_query_schema();
     ac6_contract_docs();
     std::println("\n=== Issue #2762: post-mutate macro re-expand ===");
-    ac2762_1_cascade_wires_reexpand();
-    ac2762_2_closed_loop_expand_mutate_reexpand();
-    ac2762_3_quiet_non_macro_path();
-    ac2762_5_observability();
-    ac2762_6_source_and_linter();
+    case1_cascade_wires_reexpand();
+    case2_closed_loop_expand_mutate_reexpand();
+    case3_quiet_non_macro_path();
+    case5_observability();
+    observability_case6_source_and_linter();
     std::println("\n=== Issue #2858: auto-restamp on allowed MacroIntroduced mutate ===");
-    ac2858_1_source();
-    ac2858_2_cascade_descendants();
-    ac2858_3_default_rejects();
-    ac2858_4_opt_out();
-    ac2858_5_kMacroExpansion_dirty();
-    ac2858_6_multi_round();
-    ac2858_7_getters_and_schema();
+    case1_source();
+    case2_cascade_descendants();
+    case3_default_rejects();
+    case4_opt_out();
+    case5_kMacroExpansion_dirty();
+    case6_multi_round();
+    case7_getters_and_schema();
     std::println("\n=== Issue #2863: mutate:replace-subtree full safety contract (source-cite "
                  "gate-only) ===");
-    ac2863_1_source_atomics();
-    ac2863_2_source_primitive();
-    ac2863_3_no_docs();
+    mutate_replace_subtree_case1_source_atomics();
+    mutate_replace_subtree_case2_source_primitive();
+    mutate_replace_subtree_case3_no_docs();
     std::println(
         "\n=== Issue #2864: mutate:remove-node full safety contract (source-cite gate-only) ===");
-    ac2864_1_source_atomics();
-    ac2864_2_source_primitive();
-    ac2864_3_no_docs();
+    case1_source_atomics();
+    case2_source_primitive();
+    case3_no_docs();
     std::println("\n=== Issue #2961: rename-symbol / replace-pattern Guard hygiene restamp ===");
-    ac2961_1_source_guard_hygiene_restamp();
-    ac2961_2_include_without_allow_rejects();
-    ac2961_3_rename_user_symbol_restamps();
-    ac2961_4_query_schema();
-    ac2961_5_no_docs_linter();
+    case1_source_guard_hygiene_restamp();
+    case2_include_without_allow_rejects();
+    case3_rename_user_symbol_restamps();
+    case4_query_schema();
+    case5_no_docs_linter();
     std::println("\n=== Issue #3000: query:*-stable restamp-lag export face ===");
-    ac3000_1_production_reject_or_post_mutate();
-    ac3000_2_soft_observe_unlimited_green();
-    ac3000_4_schema_and_source();
-    ac3000_5_linter_and_suites();
+    case1_production_reject_or_post_mutate();
+    case2_soft_observe_unlimited_green();
+    case4_schema_and_source();
+    production_reject_or_case5_linter_and_suites();
     std::println("\n=== Issue #3121: query:*-stable structured restamp-lag ===");
-    ac3121_1_production_structured_lag();
-    ac3121_2_soft_shape_unchanged();
-    ac3121_3_under_budget_green();
-    ac3121_4_source_and_linter();
+    case1_production_structured_lag();
+    under_budget_green_case2_soft_shape_unchanged();
+    under_budget_green_case3_under_budget_green();
+    under_budget_green_case4_source_and_linter();
     std::println("\n=== Issue #3027: residual structural MacroIntroduced gates ===");
-    ac3027_1_default_reject_all_prims();
-    ac3027_2_allow_macro_permits();
-    ac3027_3_extract_no_stamp_without_allow();
-    ac3027_4_soft_non_macro_unchanged();
-    ac3027_5_source_and_linter();
+    case1_default_reject_all_prims();
+    allow_macro_permits_case2_allow_macro_permits();
+    case3_extract_no_stamp_without_allow();
+    allow_macro_permits_case4_soft_non_macro_unchanged();
+    allow_macro_permits_case5_source_and_linter();
     std::println("\n=== Issue #3037: restamp over-budget reject StableNodeRef export ===");
-    ac3037_1_production_torn_after_lazy_align();
-    ac3037_2_soft_observe_only();
-    ac3037_3_under_budget_zero_regression();
-    ac3037_4_schema();
-    ac3037_5_linter_and_suites();
+    case1_production_torn_after_lazy_align();
+    under_budget_zero_case2_soft_observe_only();
+    case3_under_budget_zero_regression();
+    case4_schema();
+    case5_linter_and_suites();
     std::println("\n=== Issue #3076: Soft-observe is not a Hard production guarantee ===");
-    ac3076_1_production_soft_observe_stays_zero();
-    ac3076_2_soft_observe_only();
-    ac3076_4_schema_and_linter();
+    case1_production_soft_observe_stays_zero();
+    production_soft_observe_case2_soft_observe_only();
+    case4_schema_and_linter();
     std::println("\n=== Issue #3095: post-restore macro hygiene invariant enforcement ===");
-    ac3095_1_post_restore_invariant_keys();
+    case1_post_restore_invariant_keys();
     std::println("\n=== Issue #3115: scalar replace-type/value MacroIntroduced gate ===");
-    ac3115_1_default_reject();
-    ac3115_2_allow_macro_permits();
-    ac3115_3_atomic_batch_respects();
-    ac3115_4_soft_non_macro();
-    ac3115_5_source_and_linter();
+    default_reject_case1_default_reject();
+    case2_allow_macro_permits();
+    case3_atomic_batch_respects();
+    case4_soft_non_macro();
+    default_reject_case5_source_and_linter();
     std::println(
         "\n=== Issue #3191: post-#3131 default-deny residual lockless tweak-literal + sv-* ===");
-    ac3191_1_default_reject();
-    ac3191_2_sv_default_reject();
-    ac3191_3_global_allow_unlocks();
-    ac3191_4_soft_non_macro_zero_cost();
-    ac3191_5_existing_surfaces_preserved();
-    ac3191_6_source_and_linter();
+    case1_default_reject();
+    case2_sv_default_reject();
+    case3_global_allow_unlocks();
+    case4_soft_non_macro_zero_cost();
+    case5_existing_surfaces_preserved();
+    default_reject_case6_source_and_linter();
     std::println("\n=== Issue #3344: continuous mutate hygiene gate ===");
-    ac3344_1_discovers_mutate_entries();
-    ac3344_2_existing_closed_loop_prims();
-    ac3344_3_missing_gate_fails();
-    ac3344_4_soft_non_macro_unchanged();
-    ac3344_5_source_and_linter();
+    case1_discovers_mutate_entries();
+    case2_existing_closed_loop_prims();
+    case3_missing_gate_fails();
+    case4_soft_non_macro_unchanged();
+    missing_gate_fails_case5_source_and_linter();
     std::println("\n=== Issue #3509: query-and-replace-batch MacroIntroduced default-deny ===");
-    ac3509_batch_default_deny();
+    batch_default_deny();
     std::println("\n=== Issue #3213: lockless atomic-batch dual-track :allow-macro? ===");
-    ac3213_1_source_all_gates_parse();
-    ac3213_2_per_op_opt_in_no_global();
-    ac3213_3_default_deny();
-    ac3213_4_surgical_sibling_denied();
-    ac3213_5_soft_non_macro_zero_extra();
-    ac3213_6_linter_no_docs();
+    case1_source_all_gates_parse();
+    case2_per_op_opt_in_no_global();
+    case3_default_deny();
+    case4_surgical_sibling_denied();
+    case5_soft_non_macro_zero_extra();
+    default_deny_case6_linter_no_docs();
     std::println("\n=== Issue #3301: batch-level MacroIntroduced fail-closed audit ===");
-    ac3301_1_batch_level_deny_production();
-    ac3301_2_batch_form_allow_macro();
-    ac3301_3_per_op_allow_still_respected();
-    ac3301_4_soft_off_contract();
-    ac3301_5_lockless_rebind_gate();
-    ac3301_6_source_and_linter();
+    case1_batch_level_deny_production();
+    case2_batch_form_allow_macro();
+    case3_per_op_allow_still_respected();
+    case4_soft_off_contract();
+    case5_lockless_rebind_gate();
+    case6_source_and_linter();
     std::println(
         "\n=== Issue #3192: force all structural mutate through mutate_dispatch_try_acquire ===");
-    ac3192_1_set_body_uses_ssol_acquire();
-    ac3192_2_all_structural_primitives_acquire();
-    ac3192_3_nested_batch_unchanged();
-    ac3192_4_source_cite_and_linter();
+    case1_set_body_uses_ssol_acquire();
+    case2_all_structural_primitives_acquire();
+    case3_nested_batch_unchanged();
+    case4_source_cite_and_linter();
     std::println("\n=== Issue #3166: nested guard exit dirty pending (I5 residual) ===");
-    ac3166_1_production_forced_invalidate();
-    ac3166_2_soft_observe_only();
-    ac3166_3_outermost_zero_regression();
-    ac3166_4_nested_abort_outermost_no_double();
-    ac3166_5_source_and_linter();
+    case1_production_forced_invalidate();
+    case2_soft_observe_only();
+    case3_outermost_zero_regression();
+    case4_nested_abort_outermost_no_double();
+    outermost_zero_regression_case5_source_and_linter();
     std::println("\n=== Issue #3196: nested Guard success authority-gap (Agent query window) ===");
-    ac3196_1_production_nested_export_fail_closed();
-    ac3196_2_soft_zero_extra();
-    ac3196_3_outermost_clears_gap();
-    ac3196_4_source_and_linter();
+    case1_production_nested_export_fail_closed();
+    outermost_clears_gap_case2_soft_zero_extra();
+    case3_outermost_clears_gap();
+    outermost_clears_gap_case4_source_and_linter();
     std::println("\n=== Issue #3312: nested return is never triad-complete (thin hot-cone) ===");
-    ac3312_1_nested_hot_cone_or_gap();
-    ac3312_2_soft_zero_extra();
-    ac3312_3_outermost_and_abort_unchanged();
-    ac3312_4_never_green_pre_mutate();
-    ac3312_5_source_and_linter();
+    case1_nested_hot_cone_or_gap();
+    nested_hot_cone_case2_soft_zero_extra();
+    case3_outermost_and_abort_unchanged();
+    case4_never_green_pre_mutate();
+    nested_hot_cone_case5_source_and_linter();
     std::println("\n=== Issue #4071: nested hot-cone must not treat payload 0 as NodeId ===");
-    ac4071_nested_zero_payload_not_node();
+    nested_zero_payload_not_node();
     std::println("\n=== Issue #3451: nested gap poisons QueryEpoch / held QueryResult ===");
-    ac3451_1_nested_held_query_result_stale();
-    ac3451_2_nested_touched_export_unchanged();
-    ac3451_3_outermost_clears_new_capture_fresh();
-    ac3451_4_soft_zero_extra();
-    ac3451_5_source_and_linter();
-    ac3661_hygiene_source_cite();
+    case1_nested_held_query_result_stale();
+    case2_nested_touched_export_unchanged();
+    case3_outermost_clears_new_capture_fresh();
+    case4_soft_zero_extra();
+    nested_held_query_case5_source_and_linter();
+    hygiene_source_cite();
     std::println("\n=== Issue #3322: nested / render-fast observation window close ===");
-    ac3322_1_nested_closes_window();
-    ac3322_2_soft_zero_extra();
-    ac3322_3_outermost_happy_unchanged();
-    ac3322_4_source_and_linter();
+    case1_nested_closes_window();
+    case2_soft_zero_extra();
+    case3_outermost_happy_unchanged();
+    case4_source_and_linter();
     std::println("\n=== Issue #3198: query:*-stable / :as-query-result restamp export uniform ===");
-    ac3198_1_production_export_uniform();
-    ac3198_2_soft_shape_unchanged();
-    ac3198_3_under_budget_green();
-    ac3198_4_source_and_linter();
+    case1_production_export_uniform();
+    case2_soft_shape_unchanged();
+    under_budget_green_case3_under_budget_green_secondary();
+    under_budget_green_case4_source_and_linter_secondary();
     std::println(
         "\n=== Issue #3230: query:*-stable hard-reject restamp-lag before stamp-green ===");
-    ac3230_1_production_stamp_before_layout();
-    ac3230_2_soft_and_quiet();
-    ac3230_3_under_budget_green();
-    ac3230_4_source_and_linter();
+    case1_production_stamp_before_layout();
+    case2_soft_and_quiet();
+    case3_under_budget_green();
+    under_budget_green_case4_source_and_linter_extra();
     std::println("\n=== Issue #3487: query:*-stable latch ∧ torn restamp-lag export ===");
-    ac3487_1_latch_torn_restamp_lag();
-    ac3487_2_soft_unlatched_under_budget();
-    ac3487_5_source_and_linter();
+    case1_latch_torn_restamp_lag();
+    case2_soft_unlatched_under_budget();
+    latch_torn_restamp_case5_source_and_linter();
     std::println("\n=== Issue #3259: production over-budget hot-cone restamp ===");
-    ac3259_1_hot_cone_query_stable();
-    ac3259_2_outside_cone_query_lag();
-    ac3259_3_soft_zero_extra();
+    case1_hot_cone_query_stable();
+    case2_outside_cone_query_lag();
+    case3_soft_zero_extra();
     case5_source_and_linter();
-    ac3327_multi_round_held_cite();
+    multi_round_held_cite();
     std::println("\n=== Issue #3167: SafePCVSpan stale-across-guard (I2 residual) ===");
-    ac3167_3_non_regression();
-    ac3167_6_source_and_linter();
+    non_regression_case3_non_regression();
+    non_regression_case6_source_and_linter();
     std::println("\n=== Issue #3328: production children_stable / query stale-span refresh ===");
     case3_non_regression();
-    ac3328_5_source_and_linter();
+    hygiene_mutate_closed_loop_case5_source_and_linter();
     std::println("\n=== Issue #3468: rest remaining args not hygiene-blocked ===");
-    ac3468_rest_remaining_not_hygiene_blocked();
+    rest_remaining_not_hygiene_blocked();
     std::println("\n=== Issue #3542: :allow-macro? opt-out requires MacroSelfEvo ===");
-    ac3542_wildcard_allow_macro_denied();
-    ac3542_mse_grant_allow_macro_ok();
-    ac3542_soft_opt_out_unchanged();
-    ac3542_soft_no_abort();
-    ac3542_source_query();
-    ac3652_1_batch_allow_denied_without_mse();
-    ac3652_2_public_prim_still_denied();
-    ac3652_3_mse_grant_batch_allow_ok();
-    ac3652_4_soft_off_unchanged();
-    ac3652_5_set_allow_flag_gate();
-    ac3652_6_source_cite();
-    ac3786_1_allow_macro_inline_denied();
-    ac3786_2_mse_grant_toggle_ok();
-    ac3786_3_soft_ungated();
-    ac3786_4_mutate_flag_unchanged_and_cite();
+    wildcard_allow_macro_denied();
+    mse_grant_allow_macro_ok();
+    soft_opt_out_unchanged();
+    soft_no_abort();
+    source_query();
+    case1_batch_allow_denied_without_mse();
+    case2_public_prim_still_denied();
+    case3_mse_grant_batch_allow_ok();
+    case4_soft_off_unchanged();
+    case5_set_allow_flag_gate();
+    case6_source_cite();
+    case1_allow_macro_inline_denied();
+    case2_mse_grant_toggle_ok();
+    case3_soft_ungated();
+    case4_mutate_flag_unchanged_and_cite();
     std::println("\n=== Issue #3755: public rename-symbol :allow-macro? still MSE ===");
-    ac3755_1_public_rename_allow_denied_without_mse();
-    ac3755_2_mse_grant_rename_ok();
-    ac3755_3_lockless_twin_unchanged();
-    ac3755_4_soft_allow_without_mse();
-    ac3755_5_source_and_no_artifacts();
+    case1_public_rename_allow_denied_without_mse();
+    case2_mse_grant_rename_ok();
+    case3_lockless_twin_unchanged();
+    case4_soft_allow_without_mse();
+    mse_grant_rename_case5_source_and_no_artifacts();
     std::println("\n=== Issue #3576: enumerative mutate:* default-reject MacroIntroduced ===");
-    ac3576_1_list_from_registration();
-    ac3576_2_each_non_exempt_default_rejects();
-    ac3576_3_allowlist_reason_source_cite();
-    ac3576_4_existing_point_tests_not_reimplemented();
+    case1_list_from_registration();
+    case2_each_non_exempt_default_rejects();
+    case3_allowlist_reason_source_cite();
+    case4_existing_point_tests_not_reimplemented();
     std::println("\n=== Issue #3637: boundary macro-dirty backstop ===");
-    ac3637_production_net();
-    ac3637_soft_observe();
-    ac3637_allow_pass();
+    production_net();
+    soft_observe();
+    allow_pass();
     std::println("\n=== Issue #3640: add_mutate gate single spine (wrap != tenant) ===");
-    ac3640_packed_gate_spine();
+    packed_gate_spine();
     std::println("\n=== Issue #3650: rollback / set-marker clear requires MacroSelfEvo ===");
-    ac3650_1_rollback_denied_without_mse();
-    ac3650_2_set_marker_clear_denied();
-    ac3650_3_rollback_with_mse_unstamps();
-    ac3650_4_soft_rollback_unchanged();
-    ac3650_5_source_and_no_artifacts();
+    case1_rollback_denied_without_mse();
+    case2_set_marker_clear_denied();
+    case3_rollback_with_mse_unstamps();
+    case4_soft_rollback_unchanged();
+    set_marker_clear_case5_source_and_no_artifacts();
 
     std::println("\n=== Issue #3858: restore-hygiene-checkpoint MSE gate (demote face) ===");
-    ac3858_1_restore_demote_denied_without_mse();
-    ac3858_2_restore_with_mse_demotes();
-    ac3858_3_soft_restore_unchanged();
-    ac3858_4_no_demote_restore_allowed();
-    ac3858_5_source_and_no_artifacts();
+    case1_restore_demote_denied_without_mse();
+    case2_restore_with_mse_demotes();
+    case3_soft_restore_unchanged();
+    case4_no_demote_restore_allowed();
+    case5_source_and_no_artifacts();
     std::println("\n=== Issue #3752: propagate-marker clear requires MacroSelfEvo ===");
-    ac3752_1_propagate_clear_denied_without_mse();
-    ac3752_2_propagate_clear_with_mse();
-    ac3752_3_set_marker_gate_unchanged();
-    ac3752_4_soft_propagate_unchanged();
-    ac3752_5_source_and_no_artifacts();
-    ac3683_deny_kind_unified();
-    ac3684_inner_expand_refuse();
+    case1_propagate_clear_denied_without_mse();
+    case2_propagate_clear_with_mse();
+    case3_set_marker_gate_unchanged();
+    case4_soft_propagate_unchanged();
+    propagate_clear_with_case5_source_and_no_artifacts();
+    deny_kind_unified();
+    inner_expand_refuse();
     std::println("\n=== Issue #3889: from-verification-feedback revival hygiene gate ---");
-    ac3889_revival_hygiene_gate();
+    revival_hygiene_gate();
     std::println("\n=== Issue #3979: reexpand_call inner-deny truncates under Guard ---");
-    ac3979_1_source_truncate_under_guard();
-    ac3979_2_reexpand_truncate_not_depth0_gated();
-    ac3979_3_soft_off_half_write();
+    case1_source_truncate_under_guard();
+    case2_reexpand_truncate_not_depth0_gated();
+    case3_soft_off_half_write();
     std::println("\n=== Issue #4076: abort restores marker_ and provenance_ ===");
-    ac4076_production_abort_restores_marker();
-    ac4076_success_unstamp_stays_user();
-    ac4076_soft_failure_does_not_restore();
-    ac4076_source_cite();
+    production_abort_restores_marker();
+    success_unstamp_stays_user();
+    soft_failure_does_not_restore();
+    success_unstamp_stays_source_cite();
     std::println("\n=== Issue #4087: agent-body authority gap lifecycle (#4089 root fix) ---");
-    ac4087_1_agent_body_write_query_schema2();
-    ac4106_read_trio();
+    case1_agent_body_write_query_schema2();
+    read_trio();
     std::println("\n=== Issue #4127: lockless atomic-batch allow-arm marker + latch ===");
-    ac4127_1_replace_subtree_commit_marker();
-    ac4127_2_allow_denied_without_mse();
-    ac4127_3_default_deny_unchanged();
-    ac4127_4_soft_paths_unchanged();
-    ac4127_5_source_cite_no_artifacts();
+    case1_replace_subtree_commit_marker();
+    case2_allow_denied_without_mse();
+    case3_default_deny_unchanged();
+    case4_soft_paths_unchanged();
+    default_deny_unchanged_case5_source_cite_no_artifacts();
     std::println("\n=== Issue #4248: residual lockless latch + MacroIntroduced prop ===");
-    ac4248_source_cite_remaining_arms();
+    source_cite_remaining_arms();
     std::println("\n=== Issue #4149: MSE allow-arm deny stamps capability-deny (7) ===");
-    ac4149_1_public_allow_arm_capability_deny();
-    ac4149_2_lockless_batch_subops_capability_deny();
-    ac4149_3_soft_off_allow_one_load();
-    ac4149_4_naked_default_deny_stays_4();
-    ac4149_5_source_cite_no_artifacts();
+    case1_public_allow_arm_capability_deny();
+    case2_lockless_batch_subops_capability_deny();
+    case3_soft_off_allow_one_load();
+    case4_naked_default_deny_stays_4();
+    case5_source_cite_no_artifacts();
     std::println("\n=== Issue #4150: fiber-preferring Agent string/query face ===");
-    ac4150_1_fiber_preferring_string_and_query();
-    ac4150_2_expand_deny_authority_and_boundary();
-    ac4150_3_source_cite_no_artifacts();
+    case1_fiber_preferring_string_and_query();
+    case2_expand_deny_authority_and_boundary();
+    case3_source_cite_no_artifacts();
     std::println("\n=== Issue #4406: displaced MacroIntroduced child ===");
-    ac4406_displaced_child_default_reject();
+    displaced_child_default_reject();
     std::println("\n=== Issue #4434: unlink of a macro-introduced child ===");
-    ac4434_unlink_macro_child_default_reject();
+    unlink_macro_child_default_reject();
     std::println("\n=== Issue #4435: rollback-latest keeps MacroIntroduced ===");
-    ac4435_rollback_restores_macro_marker();
+    rollback_restores_macro_marker();
     std::println("\n=== Issue #4652: rejected query-and-replace fails the boundary + frees "
                  "the parse orphans ===");
-    ac4652_1_rejected_parse_frees_orphans();
-    ac4652_2_production_boundary_aborts();
-    ac4652_3_bad_template_fails_boundary();
+    case1_rejected_parse_frees_orphans();
+    case2_production_boundary_aborts();
+    case3_bad_template_fails_boundary();
     std::println("\n=== Issue #4665: registration-time mutate:* hygiene gate inventory ===");
-    ac4665_1_registration_gate_catches_ungated_prim();
-    ac4665_2_exempt_inventory_records_reason();
-    ac4665_3_closed_point_fixes_stay_green();
-    ac4665_4_inventory_is_one_file();
+    case1_registration_gate_catches_ungated_prim();
+    case2_exempt_inventory_records_reason();
+    case3_closed_point_fixes_stay_green();
+    case4_inventory_is_one_file();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

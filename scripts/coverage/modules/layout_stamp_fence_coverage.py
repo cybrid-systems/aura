@@ -135,7 +135,7 @@ def check() -> list:
     )
 
     # AC5 — dual-worker integration AC (test file)
-    _must("ac2250_fiber_resume_fence" in test, "AC5: ac2250_fiber_resume_fence test function missing", fails)
+    _must("fiber_resume_fence" in test, "AC5: fiber_resume_fence test function missing", fails)
     _must("#2250" in test, "AC5: #2250 issue citation missing in test file comment", fails)
 
     return fails

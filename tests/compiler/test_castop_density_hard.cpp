@@ -194,7 +194,7 @@ static void ac5_query_and_source() {
 }
 
 // ── Issue #3046: residual non-identity CastOp density keep ──
-static void ac3046_residual_nonidentity() {
+static void residual_nonidentity() {
     std::println("\n--- #3046: residual non-identity CastOp ---");
     CHECK(kCastOpHotResidualNonidentityIssue == 3046, "3046: issue stamp");
     CHECK(note_hot_residual_nonidentity_castops(0) == 0, "3046 AC3: Quiet leftover 0");
@@ -215,7 +215,7 @@ static void ac3046_residual_nonidentity() {
 }
 
 // ── Issue #3084: Soft residual CastOp must force deopt (no relower) ──
-static void ac3084_1_soft_residual_must_deopt() {
+static void case1_soft_residual_must_deopt() {
     std::println("\n--- #3084 AC1: Soft leftover → MustDeopt, no relower ---");
     CHECK(kCastOpHotResidualSoftMustDeoptIssue == 3084, "3084 AC1: issue stamp");
     const auto n0 = g_hot_residual_nonidentity_total.load();
@@ -237,7 +237,7 @@ static void ac3084_1_soft_residual_must_deopt() {
           "3084 AC1: force-deopt equivalent");
 }
 
-static void ac3084_2_production_relower_unchanged() {
+static void case2_production_relower_unchanged() {
     std::println("\n--- #3084 AC2: Production still density-keep + relower ---");
     const auto k0 = g_hot_residual_density_keep_total.load();
     const auto r0 = g_hot_residual_relower_total.load();
@@ -249,7 +249,7 @@ static void ac3084_2_production_relower_unchanged() {
     CHECK(pol.find("on_force_jit_for_reason") != std::string::npos, "3084 AC2: Production relower");
 }
 
-static void ac3084_3_quiet_zero() {
+static void case3_quiet_zero() {
     std::println("\n--- #3084 AC3: leftover == 0 → zero extra ---");
     const auto n0 = g_hot_residual_nonidentity_total.load();
     const auto d0 = g_hot_residual_soft_must_deopt_total.load();
@@ -264,7 +264,7 @@ static void ac3084_3_quiet_zero() {
           "3084 AC3: Soft sweep Quiet leftover==0");
 }
 
-static void ac3084_4_blame_default_unchanged() {
+static void case4_blame_default_unchanged() {
     std::println("\n--- #3084 AC4: Soft blame-complete default unchanged ---");
     const auto pol = read_file("src/compiler/coercion_provenance_policy.hh");
     CHECK(pol.find("require_blame_complete_on_commit = false (#2221 observe-only)") !=
@@ -278,7 +278,7 @@ static void ac3084_4_blame_default_unchanged() {
           "3084 AC4: residual path does not flip blame policy");
 }
 
-static void ac3084_5_schema_and_linter() {
+static void blame_default_unchanged_case5_schema_and_linter() {
     std::println("\n--- #3084 AC5: schema + linter + no invent ---");
     const auto q = ::aura::test::aura_query_prims_source() +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -304,10 +304,10 @@ static void ac3084_5_schema_and_linter() {
     const auto t = read_file("tests/compiler/test_castop_density_hard.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3084_1_soft_residual_must_deopt") != std::string::npos, "3084 AC5: AC1");
-    CHECK(t.find("ac3084_2_production_relower_unchanged") != std::string::npos, "3084 AC5: AC2");
-    CHECK(t.find("ac3084_3_quiet_zero") != std::string::npos, "3084 AC5: AC3");
-    CHECK(t.find("ac3084_4_blame_default_unchanged") != std::string::npos, "3084 AC5: AC4");
+    CHECK(t.find("case1_soft_residual_must_deopt") != std::string::npos, "3084 AC5: AC1");
+    CHECK(t.find("case2_production_relower_unchanged") != std::string::npos, "3084 AC5: AC2");
+    CHECK(t.find("case3_quiet_zero") != std::string::npos, "3084 AC5: AC3");
+    CHECK(t.find("case4_blame_default_unchanged") != std::string::npos, "3084 AC5: AC4");
     CHECK(!lint.empty() && lint.find("\"issue\": 3084") != std::string::npos, "3084 AC5: linter");
     CHECK(build.find("check_hot_residual_soft_must_deopt_3084") != std::string::npos,
           "3084 AC5: build.py");
@@ -329,7 +329,7 @@ static void ac3084_5_schema_and_linter() {
 // is the force-relower mechanism — we just track it separately so
 // production-soak / agent-self-modify gates can observe.
 
-static void ac3107_1_soft_residual_force_relower() {
+static void case1_soft_residual_force_relower() {
     std::println("\n--- #3107 AC1: Production path unchanged (#3046/#3084) ---");
     const auto pol = read_file("src/compiler/castop_density_policy.hh");
     CHECK(pol.find("kCastOpHotResidualSoftRelowerIssue = 3107") != std::string::npos,
@@ -349,7 +349,7 @@ static void ac3107_1_soft_residual_force_relower() {
           "3107 AC1: aura_jit_batch_deopt_for retained as force-relower mechanism");
 }
 
-static void ac3107_2_hot_fn_force_relower() {
+static void case2_hot_fn_force_relower() {
     std::println("\n--- #3107 AC2: Soft hot-function force-relower (via fn_name) ---");
     // Soft branch must still mark MustDeopt (belt-and-suspenders) AND
     // additionally bump the soft-relower counter + call deopt batch.
@@ -380,7 +380,7 @@ static void ac3107_2_hot_fn_force_relower() {
     CHECK(md_after > md_before, "3107 AC2: Soft fn_name residual also bumps MustDeopt counter");
 }
 
-static void ac3107_3_quiet_zero_cost() {
+static void case3_quiet_zero_cost() {
     std::println("\n--- #3107 AC3: Quiet leftover==0 zero-cost ---");
     const auto before = aura::compiler::castop_density::g_hot_residual_soft_relower_total.load(
         std::memory_order_relaxed);
@@ -393,7 +393,7 @@ static void ac3107_3_quiet_zero_cost() {
     CHECK(after == before, "3107 AC3: leftover==0 does not bump soft-relower counter");
 }
 
-static void ac3107_4_additive_counter_only() {
+static void case4_additive_counter_only() {
     std::println("\n--- #3107 AC4: additive counter only, no new dirty bits ---");
     const auto pol = read_file("src/compiler/castop_density_policy.hh");
     // The diff must be only additive (one new std::atomic counter + one
@@ -407,7 +407,7 @@ static void ac3107_4_additive_counter_only() {
           "3107 AC4: additive issue stamp");
 }
 
-static void ac3107_5_schema_and_linter() {
+static void case5_schema_and_linter() {
     std::println("\n--- #3107 AC5: schema + linter + no invent ---");
     const auto pol = read_file("src/compiler/castop_density_policy.hh");
     CHECK(pol.find("kCastOpHotResidualSoftRelowerIssue = 3107") != std::string::npos,
@@ -436,7 +436,7 @@ static void ac3107_5_schema_and_linter() {
 // zero-cost (AC3); additive counter only (AC4); source-cite castop_typed_meta.h
 // + castop_density_policy.hh (AC5).
 
-static void ac3140_1_production_missing_meta_deopt() {
+static void case1_production_missing_meta_deopt() {
     std::println("\n--- #3140 AC1: Production + missing typed-meta → deopt ---");
     clear_castop_typed_meta_for_test();
     reset_castop_typed_meta_phase_c_for_test();
@@ -470,7 +470,7 @@ static void ac3140_1_production_missing_meta_deopt() {
     CHECK(m->epoch_or_mid == 0, "3140 AC1: legacy stamp leaves epoch_or_mid=0");
 }
 
-static void ac3140_2_production_epoch_lag_deopt() {
+static void case2_production_epoch_lag_deopt() {
     std::println("\n--- #3140 AC2: Production + epoch lag → deopt ---");
     clear_castop_typed_meta_for_test();
     reset_castop_typed_meta_phase_c_for_test();
@@ -494,7 +494,7 @@ static void ac3140_2_production_epoch_lag_deopt() {
           "3140 AC2: Quiet no counter bump");
 }
 
-static void ac3140_3_soft_path_zero_cost() {
+static void case3_soft_path_zero_cost() {
     std::println("\n--- #3140 AC3: Soft path unchanged ---");
     clear_castop_typed_meta_for_test();
     reset_castop_typed_meta_phase_c_for_test();
@@ -515,7 +515,7 @@ static void ac3140_3_soft_path_zero_cost() {
           "3140 AC3: Soft missing_total++ still on lookup_castop_typed_meta");
 }
 
-static void ac3140_4_quiet_epoch_match_zero_extra() {
+static void case4_quiet_epoch_match_zero_extra() {
     std::println("\n--- #3140 AC4: Quiet epoch-match → zero extra atomics ---");
     clear_castop_typed_meta_for_test();
     reset_castop_typed_meta_phase_c_for_test();
@@ -542,7 +542,7 @@ static void ac3140_4_quiet_epoch_match_zero_extra() {
     reset_castop_typed_meta_phase_c_for_test();
 }
 
-static void ac3140_5_additive_counter_and_source_cite() {
+static void case5_additive_counter_and_source_cite() {
     std::println("\n--- #3140 AC5: additive counter + source-cite + linter ---");
     CHECK(kCastOpTypedMetaPhaseCIssue == 3140, "3140 AC5: issue stamp constant");
     CHECK(castop_typed_meta_phase_c_wired.load(std::memory_order_relaxed) == 1,
@@ -612,7 +612,7 @@ static bool decision_op_is(CompilerService& cs, const char* expect) {
 
 // Issue #4403: belts that never emit their own SE must leave the gate
 // token on the durable row. Restore stays first; the exit stamp uses it.
-static void ac4403_deny_belt_keeps_gate_op() {
+static void deny_belt_keeps_gate_op() {
     std::println("\n--- #4403: deny-belt SE op is the gate token ---");
     using aura::compiler::Evaluator;
     using aura::compiler::castop_density::density_gate_reject_pending;
@@ -776,7 +776,7 @@ static void ac4403_deny_belt_keeps_gate_op() {
     reset_for_test();
 }
 
-static void ac3699_identity_must_deopt_and_streak_reject() {
+static void identity_must_deopt_and_streak_reject() {
     std::println("\n--- #3699: leftover identity MustDeopt + streak gate reject mutate ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -887,24 +887,24 @@ int run_test_castop_density_hard() {
     ac4_under_budget_zero_extra();
     ac2_hard_on_force_jit();
     ac3_mutate_still_succeeds();
-    ac3046_residual_nonidentity();
-    ac3084_1_soft_residual_must_deopt();
-    ac3084_2_production_relower_unchanged();
-    ac3084_3_quiet_zero();
-    ac3084_4_blame_default_unchanged();
-    ac3084_5_schema_and_linter();
-    ac3107_1_soft_residual_force_relower();
-    ac3107_2_hot_fn_force_relower();
-    ac3107_3_quiet_zero_cost();
-    ac3107_4_additive_counter_only();
-    ac3107_5_schema_and_linter();
-    ac3140_1_production_missing_meta_deopt();
-    ac3140_2_production_epoch_lag_deopt();
-    ac3140_3_soft_path_zero_cost();
-    ac3140_4_quiet_epoch_match_zero_extra();
-    ac3140_5_additive_counter_and_source_cite();
-    ac3699_identity_must_deopt_and_streak_reject();
-    ac4403_deny_belt_keeps_gate_op();
+    residual_nonidentity();
+    case1_soft_residual_must_deopt();
+    case2_production_relower_unchanged();
+    case3_quiet_zero();
+    case4_blame_default_unchanged();
+    blame_default_unchanged_case5_schema_and_linter();
+    case1_soft_residual_force_relower();
+    case2_hot_fn_force_relower();
+    case3_quiet_zero_cost();
+    case4_additive_counter_only();
+    case5_schema_and_linter();
+    case1_production_missing_meta_deopt();
+    case2_production_epoch_lag_deopt();
+    case3_soft_path_zero_cost();
+    case4_quiet_epoch_match_zero_extra();
+    case5_additive_counter_and_source_cite();
+    identity_must_deopt_and_streak_reject();
+    deny_belt_keeps_gate_op();
     std::println("\n=== #2358/#3046/#3084/#3107/#3140/#3699/#4403: {} passed, {} failed ===",
                  g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

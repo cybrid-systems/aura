@@ -97,11 +97,11 @@ def main() -> int:
     must("schema-densify-consistency-wired-compat", "AC_2341", q)
     must("signature-densify-consistency-wired-compat", "AC_2341", q)
     # test_lifetime_contract_snapshot.cpp: ac2341_* test functions.
-    must("void ac2341_1_report_default_ok", "AC_2341", test)
-    must("void ac2341_2_force_reason_priority", "AC_2341", test)
-    must("void ac2341_3_counter_queryable", "AC_2341", test)
-    must("void ac2341_4_query_schema", "AC_2341", test)
-    must("void ac2341_5_source_cite", "AC_2341", test)
+    must("void case1_report_default_ok", "AC_2341", test)
+    must("void case2_force_reason_priority", "AC_2341", test)
+    must("void case3_counter_queryable", "AC_2341", test)
+    must("void case4_query_schema", "AC_2341", test)
+    must("void case5_source_cite", "AC_2341", test)
     must("Issue #2341", "AC_2341", test)
 
     if fails:

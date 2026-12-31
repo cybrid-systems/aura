@@ -107,9 +107,9 @@ def check_ac5() -> tuple[bool, str]:
     rep = REPROMOTE.read_text() if REPROMOTE.exists() else ""
     inc = INCREMENTAL.read_text() if INCREMENTAL.exists() else ""
     cas = CASCADE.read_text() if CASCADE.exists() else ""
-    if "ac3682_idle_cascade_no_coverage" not in rep:
+    if "idle_cascade_no_coverage" not in rep:
         return False, "repromote test must carry the #3682 runtime AC"
-    if "ac3682_idle_cascade_no_coverage();" not in rep:
+    if "idle_cascade_no_coverage();" not in rep:
         return False, "repromote test must call the #3682 AC"
     if "#3682" not in inc:
         return False, "incremental-reemit fixture must cite #3682"

@@ -87,7 +87,7 @@ def main() -> int:
     must("schema-rehydrate-miss-invalidate", "AC5 lineage 3032", q)
     must("schema-steal-densify-success-invalidate", "AC5 lineage 3063", q)
     must("ac3085_5_schema_and_linter", "AC5 test", persist)
-    must("ac3085_hermetic_lowering_block", "AC5 escape", esc)
+    must("hermetic_lowering_block", "AC5 escape", esc)
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("Issue #3085", "AC5 gate header", gate)
     if (ROOT / "tests" / "compiler" / "test_issue_3085.cpp").is_file():

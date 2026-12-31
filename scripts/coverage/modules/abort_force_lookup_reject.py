@@ -47,12 +47,12 @@ def main() -> int:
     lu_win = svc[lu : lu + 2500] if lu >= 0 else ""
     must("abort_force_rejects_clean_hit_", "AC1 lookup", lu_win)
     must("Issue #3258", "AC1 lookup cite", lu_win)
-    must("ac3258_1_concurrent_lookup_during_walk", "AC1 test", t)
+    must("case1_concurrent_lookup_during_walk", "AC1 test", t)
 
     pr = svc.find("bool prepare_source_to_ir_map_for_partial_")
     pr_win = svc[pr : pr + 800] if pr >= 0 else ""
     must("abort_force_rejects_clean_hit_", "AC2 prepare", pr_win)
-    must("ac3258_4_prepare_refuses_during_abort", "AC2 test", t)
+    must("case4_prepare_refuses_during_abort", "AC2 test", t)
 
     fence = svc.find("void begin_abort_ir_cache_force_fence()")
     fwin = svc[fence : fence + 700] if fence >= 0 else ""
@@ -66,9 +66,9 @@ def main() -> int:
     hwin = svc[helper : helper + 1500] if helper >= 0 else ""
     must("if (gen == 0)", "AC4 gen==0", hwin)
     must("return false", "AC4 never-aborted", hwin)
-    must("ac3258_3_soft_gen0_zero_extra", "AC4 test", t)
+    must("case3_soft_gen0_zero_extra", "AC4 test", t)
 
-    must("ac3258_5_source_and_linter", "AC5 test", t)
+    must("store_acks_clean_case5_source_and_linter", "AC5 test", t)
     must("check_domain_core", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

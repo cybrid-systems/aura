@@ -428,7 +428,7 @@ static void ac15_linter_and_wiring() {
 // instead of unmarking the stack). No new query API, no old query key
 // change, Soft/Off never enter the production/Full arm. Runtime regression
 // arm (write → immediate query schema-2, gap false after body return):
-// ac4087_1_agent_body_write_query_schema2 in
+// case1_agent_body_write_query_schema2 in
 // tests/compiler/test_hygiene_mutate_closed_loop.cpp.
 //
 // AC16: nested-exit gap stamp arm is gated production/Full (Soft/Off zero
@@ -488,7 +488,7 @@ static void ac18_flip_routes_first_write_outermost() {
     CHECK(emb.find("Issue #4089") != std::string::npos,
           "AC18: agent-body outermost flip cites #4089 (root fix)");
     const auto hmg = read_file("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
-    CHECK(hmg.find("ac4087_1_agent_body_write_query_schema2") != std::string::npos,
+    CHECK(hmg.find("case1_agent_body_write_query_schema2") != std::string::npos,
           "AC18: runtime verify arm lives in the hygiene closed-loop suite");
     CHECK(hmg.find("kQueryResultMatchSchema2Prod") != std::string::npos,
           "AC18: runtime arm pins the schema-2 face");

@@ -97,12 +97,12 @@ def _rows(mut: str, cmp_: str, test: str, build: str) -> list[str]:
     must_not("test_issue_3650", "AC4 no tests/issues literal", mut)
 
     # AC5 — test wiring + registration + forbidden artifacts.
-    must("static void ac3650_1_rollback_denied_without_mse()", "AC5 AC1", test)
-    must("static void ac3650_2_set_marker_clear_denied()", "AC5 AC2", test)
-    must("static void ac3650_3_rollback_with_mse_unstamps()", "AC5 AC3", test)
-    must("static void ac3650_4_soft_rollback_unchanged()", "AC5 AC4", test)
-    must("static void ac3650_5_source_and_no_artifacts()", "AC5 AC5", test)
-    must("ac3650_1_rollback_denied_without_mse();", "AC5 main wired", test)
+    must("static void case1_rollback_denied_without_mse()", "AC5 AC1", test)
+    must("static void case2_set_marker_clear_denied()", "AC5 AC2", test)
+    must("static void case3_rollback_with_mse_unstamps()", "AC5 AC3", test)
+    must("static void case4_soft_rollback_unchanged()", "AC5 AC4", test)
+    must("static void set_marker_clear_case5_source_and_no_artifacts()", "AC5 AC5", test)
+    must("case1_rollback_denied_without_mse();", "AC5 main wired", test)
     must("grant_macro_self_evo", "AC5 MSE grant path", test)
     must("check_domain_misc", "AC5 build.py registration", wired_text)
     for stale in ROOT.glob("docs/design/*3650*"):

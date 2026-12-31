@@ -119,8 +119,8 @@ def check() -> list:
 
     # AC5 — test surface covers #2247 (ac2247 in test_dep_graph_hybrid_cascade.cpp)
     _must(
-        "ac2247_dual_dep_graph_parity_gate" in test,
-        "AC5: ac2247_dual_dep_graph_parity_gate test function missing",
+        "dual_dep_graph_parity_gate" in test,
+        "AC5: dual_dep_graph_parity_gate test function missing",
         fails,
     )
     _must("#2247" in test, "AC5: #2247 issue citation missing in test file comment", fails)

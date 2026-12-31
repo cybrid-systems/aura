@@ -60,13 +60,13 @@ static bool write_text_a(const std::filesystem::path& path, const std::string& b
     return static_cast<bool>(out);
 }
 
-struct CliResult5484 {
+struct CliResult {
     int rc = -1;
     std::string out;
 };
 
-static CliResult5484 run_cli_a(const std::string& cmd, const std::filesystem::path& out_path) {
-    CliResult5484 r;
+static CliResult run_cli_a(const std::string& cmd, const std::filesystem::path& out_path) {
+    CliResult r;
     const int raw = std::system(cmd.c_str());
     r.rc = (raw != -1 && WIFEXITED(raw)) ? WEXITSTATUS(raw) : raw;
     std::ifstream in(out_path);

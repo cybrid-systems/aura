@@ -68,21 +68,21 @@ def main(m):  # noqa: F811
     must("AC1: missing meta", "AC1 missing → lag doc", meta)
     must("AC3: meta.epoch_or_mid >= current_stamp OR current_stamp == 0", "AC1 vs AC3 doc", meta)
     must("AC2: Soft path never calls this", "AC2 Soft doc", meta)
-    must("ac3140_1_production_missing_meta_deopt", "AC1 test function", test)
+    must("case1_production_missing_meta_deopt", "AC1 test function", test)
     must("3140 AC1: Production + missing meta", "AC1 test marker", test)
 
     # ── AC2: Soft path unchanged (zero cost) ─────────────────────────────
     must("production_path_enabled", "AC2 production gate", pol)
     must("castop_typed_meta_missing_total", "AC2 Soft missing counter unchanged", meta)
     must("castop_typed_meta_missing_total.fetch_add(1", "AC2 Soft miss bump unchanged", meta)
-    must("ac3140_3_soft_path_zero_cost", "AC3 test function (AC2 verify)", test)
+    must("case3_soft_path_zero_cost", "AC3 test function (AC2 verify)", test)
     must("3140 AC3: Soft path", "AC2 test marker", test)
 
     # ── AC3: Quiet epoch-match → zero extra atomics ─────────────────────
     must("AC3: Quiet", "AC3 Quiet doc", meta)
     must("current_stamp == 0", "AC3 zero-stamp Quiet branch", meta)
     must("hit->epoch_or_mid < current_stamp", "AC3 lag comparator", meta)
-    must("ac3140_4_quiet_epoch_match_zero_extra", "AC4 test function (AC3 verify)", test)
+    must("case4_quiet_epoch_match_zero_extra", "AC4 test function (AC3 verify)", test)
     must("3140 AC4: current_stamp==0", "AC3 test marker", test)
 
     # ── AC4: Additive counter only ──────────────────────────────────────
@@ -90,13 +90,13 @@ def main(m):  # noqa: F811
     must("reset_castop_typed_meta_phase_c_for_test", "AC4 reset helper", meta)
     must("castop_typed_meta_phase_c_deopt_total_v_read", "AC4 accessor", meta)
     must("castop_typed_meta_last_epoch_or_mid", "AC4 last-epoch track", meta)
-    must("ac3140_5_additive_counter_and_source_cite", "AC5 test function (AC4 verify)", test)
+    must("case5_additive_counter_and_source_cite", "AC5 test function (AC4 verify)", test)
 
     # ── AC5: source-cite + extend test_castop_density_hard.cpp + no docs ──
     must("check_domain_compiler.py", "AC5 run_checks.py gates linter", wired_text)
     if "castop_typed_meta_phase_c.py" not in manifest:
         fails.append("AC5: manifest 3140.json missing castop_typed_meta_phase_c.py")
-    must("ac3140_5_additive_counter_and_source_cite", "AC5 test function", test)
+    must("case5_additive_counter_and_source_cite", "AC5 test function", test)
     must("3140 AC5: no docs/design/3140-*.md", "AC5 no-design test marker", test)
     must("3140 AC5: no tests/issues/test_issue_3140.cpp", "AC5 no-test_issue_3140 test marker", test)
 

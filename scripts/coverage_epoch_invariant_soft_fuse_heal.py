@@ -109,12 +109,12 @@ def main() -> int:
     must("schema-epoch-invariant-soft-fuse-wired-compat", "AC5", q)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
-    must("ac2712_1_production_soft_heal_fires", "AC6", t)
-    must("ac2712_2_soft_k0_or_off_no_heal", "AC6", t)
-    must("ac2712_3_heal_bounded", "AC6", t)
-    must("ac2712_4_reemit_owner_tls", "AC6", t)
-    must("ac2712_5_query_keys_added", "AC6", t)
-    must("ac2712_6_source_and_linter", "AC6", t)
+    must("case1_production_soft_heal_fires", "AC6", t)
+    must("case2_soft_k0_or_off_no_heal", "AC6", t)
+    must("case3_heal_bounded", "AC6", t)
+    must("case4_reemit_owner_tls", "AC6", t)
+    must("case5_query_keys_added", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_misc", "AC6", wired_text)
     if _read("docs/design/2712-soft-fuse-heal.md"):
         fails.append("AC6: docs/design/2712-* exists (forbidden per #1655)")

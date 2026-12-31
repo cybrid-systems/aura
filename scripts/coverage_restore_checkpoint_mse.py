@@ -93,11 +93,11 @@ def main() -> int:
     good = all(
         tst.count(fn) >= 2
         for fn in (
-            "ac3858_1_restore_demote_denied_without_mse",
-            "ac3858_2_restore_with_mse_demotes",
-            "ac3858_3_soft_restore_unchanged",
-            "ac3858_4_no_demote_restore_allowed",
-            "ac3858_5_source_and_no_artifacts",
+            "case1_restore_demote_denied_without_mse",
+            "case2_restore_with_mse_demotes",
+            "case3_soft_restore_unchanged",
+            "case4_no_demote_restore_allowed",
+            "case5_source_and_no_artifacts",
         )
     )
     report("AC3", good, "test defines and dispatches ac3858_1..5")

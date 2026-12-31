@@ -192,7 +192,7 @@ static void ac7_service_smoke() {
     CHECK(h && is_hash(*h), "stats hash after eval");
 }
 
-static void ac3262_1_restamp_after_locks() {
+static void case1_restamp_after_locks() {
     std::println("\n--- #3262 AC1: restamp after dual shared_locks ---");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
     auto pos = gc.find("void Evaluator::probe_linear_ownership_at_gc_safepoint()");
@@ -213,7 +213,7 @@ static void ac3262_1_restamp_after_locks() {
     CHECK(mid.find("std::shared_lock") == std::string::npos, "3262 AC1: no lock across restamp");
 }
 
-static void ac3262_2_audit_acquire() {
+static void case2_audit_acquire() {
     std::println("\n--- #3262 AC2: audit acquire-load sees probe violation ---");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
     auto pos = gc.find("bool Evaluator::run_linear_gc_root_audit");
@@ -241,7 +241,7 @@ static void ac3262_2_audit_acquire() {
     CHECK(v1 >= v0, "3262 AC2: acquire-load observes probe");
 }
 
-static void ac3262_3_keep_release() {
+static void case3_keep_release() {
     std::println("\n--- #3262 AC3: keep #1867 release writes ---");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
     auto pos = gc.find("static void record_linear_gc_probe");
@@ -254,7 +254,7 @@ static void ac3262_3_keep_release() {
     CHECK(n >= 6, "3262 AC3: six release stores kept");
 }
 
-static void ac3262_4_quiet_probe_zero_extra() {
+static void case4_quiet_probe_zero_extra() {
     std::println("\n--- #3262 AC4: empty probe restamps once, no extra viol ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -288,14 +288,14 @@ static void ac3262_4_quiet_probe_zero_extra() {
     CHECK(ops.load() >= 40, "3262 AC4: concurrent probes no hang");
 }
 
-static void ac3262_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3262 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_linear_provenance_steal_gc_closed_loop.cpp");
     const auto batch = read_file("tests/compiler/test_linear_batch.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/gc_safepoint_restamp_lock.py");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
-    CHECK(t.find("ac3262_1_restamp_after_locks") != std::string::npos, "3262 AC5: AC1");
+    CHECK(t.find("case1_restamp_after_locks") != std::string::npos, "3262 AC5: AC1");
     CHECK(batch.find("run_source_h") != std::string::npos, "3262 AC5: batch");
     CHECK(!lint.empty() && lint.find("Issue #3262") != std::string::npos, "3262 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3262 AC5: build.py");
@@ -321,11 +321,11 @@ int main() {
     ac6_steal_gc_source();
     ac7_service_smoke();
     std::println("\n=== Issue #3262: GC safepoint restamp-after-unlock + acquire ===");
-    ac3262_1_restamp_after_locks();
-    ac3262_2_audit_acquire();
-    ac3262_3_keep_release();
-    ac3262_4_quiet_probe_zero_extra();
-    ac3262_5_source_and_linter();
+    case1_restamp_after_locks();
+    case2_audit_acquire();
+    case3_keep_release();
+    case4_quiet_probe_zero_extra();
+    case5_source_and_linter();
     {
         const auto tma = read_file("src/compiler/typed_mutation_audit.h");
         CHECK(tma.find("kLastProofEvalIdentityIssue = 3416") != std::string::npos,

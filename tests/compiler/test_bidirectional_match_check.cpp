@@ -211,7 +211,7 @@ static void ac5_source_cite() {
     CHECK(impl.find("bidirectional_mode_") != std::string::npos, "AC5: opt-out flag still used");
 }
 
-static void ac3044_exhaustive_tag_coverage() {
+static void exhaustive_tag_coverage() {
     std::println("\n--- #3044 AC1–AC5: exhaustive bidirectional tag coverage ---");
     CHECK(aura::compiler::kBidirectionalUncoveredTagIssue == 3044, "3044 AC5: issue constant");
     using aura::ast::kNodeTagMax;
@@ -327,7 +327,7 @@ static void ac3044_exhaustive_tag_coverage() {
     CHECK(href(cs, "uncovered-tag-total") >= 0, "3044 AC4: total readable");
 }
 
-static void ac3432_empty_pair_no_dynamic() {
+static void empty_pair_no_dynamic() {
     std::println("\n--- #3432 AC1–AC4: covered empty Pair never Dynamic ---");
     using aura::ast::NodeTag;
     using aura::compiler::kBidirectionalEmptyPairNoDynamicIssue;
@@ -462,7 +462,7 @@ static void ac3432_empty_pair_no_dynamic() {
     apply_dev_audit_defaults();
 }
 
-static void ac3518_empty_linear_call_no_dynamic() {
+static void empty_linear_call_no_dynamic() {
     std::println("\n--- #3518 AC1–AC5: empty Linear / Call never Dynamic ---");
     using aura::ast::NodeTag;
     using aura::compiler::kBidirectionalEmptyLinearCallNoDynamicIssue;
@@ -562,7 +562,7 @@ static void ac3518_empty_linear_call_no_dynamic() {
 
 // Issue #4316: production synthesize_flat_call must not accept a ground
 // non-function callee as Dynamic. Var / Dynamic callees stay gradual.
-static void ac4316_ground_non_function_call() {
+static void ground_non_function_call() {
     std::println("\n--- #4316: production ground non-function call is TypeError ---");
     using aura::ast::NodeTag;
     using aura::compiler::CompilerMetrics;
@@ -848,7 +848,7 @@ static void ac4316_ground_non_function_call() {
     apply_dev_audit_defaults();
 }
 
-static void ac3830_empty_type_annotation_no_dynamic() {
+static void empty_type_annotation_no_dynamic() {
     std::println("\n--- #3830 AC1–AC3: empty TypeAnnotation never Dynamic ---");
     using aura::ast::NodeTag;
     using aura::compiler::ConstraintSystem;
@@ -978,7 +978,7 @@ static void ac3830_empty_type_annotation_no_dynamic() {
     apply_dev_audit_defaults();
 }
 
-static void ac3698_let_define_annotation() {
+static void let_define_annotation() {
     std::println("\n--- #3698: check_flat Let/Define checks annotated value ---");
     using aura::compiler::kCheckFlatLetDefineAnnotationIssue;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1110,7 +1110,7 @@ static void ac3698_let_define_annotation() {
 #endif
 }
 
-static void ac3700_quote_walk_children() {
+static void quote_walk_children() {
     std::println("\n--- #3700: Production Quote walks children; not lying Dynamic ---");
     using aura::compiler::kBidirectionalQuoteWalkIssue;
     using aura::compiler::TypeChecker;
@@ -1269,11 +1269,11 @@ int run_test_bidirectional_match_check() {
     ac3_opt_out();
     ac4_observability();
     ac5_source_cite();
-    ac3044_exhaustive_tag_coverage();
-    ac3432_empty_pair_no_dynamic();
-    ac3518_empty_linear_call_no_dynamic();
-    ac4316_ground_non_function_call();
-    ac3830_empty_type_annotation_no_dynamic();
+    exhaustive_tag_coverage();
+    empty_pair_no_dynamic();
+    empty_linear_call_no_dynamic();
+    ground_non_function_call();
+    empty_type_annotation_no_dynamic();
     {
         std::println("\n--- #3516: check_flat Set stamps TypeError on unify false ---");
         CHECK(aura::compiler::kCheckFlatSetUnifyErrorIssue == 3516, "3516: stamp");
@@ -1294,8 +1294,8 @@ int run_test_bidirectional_match_check() {
         CHECK(read_file("docs/design/3516-check-flat-set-unify.md").empty(), "3516: no design");
         CHECK(read_file("tests/compiler/test_issue_3516.cpp").empty(), "3516: no invent");
     }
-    ac3698_let_define_annotation();
-    ac3700_quote_walk_children();
+    let_define_annotation();
+    quote_walk_children();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

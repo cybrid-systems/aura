@@ -266,7 +266,7 @@ static void ac5_source_and_linter() {
 //   schema-live-closure-sync-remount-anon-wired-compat AC4: Soft / Off + knob off → zero extra work
 //   (no live anon closures) AC5: #2602/#2605/#2550/#2542 surfaces and tests still green AC6:
 //   Coverage gate (linter + build.py gate step)
-static void ac2637_anon_sync_off_default() {
+static void anon_sync_off_default() {
     std::println("\n--- #2637 AC1: knob off — anon still call-time MustDeopt ---");
     // env AURA_SYNC_REMOUNT_ANON unset (default off per AC1) — the anon
     // sync walk must NOT run. Verify by checking that the anon counter
@@ -304,7 +304,7 @@ static void ac2637_anon_sync_off_default() {
     aura_clear_stable_func_id_map();
 }
 
-static void ac2637_schema_and_source_cite() {
+static void schema_and_source_cite() {
     std::println("\n--- #2637 AC3+AC5+AC6: schema + source-cite + linter ---");
     CompilerService cs;
     CHECK(href(cs, "schema-live-closure-sync-remount-anon-wired-compat") == 2637,
@@ -379,7 +379,7 @@ static void ac2637_schema_and_source_cite() {
 // tests. This lets the same binary exercise both below-cap (1 residual
 // backfills) and above-cap (3 residuals → 3rd hits cap) paths.
 
-static void ac2638_cap_below_threshold_backfill_works() {
+static void cap_below_threshold_backfill_works() {
     std::println("\n--- #2638 AC2: below cap → existing backfill still works ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -415,7 +415,7 @@ static void ac2638_cap_below_threshold_backfill_works() {
     aura_clear_stable_func_id_map();
 }
 
-static void ac2638_cap_above_threshold_force_must_deopt() {
+static void cap_above_threshold_force_must_deopt() {
     std::println("\n--- #2638 AC1: above cap → MustDeopt + cap-hit counter ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -470,7 +470,7 @@ static void ac2638_cap_above_threshold_force_must_deopt() {
     aura_clear_stable_func_id_map();
 }
 
-static void ac2638_named_sid_nonzero_skips_cap() {
+static void named_sid_nonzero_skips_cap() {
     std::println("\n--- #2638 AC4: named path with sid≠0 never hits residual cap ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort, "
@@ -514,7 +514,7 @@ static void ac2638_named_sid_nonzero_skips_cap() {
     aura_clear_stable_func_id_map();
 }
 
-static void ac2638_source_and_schema_cite() {
+static void source_and_schema_cite() {
     std::println("\n--- #2638 AC5+AC6: schema + source-cite + linter ---");
     CompilerService cs;
     CHECK(href(cs, "schema-live-closure-residual-cap-wired-compat") == 2638,
@@ -590,7 +590,7 @@ static void ac2638_source_and_schema_cite() {
 //      default-wired exposed via obs_eval.cpp +
 //      schema-live-closure-sync-remount-anon-prod-default-wired-compat +
 //      signature-live-closure-sync-remount-anon-prod-default-wired-compat.
-static void ac2666_1_production_default_enabled() {
+static void case1_production_default_enabled() {
     std::println("\n--- #2666 AC1: production-default ON (env unset) ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("aura_sync_remount_anon_enabled_default") != std::string::npos,
@@ -604,7 +604,7 @@ static void ac2666_1_production_default_enabled() {
           "2666 AC1: explicit-env branch precedes production_defaults_active() fallback");
 }
 
-static void ac2666_2_explicit_off_wins() {
+static void case2_explicit_off_wins() {
     std::println("\n--- #2666 AC2: explicit env=0 forces off under production ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("explicit env always wins") != std::string::npos ||
@@ -614,7 +614,7 @@ static void ac2666_2_explicit_off_wins() {
           "2666 AC2: explicit env returns 0 on off / false (forces off under production)");
 }
 
-static void ac2666_3_soft_path_unchanged() {
+static void case3_soft_path_unchanged() {
     std::println("\n--- #2666 AC3: Soft / sandbox / tests stays 0 ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     // production_defaults_active() returns false under Soft / sandbox=off
@@ -627,7 +627,7 @@ static void ac2666_3_soft_path_unchanged() {
           "2666 AC3: Soft / sandbox / tests stays 0 (preserve #2637 AC1)");
 }
 
-static void ac2666_4_query_keys_added() {
+static void case4_query_keys_added() {
     std::println("\n--- #2666 AC4: additive query keys ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(obs.find("live-closure-sync-remount-anon-prod-default-wired") != std::string::npos,
@@ -648,7 +648,7 @@ static void ac2666_4_query_keys_added() {
 // AC2 Soft / budget=0 / low pressure -> fixed or zero path; AC3 named +
 // captured filters unchanged; AC4 additive query keys; AC5 source-cite +
 // linter + no docs/design.
-static void ac2893_1_adaptive_budget() {
+static void case1_adaptive_budget() {
     std::println("\n--- #2893 AC1: adaptive budget + pressure signal ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -669,7 +669,7 @@ static void ac2893_1_adaptive_budget() {
           "2893 AC1: bridge reads deopt-window count");
 }
 
-static void ac2893_2_soft_zero_cost() {
+static void query_additive_case2_soft_zero_cost() {
     std::println("\n--- #2893 AC2: Soft / budget=0 / low pressure zero path ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -688,7 +688,7 @@ static void ac2893_2_soft_zero_cost() {
           "2893 AC2: storm uses fixed base");
 }
 
-static void ac2893_3_named_captured_unchanged() {
+static void case3_named_captured_unchanged() {
     std::println("\n--- #2893 AC3: named + captured filters unchanged ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     // Opposite-sid invariants preserved: named (sid!=0) and captured
@@ -703,7 +703,7 @@ static void ac2893_3_named_captured_unchanged() {
           "2893 AC3: captured walk preserved");
 }
 
-static void ac2893_4_query_additive() {
+static void query_additive_case4_query_additive() {
     std::println("\n--- #2893 AC4: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto sh = read_file("src/compiler/runtime_shared.h");
@@ -742,7 +742,7 @@ static void ac2893_4_query_additive() {
           "2893 AC4: stub note_walk_outcome");
 }
 
-static void ac2893_5_source_and_linter() {
+static void query_additive_case5_source_and_linter() {
     std::println("\n--- #2893 AC5: source-cite + linter + no docs/design ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -753,9 +753,9 @@ static void ac2893_5_source_and_linter() {
     CHECK(rt.find("Issue #2893") != std::string::npos, "2893 AC5: runtime cites #2893");
     CHECK(br.find("Issue #2893") != std::string::npos, "2893 AC5: bridge cites #2893");
     CHECK(q.find("Issue #2893") != std::string::npos, "2893 AC5: obs_jit cites #2893");
-    for (const auto& fn : {"ac2893_1_adaptive_budget", "ac2893_2_soft_zero_cost",
-                           "ac2893_3_named_captured_unchanged", "ac2893_4_query_additive",
-                           "ac2893_5_source_and_linter"})
+    for (const auto& fn : {"case1_adaptive_budget", "query_additive_case2_soft_zero_cost",
+                           "case3_named_captured_unchanged", "query_additive_case4_query_additive",
+                           "query_additive_case5_source_and_linter"})
         CHECK(t.find(fn) != std::string::npos, "2893 AC5: test fn " + std::string(fn));
     CHECK(!lint.empty() && lint.find("Issue #2893") != std::string::npos,
           "2893 AC5: linter present and cites #2893");
@@ -786,7 +786,7 @@ extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v);
 extern "C" int aura_closure_get_must_deopt(std::int64_t closure_id);
 extern "C" std::int64_t aura_alloc_closure(std::int64_t func_id);
 
-static void ac2950_1_enqueue_and_drain() {
+static void case1_enqueue_and_drain() {
     std::println("\n--- #2950 AC1: budget exhaustion enqueues; drain remounts ---");
     aura_test_reset_pure_anon_bg_queue();
     // Alloc several pure-anon (func_id=0 → sid typically 0) and force
@@ -818,7 +818,7 @@ static void ac2950_1_enqueue_and_drain() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac2950_2_soft_zero_cost() {
+static void case2_soft_zero_cost() {
     std::println("\n--- #2950 AC2: Soft / budget=0 → no enqueue ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -835,7 +835,7 @@ static void ac2950_2_soft_zero_cost() {
     CHECK(aura_pure_anon_bg_pending() == 0, "2950 AC2: pending stays 0");
 }
 
-static void ac2950_3_no_steal_drain() {
+static void case3_no_steal_drain() {
     std::println("\n--- #2950 AC3: steal-complete never drains pure-anon bg ---");
     const auto steal = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(steal.find("aura_evaluator_on_steal_complete") != std::string::npos,
@@ -857,7 +857,7 @@ static void ac2950_3_no_steal_drain() {
           "2950 AC3: BoundaryExit drains pure-anon bg");
 }
 
-static void ac2950_4_filters_pure_anon_only() {
+static void case4_filters_pure_anon_only() {
     std::println("\n--- #2950 AC4: drain re-filters pure-anon only ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     // Drain body re-checks sid==0 and !captures (no double remount named/captured).
@@ -872,7 +872,7 @@ static void ac2950_4_filters_pure_anon_only() {
           "2950 AC4: enqueue from pure-anon walk");
 }
 
-static void ac2950_5_query_and_lineage() {
+static void case5_query_and_lineage() {
     std::println("\n--- #2950 AC5: query keys + lineage preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-pure-anon-bg-remount-wired-compat") == 2950,
@@ -891,7 +891,7 @@ static void ac2950_5_query_and_lineage() {
           "2950 AC5: schema-live-closure-sync-remount-pure-anon-wired-compat preserved");
 }
 
-static void ac2950_6_source_and_linter() {
+static void enqueue_and_drain_case6_source_and_linter() {
     std::println("\n--- #2950 AC6: source-cite + linter ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -927,7 +927,7 @@ static void fill_pure_anon_bg_queue_to_cap() {
         aura_pure_anon_bg_enqueue(/*dummy=*/1);
 }
 
-static void ac3024_1_prod_overflow_must_deopt() {
+static void case1_prod_overflow_must_deopt() {
     std::println("\n--- #3024 AC1: production overflow → MustDeopt + leave native ---");
     fill_pure_anon_bg_queue_to_cap();
     CHECK(aura_pure_anon_bg_pending() == 256, "3024 AC1: queue at cap");
@@ -955,7 +955,7 @@ static void ac3024_1_prod_overflow_must_deopt() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3024_2_soft_overflow_counter_only() {
+static void case2_soft_overflow_counter_only() {
     std::println("\n--- #3024 AC2: Soft / !production overflow is counter-only ---");
     fill_pure_anon_bg_queue_to_cap();
     const auto cid = aura_alloc_closure(/*func_id=*/0);
@@ -977,7 +977,7 @@ static void ac3024_2_soft_overflow_counter_only() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3024_3_soak_no_gen_behind_native() {
+static void case3_soak_no_gen_behind_native() {
     std::println("\n--- #3024 AC3: mutate×reemit soak — no gen-behind native after overflow ---");
     fill_pure_anon_bg_queue_to_cap();
     auto& prod =
@@ -997,7 +997,7 @@ static void ac3024_3_soak_no_gen_behind_native() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3024_4_query_additive() {
+static void case4_query_additive() {
     std::println("\n--- #3024 AC4: query keys additive; #2950 preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-pure-anon-bg-overflow-must-deopt-wired-compat") == 3024,
@@ -1016,7 +1016,7 @@ static void ac3024_4_query_additive() {
           "3024 AC4: schema-residual-remount-wired-compat preserved");
 }
 
-static void ac3024_5_source_and_linter() {
+static void query_additive_case5_source_and_linter_secondary() {
     std::println("\n--- #3024 AC5: source-cite + linter ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1047,7 +1047,7 @@ static void ac3024_5_source_and_linter() {
 //    pure-anon (bounded). Soft / named / steal unchanged. Reuses #3024
 //    overflow-must-deopt counter (no new query keys).
 
-static void ac3060_1_prod_skip_streak_must_deopt() {
+static void case1_prod_skip_streak_must_deopt() {
     std::println("\n--- #3060 AC1: production repeated budget_skip → MustDeopt ---");
     aura_test_reset_pure_anon_bg_queue();
     aura_test_reset_residual_remount_state();
@@ -1079,7 +1079,7 @@ static void ac3060_1_prod_skip_streak_must_deopt() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3060_2_soft_skip_no_force() {
+static void case2_soft_skip_no_force() {
     std::println("\n--- #3060 AC2: Soft / !production skip is counter-only ---");
     aura_test_reset_pure_anon_bg_queue();
     aura_test_reset_residual_remount_state();
@@ -1108,7 +1108,7 @@ static void ac3060_2_soft_skip_no_force() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3060_3_named_and_steal_unchanged() {
+static void case3_named_and_steal_unchanged() {
     std::println("\n--- #3060 AC3: named walk + steal-complete unchanged ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto steal = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1128,7 +1128,7 @@ static void ac3060_3_named_and_steal_unchanged() {
           "3060 AC3: steal does not residual-tick");
 }
 
-static void ac3060_4_soak_bounded_leave() {
+static void case4_soak_bounded_leave() {
     std::println("\n--- #3060 AC4: soak tiny budget + skip → bounded MustDeopt ---");
     aura_test_reset_pure_anon_bg_queue();
     aura_test_reset_residual_remount_state();
@@ -1164,7 +1164,7 @@ static void ac3060_4_soak_bounded_leave() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3060_5_source_and_linter() {
+static void soak_bounded_leave_case5_source_and_linter() {
     std::println("\n--- #3060 AC5: source-cite + linter + no invent ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto build = read_file("build.py");
@@ -1197,7 +1197,7 @@ static void ac3060_5_source_and_linter() {
 // AC4: storm throttle → budget shrink still closes the hole (no permanent
 //      native window); no steal-complete drain
 // AC5: source-cite + linter + no invent
-static void ac3277_1_prod_walk_skip_force_leave() {
+static void case1_prod_walk_skip_force_leave() {
     std::println("\n--- #3277 AC1: production walk skip → force leave-native ---");
     aura_test_reset_pure_anon_bg_queue();
     aura_test_reset_residual_remount_state();
@@ -1222,7 +1222,7 @@ static void ac3277_1_prod_walk_skip_force_leave() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3277_2_soft_skip_counter_only() {
+static void case2_soft_skip_counter_only() {
     std::println("\n--- #3277 AC2: Soft / !production walk skip → counter only ---");
     aura_test_reset_pure_anon_bg_queue();
     aura_test_reset_residual_remount_state();
@@ -1244,7 +1244,7 @@ static void ac3277_2_soft_skip_counter_only() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3277_3_budget_zero_no_force() {
+static void case3_budget_zero_no_force() {
     std::println("\n--- #3277 AC3: budget=0 → zero walk / no force ---");
     aura_test_reset_pure_anon_bg_queue();
     aura_test_reset_residual_remount_state();
@@ -1267,7 +1267,7 @@ static void ac3277_3_budget_zero_no_force() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3277_4_storm_shrink_and_no_steal_drain() {
+static void case4_storm_shrink_and_no_steal_drain() {
     std::println("\n--- #3277 AC4: storm throttle shrink + no steal drain ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1289,7 +1289,7 @@ static void ac3277_4_storm_shrink_and_no_steal_drain() {
           "3277 AC4: steal does not drain / force pure-anon (#2715 preserved)");
 }
 
-static void ac3277_5_source_and_linter() {
+static void budget_zero_no_case5_source_and_linter() {
     std::println("\n--- #3277 AC5: source-cite + linter + no invent ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto build = read_file("build.py");
@@ -1324,7 +1324,7 @@ static std::int64_t dummy_native(std::int64_t* /*locals*/, std::uint32_t /*argc*
     return 42;
 }
 
-static void ac3323_1_overflow_no_subsequent_native() {
+static void case1_overflow_no_subsequent_native() {
     std::println("\n--- #3323 AC1: production overflow → no subsequent native ---");
     fill_pure_anon_bg_queue_to_cap();
     g_native_hits.store(0, std::memory_order_relaxed);
@@ -1351,7 +1351,7 @@ static void ac3323_1_overflow_no_subsequent_native() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3323_2_concurrent_call_no_stale_native() {
+static void case2_concurrent_call_no_stale_native() {
     std::println("\n--- #3323 AC2: concurrent call during overflow → no stale native ---");
     fill_pure_anon_bg_queue_to_cap();
     g_native_hits.store(0, std::memory_order_relaxed);
@@ -1398,7 +1398,7 @@ static void ac3323_2_concurrent_call_no_stale_native() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3323_3_boundary_drain_after_overflow() {
+static void case3_boundary_drain_after_overflow() {
     std::println("\n--- #3323 AC3: BoundaryExit drain after overflow still runs ---");
     fill_pure_anon_bg_queue_to_cap();
     const auto cid = aura_alloc_closure(/*func_id=*/0);
@@ -1426,7 +1426,7 @@ static void ac3323_3_boundary_drain_after_overflow() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3323_4_soft_zero_extra() {
+static void case4_soft_zero_extra() {
     std::println("\n--- #3323 AC4: Soft / budget=0 → no fence / epoch / drain extra ---");
     fill_pure_anon_bg_queue_to_cap();
     const auto cid = aura_alloc_closure(/*func_id=*/0);
@@ -1451,7 +1451,7 @@ static void ac3323_4_soft_zero_extra() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3323_5_source_and_linter() {
+static void overflow_no_subsequent_case5_source_and_linter() {
     std::println("\n--- #3323 AC5: source-cite + named/captured unchanged + linter ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1506,7 +1506,7 @@ static std::int64_t dummy_native_a(std::int64_t* /*locals*/, std::uint32_t /*arg
     return 42;
 }
 
-static void ac3478_1_skip_stamps_must_deopt() {
+static void case1_skip_stamps_must_deopt() {
     std::println("\n--- #3478 AC1: production budget skip stamps MustDeopt ---");
     aura_test_reset_pure_anon_bg_queue();
     auto& prod =
@@ -1531,7 +1531,7 @@ static void ac3478_1_skip_stamps_must_deopt() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3478_2_skipped_call_leaves_native() {
+static void case2_skipped_call_leaves_native() {
     std::println("\n--- #3478 AC2: skipped cid next call leaves native ---");
     aura_test_reset_pure_anon_bg_queue();
     g_native_hits_a.store(0, std::memory_order_relaxed);
@@ -1563,7 +1563,7 @@ static void ac3478_2_skipped_call_leaves_native() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3478_3_skip_not_overflow() {
+static void case3_skip_not_overflow() {
     std::println("\n--- #3478 AC3: skip does not double-count as overflow ---");
     aura_test_reset_pure_anon_bg_queue();
     auto& prod =
@@ -1606,7 +1606,7 @@ static void ac3478_3_skip_not_overflow() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3478_4_named_captured_unchanged() {
+static void case4_named_captured_unchanged() {
     std::println("\n--- #3478 AC4: named + captured walks unchanged ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("aura_sync_remount_named_live_closures") != std::string::npos,
@@ -1618,7 +1618,7 @@ static void ac3478_4_named_captured_unchanged() {
           "3478 AC4: named walk still excludes sid==0");
 }
 
-static void ac3478_5_soft_no_extra() {
+static void case5_soft_no_extra() {
     std::println("\n--- #3478 AC5: Soft / budget=0 no extra MustDeopt stores ---");
     aura_test_reset_pure_anon_bg_queue();
     const auto cid = aura_alloc_closure(/*func_id=*/0);
@@ -1639,7 +1639,7 @@ static void ac3478_5_soft_no_extra() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3478_6_source_and_linter() {
+static void skip_not_overflow_case6_source_and_linter() {
     std::println("\n--- #3478 AC6: source-cite + storm shrink + linter ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1677,7 +1677,7 @@ static std::int64_t dummy_native_b(std::int64_t* /*locals*/, std::uint32_t /*arg
     return 42;
 }
 
-static void ac3851_1_two_call_leave_native_after_budget_skip() {
+static void case1_two_call_leave_native_after_budget_skip() {
     std::println("\n--- #3851 AC1: production budget-skip → two calls leave-native ---");
     aura_test_reset_pure_anon_bg_queue();
     g_native_hits_b.store(0, std::memory_order_relaxed);
@@ -1722,7 +1722,7 @@ static void ac3851_1_two_call_leave_native_after_budget_skip() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3851_2_heal_clears_sticky_soft_no_arm() {
+static void case2_heal_clears_sticky_soft_no_arm() {
     std::println("\n--- #3851 AC2: heal clears sticky; Soft skip no sticky arm ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("g_closure_pure_anon_overflow_armed[cid] = 0") != std::string::npos,
@@ -1756,7 +1756,7 @@ static void ac3851_2_heal_clears_sticky_soft_no_arm() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3851_3_soft_migrate_epoch0_and_post_fresh() {
+static void case3_soft_migrate_epoch0_and_post_fresh() {
     std::println("\n--- #3851 AC3: soft-migrate refuses epoch==0; post-migrate fresh ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("production + bridge tracking treats cap_bridge==0 as") != std::string::npos,
@@ -1770,7 +1770,7 @@ static void ac3851_3_soft_migrate_epoch0_and_post_fresh() {
           "3851 AC3: post-migrate aura_is_jit_closure_fresh");
 }
 
-static void ac3851_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3851 AC4: source-cite + linter + grandfather + manifest ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto build = read_file("build.py");
@@ -1796,7 +1796,7 @@ static void ac3851_4_source_and_linter() {
 // Success BoundaryExit remains primary drain. Outermost failure amortizes
 // residual tick + drain when pending ≥ pressure or overflow advanced.
 
-static void ac3342_1_fail_exit_heals_after_overflow() {
+static void case1_fail_exit_heals_after_overflow() {
     std::println("\n--- #3342 AC1: production fail-exit heal after overflow ---");
     fill_pure_anon_bg_queue_to_cap();
     const auto cid = aura_alloc_closure(/*func_id=*/0);
@@ -1823,7 +1823,7 @@ static void ac3342_1_fail_exit_heals_after_overflow() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3342_2_success_boundary_still_primary() {
+static void case2_success_boundary_still_primary() {
     std::println("\n--- #3342 AC2: success BoundaryExit drain unchanged ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("if (outermost && success)") != std::string::npos,
@@ -1838,7 +1838,7 @@ static void ac3342_2_success_boundary_still_primary() {
           "3342 AC2: starved helper on failure exit");
 }
 
-static void ac3342_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3342 AC3: Soft / budget=0 → no extra heal ---");
     fill_pure_anon_bg_queue_to_cap();
     auto& prod =
@@ -1857,7 +1857,7 @@ static void ac3342_3_soft_zero_extra() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3342_4_pressure_rate_limit_and_steal() {
+static void case4_pressure_rate_limit_and_steal() {
     std::println("\n--- #3342 AC4: pressure rate-limit + steal-complete unchanged ---");
     aura_test_reset_pure_anon_bg_queue();
     for (int i = 0; i < 32; ++i)
@@ -1891,7 +1891,7 @@ static void ac3342_4_pressure_rate_limit_and_steal() {
     aura_test_reset_pure_anon_bg_queue();
 }
 
-static void ac3342_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3342 AC5: source-cite + linter + non-duplicative to #3323 ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1918,7 +1918,7 @@ extern "C" std::int64_t aura_alloc_closure(std::int64_t func_id);
 extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v);
 extern "C" int aura_closure_get_must_deopt(std::int64_t closure_id);
 
-static void ac2928_1_residual_tick_clears_must_deopt() {
+static void case1_residual_tick_clears_must_deopt() {
     std::println("\n--- #2928 AC1: residual tick clears MustDeopt within budget ---");
     aura_test_reset_residual_remount_state();
     aura_test_set_residual_remount_budget(32);
@@ -1945,7 +1945,7 @@ static void ac2928_1_residual_tick_clears_must_deopt() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac3503_1_stale_bridge_must_deopt_stays() {
+static void case1_stale_bridge_must_deopt_stays() {
     std::println("\n--- #3503 AC1: remount ok + C-bridge behind → MustDeopt stays ---");
     aura_test_reset_residual_remount_state();
     aura_test_set_residual_remount_budget(32);
@@ -1963,7 +1963,7 @@ static void ac3503_1_stale_bridge_must_deopt_stays() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac3503_5_source_no_invent() {
+static void case5_source_no_invent() {
     std::println("\n--- #3503 AC3/AC5: remap-retarget restamp kept; no invent ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("note_capture_remount_ok_keep_epochs_unlocked") != std::string::npos,
@@ -1986,7 +1986,7 @@ static void ac3503_5_source_no_invent() {
     CHECK(q.find("schema-3503") == std::string::npos, "3503 AC5: no new query key");
 }
 
-static void ac3746_table_zero_keeps_must_deopt() {
+static void table_zero_keeps_must_deopt() {
     std::println("\n--- #3746 AC1: capture remount ok + table_epoch==0 → MustDeopt stays ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3746") != std::string::npos, "3746 AC1: runtime cites #3746");
@@ -2022,7 +2022,7 @@ static void ac3746_table_zero_keeps_must_deopt() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac3746_remap_stamp_may_clear() {
+static void remap_stamp_may_clear() {
     std::println("\n--- #3746 AC2: table stamp then remount may clear MustDeopt ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("stamp_closure_table_epoch_locked(cid)") != std::string::npos,
@@ -2057,7 +2057,7 @@ static void ac3746_remap_stamp_may_clear() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac3746_fail_sets_must_deopt() {
+static void fail_sets_must_deopt() {
     std::println("\n--- #3746 AC3: remount fail still sets MustDeopt (#3060) ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #3060: residual / drain fail-closed") != std::string::npos,
@@ -2068,7 +2068,7 @@ static void ac3746_fail_sets_must_deopt() {
           "3746 AC3: fail path store kept");
 }
 
-static void ac3746_soft_no_extra() {
+static void soft_no_extra() {
     std::println("\n--- #3746 AC4: Soft no extra + no invent ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("No table") != std::string::npos &&
@@ -2093,7 +2093,7 @@ static void ac3746_soft_no_extra() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac2928_2_storm_skip() {
+static void case2_storm_skip() {
     std::println("\n--- #2928 AC2: hard storm / throttle → residual walk skips ---");
     aura_test_reset_residual_remount_state();
     aura_test_set_residual_remount_budget(32);
@@ -2112,7 +2112,7 @@ static void ac2928_2_storm_skip() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac2928_3_reemit_success_unchanged() {
+static void case3_reemit_success_unchanged() {
     std::println("\n--- #2928 AC3: reemit-success remount paths preserved ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2132,7 +2132,7 @@ static void ac2928_3_reemit_success_unchanged() {
           "AC3: residual wired from pipeline quiet (coalesce #3886)");
 }
 
-static void ac2928_4_soft_budget_zero() {
+static void case4_soft_budget_zero() {
     std::println("\n--- #2928 AC4: Soft / budget=0 → zero walk ---");
     aura_test_reset_residual_remount_state();
     aura_test_set_residual_remount_budget(0);
@@ -2146,7 +2146,7 @@ static void ac2928_4_soft_budget_zero() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac2928_5_query_keys() {
+static void storm_skip_case5_query_keys() {
     std::println("\n--- #2928 AC5: query residual-remount keys additive ---");
     CompilerService cs;
     CHECK(href(cs, "schema-residual-remount-wired-compat") == 2928,
@@ -2166,7 +2166,7 @@ static void ac2928_5_query_keys() {
           "AC5: pure-anon wired preserved");
 }
 
-static void ac2928_6_source_and_linter() {
+static void storm_skip_case6_source_and_linter() {
     std::println("\n--- #2928 AC6: source-cite + linter + no docs/design ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2190,7 +2190,7 @@ static void ac2928_6_source_and_linter() {
     CHECK(obs.find("residual_remount_budget_skip_total") != std::string::npos, "AC6: metrics skip");
     CHECK(sh.find("aura_residual_live_closure_remount_tick") != std::string::npos,
           "AC6: runtime_shared C ABI");
-    CHECK(t.find("ac2928_1_residual_tick_clears_must_deopt") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case1_residual_tick_clears_must_deopt") != std::string::npos, "AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("2928") != std::string::npos, "AC6: linter present");
     CHECK(build.find("check_residual_remount_round_robin_2928") != std::string::npos ||
               build.find("residual-remount-2928") != std::string::npos,
@@ -2202,7 +2202,7 @@ static void ac2928_6_source_and_linter() {
 }
 
 // ── Issue #3886: Quiet BoundaryExit coalesces residual remount with pipeline ──
-static void ac3886_coalesce_duplicate_tick() {
+static void coalesce_duplicate_tick() {
     std::println("\n--- #3886 AC1: second coalesce in same exit is a no-op ---");
     aura_test_reset_residual_remount_state();
     aura_test_set_residual_remount_budget(32);
@@ -2220,7 +2220,7 @@ static void ac3886_coalesce_duplicate_tick() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac3886_source_and_soft() {
+static void coalesce_duplicate_tick_source_and_soft() {
     std::println("\n--- #3886 AC2/AC3: source-cite + Soft unchanged ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
@@ -2265,7 +2265,7 @@ static void ac3886_source_and_soft() {
 }
 
 // ── Issue #4024: per-Evaluator residual remount exit gen ──
-static void ac4024_peer_eval_no_coalesce_steal() {
+static void peer_eval_no_coalesce_steal() {
     std::println("\n--- #4024 AC2: peer BoundaryExit does not steal quiet tick ---");
     aura_test_reset_residual_remount_state();
     aura_test_set_residual_remount_budget(32);
@@ -2301,7 +2301,7 @@ static void ac4024_peer_eval_no_coalesce_steal() {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac4024_source_and_soft() {
+static void source_and_soft() {
     std::println("\n--- #4024 AC1/AC3: source-cite + Soft budget=0 unchanged ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2342,7 +2342,7 @@ static void ac4024_source_and_soft() {
 
 // ── Issue #2977: residual remount prefer force_jit / last_success ──
 
-static void ac2977_restore_prod(std::uint32_t save) {
+static void restore_prod(std::uint32_t save) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         save, std::memory_order_relaxed);
     auto& reg = aura::compiler::hot_update_registry();
@@ -2351,7 +2351,7 @@ static void ac2977_restore_prod(std::uint32_t save) {
     aura_test_reset_residual_remount_state();
 }
 
-static void ac2977_1_prefer_demoted_region() {
+static void case1_prefer_demoted_region() {
     std::println("\n--- #2977 AC1: production + multi-bit force_jit prefers demoted sid ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2390,10 +2390,10 @@ static void ac2977_1_prefer_demoted_region() {
     CHECK(aura_residual_remount_prefer_hit_total_v_read() > h0 ||
               aura_closure_get_must_deopt(named) == 0,
           "AC1: prefer hit or named healed");
-    ac2977_restore_prod(save);
+    restore_prod(save);
 }
 
-static void ac2977_2_soft_idle_zero_cost() {
+static void case2_soft_idle_zero_cost() {
     std::println("\n--- #2977 AC2: Soft / mask idle / budget=0 → no prefer ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2422,10 +2422,10 @@ static void ac2977_2_soft_idle_zero_cost() {
     CHECK(rt.find("prefer_mask") != std::string::npos ||
               rt.find("prefer_mask =") != std::string::npos,
           "AC2: prefer_mask idle path");
-    ac2977_restore_prod(save);
+    restore_prod(save);
 }
 
-static void ac2977_3_reemit_success_no_double() {
+static void case3_reemit_success_no_double() {
     std::println("\n--- #2977 AC3: named/captured remount unchanged; no double remount ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("aura_sync_remount_named_live_closures") != std::string::npos,
@@ -2439,7 +2439,7 @@ static void ac2977_3_reemit_success_no_double() {
     CHECK(reg.find("candidates == 0") != std::string::npos, "AC3: residual quiet-only");
 }
 
-static void ac2977_4_cursor_no_starvation() {
+static void case4_cursor_no_starvation() {
     std::println("\n--- #2977 AC4: remaining budget + cursor still rotate ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2463,10 +2463,10 @@ static void ac2977_4_cursor_no_starvation() {
     aura_residual_live_closure_remount_tick(2);
     CHECK(aura_residual_remount_cursor() != c0 || aura_closure_get_must_deopt(dummy) == 0,
           "AC4: cursor advanced or remaining budget healed dummy");
-    ac2977_restore_prod(save);
+    restore_prod(save);
 }
 
-static void ac2977_5_query_keys() {
+static void query_keys_case5_query_keys() {
     std::println("\n--- #2977 AC5: additive query keys; #2928/#2895/#2949 preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-residual-remount-prefer-wired-compat") == 2977,
@@ -2484,7 +2484,7 @@ static void ac2977_5_query_keys() {
     CHECK(q.find("schema-schema-p") != std::string::npos, "AC5: schema-schema-p surface preserved");
 }
 
-static void ac2977_6_source_and_linter() {
+static void query_keys_case6_source_and_linter() {
     std::println("\n--- #2977 AC6: source-cite + linter + no docs/design ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2510,7 +2510,7 @@ static void ac2977_6_source_and_linter() {
     CHECK(obs.find("residual_remount_prefer_force_jit_total") != std::string::npos,
           "AC6: metrics prefer enter");
     CHECK(obs.find("residual_remount_prefer_hit_total") != std::string::npos, "AC6: metrics hit");
-    CHECK(t.find("ac2977_1_prefer_demoted_region") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case1_prefer_demoted_region") != std::string::npos, "AC6: AC1 test");
     CHECK(!lint.empty() && lint.find("2977") != std::string::npos, "AC6: linter present");
     CHECK(build.find("check_residual_remount_prefer_force_jit_2977") != std::string::npos ||
               build.find("residual-remount-prefer-2977") != std::string::npos,
@@ -2523,7 +2523,7 @@ static void ac2977_6_source_and_linter() {
 
 // ── Issue #2978: reemit-success sync covered-named remount ──
 
-static void ac2978_restore(std::uint32_t save) {
+static void restore_primary(std::uint32_t save) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         save, std::memory_order_relaxed);
     auto& reg = aura::compiler::hot_update_registry();
@@ -2533,7 +2533,7 @@ static void ac2978_restore(std::uint32_t save) {
     aura_test_reset_reemit_success_sync_covered_state();
 }
 
-static void ac2978_1_sync_covered_named() {
+static void case1_sync_covered_named() {
     std::println("\n--- #2978 AC1: production + covered reemit remounts named in R ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2566,10 +2566,10 @@ static void ac2978_1_sync_covered_named() {
               aura_closure_get_must_deopt(named) == 0,
           "AC1: covered named remounted / MustDeopt cleared");
     CHECK(aura_closure_get_must_deopt(dummy) == 1, "AC1: anonymous dummy not in sync walk");
-    ac2978_restore(save);
+    restore_primary(save);
 }
 
-static void ac2978_2_soft_mask_idle() {
+static void case2_soft_mask_idle() {
     std::println("\n--- #2978 AC2: Soft / mask==0 → no sync covered walk ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2587,10 +2587,10 @@ static void ac2978_2_soft_mask_idle() {
     CHECK(aura_reemit_success_sync_covered_cap_hit_total_v_read() == hit0, "AC2: Soft no cap hit");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("mask == 0 || cap == 0") != std::string::npos, "AC2: zero-walk gate");
-    ac2978_restore(save);
+    restore_primary(save);
 }
 
-static void ac2978_3_anon_filters() {
+static void case3_anon_filters() {
     std::println("\n--- #2978 AC3: anon / pure-anon stay residual / #2950 ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("sid == 0") != std::string::npos, "AC3: skips sid==0");
@@ -2606,7 +2606,7 @@ static void ac2978_3_anon_filters() {
           "AC3: #2950/#2850 preserved");
 }
 
-static void ac2978_4_cap_overflow_residual() {
+static void case4_cap_overflow_residual() {
     std::println("\n--- #2978 AC4: cap hit does not drop named (residual rotates) ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2636,10 +2636,10 @@ static void ac2978_4_cap_overflow_residual() {
           "AC4: leftover documented for residual");
     CHECK(rt.find("aura_residual_live_closure_remount_tick") != std::string::npos,
           "AC4: residual tick still present");
-    ac2978_restore(save);
+    restore_primary(save);
 }
 
-static void ac2978_5_query_keys() {
+static void restore_case5_query_keys() {
     std::println("\n--- #2978 AC5: additive query keys; remount/coverage preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-reemit-success-sync-covered-remount-wired-compat") == 2978,
@@ -2660,7 +2660,7 @@ static void ac2978_5_query_keys() {
     CHECK(q.find("schema-schema-p") != std::string::npos, "AC5: schema-schema-p preserved");
 }
 
-static void ac2978_6_source_and_linter() {
+static void restore_case6_source_and_linter() {
     std::println("\n--- #2978 AC6: source-cite + linter + no docs/design ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2683,7 +2683,7 @@ static void ac2978_6_source_and_linter() {
           "AC6: metrics ok");
     CHECK(obs.find("reemit_success_sync_covered_remount_cap_hit_total") != std::string::npos,
           "AC6: metrics cap");
-    CHECK(t.find("ac2978_1_sync_covered_named") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case1_sync_covered_named") != std::string::npos, "AC6: AC1 test");
     CHECK(ft.find("2978") != std::string::npos, "AC6: force-jit suite cites #2978");
     CHECK(!lint.empty() && lint.find("2978") != std::string::npos, "AC6: linter present");
     CHECK(build.find("check_reemit_success_sync_covered_remount_2978") != std::string::npos ||
@@ -2699,7 +2699,7 @@ static void ac2978_6_source_and_linter() {
 // Same bump/reemit edge: walk clears gen-behind slots, then residual
 // advances up to budget B. Quiet / Hard / off unchanged.
 
-static void ac2980_restore(std::uint32_t save) {
+static void restore_secondary(std::uint32_t save) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         save, std::memory_order_relaxed);
     aura_set_epoch_invariant_mode(0);
@@ -2708,7 +2708,7 @@ static void ac2980_restore(std::uint32_t save) {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac2980_1_merged_heal_same_edge() {
+static void case1_merged_heal_same_edge() {
     std::println("\n--- #2980 AC1: Soft production bump clears slot + residual ---");
     const auto save = aura::compiler::typed_audit::g_typed_mutation_audit_counters
                           .production_defaults_active.load(std::memory_order_relaxed);
@@ -2753,10 +2753,10 @@ static void ac2980_1_merged_heal_same_edge() {
     CHECK(br.find("g_epoch_residual_merged_heal_total") != std::string::npos,
           "AC1: merged heal counter");
     aura_aot_clear_slot_for_test(11);
-    ac2980_restore(save);
+    restore_secondary(save);
 }
 
-static void ac2980_2_quiet_zero_extra() {
+static void case2_quiet_zero_extra() {
     std::println("\n--- #2980 AC2: quiet Soft / budget=0 → no residual merge ---");
     const auto save = aura::compiler::typed_audit::g_typed_mutation_audit_counters
                           .production_defaults_active.load(std::memory_order_relaxed);
@@ -2775,10 +2775,10 @@ static void ac2980_2_quiet_zero_extra() {
     CHECK(aura_epoch_residual_merged_heal_total_v_read() == mh0, "AC2: budget=0 no merged heal");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("one relaxed load") != std::string::npos, "AC2: quiet one-load documented");
-    ac2980_restore(save);
+    restore_secondary(save);
 }
 
-static void ac2980_3_hard_no_merge() {
+static void case3_hard_no_merge() {
     std::println("\n--- #2980 AC3: Hard / off → no residual merge ---");
     const auto save = aura::compiler::typed_audit::g_typed_mutation_audit_counters
                           .production_defaults_active.load(std::memory_order_relaxed);
@@ -2800,10 +2800,10 @@ static void ac2980_3_hard_no_merge() {
     aura_set_epoch_invariant_mode(0); // Off
     aura_event_driven_epoch_invariant_walk_if_due();
     CHECK(aura_epoch_residual_merged_heal_total_v_read() == mh0, "AC3: Off no merged heal");
-    ac2980_restore(save);
+    restore_secondary(save);
 }
 
-static void ac2980_4_standalone_preserved() {
+static void case4_standalone_preserved() {
     std::println("\n--- #2980 AC4: #2928 / #2668 standalone paths preserved ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2819,7 +2819,7 @@ static void ac2980_4_standalone_preserved() {
     CHECK(br.find("aura_soft_fuse_record") != std::string::npos, "AC4: Soft fuse K path unchanged");
 }
 
-static void ac2980_5_query_keys() {
+static void case5_query_keys() {
     std::println("\n--- #2980 AC5: additive schema; #2668/#2928 preserved ---");
     CompilerService cs;
     CHECK(href(cs, "schema-epoch-residual-merged-heal-wired-compat") == 2980,
@@ -2837,10 +2837,10 @@ static void ac2980_5_query_keys() {
     CHECK(href(cs, "residual-remount-wired") == 1, "AC5: residual-remount-wired preserved");
 }
 
-static void ac2980_6_source_and_linter() {
+static void restore_case6_source_and_linter_secondary() {
     std::println("\n--- #2980 AC6: source-cite + linter + no docs/design ---");
     const auto t = read_file("tests/compiler/test_anonymous_residual_stable_id_policy.cpp");
-    CHECK(t.find("ac2980_1_merged_heal_same_edge") != std::string::npos, "AC6: AC1 present");
+    CHECK(t.find("case1_merged_heal_same_edge") != std::string::npos, "AC6: AC1 present");
     CHECK(t.find("run_test_anonymous_residual_stable_id_policy") != std::string::npos,
           "AC6: residual suite");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -2864,7 +2864,7 @@ static void ac2980_6_source_and_linter() {
 // ── Issue #3607: covered / prefer remount consumed the #3445 reason word
 // as a sid bitmap — only_covered healed the sid-modulo set, not the defines ──
 
-static void ac3607_restore(std::uint32_t save) {
+static void restore(std::uint32_t save) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         save, std::memory_order_relaxed);
     auto& reg = aura::compiler::hot_update_registry();
@@ -2878,7 +2878,7 @@ static void ac3607_restore(std::uint32_t save) {
 // the reason mask → the covered remount still visits D. sid%64 is neither
 // necessary (D healed with 70%64=6 ∉ mask) nor sufficient (S with 65%64=1 ∈
 // mask but unrecorded stays residual — the #3229 fail-close, AC4).
-static void ac3607_1_covered_define_domain() {
+static void case1_covered_define_domain() {
     std::println("\n--- #3607 AC1: covered remount follows the define side set, not sid%64 ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2905,13 +2905,13 @@ static void ac3607_1_covered_define_domain() {
           "AC1: D healed although sid%64 not in reason mask (not necessary)");
     CHECK(aura_closure_get_must_deopt(s) == 1,
           "AC1: S unrecorded stays residual despite sid%64 in mask (not sufficient)");
-    ac3607_restore(save);
+    restore(save);
 }
 
 // AC2: the only_covered re-promote domain is untouched — last_success stays
 // the reason-group word, and the covered walk never restamps it with the
 // full demoted mask (#3413/#3445 hold across the filter change).
-static void ac3607_2_reason_domain_untouched() {
+static void case2_reason_domain_untouched() {
     std::println("\n--- #3607 AC2: reason word untouched; walk does not restamp ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2941,12 +2941,12 @@ static void ac3607_2_reason_domain_untouched() {
     const auto force_after = aura_hot_update_force_jit_regions_mask();
     CHECK((force_after & linear) != 0,
           "AC2: uncovered Linear reason bit stays residual (only_covered clears its own bit)");
-    ac3607_restore(save);
+    restore(save);
 }
 
 // AC3: the residual prefer-queue spends budget on the re-emitted define D,
 // not on an unrelated sid%64 decoy that happens to intersect the reason mask.
-static void ac3607_3_prefer_define_not_sid_decoy() {
+static void case3_prefer_define_not_sid_decoy() {
     std::println("\n--- #3607 AC3: prefer budget goes to the define, not the sid%64 decoy ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -2975,13 +2975,13 @@ static void ac3607_3_prefer_define_not_sid_decoy() {
     // a dual-fresh miss — the prefer_hit counter above is the selection proof.
     CHECK(aura_closure_get_must_deopt(s) == 1,
           "AC3: sid%64 decoy S did not consume the prefer budget");
-    ac3607_restore(save);
+    restore(save);
 }
 
 // AC4: the #3229 side-set fail-close is preserved — with the define side set
 // active, the covered walk remounts only recorded defines; unrecorded ids
 // (mask-intersecting or not) stay residual for the FIFO rotation.
-static void ac3607_4_fail_close_unrecorded() {
+static void case4_fail_close_unrecorded() {
     std::println("\n--- #3607 AC4: #3229 fail-close — unrecorded ids stay residual ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -3014,13 +3014,13 @@ static void ac3607_4_fail_close_unrecorded() {
           "AC4: collision fail-close row preserved (#3229)");
     CHECK(hh.find("unrecorded id stays residual") != std::string::npos,
           "AC4: fail-close contract documented");
-    ac3607_restore(save);
+    restore(save);
 }
 
 // AC5: Soft / Off / force==0 && last==0 → zero extra remount. The prefer
 // pass is skipped even with the define side set active when the reason word
 // is idle; the covered walk still gates on mask==0||cap==0 + production.
-static void ac3607_5_idle_zero_extra() {
+static void case5_idle_zero_extra() {
     std::println("\n--- #3607 AC5: idle reason word → no prefer pass even with defines ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -3049,10 +3049,10 @@ static void ac3607_5_idle_zero_extra() {
           "AC5: covered walk zero-walk gate preserved");
     CHECK(rt.find("production_defaults_active()") != std::string::npos,
           "AC5: Soft/Off production gate preserved");
-    ac3607_restore(save);
+    restore(save);
 }
 
-static void ac3607_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3607 AC6: source-cite + linter + no docs/design ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
@@ -3081,7 +3081,7 @@ static void ac3607_6_source_and_linter() {
 }
 
 // ── Issue #3976: idle define-side skips covered named FIFO remount ──
-static void ac3976_idle_skips_named_fifo() {
+static void idle_skips_named_fifo() {
     std::println("\n--- #3976 AC2: define-side idle does not walk the full named FIFO ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -3121,11 +3121,11 @@ static void ac3976_idle_skips_named_fifo() {
     const auto lock = win.find("g_closure_table_mtx");
     CHECK(idle != std::string::npos && lock != std::string::npos && idle < lock,
           "3976 AC2: idle skip before table lock");
-    ac3607_restore(save);
+    restore(save);
     aura_test_reset_residual_remount_state(); // #4025: coverage note arms quiet nudge
 }
 
-static void ac3976_define_active_still_heals() {
+static void define_active_still_heals() {
     std::println("\n--- #3976 AC2b: define-active covered remount still heals recorded sid ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -3149,11 +3149,11 @@ static void ac3976_define_active_still_heals() {
     CHECK(aura_reemit_success_sync_covered_ok_total_v_read() > ok0, "3976 AC2b: covered walk ran");
     CHECK(aura_closure_get_must_deopt(d) == 0, "3976 AC2b: recorded define healed");
     CHECK(aura_closure_get_must_deopt(s) == 1, "3976 AC2b: unrecorded stays MustDeopt");
-    ac3607_restore(save);
+    restore(save);
 }
 
 // ── Issue #4025: quiet remount nudge after heal clears define-active ──
-static void ac4025_nudge_after_heal_clear() {
+static void nudge_after_heal_clear() {
     std::println("\n--- #4025 AC2: quiet residual tick remounts leftovers after nudge ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -3193,11 +3193,11 @@ static void ac4025_nudge_after_heal_clear() {
           "4025 AC2: quiet residual tick consumes nudge");
     CHECK(aura_closure_get_must_deopt(named) == 0,
           "4025 AC2: quiet residual remounts covered leftover after nudge");
-    ac3607_restore(save);
+    restore(save);
     aura_test_reset_residual_remount_state();
 }
 
-static void ac4025_soft_storm_keeps_leave_native() {
+static void soft_storm_keeps_leave_native() {
     std::println("\n--- #4025 AC1: Soft Global budget_skip keeps MustDeopt leave-native ---");
     auto& ctr = aura::compiler::typed_audit::g_typed_mutation_audit_counters;
     const auto save = ctr.production_defaults_active.load(std::memory_order_relaxed);
@@ -3230,11 +3230,11 @@ static void ac4025_soft_storm_keeps_leave_native() {
     aura_residual_live_closure_remount_tick(32);
     CHECK(aura_residual_remount_quiet_nudge_pending() == 0, "4025 AC1: nudge consumed quiet");
     CHECK(aura_closure_get_must_deopt(named) == 0, "4025 AC1: quiet remount after storm");
-    ac3607_restore(save);
+    restore(save);
     aura_test_reset_residual_remount_state();
 }
 
-static void ac4025_source_and_soft_wholesale() {
+static void source_and_soft_wholesale() {
     std::println("\n--- #4025 AC3: Soft wholesale remount unchanged + source-cite ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto reg = read_file("src/compiler/hot_update_registry.cpp");
@@ -3263,11 +3263,11 @@ static void ac4025_source_and_soft_wholesale() {
 // fingerprint. Matching non-zero does not MustDeopt when env/defuse match.
 // A drifted non-zero still MustDeopts and aura_closure_call returns 0.
 // Pure-anon drain keeps linear_fp=0 (captures already filtered).
-static std::int64_t ac4307_installed_body(std::int64_t*, std::uint32_t) {
+static std::int64_t residual_installed_body(std::int64_t*, std::uint32_t) {
     return 4307;
 }
 
-static void ac4307_live_linear_fp_residual_and_covered() {
+static void live_linear_fp_residual_and_covered() {
     std::println("\n--- #4307: residual + covered remount use live linear fingerprint ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #4307") != std::string::npos, "4307: runtime cites");
@@ -3295,7 +3295,7 @@ static void ac4307_live_linear_fp_residual_and_covered() {
     aura_test_set_residual_remount_force_skip(0);
 
     constexpr std::int64_t kJit = 412607;
-    aura_register_fn_named("ac4307_residual", kJit, &ac4307_installed_body, 0, 0, 0);
+    aura_register_fn_named("ac4307_residual", kJit, &residual_installed_body, 0, 0, 0);
     const auto cid = aura_alloc_closure(kJit);
     CHECK(cid >= 0, "4307: residual alloc");
     aura_closure_set_name(cid, "ac4307_residual");
@@ -3326,7 +3326,7 @@ static void ac4307_live_linear_fp_residual_and_covered() {
     reg.on_reload_success();
     reg.note_reemit_success_coverage(0);
     constexpr std::uint32_t kSid = 430701u;
-    aura_register_fn_named("ac4307_covered", kJit, &ac4307_installed_body, 0, 0, 0);
+    aura_register_fn_named("ac4307_covered", kJit, &residual_installed_body, 0, 0, 0);
     const auto named = aura_alloc_closure(kJit);
     CHECK(named >= 0, "4307: covered alloc");
     aura_closure_set_name(named, "ac4307_covered");
@@ -3355,23 +3355,23 @@ static void ac4307_live_linear_fp_residual_and_covered() {
 // A host install at a different jit id, with g_jit_fns[S] holding another
 // ScalarFn, has to run the installed body. A peer whose stable id is not
 // in the reemit set is left alone. A name-map miss does not publish S.
-static std::int64_t ac4308_installed_body(std::int64_t*, std::uint32_t) {
+static std::int64_t remap_installed_body(std::int64_t*, std::uint32_t) {
     return 4308;
 }
-static std::int64_t ac4308_decoy_body(std::int64_t*, std::uint32_t) {
+static std::int64_t decoy_body(std::int64_t*, std::uint32_t) {
     return 1114308;
 }
-static std::int64_t ac4308_empty_body(std::int64_t*, std::uint32_t) {
+static std::int64_t empty_body(std::int64_t*, std::uint32_t) {
     return 430801;
 }
-static std::int64_t ac4308_peer_body(std::int64_t*, std::uint32_t) {
+static std::int64_t peer_body(std::int64_t*, std::uint32_t) {
     return 2224308;
 }
-static std::int64_t ac4308_old_body(std::int64_t*, std::uint32_t) {
+static std::int64_t old_body(std::int64_t*, std::uint32_t) {
     return 3334308;
 }
 
-static void ac4308_remap_jit_id_not_stable_id() {
+static void remap_jit_id_not_stable_id() {
     std::println("\n--- #4308: remap stores the installed jit id, not the stable id ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort)");
@@ -3422,11 +3422,11 @@ static void ac4308_remap_jit_id_not_stable_id() {
     CHECK(kSid != kSidEmpty && kSid != kSidPeer && kSid != kSidMiss,
           "4308: distinct auto-bound sids");
 
-    aura_register_fn(static_cast<std::int64_t>(kSid), &ac4308_decoy_body, 0, 0, 0);
-    aura_register_fn_named("ac4308_hit", kInstalled, &ac4308_installed_body, 0, 0, 0);
-    aura_register_fn_named("ac4308_empty", kEmptyJit, &ac4308_empty_body, 0, 0, 0);
-    aura_register_fn_named("ac4308_peer", kPeerJit, &ac4308_peer_body, 0, 0, 0);
-    aura_register_fn(kOldJit, &ac4308_old_body, 0, 0, 0);
+    aura_register_fn(static_cast<std::int64_t>(kSid), &decoy_body, 0, 0, 0);
+    aura_register_fn_named("ac4308_hit", kInstalled, &remap_installed_body, 0, 0, 0);
+    aura_register_fn_named("ac4308_empty", kEmptyJit, &empty_body, 0, 0, 0);
+    aura_register_fn_named("ac4308_peer", kPeerJit, &peer_body, 0, 0, 0);
+    aura_register_fn(kOldJit, &old_body, 0, 0, 0);
 
     aura_closure_set_must_deopt(hit, 1);
     aura_closure_set_must_deopt(empty, 1);
@@ -3455,7 +3455,7 @@ static void ac4308_remap_jit_id_not_stable_id() {
 
     CHECK(aura_closure_call(empty, nullptr, 0) == 430801,
           "4308: empty g_jit_fns[S] still reaches the name-map body");
-    aura_register_fn(static_cast<std::int64_t>(kSidEmpty), &ac4308_decoy_body, 0, 0, 0);
+    aura_register_fn(static_cast<std::int64_t>(kSidEmpty), &decoy_body, 0, 0, 0);
     CHECK(aura_closure_call(empty, nullptr, 0) == 430801,
           "4308: later occupant of S is not the dispatch index");
 
@@ -3489,16 +3489,16 @@ int run_test_anonymous_residual_stable_id_policy() {
     ac3_residual_one_shot_backfill();
     ac4_query_axes();
     ac5_source_and_linter();
-    ac2637_anon_sync_off_default();
-    ac2637_schema_and_source_cite();
-    ac2638_cap_below_threshold_backfill_works();
-    ac2638_cap_above_threshold_force_must_deopt();
-    ac2638_named_sid_nonzero_skips_cap();
-    ac2638_source_and_schema_cite();
-    ac2666_1_production_default_enabled();
-    ac2666_2_explicit_off_wins();
-    ac2666_3_soft_path_unchanged();
-    ac2666_4_query_keys_added();
+    anon_sync_off_default();
+    schema_and_source_cite();
+    cap_below_threshold_backfill_works();
+    cap_above_threshold_force_must_deopt();
+    named_sid_nonzero_skips_cap();
+    source_and_schema_cite();
+    case1_production_default_enabled();
+    case2_explicit_off_wins();
+    case3_soft_path_unchanged();
+    case4_query_keys_added();
 
     // ── #2691 AC1: anon with env/linear capture → reemit ok advances ──
     {
@@ -3778,22 +3778,25 @@ int run_test_anonymous_residual_stable_id_policy() {
               "2850 AC4: nslots==0 short-circuit present");
 
         // AC5: query keys + lineage
-        CompilerService cs2850;
-        CHECK(href(cs2850, "schema-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+        CompilerService query_keys_service;
+        CHECK(href(query_keys_service, "schema-live-closure-sync-remount-pure-anon-wired-compat") ==
+                  2850,
               "2850 AC5: schema-live-closure-sync-remount-pure-anon-wired-compat");
-        CHECK(href(cs2850, "signature-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
+        CHECK(href(query_keys_service,
+                   "signature-live-closure-sync-remount-pure-anon-wired-compat") == 2850,
               "2850 AC5: signature-live-closure-sync-remount-pure-anon-wired-compat");
-        CHECK(href(cs2850, "live-closure-sync-remount-pure-anon-wired") == 1,
+        CHECK(href(query_keys_service, "live-closure-sync-remount-pure-anon-wired") == 1,
               "2850 AC5: pure-anon-wired");
-        CHECK(href(cs2850, "live-closure-sync-remount-pure-anon-ok-total") >= 0,
+        CHECK(href(query_keys_service, "live-closure-sync-remount-pure-anon-ok-total") >= 0,
               "2850 AC5: pure-anon-ok-total key");
-        CHECK(href(cs2850, "live-closure-sync-remount-pure-anon-skip-budget-total") >= 0,
+        CHECK(href(query_keys_service, "live-closure-sync-remount-pure-anon-skip-budget-total") >=
+                  0,
               "2850 AC5: pure-anon-skip-budget-total key");
         CHECK(
-            href(cs2850, "schema-live-closure-sync-remount-anon-captured-fail-total-compat") ==
-                2691,
+            href(query_keys_service,
+                 "schema-live-closure-sync-remount-anon-captured-fail-total-compat") == 2691,
             "2850 AC5: schema-live-closure-sync-remount-anon-captured-fail-total-compat retained");
-        CHECK(href(cs2850, "live-closure-sync-remount-anon-captured-ok-total") >= 0,
+        CHECK(href(query_keys_service, "live-closure-sync-remount-anon-captured-ok-total") >= 0,
               "2850 AC5: #2691 captured-ok retained");
         CHECK(q.find("schema-live-closure-sync-remount-pure-anon-wired-compat") !=
                   std::string::npos,
@@ -3818,119 +3821,119 @@ int run_test_anonymous_residual_stable_id_policy() {
     // pressure; AC2 Soft/budget=0/low-pressure fixed or zero path; AC3
     // named + captured filters unchanged; AC4 additive query keys; AC5
     // source-cite + linter + no docs/design.
-    ac2893_1_adaptive_budget();
-    ac2893_2_soft_zero_cost();
-    ac2893_3_named_captured_unchanged();
-    ac2893_4_query_additive();
-    ac2893_5_source_and_linter();
+    case1_adaptive_budget();
+    query_additive_case2_soft_zero_cost();
+    case3_named_captured_unchanged();
+    query_additive_case4_query_additive();
+    query_additive_case5_source_and_linter();
     std::println("\n=== Issue #2950: pure-anon bg remount queue ===");
-    ac2950_1_enqueue_and_drain();
-    ac2950_2_soft_zero_cost();
-    ac2950_3_no_steal_drain();
-    ac2950_4_filters_pure_anon_only();
-    ac2950_5_query_and_lineage();
-    ac2950_6_source_and_linter();
+    case1_enqueue_and_drain();
+    case2_soft_zero_cost();
+    case3_no_steal_drain();
+    case4_filters_pure_anon_only();
+    case5_query_and_lineage();
+    enqueue_and_drain_case6_source_and_linter();
     std::println("\n=== Issue #3024: production overflow MustDeopt ===");
-    ac3024_1_prod_overflow_must_deopt();
-    ac3024_2_soft_overflow_counter_only();
-    ac3024_3_soak_no_gen_behind_native();
-    ac3024_4_query_additive();
-    ac3024_5_source_and_linter();
+    case1_prod_overflow_must_deopt();
+    case2_soft_overflow_counter_only();
+    case3_soak_no_gen_behind_native();
+    case4_query_additive();
+    query_additive_case5_source_and_linter_secondary();
     std::println("\n=== Issue #3060: production residual budget_skip force-leave ===");
-    ac3060_1_prod_skip_streak_must_deopt();
-    ac3060_2_soft_skip_no_force();
-    ac3060_3_named_and_steal_unchanged();
-    ac3060_4_soak_bounded_leave();
-    ac3060_5_source_and_linter();
+    case1_prod_skip_streak_must_deopt();
+    case2_soft_skip_no_force();
+    case3_named_and_steal_unchanged();
+    case4_soak_bounded_leave();
+    soak_bounded_leave_case5_source_and_linter();
     std::println("\n=== Issue #3277: pure-anon no-boundary first-call force-leave ===");
-    ac3277_1_prod_walk_skip_force_leave();
-    ac3277_2_soft_skip_counter_only();
-    ac3277_3_budget_zero_no_force();
-    ac3277_4_storm_shrink_and_no_steal_drain();
-    ac3277_5_source_and_linter();
+    case1_prod_walk_skip_force_leave();
+    case2_soft_skip_counter_only();
+    case3_budget_zero_no_force();
+    case4_storm_shrink_and_no_steal_drain();
+    budget_zero_no_case5_source_and_linter();
     std::println("\n=== Issue #3323: pure-anon overflow dispatch race ===");
-    ac3323_1_overflow_no_subsequent_native();
-    ac3323_2_concurrent_call_no_stale_native();
-    ac3323_3_boundary_drain_after_overflow();
-    ac3323_4_soft_zero_extra();
-    ac3323_5_source_and_linter();
+    case1_overflow_no_subsequent_native();
+    case2_concurrent_call_no_stale_native();
+    case3_boundary_drain_after_overflow();
+    case4_soft_zero_extra();
+    overflow_no_subsequent_case5_source_and_linter();
     std::println("\n=== Issue #3478: budget skip stamps MustDeopt ===");
-    ac3478_1_skip_stamps_must_deopt();
-    ac3478_2_skipped_call_leaves_native();
-    ac3478_3_skip_not_overflow();
-    ac3478_4_named_captured_unchanged();
-    ac3478_5_soft_no_extra();
-    ac3478_6_source_and_linter();
+    case1_skip_stamps_must_deopt();
+    case2_skipped_call_leaves_native();
+    case3_skip_not_overflow();
+    case4_named_captured_unchanged();
+    case5_soft_no_extra();
+    skip_not_overflow_case6_source_and_linter();
     std::println("\n=== Issue #3851: budget-skip sticky fence (two-call wash) ===");
-    ac3851_1_two_call_leave_native_after_budget_skip();
-    ac3851_2_heal_clears_sticky_soft_no_arm();
-    ac3851_3_soft_migrate_epoch0_and_post_fresh();
-    ac3851_4_source_and_linter();
+    case1_two_call_leave_native_after_budget_skip();
+    case2_heal_clears_sticky_soft_no_arm();
+    case3_soft_migrate_epoch0_and_post_fresh();
+    case4_source_and_linter();
     std::println("\n=== Issue #3342: pure-anon recovery starvation heal ===");
-    ac3342_1_fail_exit_heals_after_overflow();
-    ac3342_2_success_boundary_still_primary();
-    ac3342_3_soft_zero_extra();
-    ac3342_4_pressure_rate_limit_and_steal();
-    ac3342_5_source_and_linter();
+    case1_fail_exit_heals_after_overflow();
+    case2_success_boundary_still_primary();
+    case3_soft_zero_extra();
+    case4_pressure_rate_limit_and_steal();
+    case5_source_and_linter();
     std::println("\n=== Issue #2928: residual remount round-robin ===");
-    ac2928_1_residual_tick_clears_must_deopt();
-    ac3503_1_stale_bridge_must_deopt_stays();
-    ac3503_5_source_no_invent();
+    case1_residual_tick_clears_must_deopt();
+    case1_stale_bridge_must_deopt_stays();
+    case5_source_no_invent();
     std::println("\n=== Issue #3746: capture remount MustDeopt vs table==0 ===");
-    ac3746_table_zero_keeps_must_deopt();
-    ac3746_remap_stamp_may_clear();
-    ac3746_fail_sets_must_deopt();
-    ac3746_soft_no_extra();
-    ac2928_2_storm_skip();
-    ac2928_3_reemit_success_unchanged();
-    ac2928_4_soft_budget_zero();
-    ac2928_5_query_keys();
-    ac2928_6_source_and_linter();
+    table_zero_keeps_must_deopt();
+    remap_stamp_may_clear();
+    fail_sets_must_deopt();
+    soft_no_extra();
+    case2_storm_skip();
+    case3_reemit_success_unchanged();
+    case4_soft_budget_zero();
+    storm_skip_case5_query_keys();
+    storm_skip_case6_source_and_linter();
     std::println("\n=== Issue #3886: Quiet BoundaryExit residual remount coalesce ===");
-    ac3886_coalesce_duplicate_tick();
-    ac3886_source_and_soft();
+    coalesce_duplicate_tick();
+    coalesce_duplicate_tick_source_and_soft();
     std::println("\n=== Issue #4024: per-Evaluator residual remount exit gen ===");
-    ac4024_peer_eval_no_coalesce_steal();
-    ac4024_source_and_soft();
+    peer_eval_no_coalesce_steal();
+    source_and_soft();
     std::println("\n=== Issue #2977: residual remount prefer force_jit / last_success ===");
-    ac2977_1_prefer_demoted_region();
-    ac2977_2_soft_idle_zero_cost();
-    ac2977_3_reemit_success_no_double();
-    ac2977_4_cursor_no_starvation();
-    ac2977_5_query_keys();
-    ac2977_6_source_and_linter();
+    case1_prefer_demoted_region();
+    case2_soft_idle_zero_cost();
+    case3_reemit_success_no_double();
+    case4_cursor_no_starvation();
+    query_keys_case5_query_keys();
+    query_keys_case6_source_and_linter();
     std::println("\n=== Issue #2978: reemit-success sync covered-named remount ===");
-    ac2978_1_sync_covered_named();
-    ac2978_2_soft_mask_idle();
-    ac2978_3_anon_filters();
-    ac2978_4_cap_overflow_residual();
-    ac2978_5_query_keys();
-    ac2978_6_source_and_linter();
+    case1_sync_covered_named();
+    case2_soft_mask_idle();
+    case3_anon_filters();
+    case4_cap_overflow_residual();
+    restore_case5_query_keys();
+    restore_case6_source_and_linter();
     std::println("\n=== Issue #2980: event-walk + residual remount merged heal ===");
-    ac2980_1_merged_heal_same_edge();
-    ac2980_2_quiet_zero_extra();
-    ac2980_3_hard_no_merge();
-    ac2980_4_standalone_preserved();
-    ac2980_5_query_keys();
-    ac2980_6_source_and_linter();
+    case1_merged_heal_same_edge();
+    case2_quiet_zero_extra();
+    case3_hard_no_merge();
+    case4_standalone_preserved();
+    case5_query_keys();
+    restore_case6_source_and_linter_secondary();
     std::println("\n=== Issue #3607: covered/prefer remount reason-domain fix ===");
-    ac3607_1_covered_define_domain();
-    ac3607_2_reason_domain_untouched();
-    ac3607_3_prefer_define_not_sid_decoy();
-    ac3607_4_fail_close_unrecorded();
-    ac3607_5_idle_zero_extra();
-    ac3607_6_source_and_linter();
+    case1_covered_define_domain();
+    case2_reason_domain_untouched();
+    case3_prefer_define_not_sid_decoy();
+    case4_fail_close_unrecorded();
+    case5_idle_zero_extra();
+    case6_source_and_linter();
     std::println("\n=== Issue #3976: idle define-side skips covered named FIFO remount ===");
-    ac3976_idle_skips_named_fifo();
-    ac3976_define_active_still_heals();
+    idle_skips_named_fifo();
+    define_active_still_heals();
     std::println("\n=== Issue #4025: quiet remount nudge after heal clears define-active ===");
-    ac4025_nudge_after_heal_clear();
-    ac4025_soft_storm_keeps_leave_native();
-    ac4025_source_and_soft_wholesale();
+    nudge_after_heal_clear();
+    soft_storm_keeps_leave_native();
+    source_and_soft_wholesale();
     std::println("\n=== Issue #4307: residual + covered live linear fingerprint ===");
-    ac4307_live_linear_fp_residual_and_covered();
+    live_linear_fp_residual_and_covered();
     std::println("\n=== Issue #4308: remap jit id, not stable id ===");
-    ac4308_remap_jit_id_not_stable_id();
+    remap_jit_id_not_stable_id();
 
     std::println("\n=== "
                  "#2605+#2637+#2638+#2666+#2691+#2714+#2850+#2893+#2928+#2977+#2978+#2980+#3024+#"

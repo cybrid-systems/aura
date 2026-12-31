@@ -280,7 +280,7 @@ static void ac5_hard_fiber_deny() {
 // write privilege-bearing cap names ("self-evo"/"tenant-admin"/...) via the
 // string path. Soft/off stays zero-cost (AC3). Additive counter only (AC4).
 
-static void ac3141_1_production_wildcard_only_deny() {
+static void case1_production_wildcard_only_deny() {
     std::println("\n--- #3141 AC1: production + wildcard-only → deny ---");
     reset_all();
     CompilerService cs;
@@ -308,7 +308,7 @@ static void ac3141_1_production_wildcard_only_deny() {
           "AC1: counter bumps twice (self-evo + tenant-admin both denied under Strict)");
 }
 
-static void ac3141_2_explicit_tenant_admin_path_unchanged() {
+static void case2_explicit_tenant_admin_path_unchanged() {
     std::println("\n--- #3141 AC2: production + explicit TenantAdmin → allow ---");
     reset_all();
     CompilerService cs;
@@ -335,7 +335,7 @@ static void ac3141_2_explicit_tenant_admin_path_unchanged() {
           "AC2: has_capability(self-evo) true after explicit TenantAdmin grant");
 }
 
-static void ac3141_3_soft_off_zero_cost() {
+static void case3_soft_off_zero_cost() {
     std::println("\n--- #3141 AC3: Soft / sandbox=off → zero-cost ---");
     reset_all();
     CompilerService cs;
@@ -360,7 +360,7 @@ static void ac3141_3_soft_off_zero_cost() {
           "AC3: Soft/Off → wildcard contract preserved (privilege-bearing name grants)");
 }
 
-static void ac3141_4_additive_counter_only() {
+static void case4_additive_counter_only() {
     std::println("\n--- #3141 AC4: additive counter + source-cite ---");
     // Counter additive bump
     auto& met = g_capability_effect_metrics();
@@ -466,10 +466,10 @@ int run_test_capability_high_risk_promote() {
     ac4_epoch_fence();
     ac5_hard_fiber_deny();
     ac6_source_and_security_exempt_doc();
-    ac3141_1_production_wildcard_only_deny();
-    ac3141_2_explicit_tenant_admin_path_unchanged();
-    ac3141_3_soft_off_zero_cost();
-    ac3141_4_additive_counter_only();
+    case1_production_wildcard_only_deny();
+    case2_explicit_tenant_admin_path_unchanged();
+    case3_soft_off_zero_cost();
+    case4_additive_counter_only();
     std::println("\n=== #2489/#3140/#3141: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

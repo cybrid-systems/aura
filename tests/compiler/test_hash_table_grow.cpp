@@ -131,14 +131,14 @@ static void ac5_gate() {
     CHECK(build.find("cmd_hash_table_grow_coverage") != std::string::npos, "AC5: coverage cmd");
 }
 
-static void ac3235_1_vector_set_mutates() {
+static void case1_vector_set_mutates() {
     std::println("\n--- #3235 AC1: vector-set! mutates slot ---");
     CompilerService cs;
     auto r = cs.eval("(begin (define v (vector 1 2 3 4)) (vector-set! v 0 42) (vector-ref v 0))");
     CHECK(r && !is_error(*r) && is_int(*r) && as_int(*r) == 42, "3235 AC1: vector-ref 42");
 }
 
-static void ac3235_2_hash_and_pair() {
+static void case2_hash_and_pair() {
     std::println("\n--- #3235 AC2: hash-set! + set-car! mutate ---");
     CompilerService cs;
     auto h = cs.eval("(begin (define h (hash 1 2)) (hash-set! h 3 4) (hash-ref h 3))");
@@ -147,7 +147,7 @@ static void ac3235_2_hash_and_pair() {
     CHECK(p && !is_error(*p) && is_int(*p) && as_int(*p) == 99, "3235 AC2: car 99");
 }
 
-static void ac3235_3_production_guard() {
+static void case3_production_guard() {
     std::println("\n--- #3235 AC3: production Restricted + Guard acquire ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::MutationConcurrencyHealthSnapshot clean;
@@ -188,7 +188,7 @@ static void ac3235_3_production_guard() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac3235_4_source() {
+static void case4_source() {
     std::println("\n--- #3235 AC4: source-cite lock + PrimCall Guard ---");
     const auto eix = read_file("src/compiler/evaluator.ixx");
     const auto vec = read_file("src/compiler/evaluator_primitives_vector.cpp");
@@ -212,7 +212,7 @@ static void ac3235_4_source() {
 // Issue #4456: float and string indexes are errors. A negative integer
 // is still an int, so it fails the existing bounds check. 1.0 is not
 // coerced to 1.
-static void ac4456_vector_ref_index() {
+static void vector_ref_index() {
     std::println("\n--- #4456: vector-ref rejects a non-integer index ---");
     CompilerService cs;
     CHECK(cs.eval("(define v (vector 5 6))").has_value(), "4456: define v");
@@ -279,7 +279,7 @@ static void ac4456_vector_ref_index() {
 
 // The interpreted stdlib vector-copy that #4614 replaced (kept inline so
 // the timing AC can measure the old cost in the same process/build).
-static const char* k4614OldCopyExpr = R"AURA(
+static const char* kOldCopyExpr = R"AURA(
 (begin
   (define v (make-vector 64 7))
   (define (old-copy v . opt)
@@ -296,7 +296,7 @@ static const char* k4614OldCopyExpr = R"AURA(
   (/ (* 1000.0 (- t1 t0)) n))AURA";
 
 // The native vector-copy, same shape / same harness.
-static const char* k4614NativeCopyExpr = R"AURA(
+static const char* kNativeCopyExpr = R"AURA(
 (begin
   (define v (make-vector 64 7))
   (define n 20000)
@@ -306,14 +306,14 @@ static const char* k4614NativeCopyExpr = R"AURA(
   (/ (* 1000.0 (- t1 t0)) n))AURA";
 
 // Calibration: a bare 64-slot allocation (the issue's reference number).
-static const char* k4614MakeVectorExpr = R"AURA(
+static const char* kMakeVectorExpr = R"AURA(
 (begin
   (define n 20000)
   (define t0 (monotonic-ms))
   (let loop ((i 0)) (if (>= i n) #t (begin (make-vector 64 #f) (loop (+ i 1)))))
   (define t1 (monotonic-ms))
   (/ (* 1000.0 (- t1 t0)) n))AURA";
-static void ac4614_vector_copy() {
+static void vector_copy() {
     std::println("");
     std::println("--- #4614 AC1: native vector-copy ---");
     CompilerService cs;
@@ -335,7 +335,7 @@ static void ac4614_vector_copy() {
     CHECK(indep && is_int(*indep) && as_int(*indep) == 1, "4614 AC1: copy is independent");
 }
 
-static void ac4614_vector_fill() {
+static void vector_fill() {
     std::println("");
     std::println("--- #4614 AC2: native vector-fill! ---");
     CompilerService cs;
@@ -347,7 +347,7 @@ static void ac4614_vector_fill() {
     auto ret = cs.eval("(vector-length (vector-fill! (vector 1 2) 0))");
     CHECK(ret && is_int(*ret) && as_int(*ret) == 2, "4614 AC2: returns the vector");
 }
-static void ac4614_string_hash() {
+static void string_hash() {
     std::println("");
     std::println("--- #4614 AC3: native string-hash (FNV-1a 64) ---");
     CompilerService cs;
@@ -381,7 +381,7 @@ static std::int64_t fixnum_digest(std::string_view bytes) {
     return code;
 }
 
-static void ac5145_string_hash_fixnum() {
+static void string_hash_fixnum() {
     std::println("");
     std::println("--- #5145: string-hash stays inside the fixnum range ---");
     CompilerService cs;
@@ -430,7 +430,7 @@ static void ac5145_string_hash_fixnum() {
           "5145: an appended copy hashes equal");
 }
 
-static void ac4614_hash_cow() {
+static void hash_cow() {
     std::println("");
     std::println("--- #4614 AC4: hash-set / hash-remove are copy-on-write ---");
     CompilerService cs;
@@ -469,7 +469,7 @@ static void ac4614_hash_cow() {
 // The best of five runs: the minimum is the least noise-contaminated
 // estimate when the machine is busy (the relative contract does not care,
 // but the absolute <= 10 us AC does).
-static double ac4614_min_us(CompilerService& cs, const char* expr) {
+static double min_us(CompilerService& cs, const char* expr) {
     double best = -1.0;
     for (int i = 0; i < 9; ++i) {
         auto r = cs.eval(expr);
@@ -487,7 +487,7 @@ static double ac4614_min_us(CompilerService& cs, const char* expr) {
 // during the make-vector run) inflated the ratio on a shared runner. Sample
 // the pair adjacently and keep the minimum ratio: machine load cancels out
 // and the 2x contract stays strict.
-static double ac4614_min_ratio(CompilerService& cs, const char* num_expr, const char* den_expr) {
+static double min_ratio(CompilerService& cs, const char* num_expr, const char* den_expr) {
     double best = -1.0;
     for (int i = 0; i < 5; ++i) {
         auto num = cs.eval(num_expr);
@@ -510,17 +510,17 @@ static double ac4614_min_ratio(CompilerService& cs, const char* num_expr, const 
     return best;
 }
 
-static void ac4614_vector_copy_timing() {
+static void vector_copy_timing() {
     std::println("");
     std::println("--- #4614 AC5: 64-slot vector-copy timing ---");
     CompilerService cs;
     // Warm both expressions once: the first eval pays the prim lookup /
     // module cache fill, which otherwise lands inside one sample.
-    (void)cs.eval(k4614NativeCopyExpr);
-    (void)cs.eval(k4614MakeVectorExpr);
-    const double n_us = ac4614_min_us(cs, k4614NativeCopyExpr);
-    const double o_us = ac4614_min_us(cs, k4614OldCopyExpr);
-    const double m_us = ac4614_min_us(cs, k4614MakeVectorExpr);
+    (void)cs.eval(kNativeCopyExpr);
+    (void)cs.eval(kMakeVectorExpr);
+    const double n_us = min_us(cs, kNativeCopyExpr);
+    const double o_us = min_us(cs, kOldCopyExpr);
+    const double m_us = min_us(cs, kMakeVectorExpr);
     CHECK(n_us > 0.0, "4614 AC5: native timing measured");
     CHECK(o_us > 0.0, "4614 AC5: interpreted timing measured");
     CHECK(m_us > 0.0, "4614 AC5: make-vector timing measured");
@@ -534,7 +534,7 @@ static void ac4614_vector_copy_timing() {
     // Paired ratio: the separate absolute samples can be skewed by a
     // scheduler stall on a shared runner, so the 2x AC is checked on a
     // pair sampled back to back (min of five).
-    const double ratio = ac4614_min_ratio(cs, k4614NativeCopyExpr, k4614MakeVectorExpr);
+    const double ratio = min_ratio(cs, kNativeCopyExpr, kMakeVectorExpr);
     CHECK(ratio > 0.0, "4614 AC5: native/make-vector ratio measured");
     CHECK(ratio <= 2.0,
           "4614 AC5: the native vector-copy costs at most 2x a bare 64-slot make-vector");
@@ -554,7 +554,7 @@ static void ac4614_vector_copy_timing() {
 
 } // namespace
 
-static void ac3916_display_occupancy() {
+static void display_occupancy() {
     std::println("\n--- #3916: display hash prints occupancy not table index ---");
     const auto rt = read_file("src/compiler/evaluator_primitives_runtime.cpp");
     CHECK(rt.find("Issue #3916") != std::string::npos, "3916 AC: runtime cites");
@@ -573,7 +573,7 @@ static void ac3916_display_occupancy() {
           "3916 AC: length 8 after closed-loop");
 }
 
-static void ac6065_sharded_hash_and_env_tlab() {
+static void sharded_hash_and_env_tlab() {
     std::println("\n--- #6065: sharded hash tables + EnvFrame TLAB concurrency ---");
     CompilerService cs;
     auto res = cs.eval(R"AURA(
@@ -621,7 +621,7 @@ static void ac6065_sharded_hash_and_env_tlab() {
           "6065 AC: EnvFrameTlab + inc_gc named-let capture stays live");
 }
 
-static void ac6067_hash_copy_concurrent_lock_order() {
+static void hash_copy_concurrent_lock_order() {
     std::println(
         "\n--- #6067: concurrent (hash ...) + hash-copy/hash-set/hash-remove lock order ---");
     CompilerService cs;
@@ -746,24 +746,24 @@ int run_test_hash_table_grow() {
     ac2_hash_set_sequential();
     ac3_update_after_growth();
     std::println("\n=== Issue #4614: native vector ops + string hash + copy-on-write hash ===");
-    ac4614_vector_copy();
-    ac4614_vector_fill();
-    ac4614_string_hash();
-    ac5145_string_hash_fixnum();
-    ac4614_hash_cow();
-    ac4614_vector_copy_timing();
+    vector_copy();
+    vector_fill();
+    string_hash();
+    string_hash_fixnum();
+    hash_cow();
+    vector_copy_timing();
     ac4_source();
     ac5_gate();
-    ac3916_display_occupancy();
+    display_occupancy();
     std::println("\n=== Issue #3235: container mutation Guard ===");
-    ac3235_1_vector_set_mutates();
-    ac3235_2_hash_and_pair();
-    ac3235_3_production_guard();
-    ac3235_4_source();
+    case1_vector_set_mutates();
+    case2_hash_and_pair();
+    case3_production_guard();
+    case4_source();
     std::println("\n=== Issue #4456: vector-ref index ===");
-    ac4456_vector_ref_index();
-    ac6065_sharded_hash_and_env_tlab();
-    ac6067_hash_copy_concurrent_lock_order();
+    vector_ref_index();
+    sharded_hash_and_env_tlab();
+    hash_copy_concurrent_lock_order();
     ac_hash_shard_alloc_lock_order();
     std::println("\n=== #2654/#3235/#4456: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

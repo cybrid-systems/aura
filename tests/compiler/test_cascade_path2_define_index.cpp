@@ -58,12 +58,12 @@ int run_test_cascade_path2_define_index() {
         CHECK(!mut.empty(), "AC1: sources readable");
         auto cascade = mut.find("push_post_mutate_incremental_cascade");
         CHECK(cascade != std::string::npos, "AC1: cascade present");
-        auto p2816 = mut.find("Issue #2816", cascade);
-        CHECK(p2816 != std::string::npos, "AC1: cites #2816 in cascade");
+        auto cascade_issue_cite_pos = mut.find("Issue #2816", cascade);
+        CHECK(cascade_issue_cite_pos != std::string::npos, "AC1: cites #2816 in cascade");
         auto end = mut.find("// 3) Eager partial re-lower", cascade);
         auto body = end != std::string::npos && end > cascade ? mut.substr(cascade, end - cascade)
                                                               : mut.substr(cascade, 9000);
-        auto win = mut.substr(p2816, 2200);
+        auto win = mut.substr(cascade_issue_cite_pos, 2200);
         CHECK(win.find("define_by_sym") != std::string::npos, "AC1: define_by_sym index");
         CHECK(body.find("cascade_path2_lookup_total") != std::string::npos,
               "AC1: path2 lookup metric");
@@ -153,8 +153,8 @@ int run_test_cascade_path2_define_index() {
     {
         std::println("\n--- AC3: index values are vectors (multi-define) ---");
         auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
-        auto p2816 = mut.find("Issue #2816");
-        auto win = mut.substr(p2816, 2200);
+        auto cascade_issue_cite_pos = mut.find("Issue #2816");
+        auto win = mut.substr(cascade_issue_cite_pos, 2200);
         CHECK(win.find("std::vector") != std::string::npos, "AC3: vector of NodeIds per sym");
         CHECK(win.find("for (auto id : it->second)") != std::string::npos ||
                   win.find("it->second") != std::string::npos,
@@ -168,8 +168,8 @@ int run_test_cascade_path2_define_index() {
     {
         std::println("\n--- AC4: empty defuse → no index build required ---");
         auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
-        auto p2816 = mut.find("Issue #2816");
-        auto win = mut.substr(p2816, 2200);
+        auto cascade_issue_cite_pos = mut.find("Issue #2816");
+        auto win = mut.substr(cascade_issue_cite_pos, 2200);
         CHECK(win.find("defuse_affected_syms_.empty()") != std::string::npos ||
                   win.find("!defuse_affected_syms_.empty()") != std::string::npos,
               "AC4: gated on non-empty defuse set");

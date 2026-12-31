@@ -101,7 +101,7 @@ def main() -> int:
     if "query:no-tls" in tma:
         fails.append("AC4: new query key")
 
-    must("ac3414_no_tls_default_solved_refused", "AC5 score test", test_src)
+    must("no_tls_default_solved_refused", "AC5 score test", test_src)
     must("kNoTlsLivePolicyDefaultSolvedIssue = 3414", "AC5 3379 suite", test_src_c)
     must("kTypeLinearProofOutcomeStamped", "AC5 3305 suite", test_src_b)
     must("check_domain_core", "AC5 wiring", wired_text)

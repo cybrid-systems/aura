@@ -69,7 +69,7 @@ def main() -> int:
     must("production_moving_wanted_but_pin_or_guard", "AC1 auto path", arena)
     must("note_production_pin_guard_soft_gate", "AC1 health", hh)
     must("note_agent_throttle_for_moving_densify", "AC1 throttle", hh)
-    must("ac3200_1_production_pin_sticky_throttle", "AC1 test", t)
+    must("case1_production_pin_sticky_throttle", "AC1 test", t)
 
     compact = _extract_fn_body(arena, r"live_compact\s*\(\s*LiveCompactMode\s+mode")
     if not compact:
@@ -81,18 +81,18 @@ def main() -> int:
             fails.append("AC6: live_compact missing production pack gate")
         must("Issue #3200", "AC6 cite", compact)
 
-    must("ac3200_2_soft_observe_only", "AC2 test", t)
+    must("case2_soft_observe_only", "AC2 test", t)
     must("Soft/sandbox observe-only", "AC2 comment", arena)
 
     must("g_moving_incomplete_remap_sticky_densify_off", "AC3 sticky", arena)
-    must("ac3200_3_untracked_fail_closed_unchanged", "AC3 test", t)
+    must("case3_untracked_fail_closed_unchanged", "AC3 test", t)
 
-    must("ac3200_4_quiet_zero_extra", "AC4 test", t)
+    must("case4_quiet_zero_extra", "AC4 test", t)
     must("pin_block || guard_block", "AC4 quiet", arena)
 
     must("schema-mdh-k-moving-pin-guard-soft-gate", "AC5 query", q)
     must("pin-or-guard-soft-gate-total", "AC5 query key", q)
-    must("ac3200_5_source_and_linter", "AC5 test", t)
+    must("case5_source_and_linter", "AC5 test", t)
     must("check_domain_gc", "AC5 wiring", wired_text)
     if "query:pin-or-guard-soft-gate" in q:
         fails.append("AC5: new public query key")

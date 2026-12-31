@@ -70,7 +70,7 @@ def main() -> int:
         if "std::shared_lock" in mid:
             fails.append("AC1: lock still held across restamp")
     must("AFTER dual shared_locks", "AC1 after-unlock comment", win)
-    must("ac3262_1_restamp_after_locks", "AC1 test", steal)
+    must("case1_restamp_after_locks", "AC1 test", steal)
     must("run_source_h", "AC1 batch", batch)
 
     apos = gc.find("bool Evaluator::run_linear_gc_root_audit")
@@ -93,7 +93,7 @@ def main() -> int:
     dpos = obs.find("linear_ownership_gc_violations_prevented_total.load")
     dwin = obs[dpos : dpos + 120] if dpos >= 0 else ""
     must("memory_order_acquire", "AC2 dashboard acquire", dwin)
-    must("ac3262_2_audit_acquire", "AC2 test", steal)
+    must("case2_audit_acquire", "AC2 test", steal)
 
     rpos = gc.find("static void record_linear_gc_probe")
     rwin = gc[rpos : rpos + 1800] if rpos >= 0 else ""
@@ -101,13 +101,13 @@ def main() -> int:
     must("memory_order_release", "AC3 keep release writes", rwin)
     if rwin.count("memory_order_release") < 6:
         fails.append("AC3: record_linear_gc_probe dropped release writes")
-    must("ac3262_3_keep_release", "AC3 test", steal)
+    must("case3_keep_release", "AC3 test", steal)
 
     if win.count("auto_restamp_pinned_stable_refs_at") != 1:
         fails.append("AC4: probe must restamp exactly once after unlock")
-    must("ac3262_4_quiet_probe_zero_extra", "AC4 test", steal)
+    must("case4_quiet_probe_zero_extra", "AC4 test", steal)
 
-    must("ac3262_5_source_and_linter", "AC5 test", steal)
+    must("case5_source_and_linter", "AC5 test", steal)
     must("check_domain_gc", "AC5 wiring", wired_text)
     must("Issue #3262", "AC5 evaluator.ixx", ixx)
     # Ordering was a property of the deleted sequential chain (#5246):

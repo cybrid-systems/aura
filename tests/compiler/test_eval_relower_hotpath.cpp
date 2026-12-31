@@ -191,7 +191,7 @@ static void ac6_lineage() {
     CHECK(href(cs, "relower-define-blocks-wired") == 1, "wired");
 }
 
-static void ac3892_1_cold_miss_bumps() {
+static void case1_cold_miss_bumps() {
     std::println("\n--- #3892 AC1: first lookup (never cached) bumps cold-miss ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -208,7 +208,7 @@ static void ac3892_1_cold_miss_bumps() {
           "3892 AC1: first miss is not a correct-skip");
 }
 
-static void ac3892_2_skip_does_not_bump() {
+static void case2_skip_does_not_bump() {
     std::println("\n--- #3892 AC2: correct skip does not bump cold-miss ---");
     CompilerService cs;
     auto* m = metrics_of(cs);
@@ -227,7 +227,7 @@ static void ac3892_2_skip_does_not_bump() {
           "3892 AC2: skip counter moved on clean hit");
 }
 
-static void ac3892_3_fail_closed_full_unchanged() {
+static void case3_fail_closed_full_unchanged() {
     std::println("\n--- #3892 AC3: fail-closed full still uses existing distinguisher ---");
     const auto svc = aura_test::service_module_source();
     const auto cite = svc.find("Issue #3892");
@@ -244,7 +244,7 @@ static void ac3892_3_fail_closed_full_unchanged() {
     CHECK(href(cs, "full-fallbacks") >= 0, "3892 AC3: existing full-fallbacks key retained");
 }
 
-static void ac3892_4_no_invent() {
+static void case4_no_invent() {
     std::println("\n--- #3892 AC4: no invent / no old key rename ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("cold-miss-total") != std::string::npos, "3892 AC4: additive key");
@@ -264,10 +264,10 @@ int main() {
     ac2_set_body_eval();
     ac3_ac4_ac5_stress();
     ac6_lineage();
-    ac3892_1_cold_miss_bumps();
-    ac3892_2_skip_does_not_bump();
-    ac3892_3_fail_closed_full_unchanged();
-    ac3892_4_no_invent();
+    case1_cold_miss_bumps();
+    case2_skip_does_not_bump();
+    case3_fail_closed_full_unchanged();
+    case4_no_invent();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

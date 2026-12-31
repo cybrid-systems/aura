@@ -110,11 +110,11 @@ def main() -> int:
             fails.append("AC4: arena header should not pick up new soft-relower counter")
 
     # ── AC5: Source-cite + extend existing test, no docs/design/*, no test_issue_* ─
-    must("ac3107_1_soft_residual_force_relower", "AC5 AC1 test function", test)
-    must("ac3107_2_hot_fn_force_relower", "AC5 AC2 test function", test)
-    must("ac3107_3_quiet_zero_cost", "AC5 AC3 test function", test)
-    must("ac3107_4_additive_counter_only", "AC5 AC4 test function", test)
-    must("ac3107_5_schema_and_linter", "AC5 AC5 test function", test)
+    must("case1_soft_residual_force_relower", "AC5 AC1 test function", test)
+    must("case2_hot_fn_force_relower", "AC5 AC2 test function", test)
+    must("case3_quiet_zero_cost", "AC5 AC3 test function", test)
+    must("case4_additive_counter_only", "AC5 AC4 test function", test)
+    must("case5_schema_and_linter", "AC5 AC5 test function", test)
     # Linter gated by run_checks.py
     must("check_domain_jit", "AC5 gate wiring", wired_text)
     must("check_domain_jit", "AC5 linter error message", wired_text)

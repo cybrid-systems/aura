@@ -48,13 +48,13 @@ def main() -> int:
     must("invalidate_defuse_index_for_nested", "AC1 helper", mb)
     must("nested_observation_window_closed_total", "AC1 counter", met)
     must("kNestedObservationWindowIssue = 3322", "AC1 stamp", met)
-    must("ac3322_1_nested_closes_window", "AC1 test", hyg)
+    must("case1_nested_closes_window", "AC1 test", hyg)
 
     must("Soft/Off: helper no-ops", "AC2 comment", mb)
-    must("ac3322_2_soft_zero_extra", "AC2 test", hyg)
+    must("case2_soft_zero_extra", "AC2 test", hyg)
 
     must("aura_outermost_success_persist_occurrence", "AC3 persist outermost", mb)
-    must("ac3322_3_outermost_happy_unchanged", "AC3 test", hyg)
+    must("case3_outermost_happy_unchanged", "AC3 test", hyg)
 
     must("render_fast_exit_this_boundary_", "AC4 render-fast", mb)
     nest = mb.find("Issue #3322: production/Full still drop stale defuse")
@@ -66,7 +66,7 @@ def main() -> int:
             fails.append("AC4: render-fast skip does not call helper")
 
     must("check_domain_observability", "AC5 wiring", wired_text)
-    must("ac3322_4_source_and_linter", "AC5 hygiene", hyg)
+    must("case4_source_and_linter", "AC5 hygiene", hyg)
     must("run_nested_observation_window", "AC5 batch", batch)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

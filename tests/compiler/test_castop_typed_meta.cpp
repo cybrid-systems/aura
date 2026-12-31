@@ -260,7 +260,7 @@ static void ac6_schema_source() {
 extern "C" int setenv(const char* name, const char* value, int overwrite);
 extern "C" int unsetenv(const char* name);
 
-static void ac4426_int_to_float_keeps_cast() {
+static void int_to_float_keeps_cast() {
     using aura::compiler::types::as_bool;
     using aura::compiler::types::as_float;
     using aura::compiler::types::is_bool;
@@ -373,7 +373,7 @@ int run_test_castop_typed_meta() {
     ac4_side_table_not_soa();
     ac5_dce_with_meta();
     ac6_schema_source();
-    ac4426_int_to_float_keeps_cast();
+    int_to_float_keeps_cast();
     reset_h();
     std::println("\n=== #2624: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

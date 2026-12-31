@@ -47,7 +47,7 @@ static CompilerMetrics* metrics_of(CompilerService& cs) {
     return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
 }
 
-void ac3260_1_clone_does_not_bump_hygiene() {
+void case1_clone_does_not_bump_hygiene() {
     std::println("\n--- #3260 AC1: clone is repin, not hygiene-prevented ---");
     aura::compiler::Evaluator::set_query_evaluator(nullptr);
     const auto h0 = aura_hygiene_violation_prevented_on_boundary_total();
@@ -64,7 +64,7 @@ void ac3260_1_clone_does_not_bump_hygiene() {
     }
 }
 
-void ac3260_2_violation_and_accessor_mirror() {
+void case2_violation_and_accessor_mirror() {
     std::println("\n--- #3260 AC2: was_violation + accessors mirror file-level ---");
     const auto h0 = aura_hygiene_violation_prevented_on_boundary_total();
     const auto r0 = aura_macro_provenance_repin_on_steal_total();
@@ -86,7 +86,7 @@ void ac3260_2_violation_and_accessor_mirror() {
     CHECK(aura_macro_provenance_repin_on_steal_total() == r1 + 1, "3260 AC2: repin accessor");
 }
 
-void ac3260_3_soft_clone_zero_extra_hygiene() {
+void case3_soft_clone_zero_extra_hygiene() {
     std::println("\n--- #3260 AC3: clone path passes was_violation=0 ---");
     const auto me = read_file("src/compiler/macro_expansion.cpp");
     auto pos = me.find("Issue #1908 / #2810 / #3260");
@@ -99,7 +99,7 @@ void ac3260_3_soft_clone_zero_extra_hygiene() {
           "3260 AC3: still one hook");
 }
 
-void ac3260_4_stub_not_hard_zero() {
+void case4_stub_not_hard_zero() {
     std::println("\n--- #3260 AC4: stub process-wide atomics (not hard-zero) ---");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
     CHECK(stub.find("g_repin_stub_total") != std::string::npos, "3260 AC4: stub repin atomic");
@@ -112,7 +112,7 @@ void ac3260_4_stub_not_hard_zero() {
           "3260 AC4: runtime stub bump");
 }
 
-void ac3260_5_source_and_linter() {
+void stub_not_hard_case5_source_and_linter() {
     std::println("\n--- #3260 AC5: source-cite + linter + no invent ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -140,7 +140,7 @@ void ac3260_5_source_and_linter() {
     }
 }
 
-void ac3261_1_depth_sampled_once() {
+void case1_depth_sampled_once() {
     std::println("\n--- #3261 AC1: flush samples depth once; no dead || depth==1 ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     auto pos = fiber.find("void Evaluator::flush_mutation_boundary()");
@@ -155,7 +155,7 @@ void ac3261_1_depth_sampled_once() {
           "3261 AC1: no second mutation_boundary_depth() in if");
 }
 
-void ac3261_2_hygiene_hoisted_off_dirty_fn() {
+void case2_hygiene_hoisted_off_dirty_fn() {
     std::println("\n--- #3261 AC2: hygiene bump not gated on dirty-fn / metrics ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     auto pos = fiber.find("void Evaluator::flush_mutation_boundary()");
@@ -175,7 +175,7 @@ void ac3261_2_hygiene_hoisted_off_dirty_fn() {
           "3261 AC2: file-level dual-write kept");
 }
 
-void ac3261_3_empty_stack_zero_extra() {
+void case3_empty_stack_zero_extra() {
     std::println("\n--- #3261 AC3: empty stack still early-return ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     auto pos = fiber.find("void Evaluator::flush_mutation_boundary()");
@@ -184,13 +184,13 @@ void ac3261_3_empty_stack_zero_extra() {
     CHECK(win.find("return;") != std::string::npos, "3261 AC3: early return");
 }
 
-void ac3261_5_source_and_linter() {
+void case5_source_and_linter() {
     std::println("\n--- #3261 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_clone_provenance_per_evaluator.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/flush_mutation_boundary_toctou.py");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
-    CHECK(t.find("ac3261_1_depth_sampled_once") != std::string::npos, "3261 AC5: AC1");
+    CHECK(t.find("case1_depth_sampled_once") != std::string::npos, "3261 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3261") != std::string::npos, "3261 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3261 AC5: build.py");
     CHECK(ixx.find("Issue #3261") != std::string::npos, "3261 AC5: evaluator cite");
@@ -380,16 +380,16 @@ int run_test_clone_provenance_per_evaluator() {
     }
 
     std::println("\n=== Issue #3260: reconcile #1908 file-level vs per-eval counters ===");
-    ac3260_1_clone_does_not_bump_hygiene();
-    ac3260_2_violation_and_accessor_mirror();
-    ac3260_3_soft_clone_zero_extra_hygiene();
-    ac3260_4_stub_not_hard_zero();
-    ac3260_5_source_and_linter();
+    case1_clone_does_not_bump_hygiene();
+    case2_violation_and_accessor_mirror();
+    case3_soft_clone_zero_extra_hygiene();
+    case4_stub_not_hard_zero();
+    stub_not_hard_case5_source_and_linter();
     std::println("\n=== Issue #3261: flush outermost TOCTOU + hygiene hoist ===");
-    ac3261_1_depth_sampled_once();
-    ac3261_2_hygiene_hoisted_off_dirty_fn();
-    ac3261_3_empty_stack_zero_extra();
-    ac3261_5_source_and_linter();
+    case1_depth_sampled_once();
+    case2_hygiene_hoisted_off_dirty_fn();
+    case3_empty_stack_zero_extra();
+    case5_source_and_linter();
 
     std::println("\n=== #2810 clone provenance per-evaluator: {} passed, {} failed ===", g_passed,
                  g_failed);

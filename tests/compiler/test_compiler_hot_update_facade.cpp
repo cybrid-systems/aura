@@ -174,7 +174,7 @@ static void ac5_decide_and_reemit_wired() {
 // cascade + linear post-mutate bookkeeping, breaking the
 // mutate → dirty → reemit → remount closed loop under production.
 // Source-cite + runtime + sibling-preservation checks below.
-static void ac3129_facade_owns_full_invalidate() {
+static void facade_owns_full_invalidate() {
     std::print("\n[ac3129] facade owns full invalidate semantics under production\n");
 
     // AC1: source-cite — facade body advances the AOT table epoch +
@@ -251,7 +251,7 @@ static void ac3129_facade_owns_full_invalidate() {
 // atomic_bump_epochs_and_stamp_bridge (bridge → defuse → aot table).
 // Soft / Off zero-cost contract preserved (facade returns false; nothing
 // bumped, nothing marked dirty).
-static void ac3150_facade_owns_full_joint_epoch_and_dirty() {
+static void facade_owns_full_joint_epoch_and_dirty() {
     std::print("\n[ac3150] facade owns full joint epoch + dirty under production\n");
 
     // AC1: source-cite — facade body advances bridge_epoch +
@@ -400,7 +400,7 @@ static void ac3150_facade_owns_full_joint_epoch_and_dirty() {
 //        (no new tests/issues/test_issue_3188.cpp per #81934); no
 //        docs/design/3188-* (#1655); linter wired after #3187
 
-static void ac3188_production_facade_minimal_ir_shape() {
+static void production_facade_minimal_ir_shape() {
     std::println("\n--- #3188: production facade minimal IR/shape step ---");
 
     const auto svc = read_file("src/compiler/service_dirty.cpp");
@@ -532,7 +532,7 @@ static void ac3188_production_facade_minimal_ir_shape() {
 // AC5: this suite extended; linter wired; no test_issue_3219.cpp /
 //      docs/design/3219-*
 
-static void ac3219_eval_core_joint_after_production_facade() {
+static void eval_core_joint_after_production_facade() {
     std::println("\n--- #3219: Evaluator/core joint after production facade ---");
 
     const auto svc = read_file("src/compiler/service_dirty.cpp");
@@ -661,7 +661,7 @@ static void ac3219_eval_core_joint_after_production_facade() {
 // ResidualForceHeal stays on the #3096 age-gated auto-heal path;
 // CoverageVerify stays on storm-clear / drain coverage-verify.
 
-static void ac3221_cascade_reason_not_residual_force_heal() {
+static void cascade_reason_not_residual_force_heal() {
     std::println("\n--- #3221: production dirty/invalidate pass Cascade ---");
     const auto svc = read_file("src/compiler/service_dirty.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.cpp");
@@ -740,7 +740,7 @@ static void ac3221_cascade_reason_not_residual_force_heal() {
 //   AC4: no new query:*; #3112/#3150/#3188/#3219 preserved
 //   AC5: this suite + linter AFTER #3219; no invent / docs/design
 
-static void ac3345_production_hybrid_depth1_fanout() {
+static void production_hybrid_depth1_fanout() {
     std::println("\n--- #3345: production hybrid depth-1 called_by IR dirty ---");
 
     const auto svc = read_file("src/compiler/service_dirty.cpp");
@@ -819,9 +819,12 @@ static void ac3345_production_hybrid_depth1_fanout() {
           "3345 AC4: #3188 IR/shape preserved");
 
     CHECK(build.find("check_domain_misc") != std::string::npos, "3345 AC5: build.py");
-    const auto p3219 = build.find("check_eval_core_joint_after_production_facade_3219");
-    const auto p3345 = build.find("check_production_hybrid_depth1_fanout_3345");
-    CHECK(p3219 != std::string::npos && p3345 != std::string::npos && p3345 > p3219,
+    const auto joint_after_production_facade_pos =
+        build.find("check_eval_core_joint_after_production_facade_3219");
+    const auto hybrid_depth1_fanout_pos = build.find("check_production_hybrid_depth1_fanout_3345");
+    CHECK(joint_after_production_facade_pos != std::string::npos &&
+              hybrid_depth1_fanout_pos != std::string::npos &&
+              hybrid_depth1_fanout_pos > joint_after_production_facade_pos,
           "3345 AC5: wired after #3219");
     CHECK(read_file("docs/design/3345-hybrid-depth1-fanout.md").empty(),
           "3345 AC5: no docs/design");
@@ -840,7 +843,7 @@ static void ac3345_production_hybrid_depth1_fanout() {
 //   AC5: non-duplicative to #3345 / #3381
 //   AC6: no new query key
 
-static void ac3474_production_called_by_cone() {
+static void production_called_by_cone() {
     std::println("\n--- #3474: production FIFO called_by cone IR dirty ---");
 
     const auto svc = read_file("src/compiler/service_dirty.cpp");
@@ -962,9 +965,11 @@ static void ac3474_production_called_by_cone() {
           "3474 AC6: no g_3474_*");
     CHECK(ixx.find("schema-3474") == std::string::npos, "3474 AC6: no schema-3474");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3474 AC5: build.py");
-    const auto p3345 = build.find("check_production_hybrid_depth1_fanout_3345");
-    const auto p3474 = build.find("check_production_called_by_cone_bfs_3474");
-    CHECK(p3345 != std::string::npos && p3474 != std::string::npos && p3474 > p3345,
+    const auto hybrid_depth1_fanout_pos = build.find("check_production_hybrid_depth1_fanout_3345");
+    const auto cone_bfs_check_pos = build.find("check_production_called_by_cone_bfs_3474");
+    CHECK(hybrid_depth1_fanout_pos != std::string::npos &&
+              cone_bfs_check_pos != std::string::npos &&
+              cone_bfs_check_pos > hybrid_depth1_fanout_pos,
           "3474 AC5: wired after #3345");
     CHECK(read_file("docs/design/3474-called-by-cone.md").empty(), "3474 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3474.cpp").empty(), "3474 AC5: no invent");
@@ -972,7 +977,7 @@ static void ac3474_production_called_by_cone() {
 }
 
 // ── Issue #3823: Production mark unions node-dep dependents (#3761 decode)
-static void ac3823_production_node_dep_mark_union() {
+static void production_node_dep_mark_union() {
     std::println("\n--- #3823: Production mark-time node-dep body-dirty union ---");
     const auto svc = read_file("src/compiler/service_dirty.cpp");
     const auto ixx = aura_test::service_module_source();
@@ -1022,7 +1027,7 @@ static void ac3823_production_node_dep_mark_union() {
 // slot clear. The #3219 stamp skips the core bridge bump + C mirror SET
 // on that path (last-bump-scope flag).
 
-static void ac3605_owner_scope_clock_isolation() {
+static void owner_scope_clock_isolation() {
     std::println("\n--- #3605: owner-scoped facade freezes process C clocks ---");
 
     const auto hur = read_file("src/compiler/hot_update_registry.cpp");
@@ -1113,7 +1118,7 @@ static void ac3605_owner_scope_clock_isolation() {
 //   AC2: aura_closure_call still consults deopt_pending (#3441)
 //   AC3: Soft erase+invalidate path unchanged
 //   AC4: no test_issue_N.cpp / no new query key
-static void ac3749_production_facade_evicts_jit_cache() {
+static void production_facade_evicts_jit_cache() {
     std::println("\n--- #3749: production facade evicts jit_cache_ ---");
     const auto svc = read_file("src/compiler/service_dirty.cpp");
     const auto ixx = aura_test::service_module_source();
@@ -1225,18 +1230,18 @@ static void ac3749_production_facade_evicts_jit_cache() {
 //        locks (MustDeopt visible before the workspace write lock
 //        drops) and register_fn_func binds the JIT func_id.
 //   AC4: no new query key, no test_issue_4521.cpp, no docs/design.
-static int64_t ac4521_fn_a(int64_t* locals, uint32_t argc) {
+static int64_t fn_a(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 452101;
 }
-static int64_t ac4521_fn_b(int64_t* locals, uint32_t argc) {
+static int64_t fn_b(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 452102;
 }
 
-static void ac4521_facade_bundle_erase_predrop_publish() {
+static void facade_bundle_erase_predrop_publish() {
     std::println("\n--- #4521: facade bundle-row erase + pre-drop publish posture ---");
     const auto ixx = aura_test::service_module_source();
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -1346,7 +1351,7 @@ static void ac4521_facade_bundle_erase_predrop_publish() {
         CompilerService cs;
         CHECK(cs.eval("(+ 1 1)").has_value(), "4521 AC2: warm");
         constexpr int64_t kF = 452100;
-        aura_register_fn_named("ac4521_L#0", kF, ac4521_fn_a, 1, 0, 0);
+        aura_register_fn_named("ac4521_L#0", kF, fn_a, 1, 0, 0);
         // Production order mirror: register_fn_func binds the JIT id
         // right after the named publish (#4521 AC3).
         aura_note_ir_func_define(kF, "ac4521_L#0");
@@ -1379,7 +1384,7 @@ static void ac4521_facade_bundle_erase_predrop_publish() {
         // R5 isolation: an UNNAMED re-install runs no #4418 note (the
         // closures stay not-foreign), yet the installed pointer is the
         // pre-drop ScalarFn — the quiet residual tick must not heal.
-        aura_register_fn(kF, ac4521_fn_a, 1, 0, 0);
+        aura_register_fn(kF, fn_a, 1, 0, 0);
         aura_residual_live_closure_remount_tick(8);
         CHECK(aura_closure_get_must_deopt(cid_own) == 1,
               "4521 AC2: quiet tick keeps MustDeopt while pre-drop fn installed (named)");
@@ -1389,7 +1394,7 @@ static void ac4521_facade_bundle_erase_predrop_publish() {
         // R4: the named stale republish of the SAME (pre-drop) ScalarFn
         // must not owner-exclude the name-matching closure — MustDeopt
         // and the foreign mark stay, and the tick cannot wash them.
-        aura_register_fn_named("ac4521_L#0", kF, ac4521_fn_a, 1, 0, 0);
+        aura_register_fn_named("ac4521_L#0", kF, fn_a, 1, 0, 0);
         CHECK(aura_closure_get_must_deopt(cid_own) == 1,
               "4521 AC2: pre-drop republish does not owner-exclude the named closure");
         CHECK(aura_closure_get_must_deopt(cid_anon) == 1,
@@ -1407,7 +1412,7 @@ static void ac4521_facade_bundle_erase_predrop_publish() {
         // the fresh pointer is not a drop-removed fn, so the new install
         // is reachable (native reachability is env-conditional — same
         // posture as the #4510 synthetic-entry probe).
-        aura_register_fn_named("ac4521_L#0", kF, ac4521_fn_b, 1, 0, 0);
+        aura_register_fn_named("ac4521_L#0", kF, fn_b, 1, 0, 0);
         const auto cid_new = aura_alloc_closure(kF);
         CHECK(cid_new >= 0, "4521 AC2: post-reemit closure allocated");
         if (aura_closure_call(cid_new, args, 0) == 452102) {
@@ -1435,7 +1440,7 @@ static void ac4521_facade_bundle_erase_predrop_publish() {
 // vacuous. Name-precise MustDeopt + poison + TLS apply-epoch bump so
 // owner apply_closure(F) cannot eval_flat the pre-mutate body. Peer G
 // dual-fresh stays green. Soft/Off unchanged. No new query key.
-static void ac3975_owner_scoped_expire_must_deopt_tw() {
+static void owner_scoped_expire_must_deopt_tw() {
     std::println("\n--- #3975: owner-scoped expire MustDeopt TW/IR ---");
     const auto ixx = aura_test::service_module_source();
     CHECK(ixx.find("Issue #3975") != std::string::npos, "3975: service.ixx cites #3975");
@@ -1544,7 +1549,7 @@ static void ac3975_owner_scoped_expire_must_deopt_tw() {
 // ── Issue #3977: unnamed deopt_pending_count is not the owner-scoped
 // peer-anon leave-native gate. Name table already holds F; batch_deopt
 // must not bump process count. Soft unnamed is still one load.
-static void ac3977_unnamed_owner_scoped_skips_process_count() {
+static void unnamed_owner_scoped_skips_process_count() {
     std::println("\n--- #3977: owner-scoped unnamed skip process deopt_pending_count ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
@@ -1611,23 +1616,23 @@ extern "C" std::uint64_t aura_get_current_bridge_epoch(void);
 extern "C" std::uint64_t aura_get_aot_defuse_version(void);
 extern "C" void aura_drop_jit_fn_native_for_define(const char* name);
 
-static int64_t ac4405_hit_fn(int64_t* locals, uint32_t argc) {
+static int64_t hit_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 440501;
 }
-static int64_t ac4405_other_fn(int64_t* locals, uint32_t argc) {
+static int64_t other_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 440502;
 }
-static int64_t ac4405_anon_fn(int64_t* locals, uint32_t argc) {
+static int64_t anon_fn(int64_t* locals, uint32_t argc) {
     (void)locals;
     (void)argc;
     return 440503;
 }
 
-static void ac4405_func_id_only_leaves_native() {
+static void func_id_only_leaves_native() {
     std::println("\n--- #4405: func_id-only ScalarFn leaves native on define drop ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
@@ -1656,11 +1661,11 @@ static void ac4405_func_id_only_leaves_native() {
     constexpr int64_t kHit = 500;
     constexpr int64_t kOther = 501;
     constexpr int64_t kAnon = 502;
-    aura_register_fn(kHit, ac4405_hit_fn, 1, 0, 0);
+    aura_register_fn(kHit, hit_fn, 1, 0, 0);
     aura_note_ir_func_define(kHit, "ac4405_F");
-    aura_register_fn(kOther, ac4405_other_fn, 1, 0, 0);
+    aura_register_fn(kOther, other_fn, 1, 0, 0);
     aura_note_ir_func_define(kOther, "ac4405_other");
-    aura_register_fn(kAnon, ac4405_anon_fn, 1, 0, 0);
+    aura_register_fn(kAnon, anon_fn, 1, 0, 0);
     const auto cid = aura_alloc_closure(kHit);
     const auto oid = aura_alloc_closure(kOther);
     const auto aid = aura_alloc_closure(kAnon);
@@ -1704,7 +1709,7 @@ static void ac4405_func_id_only_leaves_native() {
         void* owner = &cs_a.evaluator();
         aura_aot_set_reemit_owner_eval(owner);
         aura_aot_set_register_owner_eval(owner);
-        aura_register_fn(kHit, ac4405_hit_fn, 1, 0, 0);
+        aura_register_fn(kHit, hit_fn, 1, 0, 0);
         aura_note_ir_func_define(kHit, "ac4405_F");
         const auto cid2 = aura_alloc_closure(kHit);
         CHECK(cid2 >= 0, "4405: alloc after re-publish");
@@ -1748,7 +1753,7 @@ static void ac4405_func_id_only_leaves_native() {
 // Issue #4073: try_jit_execute must not invoke a ScalarFn whose
 // last_seen_epoch_ is behind current_mutation_epoch. Named facade
 // eviction is not what drops this entry.
-static void ac4073_stale_epoch_try_jit_does_not_invoke() {
+static void stale_epoch_try_jit_does_not_invoke() {
     std::println("\n--- #4073: stale mutation epoch is not a jit cache hit ---");
     const auto ixx = aura_test::service_module_source();
     CHECK(ixx.find("Issue #4073") != std::string::npos, "4073: service.ixx cites");
@@ -1768,7 +1773,7 @@ static void ac4073_stale_epoch_try_jit_does_not_invoke() {
 // insert-time current would revive a pre-mutate ScalarFn as fresh
 // (last_seen_epoch_ == current ⇒ cache hit). Both inserts must carry
 // jit_sample_epoch, and the #4073 consumption contract stays intact.
-static void ac4338_sampled_epoch_stamp() {
+static void sampled_epoch_stamp() {
     std::println("\n--- #4338: jit cache stamps the sampled mutation epoch ---");
     const auto ixx = aura_test::service_module_source() +
                      read_file("src/compiler/service_jit.cpp") +
@@ -1813,7 +1818,7 @@ static void ac4338_sampled_epoch_stamp() {
 // before register_function and before the direct ScalarFn call. A
 // Workspace-held facade skips mutate_mtx_, bumps the epoch or drops
 // native, and the hit must not republish or invoke that pointer.
-static void ac4388_cache_hit_refuses_after_facade_skip() {
+static void cache_hit_refuses_after_facade_skip() {
     std::println("\n--- #4388: cache hit does not republish a dropped ScalarFn ---");
     const auto ixx = aura_test::service_module_source();
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -1862,7 +1867,7 @@ static void ac4388_cache_hit_refuses_after_facade_skip() {
 // epoch observed at store — a Workspace-rank EDSL mutate landing between
 // sample and store must leave the stamp behind live (needs-relower),
 // never revive pre-mutate IR as a clean hit.
-static void ac4341_sampled_epoch_restamp() {
+static void sampled_epoch_restamp() {
     std::println("\n--- #4341: cache restamps stamp the sampled mutation epoch ---");
     const auto ixx = aura_test::service_module_source();
     const auto dirty = read_file("src/compiler/service_dirty.cpp");
@@ -1916,7 +1921,7 @@ static void ac4341_sampled_epoch_restamp() {
 // (#3975 walk), and feed the #3373 production dirty ring. Soft / Off
 // unchanged (facade-success path only). No process table epoch bump; no
 // second closure table.
-static void ac4146_production_facade_cone_jit_drop() {
+static void production_facade_cone_jit_drop() {
     std::println("\n--- #4146: production facade cone JIT drop ---");
     const auto svc = read_file("src/compiler/service_dirty.cpp");
     const auto ixx = aura_test::service_module_source();
@@ -2056,13 +2061,13 @@ int run_test_a() {
     // Issue #3129: facade must own full invalidate semantics (epoch + dirty
     // cascade) under production — not just reemit. Source-cite + runtime
     // + sibling preservation.
-    ac3129_facade_owns_full_invalidate();
+    facade_owns_full_invalidate();
 
     // Issue #3150: facade must own full joint epoch (bridge + defuse +
     // aot table) + dirty mark under production. Closes the
     // mutate → dirty → reemit closed loop. Source-cite + runtime +
     // sibling #3129 + lint chain preservation + no test_issue_3150.cpp.
-    ac3150_facade_owns_full_joint_epoch_and_dirty();
+    facade_owns_full_joint_epoch_and_dirty();
 
     // Issue #3188: residual of #3150 — production facade must also drive
     // a minimal IR body-dirty + shape invalidate for the mutated define
@@ -2070,65 +2075,65 @@ int run_test_a() {
     // listener fan-out only — does NOT mark ir_cache_v2_ body-dirty).
     // Soft / Off byte-identical (facade returns false → Soft path body
     // runs as before). Source-cite + sibling #3112/#3129/#3150 preserved.
-    ac3188_production_facade_minimal_ir_shape();
+    production_facade_minimal_ir_shape();
 
     // Issue #3219: production facade C-ABI joint must dual-write
     // Evaluator/core so is_bridge_stale / defuse_version_ lockstep with
     // g_aot_table_epoch / g_aot_defuse_version. Soft/Off unchanged.
-    ac3219_eval_core_joint_after_production_facade();
+    eval_core_joint_after_production_facade();
 
     // Issue #3221: production dirty / invalidate pass Cascade, not
     // ResidualForceHeal. Age-gated auto-heal keeps ResidualForceHeal.
-    ac3221_cascade_reason_not_residual_force_heal();
+    cascade_reason_not_residual_force_heal();
 
     // Issue #3345: production hybrid depth-1 called_by IR dirty after
     // facade early-return. Soft BFS unchanged. Empty IR cache no-op.
-    ac3345_production_hybrid_depth1_fanout();
+    production_hybrid_depth1_fanout();
 
     // Issue #3605: owner-scoped facade freezes the process C-bridge /
     // defuse clocks (peer dual-fresh stays green on unrelated defines;
     // stamp skips the core bridge dual-write on that path).
-    ac3605_owner_scope_clock_isolation();
+    owner_scope_clock_isolation();
 
     // Issue #3474: production FIFO called_by cone (transitive IR dirty).
     // #3345 stays depth-1. Peel union is transitive. Soft teardown
     // unchanged.
-    ac3474_production_called_by_cone();
-    ac3823_production_node_dep_mark_union();
+    production_called_by_cone();
+    production_node_dep_mark_union();
 
     // Issue #3749: production facade must evict jit_cache_ so
     // try_jit_execute cannot cache-hit pre-mutate native.
-    ac3749_production_facade_evicts_jit_cache();
+    production_facade_evicts_jit_cache();
 
     // Issue #3975: owner-scoped freeze leaves expire_stale_live_closures_
     // vacuous — name-precise MustDeopt + TLS apply-epoch bump.
-    ac3975_owner_scoped_expire_must_deopt_tw();
+    owner_scoped_expire_must_deopt_tw();
 
     // Issue #3977: unnamed deopt_pending_count is not the owner-scoped
     // peer-anon leave-native gate.
-    ac3977_unnamed_owner_scoped_skips_process_count();
+    unnamed_owner_scoped_skips_process_count();
 
     // Issue #4405: func_id-only ScalarFn leaves native on this define's drop.
-    ac4405_func_id_only_leaves_native();
+    func_id_only_leaves_native();
 
     // Issue #4073: try_jit_execute must not run a ScalarFn whose
     // last_seen_epoch_ is behind current_mutation_epoch.
-    ac4073_stale_epoch_try_jit_does_not_invoke();
-    ac4338_sampled_epoch_stamp();
-    ac4388_cache_hit_refuses_after_facade_skip();
-    ac4341_sampled_epoch_restamp();
+    stale_epoch_try_jit_does_not_invoke();
+    sampled_epoch_stamp();
+    cache_hit_refuses_after_facade_skip();
+    sampled_epoch_restamp();
 
     // Issue #4146: production facade cone JIT drop — dependents of a
     // facade-invalidated root lose jit_cache_/native too (owner-scoped
     // MustDeopt by name); Soft / Off unchanged.
-    ac4146_production_facade_cone_jit_drop();
+    production_facade_cone_jit_drop();
 
     // Issue #4521: production facade erases name#pos bundle rows; the
     // register note is visible before the workspace write lock drops; a
     // pre-drop ScalarFn publish waives the #4418 owner exclusion and the
     // quiet residual tick keeps MustDeopt until a post-store reemit
     // installs a new ScalarFn.
-    ac4521_facade_bundle_erase_predrop_publish();
+    facade_bundle_erase_predrop_publish();
 
     // Issue #3227: remount ok path rebinds linear proof (densify/steal gen).
     {

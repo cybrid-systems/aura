@@ -297,7 +297,7 @@ static void ac5_query_hygiene_checkpoint_stats_reports(CompilerService& cs) {
     CHECK(href_int(cs, "hygiene-checkpoint-gen-drift-wired") == 1, "3252: wired");
 }
 
-static void ac3252_prod_gen_drift_restamp_homology() {
+static void prod_gen_drift_restamp_homology() {
     std::println("\n--- #3252: production gen-drift refuse restamps MacroIntroduced ---");
     // Hermetic service + RAII audit restore so later batch members do not
     // inherit production_defaults_active / QueryEpoch strict leftover.
@@ -352,7 +352,7 @@ static void ac3252_prod_gen_drift_restamp_homology() {
     }
 }
 
-static void ac3252_soft_gen_drift_zero_extra() {
+static void soft_gen_drift_zero_extra() {
     std::println("\n--- #3252: Soft gen-drift refuse is metric-only ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -392,8 +392,8 @@ int run_test_hygiene_checkpoint() {
     ac3_zero_overhead_when_no_save(cs);
     ac4_cross_fiber_restore_rejected(cs);
     ac5_query_hygiene_checkpoint_stats_reports(cs);
-    ac3252_prod_gen_drift_restamp_homology();
-    ac3252_soft_gen_drift_zero_extra();
+    prod_gen_drift_restamp_homology();
+    soft_gen_drift_zero_extra();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 
     std::print("[test_hygiene_checkpoint] passed={} failed={}\n", g_passed, g_failed);

@@ -182,7 +182,7 @@ static void ac5_source_cite() {
 }
 
 // ── #2682 AC1/AC2/AC4: single unified predicate (5-condition AND) ──
-static void ac2682_unified_predicate_all_conditions() {
+static void unified_predicate_all_conditions() {
     std::println("\n--- #2682 AC1/AC2/AC4: unified predicate covers all 5 conditions ---");
     // True path: all conditions hold → success.
     CHECK(mdh::compute_moving_unified_success(
@@ -225,7 +225,7 @@ static void ac2682_unified_predicate_all_conditions() {
 }
 
 // ── #2682 AC5: process-wide counters + query surface ──
-static void ac2682_counters_and_query_wired() {
+static void counters_and_query_wired() {
     std::println("\n--- #2682 AC5: counters + query surface ---");
     CompilerService cs;
     // #2682 unified counters live on query:soa-dirty-stats (process-wide
@@ -266,7 +266,7 @@ static void ac2682_counters_and_query_wired() {
 }
 
 // ── #2682 AC6: source-cite + no regression ──
-static void ac2682_source_cite() {
+static void counters_and_query_source_cite() {
     std::println("\n--- #2682 AC6: source-cite + no regression ---");
     const auto hh = read_file("src/core/moving_densify_health.hh");
     const auto arena = read_file("src/core/arena.ixx");
@@ -303,7 +303,7 @@ static void ac2682_source_cite() {
 }
 
 // ── #2775 AC1: prep API single register bumps counter + set state ──
-static void ac2775_prep_register_single() {
+static void prep_register_single() {
     std::println("\n--- #2775 AC1: prep API single register ---");
     ASTArena arena;
     int dummy1 = 0;
@@ -315,7 +315,7 @@ static void ac2775_prep_register_single() {
 }
 
 // ── #2775 AC2: batch span register bumps counter by N ──
-static void ac2775_prep_register_batch() {
+static void prep_register_batch() {
     std::println("\n--- #2775 AC2: prep API batch span ---");
     ASTArena arena;
     int dummies[5] = {};
@@ -329,7 +329,7 @@ static void ac2775_prep_register_batch() {
 }
 
 // ── #2775 AC3: duplicate register no-op (set dedup) ──
-static void ac2775_prep_register_dup() {
+static void prep_register_dup() {
     std::println("\n--- #2775 AC3: duplicate register no-op ---");
     ASTArena arena;
     int dummy = 0;
@@ -345,7 +345,7 @@ static void ac2775_prep_register_dup() {
 }
 
 // ── #2775 AC4: nullptr no-op (counter + set unchanged) ──
-static void ac2775_prep_register_null() {
+static void prep_register_null() {
     std::println("\n--- #2775 AC4: nullptr no-op ---");
     ASTArena arena;
     const auto before = aura::ast::g_moving_external_root_prep_register_total.load();
@@ -356,7 +356,7 @@ static void ac2775_prep_register_null() {
 }
 
 // ── #2775 AC5: explicit clear_external_roots_for_densify() ──
-static void ac2775_prep_clear_explicit() {
+static void prep_clear_explicit() {
     std::println("\n--- #2775 AC5: explicit clear ---");
     ASTArena arena;
     int dummies[3] = {};
@@ -372,7 +372,7 @@ static void ac2775_prep_clear_explicit() {
 }
 
 // ── #2775 AC6: publish_last_moving_densify_window prep_count → snapshot ──
-static void ac2775_prep_publish_snapshot() {
+static void prep_publish_snapshot() {
     std::println("\n--- #2775 AC6: publish prep_count → snapshot ---");
     mdh::reset_moving_densify_health_for_test();
     mdh::publish_last_moving_densify_window(
@@ -385,7 +385,7 @@ static void ac2775_prep_publish_snapshot() {
 }
 
 // ── #2775 AC7: default arg backward-compat (existing 6-arg calls work) ──
-static void ac2775_prep_default_arg_compat() {
+static void prep_default_arg_compat() {
     std::println("\n--- #2775 AC7: 6-arg call backward-compat ---");
     mdh::reset_moving_densify_health_for_test();
     mdh::publish_last_moving_densify_window(true, true, false, 5, 0, 0);
@@ -395,7 +395,7 @@ static void ac2775_prep_default_arg_compat() {
 }
 
 // ── #2775 AC8: source-cite + no regression ──
-static void ac2775_source_cite() {
+static void source_cite() {
     std::println("\n--- #2775 AC8: source-cite + no design doc ---");
     const auto arena_src = read_file("src/core/arena.ixx");
     const auto hh = read_file("src/core/moving_densify_health.hh");
@@ -443,13 +443,13 @@ struct AutoArmPrefGuard {
     }
 };
 
-struct MovingFlagGuard3123 {
+struct MovingFlagGuard {
     int prev = -1;
-    explicit MovingFlagGuard3123(int enable) {
+    explicit MovingFlagGuard(int enable) {
         prev = aura::ast::moving_compact_enabled();
         aura::ast::set_moving_compact_enabled(enable);
     }
-    ~MovingFlagGuard3123() { aura::ast::set_moving_compact_enabled(prev); }
+    ~MovingFlagGuard() { aura::ast::set_moving_compact_enabled(prev); }
 };
 
 struct Pod16_a {
@@ -465,9 +465,9 @@ struct Pod16_a {
         , d(d_) {}
 };
 
-static void ac3123_1_production_auto_arm_soft_never() {
+static void case1_production_auto_arm_soft_never() {
     std::println("\n--- #3123 AC1: production auto-arm; Soft/sandbox never ---");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     CHECK(aura::core::lifetime::live_pin_count() == 0, "AC1: zero pins");
@@ -496,7 +496,7 @@ static void ac3123_1_production_auto_arm_soft_never() {
     }
     {
         AutoArmPrefGuard prod(1);
-        MovingFlagGuard3123 off(0);
+        MovingFlagGuard off(0);
         aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
         CHECK(!aura::ast::should_production_auto_arm_moving(0.90),
               "AC1: Moving flag off does not auto-arm");
@@ -513,9 +513,9 @@ static void ac3123_1_production_auto_arm_soft_never() {
     CHECK(aura::core::lifetime::live_pin_count() == 0, "AC1: pin released");
 }
 
-static void ac3909_auto_arm_honors_agent_throttle() {
+static void auto_arm_honors_agent_throttle() {
     std::println("\n--- #3909: auto-arm skips when Agent densify throttle is set ---");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::clear_agent_throttle_for_moving_densify();
@@ -540,9 +540,9 @@ static void ac3909_auto_arm_honors_agent_throttle() {
           "3909 AC3: #3884 LCP consult retained");
 }
 
-static void ac3123_2_untracked_fail_closed_sticky() {
+static void case2_untracked_fail_closed_sticky() {
     std::println("\n--- #3123 AC2: production untracked kept fail-closed + sticky ---");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     const auto prev_hard = aura::ast::g_moving_untracked_hard_abort_pref.load();
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -587,9 +587,9 @@ struct LiveRewriteHookGuard {
     LiveRewriteHookGuard& operator=(const LiveRewriteHookGuard&) = delete;
 };
 
-static void ac3123_3_sticky_clears_only_on_healthy() {
+static void case3_sticky_clears_only_on_healthy() {
     std::println("\n--- #3123 AC3: sticky clears only after healthy Moving window ---");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     const auto prev_hard = aura::ast::g_moving_untracked_hard_abort_pref.load();
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -649,9 +649,9 @@ static void ac3123_3_sticky_clears_only_on_healthy() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3123_4_soft_force_unchanged() {
+static void case4_soft_force_unchanged() {
     std::println("\n--- #3123 AC4: Soft/Force stay non-moving ---");
-    MovingFlagGuard3123 off(0);
+    MovingFlagGuard off(0);
     ASTArena arena(64 * 1024);
     auto* p0 = arena.create<Pod16_a>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16_a>(5, 6, 7, 8);
@@ -671,7 +671,7 @@ static void ac3123_4_soft_force_unchanged() {
     CHECK(arena_src.find("Issue #3123") != std::string::npos, "AC4: arena cites #3123");
 }
 
-static void ac3123_5_agent_surface_and_linter() {
+static void case5_agent_surface_and_linter() {
     std::println("\n--- #3123 AC5: Agent surface + linter + no invent file ---");
     mdh::reset_moving_densify_health_for_test();
     mdh::note_production_auto_arm();
@@ -703,7 +703,7 @@ static void ac3123_5_agent_surface_and_linter() {
     CHECK(q.find("sticky-last-clear-reason") != std::string::npos, "AC5: clear-reason key");
     CHECK(hh.find("kProductionAutoArmMovingIssue = 3123") != std::string::npos,
           "AC5: health stamp");
-    CHECK(t.find("ac3123_1_production_auto_arm_soft_never") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case1_production_auto_arm_soft_never") != std::string::npos, "AC5: AC1 test");
     CHECK(build.find("check_production_auto_arm_moving_3123") != std::string::npos,
           "AC5: build.py linter");
     CHECK(read_file("tests/compiler/test_issue_3123.cpp").empty(), "AC5: no test_issue_3123.cpp");
@@ -713,12 +713,12 @@ static void ac3123_5_agent_surface_and_linter() {
     CHECK(!design.good(), "AC5: no docs/design/3123-* per #1655");
 }
 
-static void ac3200_1_production_pin_sticky_throttle() {
+static void case1_production_pin_sticky_throttle() {
     std::println(
         "\n--- #3200 AC1: production pin Soft-gate → sticky, throttle stays off (#5151) ---");
     CHECK(mdh::kMovingPinGuardSoftGateIssue == 3200, "3200 AC1: issue stamp");
     CHECK(aura::ast::kMovingPinGuardSoftGateIssue == 3200, "3200 AC1: arena stamp");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     AutoArmPrefGuard prod(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::reset_moving_densify_health_for_test();
@@ -745,9 +745,9 @@ static void ac3200_1_production_pin_sticky_throttle() {
     CHECK(!s.agent_throttle, "3200 AC1: snapshot throttle stays off (#5151)");
 }
 
-static void ac3200_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #3200 AC2: Soft pin Soft-gate does not arm sticky ---");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     AutoArmPrefGuard soft(0);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::reset_moving_densify_health_for_test();
@@ -764,7 +764,7 @@ static void ac3200_2_soft_observe_only() {
     CHECK(!mdh::agent_throttle_for_moving_densify(), "3200 AC2: Soft no throttle");
 }
 
-static void ac3200_3_untracked_fail_closed_unchanged() {
+static void case3_untracked_fail_closed_unchanged() {
     std::println("\n--- #3200 AC3: incomplete-remap fail-closed + sticky preserved ---");
     CHECK(mdh::kMovingDensifyFailClosedIssue == 2495, "3200 AC3: fail-closed lineage");
     const auto arena_src = read_file("src/core/arena.ixx");
@@ -773,9 +773,9 @@ static void ac3200_3_untracked_fail_closed_unchanged() {
     CHECK(arena_src.find("untracked_kept_count") != std::string::npos, "3200 AC3: untracked kept");
 }
 
-static void ac3200_4_quiet_zero_extra() {
+static void case4_quiet_zero_extra() {
     std::println("\n--- #3200 AC4: quiet residual==0 path zero extra ---");
-    MovingFlagGuard3123 on(1);
+    MovingFlagGuard on(1);
     AutoArmPrefGuard prod(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     mdh::reset_moving_densify_health_for_test();
@@ -802,7 +802,7 @@ static void ac3200_4_quiet_zero_extra() {
 // pointers). This test exercises the arena's `slot_covered_old` walk
 // directly — a canary at a slot's old value is not counted as stale when
 // the slot is rewritten (defense in depth if a future site dual-notes).
-static void ac3368_1_slot_rewrite_keeps_canary_green() {
+static void case1_slot_rewrite_keeps_canary_green() {
     std::println("\n--- #3368 AC1: slot rewrite keeps a same-pointer canary green ---");
     using namespace aura::core;
     AutoArmPrefGuard prod(1);
@@ -832,7 +832,7 @@ static void ac3368_1_slot_rewrite_keeps_canary_green() {
 }
 
 // Issue #3368 source-cite + linter pass.
-static void ac3368_2_source_cite_and_no_invent() {
+static void case2_source_cite_and_no_invent() {
     std::println("\n--- #3368 AC5/AC6: source-cite + no docs/design/ ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("Issue #3368") != std::string::npos,
@@ -842,7 +842,7 @@ static void ac3368_2_source_cite_and_no_invent() {
               emb.find("do NOT note_post_moving_live_ptr_canary_all") != std::string::npos,
           "3368 AC6: dual-note canary loop removed in pin walk");
     const auto t = read_file("tests/compiler/test_arena_moving_densify_health.cpp");
-    CHECK(t.find("ac3368_1_slot_rewrite_keeps_canary_green") != std::string::npos,
+    CHECK(t.find("case1_slot_rewrite_keeps_canary_green") != std::string::npos,
           "3368 AC6: AC1 present");
     const std::filesystem::path docs_design =
         std::filesystem::path(AURA_SOURCE_DIR) / "docs" / "design";
@@ -856,7 +856,7 @@ static void ac3368_2_source_cite_and_no_invent() {
     }
 }
 
-static void ac3200_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3200 AC5/AC6: source-cite + linter + no invent ---");
     const auto arena_src = read_file("src/core/arena.ixx");
     const auto hh = read_file("src/core/moving_densify_health.hh");
@@ -872,7 +872,7 @@ static void ac3200_5_source_and_linter() {
     CHECK(q.find("schema-mdh-k-moving-pin-guard-soft-gate") != std::string::npos,
           "3200 AC5: schema on existing health query");
     CHECK(q.find("pin-or-guard-soft-gate-total") != std::string::npos, "3200 AC5: query key");
-    CHECK(t.find("ac3200_1_production_pin_sticky_throttle") != std::string::npos, "3200 AC5: AC1");
+    CHECK(t.find("case1_production_pin_sticky_throttle") != std::string::npos, "3200 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3200") != std::string::npos, "3200 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3200 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3200.cpp").empty(), "3200 AC5: no invent");
@@ -889,7 +889,7 @@ static void ac3200_5_source_and_linter() {
 // flags (moving_incomplete_remap + pin_contract_held=false) are exactly
 // what the publish face consumes — Phase 5 cannot publish a green window
 // over an uncovered relocation.
-static void ac3633_health_probe_and_publish() {
+static void health_probe_and_publish() {
     std::println("\n--- #3633: root-remap probe + reconciliation feed the publish face ---");
     const auto pass = read_file("src/compiler/root_remap_pass.ixx");
     CHECK(pass.find("aura::core::moving_cover_probe::record_covered_old(it->first)") !=
@@ -914,7 +914,7 @@ static void ac3633_health_probe_and_publish() {
 // Issue #4019: Soft live_compact gen / remapped_pins must not be read as
 // Moving window_would_allow_mutate green. Additive query key
 // moving-window-green mirrors Moving publish only.
-static void ac4019_soft_gen_not_moving_window_green() {
+static void soft_gen_not_moving_window_green() {
     std::println("\n--- #4019: Soft gen bump ≠ Moving window-green ---");
     CHECK(mdh::kSoftNotMovingWindowGreenIssue == 4019, "4019: issue stamp");
 
@@ -1010,7 +1010,7 @@ static void punch_and_alloc_auto_arm(ASTArena& arena) {
         (void)arena.create_with_cover<Pod16_a>(&extra[i], nullptr, i + 10, i, i, i);
 }
 
-static void ac3739_auto_arm_publishes_window() {
+static void auto_arm_publishes_window() {
     std::println("\n--- #3739: auto-arm Moving publishes window + Densify restamp ---");
     const auto arena_src = read_file("src/core/arena.ixx");
     const auto fib = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1029,7 +1029,7 @@ static void ac3739_auto_arm_publishes_window() {
     // AC1: hook + production pack + objects_moved>0 → published window
     // matches that Moving result; Densify restamp bumps.
     {
-        MovingFlagGuard3123 on(1);
+        MovingFlagGuard on(1);
         AutoArmPrefGuard prod(1);
         mdh::reset_moving_densify_health_for_test();
         mdh::g_last_auto_arm_moving_success.store(0, std::memory_order_relaxed);
@@ -1060,7 +1060,7 @@ static void ac3739_auto_arm_publishes_window() {
 
     // AC3: no hook → Soft fallback, no Moving relocate, no window publish.
     {
-        MovingFlagGuard3123 on(1);
+        MovingFlagGuard on(1);
         AutoArmPrefGuard prod(1);
         mdh::reset_moving_densify_health_for_test();
         mdh::g_last_auto_arm_moving_success.store(0, std::memory_order_relaxed);
@@ -1083,7 +1083,7 @@ static void ac3739_auto_arm_publishes_window() {
 
     // AC3 with dummy hook: Moving may relocate; window must publish.
     {
-        MovingFlagGuard3123 on(1);
+        MovingFlagGuard on(1);
         AutoArmPrefGuard prod(1);
         mdh::reset_moving_densify_health_for_test();
         mdh::g_last_auto_arm_moving_success.store(0, std::memory_order_relaxed);
@@ -1101,7 +1101,7 @@ static void ac3739_auto_arm_publishes_window() {
 
     // AC4: Soft/Off never auto-arms.
     {
-        MovingFlagGuard3123 on(1);
+        MovingFlagGuard on(1);
         AutoArmPrefGuard off(0);
         mdh::reset_moving_densify_health_for_test();
         aura::ast::g_last_moving_compact_ms.store(0, std::memory_order_release);
@@ -1122,32 +1122,32 @@ int run_test_arena_moving_densify_health() {
     ac3_soft_observe_only();
     ac4_no_densify_healthy();
     ac5_source_cite();
-    ac2682_unified_predicate_all_conditions();
-    ac2682_counters_and_query_wired();
-    ac2682_source_cite();
-    ac2775_prep_register_single();
-    ac2775_prep_register_batch();
-    ac2775_prep_register_dup();
-    ac2775_prep_register_null();
-    ac2775_prep_clear_explicit();
-    ac2775_prep_publish_snapshot();
-    ac2775_prep_default_arg_compat();
-    ac2775_source_cite();
-    ac3123_1_production_auto_arm_soft_never();
-    ac3909_auto_arm_honors_agent_throttle();
-    ac3123_2_untracked_fail_closed_sticky();
-    ac3123_3_sticky_clears_only_on_healthy();
-    ac3123_4_soft_force_unchanged();
-    ac3123_5_agent_surface_and_linter();
+    unified_predicate_all_conditions();
+    counters_and_query_wired();
+    counters_and_query_source_cite();
+    prep_register_single();
+    prep_register_batch();
+    prep_register_dup();
+    prep_register_null();
+    prep_clear_explicit();
+    prep_publish_snapshot();
+    prep_default_arg_compat();
+    source_cite();
+    case1_production_auto_arm_soft_never();
+    auto_arm_honors_agent_throttle();
+    case2_untracked_fail_closed_sticky();
+    case3_sticky_clears_only_on_healthy();
+    case4_soft_force_unchanged();
+    case5_agent_surface_and_linter();
     std::println("\n=== Issue #3200: production pin/EnvFrame Soft-gate → sticky ===");
-    ac3200_1_production_pin_sticky_throttle();
-    ac3200_2_soft_observe_only();
-    ac3200_3_untracked_fail_closed_unchanged();
-    ac3200_4_quiet_zero_extra();
-    ac3200_5_source_and_linter();
+    case1_production_pin_sticky_throttle();
+    case2_soft_observe_only();
+    case3_untracked_fail_closed_unchanged();
+    case4_quiet_zero_extra();
+    case5_source_and_linter();
     std::println("\n=== Issue #3368: known-root slot + canary dual-note contract ===");
-    ac3368_1_slot_rewrite_keeps_canary_green();
-    ac3368_2_source_cite_and_no_invent();
+    case1_slot_rewrite_keeps_canary_green();
+    case2_source_cite_and_no_invent();
     std::println("\n=== Issue #3370: arena auto-arm single known-root inventory ===");
     {
         // Issue #3370 AC1/AC2/AC4: production auto-arm + live_compact(Moving)
@@ -1207,21 +1207,21 @@ int run_test_arena_moving_densify_health() {
                   arena_src.find("moving_compact_enabled") != std::string::npos,
               "3370 AC5: Soft/Off + sticky-densify-off unchanged");
         // Issue #3370 AC6: linter wired in build.py + no new test_issue file.
-        const auto build3370 = read_file("build.py");
-        CHECK(build3370.find("check_domain_gc") != std::string::npos &&
-                  build3370.find("Issue #3370") != std::string::npos,
+        const auto densify_health_build_py = read_file("build.py");
+        CHECK(densify_health_build_py.find("check_domain_gc") != std::string::npos &&
+                  densify_health_build_py.find("Issue #3370") != std::string::npos,
               "3370 AC6: build.py wires 3370 linter");
-        std::ifstream inv3370("tests/compiler/test_issue_3370.cpp");
-        if (!inv3370.good())
-            inv3370.open("../tests/compiler/test_issue_3370.cpp");
-        CHECK(!inv3370.good(), "3370 AC6: no test_issue_3370.cpp (per #81967)");
+        std::ifstream densify_health_inventory("tests/compiler/test_issue_3370.cpp");
+        if (!densify_health_inventory.good())
+            densify_health_inventory.open("../tests/compiler/test_issue_3370.cpp");
+        CHECK(!densify_health_inventory.good(), "3370 AC6: no test_issue_3370.cpp (per #81967)");
         // No-invent: extend existing test (this file)
-        const auto t3370_self = read_file("tests/compiler/test_arena_moving_densify_health.cpp");
-        CHECK(t3370_self.find("3370 AC") != std::string::npos,
+        const auto t_self = read_file("tests/compiler/test_arena_moving_densify_health.cpp");
+        CHECK(t_self.find("3370 AC") != std::string::npos,
               "3370 AC6: existing test file cites #3370");
     }
-    ac3739_auto_arm_publishes_window();
-    ac4019_soft_gen_not_moving_window_green();
+    auto_arm_publishes_window();
+    soft_gen_not_moving_window_green();
     std::println("\n=== #2619/#2682/#2775/#3123/#3200/#3368/#3370/#3633/#3739/#4019: {} passed, {} "
                  "failed ===",
                  g_passed, g_failed);

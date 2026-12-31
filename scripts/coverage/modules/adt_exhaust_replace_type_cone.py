@@ -66,18 +66,18 @@ def main() -> int:
     must("AdtNonExhaustive = 6", "AC1 enum", eixx)
     must("LinearForceAuthority::AdtNonExhaustive", "AC1 classify", etc)
     must("case LinearForceAuthority::AdtNonExhaustive", "AC1 switch", etc)
-    must("ac3358_1_production_force_via_authority", "AC1 hard-gate test", hard)
-    must("ac3358_1_replace_type_parent_cone", "AC1 cone test", goal)
+    must("case1_production_force_via_authority", "AC1 hard-gate test", hard)
+    must("case1_replace_type_parent_cone", "AC1 cone test", goal)
 
     must("adt_non_exhaustive_sites_total", "AC2 Soft counter", aud)
-    must("ac3358_2_soft_observe_only", "AC2 hard-gate test", hard)
-    must("ac3358_3_soft_observe", "AC2 cone test", goal)
+    must("case2_soft_observe_only", "AC2 hard-gate test", hard)
+    must("case3_soft_observe", "AC2 cone test", goal)
 
     must("force_adt_exhaust_sites_into_cone", "AC3 reuse cone", dp)
     must("expand_adt_enclosing_parent_into_cone", "AC3 undermark", impl)
     must("#3358", "AC3 service_dirty", sd)
     must("AdtNonExhaustive", "AC3 authority table", aud)
-    must("ac3358_adt_authority", "AC3 linear test", lin)
+    must("adt_authority", "AC3 linear test", lin)
     must("mutate-then-match", "AC3 audit fixture", audit)
     must("expand_adt_enclosing_parent_into_cone", "AC3 dirty-cone test", cone)
     must("run_test_adt_exhaustiveness_audit", "AC3 occurrence batch", occ)
@@ -88,7 +88,7 @@ def main() -> int:
         fails.append("AC3: new g_3358_* counter")
 
     must("check_domain_serve", "AC4 wiring", wired_text)
-    must("ac3358_4_source_linter", "AC4 test", goal)
+    must("case4_source_linter", "AC4 test", goal)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

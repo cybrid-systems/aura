@@ -109,7 +109,7 @@ static void warm_index(Evaluator& ev) {
 // AC6: multi-round stress — strong commits monotonic
 // ═══════════════════════════════════════════════════════════════════════════
 
-static void ac1899_1_data_driven_table() {
+static void case1_data_driven_table() {
     std::println("\n--- #1899 AC1: kAtomicBatchLocklessOps table ---");
     std::string src;
     for (const char* p : {"src/compiler/evaluator_primitives_mutate.cpp",
@@ -141,7 +141,7 @@ static void ac1899_1_data_driven_table() {
           "member-pointer dispatch");
 }
 
-static void ac1899_2_stats_surface() {
+static void case2_stats_surface() {
     std::println("\n--- #1899 AC2: schema-lockless-ops-covered-compat dispatch inventory ---");
     CompilerService cs;
     auto r = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
@@ -163,7 +163,7 @@ static void ac1899_2_stats_surface() {
     CHECK(href(cs, "weak-atomicity-used") == 0, "weak unused");
 }
 
-static void ac1899_3_multi_op_batch() {
+static void case3_multi_op_batch() {
     std::println("\n--- #1899 AC3: multi-op batch under strong mode ---");
     CompilerService cs;
     seed_dispatch(cs);
@@ -183,7 +183,7 @@ static void ac1899_3_multi_op_batch() {
     CHECK(href(cs, "atomicity-mode") == 1, "mode still strong");
 }
 
-static void ac1899_4_unsupported_aborts() {
+static void case4_unsupported_aborts() {
     std::println("\n--- #1899 AC4: unsupported op aborts batch ---");
     CompilerService cs;
     seed_dispatch(cs);
@@ -201,7 +201,7 @@ static void ac1899_4_unsupported_aborts() {
     CHECK(href(cs, "schema-lockless-ops-covered-compat") == 1899, "schema holds after abort");
 }
 
-static void ac1899_5_strong_mode_stable() {
+static void case5_strong_mode_stable() {
     std::println("\n--- #1899 AC5: strong mode + weak=0 ---");
     CompilerService cs;
     CHECK(href(cs, "atomicity-mode") == 1, "mode 1");
@@ -209,7 +209,7 @@ static void ac1899_5_strong_mode_stable() {
     CHECK(href(cs, "strong-atomicity-default") == 1, "default strong");
 }
 
-static void ac1899_6_stress() {
+static void case6_stress() {
     std::println("\n--- #1899 AC6: multi-round strong commits ---");
     CompilerService cs;
     seed_dispatch(cs);
@@ -241,7 +241,7 @@ static void ac1899_6_stress() {
 // AC6: wire flags + successful commit does not restore (discard snap)
 // ═══════════════════════════════════════════════════════════════════════════
 
-static void ac1893_1_flatast_copy() {
+static void case1_flatast_copy() {
     std::println("\n--- #1893 AC1: FlatAST special members carry metadata ---");
     auto ast = read_file("src/core/ast.ixx");
     CHECK(!ast.empty(), "read ast.ixx");
@@ -258,7 +258,7 @@ static void ac1893_1_flatast_copy() {
     CHECK(contains(ast, "atomic_batch_metadata_restored_total_"), "restored counter");
 }
 
-static void ac1893_2_capture_on_begin() {
+static void case2_capture_on_begin() {
     std::println("\n--- #1893 AC2: begin captures metadata ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -272,7 +272,7 @@ static void ac1893_2_capture_on_begin() {
     CHECK(href(cs, "flatast-copy-metadata-wired") == 1, "copy wired");
 }
 
-static void ac1893_3_rollback_preserves_macro() {
+static void case3_rollback_preserves_macro() {
     std::println("\n--- #1893 AC3: failed batch restores metadata (MacroIntroduced) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -292,7 +292,7 @@ static void ac1893_3_rollback_preserves_macro() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "eval ok after failed batch");
 }
 
-static void ac1893_4_schema() {
+static void case4_schema() {
     std::println("\n--- #1893 AC4: schema-flatast-copy-metadata-wired-compat keys ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:atomic-batch-stats-hash\")");
@@ -306,7 +306,7 @@ static void ac1893_4_schema() {
     CHECK(href(cs, "metadata-restored-total") >= 0, "restored");
 }
 
-static void ac1893_5_stress() {
+static void case5_stress() {
     std::println("\n--- #1893 AC5: 64× fail-batch stress ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -326,7 +326,7 @@ static void ac1893_5_stress() {
     CHECK(cs.eval("(+ base 0)").has_value() || cs.eval("(+ 1 1)").has_value(), "eval after stress");
 }
 
-static void ac1893_6_commit_discards() {
+static void case6_commit_discards() {
     std::println("\n--- #1893 AC6: successful commit discards snap (no restore) ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "macro workspace");
@@ -351,7 +351,7 @@ static void ac1893_6_commit_discards() {
 // AC7: multi-round batch + pattern — index stays warm
 // ═══════════════════════════════════════════════════════════════════════════
 
-static void ac1913_1_source_surface() {
+static void case1_source_surface() {
     std::println("\n--- #1913 AC1: batch index sync wiring ---");
     std::string qi, mut, ixx;
     for (const char* p :
@@ -385,7 +385,7 @@ static void ac1913_1_source_surface() {
           "Evaluator API declared");
 }
 
-static void ac1913_2_schema() {
+static void case2_schema() {
     std::println("\n--- #1913 AC2: query:atomic-batch-stats-hash "
                  "schema-dirty-fraction-policy-wired-compat ---");
     CompilerService cs;
@@ -404,7 +404,7 @@ static void ac1913_2_schema() {
     CHECK(href(cs, "dispatch-table-size") == 13, "dispatch table");
 }
 
-static void ac1913_3_commit_sync_counters() {
+static void case3_commit_sync_counters() {
     std::println("\n--- #1913 AC3: atomic-batch commit → index sync metrics ---");
     CompilerService cs;
     CHECK(seed_large(cs, 30), "seed large");
@@ -440,7 +440,7 @@ static void ac1913_3_commit_sync_counters() {
           "CompilerMetrics bumped");
 }
 
-static void ac1913_4_pattern_latency() {
+static void case4_pattern_latency() {
     std::println("\n--- #1913 AC4: post-batch query:pattern latency ---");
     CompilerService cs;
     CHECK(seed_large(cs, 20), "seed");
@@ -462,7 +462,7 @@ static void ac1913_4_pattern_latency() {
     CHECK(ev.get_pattern_query_after_batch_latency_us_max() >= 0, "latency max field");
 }
 
-static void ac1913_5_sparse_dirty_incremental() {
+static void case5_sparse_dirty_incremental() {
     std::println("\n--- #1913 AC5: dirty-fraction prefers incremental ---");
     CompilerService cs;
     CHECK(seed_large(cs, 50), "seed 50 defs");
@@ -486,7 +486,7 @@ static void ac1913_5_sparse_dirty_incremental() {
     CHECK(ev.tag_arity_index_is_warm(), "index still warm");
 }
 
-static void ac1913_6_opt_out_sync() {
+static void case6_opt_out_sync() {
     std::println("\n--- #1913 AC6: :sync-query-index? #f skips sync ---");
     CompilerService cs;
     CHECK(seed_large(cs, 10), "seed");
@@ -502,7 +502,7 @@ static void ac1913_6_opt_out_sync() {
           "sync calls unchanged when :sync-query-index? #f");
 }
 
-static void ac1913_7_multi_round_stress() {
+static void case7_multi_round_stress() {
     std::println("\n--- #1913 AC7: multi-round batch + pattern ---");
     CompilerService cs;
     CHECK(seed_large(cs, 25), "seed");
@@ -537,29 +537,29 @@ int main() {
     std::println("=== test_atomic_batch_core_batch: #1899 + #1893 + #1913 ===");
 
     // Issue #1899 — dispatch table + STRONG atomicity
-    ac1899_1_data_driven_table();
-    ac1899_2_stats_surface();
-    ac1899_3_multi_op_batch();
-    ac1899_4_unsupported_aborts();
-    ac1899_5_strong_mode_stable();
-    ac1899_6_stress();
+    case1_data_driven_table();
+    case2_stats_surface();
+    case3_multi_op_batch();
+    case4_unsupported_aborts();
+    case5_strong_mode_stable();
+    case6_stress();
 
     // Issue #1893 — metadata snapshot/restore
-    ac1893_1_flatast_copy();
-    ac1893_2_capture_on_begin();
-    ac1893_3_rollback_preserves_macro();
-    ac1893_4_schema();
-    ac1893_5_stress();
-    ac1893_6_commit_discards();
+    case1_flatast_copy();
+    case2_capture_on_begin();
+    case3_rollback_preserves_macro();
+    case4_schema();
+    case5_stress();
+    case6_commit_discards();
 
     // Issue #1913 — atomic-batch ↔ query:pattern sync
-    ac1913_1_source_surface();
-    ac1913_2_schema();
-    ac1913_3_commit_sync_counters();
-    ac1913_4_pattern_latency();
-    ac1913_5_sparse_dirty_incremental();
-    ac1913_6_opt_out_sync();
-    ac1913_7_multi_round_stress();
+    case1_source_surface();
+    case2_schema();
+    case3_commit_sync_counters();
+    case4_pattern_latency();
+    case5_sparse_dirty_incremental();
+    case6_opt_out_sync();
+    case7_multi_round_stress();
 
     std::println("\n=== test_atomic_batch_core_batch: {} passed, {} failed ===", g_passed,
                  g_failed);

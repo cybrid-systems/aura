@@ -180,11 +180,11 @@ def main() -> int:
 
     # AC8 -- the test home
     for arm in (
-        "ac4614_vector_copy",
-        "ac4614_vector_fill",
-        "ac4614_string_hash",
-        "ac4614_hash_cow",
-        "ac4614_vector_copy_timing",
+        "vector_copy",
+        "vector_fill",
+        "string_hash",
+        "hash_cow",
+        "vector_copy_timing",
     ):
         must(arm in tst, f"AC8: tests/compiler/test_hash_table_grow.cpp has {arm}")
     must("run_test_hash_table_grow" in tst, "AC8: the test file keeps its runner")

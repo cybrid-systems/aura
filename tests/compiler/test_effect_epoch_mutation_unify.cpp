@@ -296,7 +296,7 @@ static void ac5_security_event_schema() {
 }
 
 // ── #3335 AC1: emit_mutation_audit stamps Mutation, not Bridge ─
-static void ac3335_1_emit_stamps_mutation() {
+static void case1_emit_stamps_mutation() {
     std::println("\n--- #3335 AC1: emit_mutation_audit slot.epoch = Mutation ---");
     reset_all();
     bump_mutation_epoch(20);
@@ -333,7 +333,7 @@ static void ac3335_1_emit_stamps_mutation() {
 }
 
 // ── #3335 AC2: Bridge-only bump does not change ring epoch ────
-static void ac3335_2_bridge_bump_no_ring_flip() {
+static void case2_bridge_bump_no_ring_flip() {
     std::println("\n--- #3335 AC2: Bridge-only bump keeps ring epoch aligned with grant ---");
     reset_all();
     bump_mutation_epoch(5);
@@ -366,7 +366,7 @@ static void ac3335_2_bridge_bump_no_ring_flip() {
 }
 
 // ── #3335 AC3: grant+mutate ring epoch == Mutation; schema-grant-epoch-fiber-bind ─
-static void ac3335_3_grant_mutate_ring_epoch() {
+static void case3_grant_mutate_ring_epoch() {
     std::println("\n--- #3335 AC3: ring epoch == Mutation after grant+mutate ---");
     reset_all();
     bump_mutation_epoch(11);
@@ -412,7 +412,7 @@ static void ac3335_3_grant_mutate_ring_epoch() {
 }
 
 // ── #3335 AC4: Soft/Off ring write still happens ──────────────
-static void ac3335_4_soft_off_write() {
+static void case4_soft_off_write() {
     std::println("\n--- #3335 AC4: Soft/Off ring write unchanged (epoch source only) ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -431,7 +431,7 @@ static void ac3335_4_soft_off_write() {
 }
 
 // ── #3335 AC5: Agent join ring.epoch + SE + grant same vocab ──
-static void ac3335_5_agent_join_vocab() {
+static void case5_agent_join_vocab() {
     std::println("\n--- #3335 AC5: ring.epoch + SE.mutation_id + grant.bound_mutation_id ---");
     reset_all();
     bump_mutation_epoch(9);
@@ -487,7 +487,7 @@ static void ac3335_5_agent_join_vocab() {
 }
 
 // ── #3335 AC6: linter + no invent / no docs/design ───────────
-static void ac3335_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3335 AC6: source-cite + linter + no invent ---");
     auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3335") != std::string::npos, "3335 AC6: evaluator_security cites #3335");
@@ -507,7 +507,7 @@ static void ac3335_6_source_and_linter() {
 
 // ── #3594: IsolationDeny at epoch=0 keeps mid=0 (+ live fiber, #3011);
 //          MacroSelfEvo check at epoch=0 fenced (no phantom mid=1) ──
-static void ac3594_isolation_deny_mid0() {
+static void isolation_deny_mid0() {
     std::println("[#3594] IsolationDeny epoch=0 carries mid=0 + live fiber");
     reset_all();
     aura::core::reset_mutation_epoch_for_test();
@@ -550,7 +550,7 @@ static void ac3594_isolation_deny_mid0() {
     reset_all();
 }
 
-static void ac3594_mse_epoch0_fenced() {
+static void mse_epoch0_fenced() {
     std::println("[#3594] MacroSelfEvo check at epoch=0 -> provenance fence");
     reset_all();
     aura::core::reset_mutation_epoch_for_test();
@@ -597,15 +597,15 @@ int run_test_effect_epoch_mutation_unify() {
     ac3_min_valid_fence();
     ac4_schema_e();
     ac5_security_event_schema();
-    ac3335_1_emit_stamps_mutation();
-    ac3335_2_bridge_bump_no_ring_flip();
-    ac3335_3_grant_mutate_ring_epoch();
-    ac3335_4_soft_off_write();
-    ac3335_5_agent_join_vocab();
-    ac3335_6_source_and_linter();
+    case1_emit_stamps_mutation();
+    case2_bridge_bump_no_ring_flip();
+    case3_grant_mutate_ring_epoch();
+    case4_soft_off_write();
+    case5_agent_join_vocab();
+    case6_source_and_linter();
     std::println("[#3594] production phantom mid=1 refusal");
-    ac3594_isolation_deny_mid0();
-    ac3594_mse_epoch0_fenced();
+    isolation_deny_mid0();
+    mse_epoch0_fenced();
     // Restore the member-entry face: Mutation epoch + production latch +
     // dev audit defaults (mirror test_security_capability_batch's
     // reset_member_face — one-way latch must not leak into Soft members).

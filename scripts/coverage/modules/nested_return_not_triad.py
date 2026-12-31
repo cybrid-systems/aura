@@ -54,7 +54,7 @@ def main() -> int:
     must("clear_restamp_eager_bits", "AC1 drop full-tree eager", mb)
     must("nested_return_not_triad_complete", "AC1 last-authority", mb)
     must("node_eagerly_restamped", "AC1 export eager", sec)
-    must("ac3312_1_nested_hot_cone_or_gap", "AC1 test", hyg)
+    must("case1_nested_hot_cone_or_gap", "AC1 test", hyg)
 
     nest = mb.find("Issue #3312: production nested success may thin-hot-cone")
     nwin = mb[nest : nest + 2400] if nest >= 0 else ""
@@ -63,21 +63,21 @@ def main() -> int:
     # Residual #3451: nested success poisons last QueryEpoch (held QR).
     must("force_query_epoch_stale_from_restamp_budget", "3451 nested poison", nwin)
 
-    must("ac3312_2_soft_zero_extra", "AC2 test", hyg)
+    must("nested_hot_cone_case2_soft_zero_extra", "AC2 test", hyg)
     must("Soft / Off: zero extra", "AC2 comment", mb)
 
     must("clear_nested_authority_gap", "AC3 outermost clear", mb)
     must("unified_restamp_after_boundary", "AC3 outermost triad", mb)
-    must("ac3312_3_outermost_and_abort_unchanged", "AC3 test", hyg)
+    must("case3_outermost_and_abort_unchanged", "AC3 test", hyg)
 
-    must("ac3312_4_never_green_pre_mutate", "AC4 test", hyg)
+    must("case4_never_green_pre_mutate", "AC4 test", hyg)
     must("never green a pre-mutate gen", "AC4 fail-closed", sec)
 
     must("kNestedReturnNotTriadIssue = 3312", "AC5 stamp", met)
     must("nested_hot_cone_restamp_total", "AC5 hot-cone total", met)
     must("nested_authority_gap_last_window_ns", "AC5 window", met)
     must("nested_authority_gap_open_ns", "AC5 open stamp", ast)
-    must("ac3312_5_source_and_linter", "AC5 hygiene source", hyg)
+    must("nested_hot_cone_case5_source_and_linter", "AC5 hygiene source", hyg)
     must("check_domain_misc", "AC5 wiring", wired_text)
     must("run_nested_authority_gap", "AC5 batch", batch)
     # Ordering was a property of the deleted sequential chain (#5246):

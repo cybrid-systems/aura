@@ -119,11 +119,11 @@ def main() -> int:
             fails.append(f"AC5: {rel} does not cite Issue #2888")
         if "evaluator_primitives_query" in rel and "Issue #2888" not in content:
             fails.append("AC5: query peels do not cite Issue #2888")
-    must("ac2888_1_header_and_aggregation", "AC5", test)
-    must("ac2888_2_scan_fail_forces_reject", "AC5", test)
-    must("ac2888_3_quiet_path_zero_cost", "AC5", test)
-    must("ac2888_4_query_additive", "AC5", test)
-    must("ac2888_5_source_and_linter", "AC5", test)
+    must("case1_header_and_aggregation", "AC5", test)
+    must("case2_scan_fail_forces_reject", "AC5", test)
+    must("case3_quiet_path_zero_cost", "AC5", test)
+    must("case4_query_additive", "AC5", test)
+    must("query_additive_case5_source_and_linter", "AC5", test)
     must("check_domain_misc", "AC5", wired_text)
     # No docs/design per #1655.
     design_docs = sorted((ROOT / "docs" / "design").glob("2888-*")) if (ROOT / "docs" / "design").is_dir() else []

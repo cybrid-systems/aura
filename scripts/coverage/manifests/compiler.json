@@ -8929,12 +8929,12 @@
           "ac": "AC5",
           "path": "tests/compiler/test_epoch_invariant_walk.cpp",
           "contains": [
-            "ac2640_periodic_walk_clears_stale",
-            "ac2640_off_mode_skips_walk",
-            "ac2640_semantics_preserved",
-            "ac2640_rate_limit_amortizes",
-            "ac2640_counters_and_query",
-            "ac2640_source_and_linter",
+            "periodic_walk_clears_stale",
+            "off_mode_skips_walk",
+            "semantics_preserved",
+            "rate_limit_amortizes",
+            "counters_and_query",
+            "source_and_linter",
             "apply_production_audit_defaults",
             "aura_set_epoch_invariant_periodic_period_ms",
             "aura_epoch_invariant_periodic_walks_total_v_read",
@@ -8991,7 +8991,7 @@
             "#2673",
             "AC4: existing densify_consistency.overall_ok() AND preserved",
             "#2664",
-            "ac2673_chaos_soak_and_linter"
+            "chaos_soak_and_linter"
           ]
         },
         {
@@ -9156,10 +9156,10 @@
           "path": "tests/compiler/test_instance_constraint_depth_cap.cpp",
           "contains": [
             "escalate_if_production",
-            "ac2643_repair_hint_on_timeout",
-            "ac2643_solved_no_hints",
-            "ac2643_query_surface",
-            "ac2643_source_cite"
+            "repair_hint_on_timeout",
+            "solved_no_hints",
+            "query_surface",
+            "source_cite"
           ]
         }
       ]
@@ -9263,8 +9263,8 @@
           "path": "tests/compiler/test_composite_commit_cs_reuse.cpp",
           "contains": [
             "#2644",
-            "ac2644_empty_cs_no_drift_bump",
-            "ac2644_source_cite"
+            "empty_cs_no_drift_bump",
+            "source_cite"
           ]
         }
       ]
@@ -9979,12 +9979,12 @@
           "ac": "AC7",
           "path": "tests/compiler/test_jit_macro_deopt_hygiene.cpp",
           "contains": [
-            "ac2764_1_propagate_and_inline_hard_filter",
-            "ac2764_2_deopt_restore_fidelity",
-            "ac2764_3_multi_eval_no_marker_loss",
-            "ac2764_4_non_macro_quiet",
-            "ac2764_5_observability",
-            "ac2764_6_source_and_linter"
+            "case1_propagate_and_inline_hard_filter",
+            "case2_deopt_restore_fidelity",
+            "case3_multi_eval_no_marker_loss",
+            "case4_non_macro_quiet",
+            "case5_observability",
+            "case6_source_and_linter"
           ]
         },
         {
@@ -10744,11 +10744,11 @@
           "ac": "AC4",
           "path": "tests/compiler/test_composite_txn_commit.cpp",
           "contains": [
-            "ac2898_1_production_required_miss_rejects",
-            "ac2898_2_empty_required_zero_cost",
-            "ac2898_3_soft_observe_only",
-            "ac2898_4_additive_query",
-            "ac2898_5_source_cite"
+            "case1_production_required_miss_rejects",
+            "case2_empty_required_zero_cost",
+            "case3_soft_observe_only",
+            "case4_additive_query",
+            "case5_source_cite"
           ]
         },
         {
@@ -10814,11 +10814,11 @@
           "ac": "AC4",
           "path": "tests/compiler/test_escape_move_elision_gate.cpp",
           "contains": [
-            "ac2899_1_proof_fresh_skips",
-            "ac2899_2_escape_or_reject_blocks",
-            "ac2899_3_no_proof_or_mid_boundary",
-            "ac2899_4_additive_query",
-            "ac2899_5_source_cite"
+            "case1_proof_fresh_skips",
+            "case2_escape_or_reject_blocks",
+            "case3_no_proof_or_mid_boundary",
+            "case4_additive_query",
+            "case5_source_cite"
           ]
         },
         {
@@ -11177,7 +11177,7 @@
           "path": "tests/compiler/test_dead_coercion_layered.cpp",
           "contains": [
             "run_layered_diverge_force_full_consume",
-            "ac2912_1_consume_force_full"
+            "case1_consume_force_full"
           ]
         },
         {
@@ -11524,12 +11524,12 @@
           "ac": "AC8",
           "path": "tests/compiler/test_anonymous_residual_stable_id_policy.cpp",
           "contains": [
-            "ac2928_1_residual_tick_clears_must_deopt",
-            "ac2928_2_storm_skip",
-            "ac2928_3_reemit_success_unchanged",
-            "ac2928_4_soft_budget_zero",
-            "ac2928_5_query_keys",
-            "ac2928_6_source_and_linter"
+            "case1_residual_tick_clears_must_deopt",
+            "case2_storm_skip",
+            "case3_reemit_success_unchanged",
+            "case4_soft_budget_zero",
+            "storm_skip_case5_query_keys",
+            "storm_skip_case6_source_and_linter"
           ]
         },
         {
@@ -11591,12 +11591,12 @@
           "ac": "AC3",
           "path": "tests/compiler/test_adaptive_reverify_limit.cpp",
           "contains": [
-            "ac2939_1_small_dirty_closure_no_cap",
-            "ac2939_2_cap_hit_pending",
-            "ac2939_3_soft_empty_zero",
-            "ac2939_4_conflict_timeout_preserved",
-            "ac2939_5_metrics_lineage",
-            "ac2939_6_linter_and_no_design"
+            "case1_small_dirty_closure_no_cap",
+            "case2_cap_hit_pending",
+            "case3_soft_empty_zero",
+            "case4_conflict_timeout_preserved",
+            "case5_metrics_lineage",
+            "case6_linter_and_no_design"
           ]
         },
         {
@@ -11684,7 +11684,7 @@
             "2949 AC2",
             "2949 AC3",
             "2949 AC4",
-            "ac2949"
+            "production_only_covered_default"
           ]
         },
         {
@@ -12035,11 +12035,11 @@
           "ac": "AC3",
           "path": "tests/compiler/test_escape_move_elision_gate.cpp",
           "contains": [
-            "ac2964_1_unified_predicate",
-            "ac2964_2_force_revalidate_production",
-            "ac2964_3_independent_arms",
-            "ac2964_4_soft_and_quiet",
-            "ac2964_6_source_cite"
+            "case1_unified_predicate",
+            "case2_force_revalidate_production",
+            "case3_independent_arms",
+            "case4_soft_and_quiet",
+            "case6_source_cite"
           ]
         },
         {
@@ -12123,9 +12123,9 @@
           "ac": "AC3",
           "path": "tests/compiler/test_current_source_roundtrip.cpp",
           "contains": [
-            "ac2966_1_no_workspace_observable",
-            "ac2966_2_set_code_path_ok",
-            "ac2966_4_source_cite"
+            "case1_no_workspace_observable",
+            "case2_set_code_path_ok",
+            "set_code_path_case4_source_cite"
           ]
         },
         {
@@ -12191,12 +12191,12 @@
           "ac": "AC4",
           "path": "tests/compiler/test_anonymous_residual_stable_id_policy.cpp",
           "contains": [
-            "ac2977_1_prefer_demoted_region",
-            "ac2977_2_soft_idle_zero_cost",
-            "ac2977_3_reemit_success_no_double",
-            "ac2977_4_cursor_no_starvation",
-            "ac2977_5_query_keys",
-            "ac2977_6_source_and_linter"
+            "case1_prefer_demoted_region",
+            "case2_soft_idle_zero_cost",
+            "case3_reemit_success_no_double",
+            "case4_cursor_no_starvation",
+            "query_keys_case5_query_keys",
+            "query_keys_case6_source_and_linter"
           ]
         },
         {
@@ -12314,12 +12314,12 @@
           "ac": "AC4",
           "path": "tests/compiler/test_anonymous_residual_stable_id_policy.cpp",
           "contains": [
-            "ac2978_1_sync_covered_named",
-            "ac2978_2_soft_mask_idle",
-            "ac2978_3_anon_filters",
-            "ac2978_4_cap_overflow_residual",
-            "ac2978_5_query_keys",
-            "ac2978_6_source_and_linter"
+            "case1_sync_covered_named",
+            "case2_soft_mask_idle",
+            "case3_anon_filters",
+            "case4_cap_overflow_residual",
+            "restore_case5_query_keys",
+            "restore_case6_source_and_linter"
           ]
         },
         {
@@ -12432,11 +12432,11 @@
           "ac": "AC3",
           "path": "tests/compiler/test_dead_coercion_layered.cpp",
           "contains": [
-            "ac2979_1_phase5_consume_sample",
-            "ac2979_2_soft_observe_only",
-            "ac2979_3_quiet_zero_cost",
-            "ac2979_4_hard_force_reason",
-            "ac2979_5_additive_schema",
+            "case1_phase5_consume_sample",
+            "case2_soft_observe_only",
+            "case3_quiet_zero_cost",
+            "case4_hard_force_reason",
+            "case5_additive_schema",
             "run_phase5_consume_force_full_sample"
           ]
         },
@@ -12499,12 +12499,12 @@
           "ac": "AC2",
           "path": "tests/compiler/test_anonymous_residual_stable_id_policy.cpp",
           "contains": [
-            "ac2980_1_merged_heal_same_edge",
-            "ac2980_2_quiet_zero_extra",
-            "ac2980_3_hard_no_merge",
-            "ac2980_4_standalone_preserved",
-            "ac2980_5_query_keys",
-            "ac2980_6_source_and_linter"
+            "case1_merged_heal_same_edge",
+            "case2_quiet_zero_extra",
+            "case3_hard_no_merge",
+            "case4_standalone_preserved",
+            "case5_query_keys",
+            "restore_case6_source_and_linter_secondary"
           ]
         },
         {
@@ -12558,7 +12558,7 @@
           "ac": "AC9",
           "path": "tests/compiler/test_epoch_invariant_walk.cpp",
           "contains": [
-            "ac2980_1_event_walk_merges_residual"
+            "case1_event_walk_merges_residual"
           ]
         },
         {
@@ -12782,16 +12782,16 @@
           "ac": "AC3",
           "path": "tests/compiler/test_composite_txn_commit.cpp",
           "contains": [
-            "ac2983_1_prod_empty_span_autofill_rejects",
+            "case1_prod_empty_span_autofill_rejects",
             "zero cost",
             "apply_dev_audit_defaults",
-            "ac2983_2_soft_empty_zero_cost",
-            "ac2983_3_explicit_span_unchanged",
+            "case2_soft_empty_zero_cost",
+            "case3_explicit_span_unchanged",
             "stage_composite_required_unbound_var_for_test",
             "2898",
-            "ac2983_4_cap_sixteen",
-            "ac2983_5_additive_query",
-            "ac2983_6_source_and_linter"
+            "case4_cap_sixteen",
+            "case5_additive_query",
+            "case6_source_and_linter"
           ]
         },
         {
@@ -13096,11 +13096,11 @@
           "ac": "AC4",
           "path": "tests/compiler/test_coercion_stamp_at_add.cpp",
           "contains": [
-            "ac2991_2_occurrence_predicate",
-            "ac2991_3_multi_mutate_loop",
-            "ac2991_4_metrics_schema",
-            "ac2991_1_session_beats_log_back",
-            "ac2991_5_source_linter"
+            "case2_occurrence_predicate",
+            "case3_multi_mutate_loop",
+            "case4_metrics_schema",
+            "case1_session_beats_log_back",
+            "case5_source_linter"
           ]
         },
         {
@@ -13570,7 +13570,7 @@
           "ac": "AC11",
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
-            "ac3000_1_production_reject_or_post_mutate",
+            "case1_production_reject_or_post_mutate",
             "#3000"
           ]
         },
@@ -13649,12 +13649,12 @@
           "ac": "AC3",
           "path": "tests/compiler/test_adt_match_goal_table.cpp",
           "contains": [
-            "ac3005_1_cone_seed",
-            "ac3005_2_production_no_dynamic",
-            "ac3005_3_soft_observe",
-            "ac3005_4_quiet_empty",
-            "ac3005_5_schema_lineage",
-            "ac3005_6_linter_no_design"
+            "case1_cone_seed",
+            "case2_production_no_dynamic",
+            "cone_seed_case3_soft_observe",
+            "cone_seed_case4_quiet_empty",
+            "case5_schema_lineage",
+            "case6_linter_no_design"
           ]
         },
         {
@@ -13733,12 +13733,12 @@
           "ac": "AC3",
           "path": "tests/compiler/test_escape_move_elision_gate.cpp",
           "contains": [
-            "ac3006_1_production_dirty_root",
-            "ac3006_2_no_elide_under_false",
-            "ac3006_3_late_reeval_and_render_fast",
-            "ac3006_4_soft_observe",
-            "ac3006_5_schema_lineage",
-            "ac3006_6_linter_no_design"
+            "case1_production_dirty_root",
+            "case2_no_elide_under_false",
+            "case3_late_reeval_and_render_fast",
+            "case4_soft_observe",
+            "case5_schema_lineage",
+            "production_dirty_root_case6_linter_no_design"
           ]
         },
         {
@@ -13814,10 +13814,10 @@
           "ac": "AC2",
           "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
           "contains": [
-            "ac3007_1_production_sweeps_cone_external",
-            "ac3007_2_soft_keeps_cone_skip",
-            "ac3007_3_schema_and_source",
-            "ac3007_4_linter_no_design"
+            "case1_production_sweeps_cone_external",
+            "case2_soft_keeps_cone_skip",
+            "case3_schema_and_source",
+            "case4_linter_no_design"
           ]
         },
         {
@@ -14019,7 +14019,7 @@
           "ac": "AC8",
           "path": "tests/compiler/test_escape_move_elision_gate.cpp",
           "contains": [
-            "ac3032_hermetic_invalidate"
+            "hermetic_invalidate"
           ]
         },
         {
@@ -14145,11 +14145,11 @@
           "ac": "AC4",
           "path": "tests/compiler/test_adt_match_goal_table.cpp",
           "contains": [
-            "ac3045_1_undermark_force_cone",
-            "ac3045_2_soft_observe",
-            "ac3045_3_quiet",
-            "ac3045_4_schema",
-            "ac3045_5_source_cites"
+            "case1_undermark_force_cone",
+            "undermark_force_cone_case2_soft_observe",
+            "case3_quiet",
+            "case4_schema",
+            "case5_source_cites"
           ]
         },
         {
@@ -14245,10 +14245,10 @@
           "ac": "AC3",
           "path": "tests/compiler/test_coercion_stamp_at_add.cpp",
           "contains": [
-            "ac3046_1_session_always_stamps_weak",
-            "ac3046_3_quiet_no_session",
-            "ac3046_4_schema",
-            "ac3046_5_source_cites"
+            "case1_session_always_stamps_weak",
+            "case3_quiet_no_session",
+            "case4_schema",
+            "case5_source_cites"
           ]
         },
         {
@@ -14274,14 +14274,14 @@
           "ac": "AC6",
           "path": "tests/compiler/test_castop_density_hard.cpp",
           "contains": [
-            "ac3046_residual_nonidentity"
+            "residual_nonidentity"
           ]
         },
         {
           "ac": "AC7",
           "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
           "contains": [
-            "ac3046_nonidentity_density_cite"
+            "nonidentity_density_cite"
           ]
         },
         {
@@ -14405,10 +14405,10 @@
           "ac": "AC4",
           "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
           "contains": [
-            "ac3065_1_production_elim_reenters_cone",
-            "ac3065_2_soft_no_permanent_bits",
-            "ac3065_3_schema_and_union_metrics",
-            "ac3065_4_residual_and_linter"
+            "case1_production_elim_reenters_cone",
+            "case2_soft_no_permanent_bits",
+            "case3_schema_and_union_metrics",
+            "case4_residual_and_linter"
           ]
         },
         {
@@ -14483,10 +14483,10 @@
           "ac": "AC5",
           "path": "tests/compiler/test_audit_mutation_id_unify.cpp",
           "contains": [
-            "ac3066_1_production_batch_share_mid",
-            "ac3066_2_sampled_force_joinable",
-            "ac3066_3_soft_zero_extra",
-            "ac3066_4_linter_no_design"
+            "case1_production_batch_share_mid",
+            "case2_sampled_force_joinable",
+            "case3_soft_zero_extra",
+            "case4_linter_no_design"
           ]
         },
         {
@@ -14536,10 +14536,10 @@
           "ac": "AC2",
           "path": "tests/compiler/test_dep_graph_hybrid_cascade.cpp",
           "contains": [
-            "ac3067_1_fork_restored_after_drain",
-            "ac3067_2_production_consistent",
-            "ac3067_3_clean_path_zero_extra",
-            "ac3067_4_soak_and_linter"
+            "case1_fork_restored_after_drain",
+            "case2_production_consistent",
+            "case3_clean_path_zero_extra",
+            "case4_soak_and_linter"
           ]
         },
         {
@@ -14933,11 +14933,11 @@
           "ac": "AC3",
           "path": "tests/compiler/test_adt_match_goal_table.cpp",
           "contains": [
-            "ac3083_1_complete_seed_incomplete_list",
-            "ac3083_2_production_reject_retained",
-            "ac3083_3_soft_observe",
-            "ac3083_4_quiet_empty",
-            "ac3083_5_schema_and_linter"
+            "case1_complete_seed_incomplete_list",
+            "case2_production_reject_retained",
+            "production_reject_retained_case3_soft_observe",
+            "case4_quiet_empty",
+            "case5_schema_and_linter"
           ]
         },
         {
@@ -15015,12 +15015,12 @@
           "ac": "AC3",
           "path": "tests/compiler/test_castop_density_hard.cpp",
           "contains": [
-            "ac3084_1_soft_residual_must_deopt",
-            "ac3084_2_production_relower_unchanged",
-            "ac3046_residual_nonidentity",
-            "ac3084_3_quiet_zero",
-            "ac3084_4_blame_default_unchanged",
-            "ac3084_5_schema_and_linter"
+            "case1_soft_residual_must_deopt",
+            "case2_production_relower_unchanged",
+            "residual_nonidentity",
+            "case3_quiet_zero",
+            "case4_blame_default_unchanged",
+            "blame_default_unchanged_case5_schema_and_linter"
           ]
         },
         {
@@ -15686,10 +15686,10 @@
           "ac": "AC4",
           "path": "tests/compiler/test_dead_coercion_dirty_cone.cpp",
           "contains": [
-            "ac3120_1_type_txn_remirrors_skipped_castop",
-            "ac3120_2_soft_zero_cost",
-            "ac3120_3_no_new_query_keys",
-            "ac3120_4_linter_no_invent"
+            "case1_type_txn_remirrors_skipped_castop",
+            "case2_soft_zero_cost",
+            "case3_no_new_query_keys",
+            "type_txn_remirrors_case4_linter_no_invent"
           ]
         },
         {
@@ -15928,7 +15928,7 @@
           "ac": "AC6",
           "path": "tests/compiler/test_compiler_hot_update_facade.cpp",
           "contains": [
-            "ac3129_facade_owns_full_invalidate",
+            "facade_owns_full_invalidate",
             "aura_aot_bump_func_table_epoch()",
             "aura_aot_func_table_epoch",
             "ac1_facade_ownership_matches_production",
@@ -16403,11 +16403,11 @@
           "ac": "AC5-3140-test",
           "path": "tests/compiler/test_castop_density_hard.cpp",
           "contains": [
-            "ac3140_1_production_missing_meta_deopt",
-            "ac3140_2_production_epoch_lag_deopt",
-            "ac3140_3_soft_path_zero_cost",
-            "ac3140_4_quiet_epoch_match_zero_extra",
-            "ac3140_5_additive_counter_and_source_cite",
+            "case1_production_missing_meta_deopt",
+            "case2_production_epoch_lag_deopt",
+            "case3_soft_path_zero_cost",
+            "case4_quiet_epoch_match_zero_extra",
+            "case5_additive_counter_and_source_cite",
             "3140 AC5: no docs/design/3140-*.md",
             "3140 AC5: no tests/issues/test_issue_3140.cpp"
           ]
@@ -16591,12 +16591,12 @@
           "ac": "AC4",
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
-            "ac3191_1_default_reject",
-            "ac3191_2_sv_default_reject",
-            "ac3191_3_global_allow_unlocks",
-            "ac3191_4_soft_non_macro_zero_cost",
-            "ac3191_5_existing_surfaces_preserved",
-            "ac3191_6_source_and_linter"
+            "case1_default_reject",
+            "case2_sv_default_reject",
+            "case3_global_allow_unlocks",
+            "case4_soft_non_macro_zero_cost",
+            "case5_existing_surfaces_preserved",
+            "default_reject_case6_source_and_linter"
           ]
         }
       ]
@@ -17096,10 +17096,10 @@
           "ac": "AC4",
           "path": "tests/compiler/test_adt_match_goal_table.cpp",
           "contains": [
-            "ac3236_1_match_and_arms_into_cone",
-            "ac3236_2_soft_quiet",
-            "ac3236_3_lineage",
-            "ac3236_4_source_linter"
+            "case1_match_and_arms_into_cone",
+            "case2_soft_quiet",
+            "case3_lineage",
+            "lineage_case4_source_linter"
           ]
         },
         {
@@ -17316,10 +17316,10 @@
           "ac": "AC4",
           "path": "tests/compiler/test_adt_match_goal_table.cpp",
           "contains": [
-            "ac3317_1_production_no_green_nonexhaustive",
-            "ac3317_2_soft_observe",
-            "ac3317_3_reuse_apis",
-            "ac3317_4_source_linter"
+            "case1_production_no_green_nonexhaustive",
+            "case2_soft_observe",
+            "case3_reuse_apis",
+            "reuse_apis_case4_source_linter"
           ]
         },
         {
@@ -17407,10 +17407,10 @@
           "ac": "AC4",
           "path": "tests/compiler/test_coercion_stamp_at_add.cpp",
           "contains": [
-            "ac3318_1_epoch_advance_restamp",
-            "ac3318_2_soft_observe_production_incomplete",
-            "ac3318_3_elision_unchanged",
-            "ac3318_4_no_new_schema"
+            "case1_epoch_advance_restamp",
+            "case2_soft_observe_production_incomplete",
+            "case3_elision_unchanged",
+            "case4_no_new_schema"
           ]
         },
         {
@@ -19835,7 +19835,7 @@
           "ac": "AC1-test",
           "path": "tests/compiler/test_escape_move_elision_gate.cpp",
           "contains": [
-            "ac3591_1_elision_routes_predicate",
+            "case1_elision_routes_predicate",
             "Production !ok does not elide"
           ]
         },
@@ -19851,7 +19851,7 @@
           "ac": "AC2-test",
           "path": "tests/compiler/test_escape_move_elision_gate.cpp",
           "contains": [
-            "ac3591_2_linter_rejects_unsynced_elide"
+            "case2_linter_rejects_unsynced_elide"
           ]
         },
         {
@@ -20376,7 +20376,7 @@
           "ac": "AC2",
           "path": "tests/compiler/test_abort_ir_cache_fence_first.cpp",
           "contains": [
-            "ac3821_2_begin_equals_dirty_count",
+            "case2_begin_equals_dirty_count",
             "begin count equals force_dirty count"
           ]
         },
@@ -20384,7 +20384,7 @@
           "ac": "AC3-runtime",
           "path": "tests/compiler/test_abort_ir_cache_fence_first.cpp",
           "contains": [
-            "ac3821_3_force_dirty_clears_in_progress",
+            "case3_force_dirty_clears_in_progress",
             "abort_force_in_progress==false after force_dirty"
           ]
         },
@@ -20392,7 +20392,7 @@
           "ac": "AC4-soak",
           "path": "tests/compiler/test_abort_ir_cache_fence_first.cpp",
           "contains": [
-            "ac3821_4_soak_no_permanent_latch",
+            "case4_soak_no_permanent_latch",
             "no permanent in_progress latch after N paired denies"
           ]
         },
@@ -20743,7 +20743,7 @@
           "contains": [
             "3832 AC1",
             "3832 AC3",
-            "ac3832_tls_cache_happy_path"
+            "tls_cache_happy_path"
           ]
         },
         {
@@ -21025,9 +21025,9 @@
           "ac": "AC2-test",
           "path": "tests/compiler/test_audit_mutation_id_unify.cpp",
           "contains": [
-            "ac3843_1_full_without_defaults_refuses",
-            "ac3843_2_soft_mid1_unchanged",
-            "ac3843_3_source_cite_wiring_no_invent",
+            "case1_full_without_defaults_refuses",
+            "case2_soft_mid1_unchanged",
+            "full_without_defaults_case3_source_cite_wiring_no_invent",
             "3843 AC2: Soft observe stamp mid=1"
           ]
         },
@@ -21075,10 +21075,10 @@
           "ac": "AC2-test",
           "path": "tests/compiler/test_audit_mutation_id_unify.cpp",
           "contains": [
-            "ac3845_1_hard_promote_zero_no_invent",
-            "ac3845_2_nonzero_deny_mid_unchanged",
-            "ac3845_3_soft_no_observe_invent_documented",
-            "ac3845_4_source_cite_wiring_no_invent",
+            "case1_hard_promote_zero_no_invent",
+            "case2_nonzero_deny_mid_unchanged",
+            "case3_soft_no_observe_invent_documented",
+            "case4_source_cite_wiring_no_invent",
             "3845 AC2: promote(deny_mid) returns deny_mid"
           ]
         },
@@ -21300,11 +21300,11 @@
           "ac": "AC4-tests",
           "path": "tests/compiler/test_anonymous_residual_stable_id_policy.cpp",
           "contains": [
-            "ac3851_1_two_call_leave_native_after_budget_skip",
+            "case1_two_call_leave_native_after_budget_skip",
             "3851 AC1: second call leaves native",
-            "ac3851_2_heal_clears_sticky_soft_no_arm",
-            "ac3851_3_soft_migrate_epoch0_and_post_fresh",
-            "ac3851_4_source_and_linter"
+            "case2_heal_clears_sticky_soft_no_arm",
+            "case3_soft_migrate_epoch0_and_post_fresh",
+            "case4_source_and_linter"
           ]
         },
         {
@@ -21351,10 +21351,10 @@
           "ac": "AC4-tests",
           "path": "tests/compiler/test_abort_ir_cache_fence_first.cpp",
           "contains": [
-            "ac3852_1_production_abort_probe_rejects_until_reemit",
+            "case1_production_abort_probe_rejects_until_reemit",
             "3852 AC1: probe rejects mid-abort native",
-            "ac3852_2_soft_abort_aot_untouched",
-            "ac3852_3_source_and_linter"
+            "case2_soft_abort_aot_untouched",
+            "case3_source_and_linter"
           ]
         },
         {
@@ -21731,7 +21731,7 @@
           "contains": [
             "3886 AC1: duplicate tick skipped (one walk per exit)",
             "3886 AC1: next exit generation ticks again",
-            "ac3886_coalesce_duplicate_tick"
+            "coalesce_duplicate_tick"
           ]
         },
         {
@@ -21833,7 +21833,7 @@
           "contains": [
             "3889 AC1: dormant strategy still #f",
             "3889 AC1: revival write gated",
-            "ac3889_revival_hygiene_gate"
+            "revival_hygiene_gate"
           ]
         },
         {
@@ -21900,7 +21900,7 @@
           "contains": [
             "3891 AC1: hole helper took fail-closed",
             "3891 AC1: extra node edge is not a string-authority fail",
-            "ac3891_1_node_only_with_nonempty_called_by"
+            "case1_node_only_with_nonempty_called_by"
           ]
         },
         {
@@ -21949,7 +21949,7 @@
           "contains": [
             "3892 AC1: cold-miss bumped on never-cached full lower",
             "3892 AC2: correct skip does not bump cold-miss",
-            "ac3892_1_cold_miss_bumps"
+            "case1_cold_miss_bumps"
           ]
         },
         {
@@ -22116,7 +22116,7 @@
           "contains": [
             "3897 AC1: five abort_restore_dual_topology call sites",
             "3897 AC1: all five sites pass moved dirty snapshot",
-            "ac3897_all_abort_sites_pass_dirty_soa"
+            "all_abort_sites_pass_dirty_soa"
           ]
         },
         {
@@ -22262,7 +22262,7 @@
             "4025 AC2: quiet remount nudge armed after heal clear",
             "4025 AC2: quiet residual remounts covered leftover after nudge",
             "4025 AC1: MustDeopt/dual-fresh leave-native under Soft Global",
-            "ac4025_nudge_after_heal_clear"
+            "nudge_after_heal_clear"
           ]
         },
         {
@@ -22682,10 +22682,10 @@
           "ac": "AC3-runtime-observability",
           "path": "tests/compiler/test_evolution_audit_decision_forensic.cpp",
           "contains": [
-            "ac4647_1_fold_does_not_run_commit_mutator",
-            "ac4647_2_fold_latches_no_residual_face",
-            "ac4647_3_fold_publishes_stamped_proof_face",
-            "ac4647_4_source_no_commit_mutator",
+            "case1_fold_does_not_run_commit_mutator",
+            "case2_fold_latches_no_residual_face",
+            "case3_fold_publishes_stamped_proof_face",
+            "case4_source_no_commit_mutator",
             "occurrence_hard_face_full_solve_recover_total_v_read",
             "occurrence_hard_face_recover_fail_total_v_read",
             "cone_outside_goal_drop_reject_total_v_read",
@@ -22731,8 +22731,8 @@
             "4648 AC2",
             "4648 AC3",
             "4648 AC4",
-            "ac4648_nested_lambda_leaves_native",
-            "ac4648_production_invalidate_retires_nested"
+            "nested_lambda_leaves_native",
+            "production_invalidate_retires_nested"
           ]
         },
         {
@@ -22916,9 +22916,9 @@
           "ac": "AC2",
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
-            "ac4652_1_rejected_parse_frees_orphans",
-            "ac4652_2_production_boundary_aborts",
-            "ac4652_3_bad_template_fails_boundary"
+            "case1_rejected_parse_frees_orphans",
+            "case2_production_boundary_aborts",
+            "case3_bad_template_fails_boundary"
           ]
         },
         {
@@ -23038,8 +23038,8 @@
           "ac": "AC-test",
           "path": "tests/compiler/test_evolution_audit_decision_forensic.cpp",
           "contains": [
-            "ac4661_boundary_mid_join",
-            "ac4661_no_mid_source_refuses"
+            "boundary_mid_join",
+            "no_mid_source_refuses"
           ]
         },
         {
@@ -23159,10 +23159,10 @@
           "ac": "AC3-test-runtime",
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
-            "ac4665_1_registration_gate_catches_ungated_prim",
-            "ac4665_2_exempt_inventory_records_reason",
-            "ac4665_3_closed_point_fixes_stay_green",
-            "ac4665_4_inventory_is_one_file",
+            "case1_registration_gate_catches_ungated_prim",
+            "case2_exempt_inventory_records_reason",
+            "case3_closed_point_fixes_stay_green",
+            "case4_inventory_is_one_file",
             "4665 AC1: the failure message names the offending prim",
             "4665 AC1: the undeclared prim is named",
             "4665 AC2: the exempt metadata prim records its reason",
@@ -23257,9 +23257,9 @@
           "ac": "AC-test",
           "path": "tests/compiler/test_ir_typed_entry_proof_authority.cpp",
           "contains": [
-            "ac4667_per_op_readiness_resample",
-            "ac4667_op_wiring_source_cite",
-            "ac4667_soft_zero_cost"
+            "per_op_readiness_resample",
+            "op_wiring_source_cite",
+            "op_wiring_source_soft_zero_cost"
           ]
         },
         {
@@ -23323,9 +23323,9 @@
           "ac": "AC-test",
           "path": "tests/compiler/test_ir_typed_entry_proof_authority.cpp",
           "contains": [
-            "ac4671_jit_per_op_readiness_source_cite",
-            "ac4671_jit_per_op_readiness_runtime",
-            "ac4671_soft_zero_cost"
+            "jit_per_op_readiness_source_cite",
+            "jit_per_op_readiness_runtime",
+            "soft_zero_cost"
           ]
         },
         {
@@ -23981,8 +23981,8 @@
             "[#4704] AC2",
             "[#4704] AC3",
             "[#4704] AC4",
-            "ac4704_gc_freeze_survives_pending_body_release",
-            "ac4704_concurrent_release_never_lowers_watermark"
+            "gc_freeze_survives_pending_body_release",
+            "concurrent_release_never_lowers_watermark"
           ]
         }
       ]
@@ -24851,7 +24851,7 @@
           "ac": "AC2",
           "path": "tests/compiler/test_hash_table_grow.cpp",
           "contains": [
-            "ac5145_string_hash_fixnum",
+            "string_hash_fixnum",
             "012345678",
             "minted copy hashes equal"
           ]

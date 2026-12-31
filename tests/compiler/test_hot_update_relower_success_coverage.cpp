@@ -375,16 +375,16 @@ int run_test_hot_update_relower_success_coverage() {
     {
         std::println(
             "\n--- #3505 AC1: note_relower_success_coverage does not fetch_or last_success ---");
-        auto hur3505 = read_file("src/compiler/hot_update_registry.hh");
-        const auto hook =
-            find_fn_body(hur3505, "note_relower_success_coverage(std::uint64_t region_bit)", 400);
-        CHECK(!hook.empty() || hur3505.find("(void)region_bit") != std::string::npos,
+        auto println_read_file_hur = read_file("src/compiler/hot_update_registry.hh");
+        const auto hook = find_fn_body(
+            println_read_file_hur, "note_relower_success_coverage(std::uint64_t region_bit)", 400);
+        CHECK(!hook.empty() || println_read_file_hur.find("(void)region_bit") != std::string::npos,
               "3505 AC1: hook present");
-        CHECK(hur3505.find("Issue #3505") != std::string::npos, "3505 AC1: cite");
-        const auto fn_pos = hur3505.find("void note_relower_success_coverage");
-        const auto nxt = hur3505.find("void note_relower_success_define", fn_pos);
+        CHECK(println_read_file_hur.find("Issue #3505") != std::string::npos, "3505 AC1: cite");
+        const auto fn_pos = println_read_file_hur.find("void note_relower_success_coverage");
+        const auto nxt = println_read_file_hur.find("void note_relower_success_define", fn_pos);
         const auto win = (fn_pos != std::string::npos && nxt > fn_pos)
-                             ? hur3505.substr(fn_pos, nxt - fn_pos)
+                             ? println_read_file_hur.substr(fn_pos, nxt - fn_pos)
                              : std::string{};
         CHECK(win.find("last_reemit_success_region_mask_") == std::string::npos,
               "3505 AC1: no last_success store/fetch_or in hook");
@@ -415,9 +415,9 @@ int run_test_hot_update_relower_success_coverage() {
                       .find("aot_reload_fail_to_force_jit_mask(fail) & demoted") ==
                   std::string::npos,
               "3505 AC3: pipeline reason ∩ demoted (inference removed; #3682)");
-        CHECK(hur3505.find("note_relower_success_define") != std::string::npos,
+        CHECK(println_read_file_hur.find("note_relower_success_define") != std::string::npos,
               "3505 AC4: #3229 define side set");
-        CHECK(hur3505.find("relower_success_covers_define") != std::string::npos,
+        CHECK(println_read_file_hur.find("relower_success_covers_define") != std::string::npos,
               "3505 AC4: covers_define kept");
 
         std::println("\n--- #3505 AC5: no invent / no new query key ---");

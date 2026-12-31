@@ -201,7 +201,7 @@ static void ac5_hard_gate_retained() {
 // AC5: schema-adt-exhaust-dirty-cone-wired-compat + #2564/#2288/#2219/#2939 lineage
 // AC6: linter + no test_issue_3005 / no docs/design
 
-static void ac3005_1_cone_seed() {
+static void case1_cone_seed() {
     std::println("\n--- #3005 AC1: invalidate + pattern seed → cone roots ---");
     UnitCs u;
     u.cs.set_current_epoch(1);
@@ -228,7 +228,7 @@ static void ac3005_1_cone_seed() {
           "3005 AC1: cites #3005");
 }
 
-static void ac3005_2_production_no_dynamic() {
+static void case2_production_no_dynamic() {
     std::println("\n--- #3005 AC2: Production no Dynamic slide ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     const auto ev = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -246,7 +246,7 @@ static void ac3005_2_production_no_dynamic() {
           "3005 AC2: result field");
 }
 
-static void ac3005_3_soft_observe() {
+static void cone_seed_case3_soft_observe() {
     std::println("\n--- #3005 AC3: Soft observe only ---");
     UnitCs u;
     u.cs.note_adt_match_goal(7, 1, 1);
@@ -261,7 +261,7 @@ static void ac3005_3_soft_observe() {
           "3005 AC3: Production vs Soft branch");
 }
 
-static void ac3005_4_quiet_empty() {
+static void cone_seed_case4_quiet_empty() {
     std::println("\n--- #3005 AC4: Quiet empty → zero ---");
     UnitCs u;
     const std::vector<std::uint32_t> empty;
@@ -273,7 +273,7 @@ static void ac3005_4_quiet_empty() {
     CHECK(u.m.adt_exhaust_cone_seed_total.load() == 0, "3005 AC4: cone seed quiet");
 }
 
-static void ac3005_5_schema_lineage() {
+static void case5_schema_lineage() {
     std::println("\n--- #3005 AC5: schema-adt-exhaust-dirty-cone-wired-compat + lineage ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -314,7 +314,7 @@ static void ac3005_5_schema_lineage() {
 // AC4: schema-adt-exhaust-undermark-cone-wired-compat
 // AC5: source cites dirty_propagation + evaluator_typecheck + mutate_type_gate
 
-static void ac3045_1_undermark_force_cone() {
+static void case1_undermark_force_cone() {
     std::println("\n--- #3045 AC1: under-mark force → cone ---");
     UnitCs u;
     u.cs.set_current_epoch(1);
@@ -341,7 +341,7 @@ static void ac3045_1_undermark_force_cone() {
           "3045 AC1: mutate_type_gate Hard");
 }
 
-static void ac3045_2_soft_observe() {
+static void undermark_force_cone_case2_soft_observe() {
     std::println("\n--- #3045 AC2: Soft under-mark observe only ---");
     UnitCs u;
     u.cs.note_adt_match_goal(7, 1, 1);
@@ -357,7 +357,7 @@ static void ac3045_2_soft_observe() {
           "3045 AC2: Production vs Soft branch retained");
 }
 
-static void ac3045_3_quiet() {
+static void case3_quiet() {
     std::println("\n--- #3045 AC3: Quiet no ADT → zero extra ---");
     UnitCs u;
     const std::vector<std::uint32_t> empty;
@@ -373,7 +373,7 @@ static void ac3045_3_quiet() {
           "3045 AC3: Quiet path cited");
 }
 
-static void ac3045_4_schema() {
+static void case4_schema() {
     std::println("\n--- #3045 AC4: schema-adt-exhaust-undermark-cone-wired-compat ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -400,12 +400,12 @@ static void ac3045_4_schema() {
           "3045 AC4: schema-adt-exhaust-dirty-cone-wired-compat preserved");
 }
 
-static void ac3045_5_source_cites() {
+static void case5_source_cites() {
     std::println("\n--- #3045 AC5: source cites + no invent ---");
     const auto t = read_file("tests/compiler/test_adt_match_goal_table.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3045_1_undermark_force_cone") != std::string::npos, "3045 AC5: AC1");
+    CHECK(t.find("case1_undermark_force_cone") != std::string::npos, "3045 AC5: AC1");
     CHECK(lint.find("\"issue\": 3045") != std::string::npos, "3045 AC5: linter present");
     CHECK(build.find("check_adt_exhaust_undermark_cone_3045") != std::string::npos,
           "3045 AC5: build.py gate");
@@ -433,7 +433,7 @@ static void ac3045_5_source_cites() {
 // AC5: schema-adt-exhaust-complete-seed-wired-compat + #3045/#3005 lineage; extend this suite;
 // linter
 
-static void ac3083_1_complete_seed_incomplete_list() {
+static void case1_complete_seed_incomplete_list() {
     std::println("\n--- #3083 AC1: incomplete seed completes sibling matches ---");
     CHECK(kAdtExhaustCompleteSeedIssue == 3083, "3083 AC1: issue stamp");
     UnitCs u;
@@ -462,7 +462,7 @@ static void ac3083_1_complete_seed_incomplete_list() {
           "3083 AC1: dirty-type seed retained");
 }
 
-static void ac3083_2_production_reject_retained() {
+static void case2_production_reject_retained() {
     std::println("\n--- #3083 AC2: Production residual under-mark still rejects ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     const auto ev = read_file("src/compiler/evaluator_typecheck.cpp");
@@ -477,7 +477,7 @@ static void ac3083_2_production_reject_retained() {
     CHECK(ev.find("mutate_type_gate") != std::string::npos, "3083 AC2: Hard gate retained");
 }
 
-static void ac3083_3_soft_observe() {
+static void production_reject_retained_case3_soft_observe() {
     std::println("\n--- #3083 AC3: Soft under-mark observe only ---");
     UnitCs u;
     u.cs.note_adt_match_goal(7, 1, 1);
@@ -493,7 +493,7 @@ static void ac3083_3_soft_observe() {
           "3083 AC3: Production vs Soft branch retained");
 }
 
-static void ac3083_4_quiet_empty() {
+static void case4_quiet_empty() {
     std::println("\n--- #3083 AC4: empty types / no ADT → zero extra ---");
     UnitCs u;
     const std::vector<std::uint32_t> empty;
@@ -509,7 +509,7 @@ static void ac3083_4_quiet_empty() {
           "3083 AC4: Quiet path cited");
 }
 
-static void ac3083_5_schema_and_linter() {
+static void case5_schema_and_linter() {
     std::println("\n--- #3083 AC5: schema + linter + no invent ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -542,10 +542,11 @@ static void ac3083_5_schema_and_linter() {
     const auto t = read_file("tests/compiler/test_adt_match_goal_table.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3083_1_complete_seed_incomplete_list") != std::string::npos, "3083 AC5: AC1");
-    CHECK(t.find("ac3083_2_production_reject_retained") != std::string::npos, "3083 AC5: AC2");
-    CHECK(t.find("ac3083_3_soft_observe") != std::string::npos, "3083 AC5: AC3");
-    CHECK(t.find("ac3083_4_quiet_empty") != std::string::npos, "3083 AC5: AC4");
+    CHECK(t.find("case1_complete_seed_incomplete_list") != std::string::npos, "3083 AC5: AC1");
+    CHECK(t.find("case2_production_reject_retained") != std::string::npos, "3083 AC5: AC2");
+    CHECK(t.find("production_reject_retained_case3_soft_observe") != std::string::npos,
+          "3083 AC5: AC3");
+    CHECK(t.find("case4_quiet_empty") != std::string::npos, "3083 AC5: AC4");
     CHECK(!lint.empty() && lint.find("\"issue\": 3083") != std::string::npos, "3083 AC5: linter");
     CHECK(build.find("check_adt_exhaust_complete_seed_3083") != std::string::npos,
           "3083 AC5: build.py");
@@ -556,7 +557,7 @@ static void ac3083_5_schema_and_linter() {
 }
 
 // ── Issue #3236: match+arms cone + Production recheck before proof ──
-static void ac3236_1_match_and_arms_into_cone() {
+static void case1_match_and_arms_into_cone() {
     std::println("\n--- #3236 AC1: match node + arms enter cone ---");
     CHECK(kAdtExhaustCommitRecheckIssue == 3236, "3236 AC1: issue stamp");
     const std::vector<aura::compiler::dirty::NodeId> match_and_arms{10, 11, 12};
@@ -573,7 +574,7 @@ static void ac3236_1_match_and_arms_into_cone() {
           "3236 AC1: reused solve force_reason");
 }
 
-static void ac3236_2_soft_quiet() {
+static void case2_soft_quiet() {
     std::println("\n--- #3236 AC2: Soft observe; quiet empty ---");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     CHECK(etc.find("adt_exhaust_soft_observe_total") != std::string::npos,
@@ -584,7 +585,7 @@ static void ac3236_2_soft_quiet() {
           "3236 AC2: empty sites 0 extra");
 }
 
-static void ac3236_3_lineage() {
+static void case3_lineage() {
     std::println("\n--- #3236 AC3: no regression #3045/#3083 ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(tci.find("force_adt_exhaust_undermark_into_cone") != std::string::npos,
@@ -596,7 +597,7 @@ static void ac3236_3_lineage() {
           "3236 AC3: #3228 residual CastOp retained");
 }
 
-static void ac3236_4_source_linter() {
+static void lineage_case4_source_linter() {
     std::println("\n--- #3236 AC4: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto build = read_file("build.py");
@@ -608,7 +609,7 @@ static void ac3236_4_source_linter() {
 }
 
 // ── Issue #3317: outermost success complete ADT exhaust recheck ──
-static void ac3317_1_production_no_green_nonexhaustive() {
+static void case1_production_no_green_nonexhaustive() {
     std::println("\n--- #3317 AC1: Production non-exhaustive never reaches proof ---");
     CHECK(kAdtExhaustOutermostRecheckIssue == 3317, "3317 AC1: issue stamp");
     CHECK(recheck_all_live_adt_exhaust_before_proof(nullptr, nullptr, nullptr, nullptr, nullptr),
@@ -620,7 +621,7 @@ static void ac3317_1_production_no_green_nonexhaustive() {
     UnitCs u;
     u.cs.note_adt_match_goal(/*match_node=*/10, /*adt_type_id=*/42, /*hash=*/1);
     CHECK(!recheck_all_live_adt_exhaust_before_proof(nullptr, nullptr, nullptr, &u.cs, &u.m),
-          "ac3317_1_production_no_green_nonexhaustive: goals + no AST fail-closed");
+          "case1_production_no_green_nonexhaustive: goals + no AST fail-closed");
     CHECK(u.m.adt_exhaust_production_reject_total.load(std::memory_order_relaxed) >= 1,
           "3317 AC1: reused production reject counter");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -641,7 +642,7 @@ static void ac3317_1_production_no_green_nonexhaustive() {
                                                                      std::memory_order_relaxed);
 }
 
-static void ac3317_2_soft_observe() {
+static void case2_soft_observe() {
     std::println("\n--- #3317 AC2: Soft observe-only; no hard reject ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     UnitCs u;
@@ -654,14 +655,14 @@ static void ac3317_2_soft_observe() {
     const auto obs0 = u.m.adt_exhaust_soft_observe_total.load(std::memory_order_relaxed);
     const auto rej0 = u.m.adt_exhaust_production_reject_total.load(std::memory_order_relaxed);
     CHECK(recheck_all_live_adt_exhaust_before_proof(nullptr, nullptr, nullptr, &u.cs, &u.m),
-          "ac3317_2_soft_observe: Soft does not hard-reject");
+          "case2_soft_observe: Soft does not hard-reject");
     CHECK(u.m.adt_exhaust_soft_observe_total.load(std::memory_order_relaxed) >= obs0 + 1,
           "3317 AC2: Soft observe counter");
     CHECK(u.m.adt_exhaust_production_reject_total.load(std::memory_order_relaxed) == rej0,
           "3317 AC2: no production reject under Soft");
 }
 
-static void ac3317_3_reuse_apis() {
+static void case3_reuse_apis() {
     std::println("\n--- #3317 AC3: reuse cone APIs + metrics; no new schema ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -676,19 +677,19 @@ static void ac3317_3_reuse_apis() {
     CHECK(tci.find("adt_exhaust_soft_observe_total") != std::string::npos,
           "3317 AC3: reuse Soft observe");
     CHECK(mb.find("recheck_all_live_adt_exhaust_before_proof") != std::string::npos,
-          "ac3317_3_reuse_apis: persist helper");
+          "case3_reuse_apis: persist helper");
     CHECK(q.find("schema-3317") == std::string::npos, "3317 AC3: no schema-3317");
     CHECK(tci.find("g_3317_") == std::string::npos && mb.find("g_3317_") == std::string::npos,
           "3317 AC3: no g_3317_* counter");
 }
 
-static void ac3317_4_source_linter() {
+static void reuse_apis_case4_source_linter() {
     std::println("\n--- #3317 AC4: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(ixx.find("kAdtExhaustOutermostRecheckIssue = 3317") != std::string::npos,
-          "ac3317_4_source_linter: stamp");
+          "reuse_apis_case4_source_linter: stamp");
     CHECK(ixx.find("recheck_all_live_adt_exhaust_before_proof") != std::string::npos,
           "3317 AC4: helper exported");
     CHECK(!lint.empty() && lint.find("\"issue\": 3317") != std::string::npos, "3317 AC4: linter");
@@ -700,7 +701,7 @@ static void ac3317_4_source_linter() {
 }
 
 // ── Issue #3358: ReplaceType parent cone + production adt force ──
-static void ac3358_1_replace_type_parent_cone() {
+static void case1_replace_type_parent_cone() {
     std::println("\n--- #3358 AC1: ReplaceType enclosing-parent cone expansion of 1 ---");
     CHECK(kAdtExhaustReplaceTypeConeIssue == 3358, "3358 AC1: issue stamp");
     CHECK(aura::compiler::dirty::expand_adt_enclosing_parent_into_cone(0) == 0,
@@ -721,7 +722,7 @@ static void ac3358_1_replace_type_parent_cone() {
           "3358 AC1: dirty_propagation helper");
 }
 
-static void ac3358_2_production_force_adt() {
+static void case2_production_force_adt() {
     std::println("\n--- #3358 AC2: production/Full adt_ok=false uses authority table ---");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto eixx = read_file("src/compiler/evaluator.ixx");
@@ -734,7 +735,7 @@ static void ac3358_2_production_force_adt() {
     CHECK(etc.find("deny_kind = \"adt\"") != std::string::npos, "3358 AC2: deny kind adt");
 }
 
-static void ac3358_3_soft_observe() {
+static void case3_soft_observe() {
     std::println("\n--- #3358 AC3: Soft observe-only via adt_non_exhaustive_sites_total ---");
     const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto aud = read_file("src/compiler/typed_mutation_audit.h");
@@ -746,13 +747,13 @@ static void ac3358_3_soft_observe() {
           "3358 AC3: Soft classify None documented");
 }
 
-static void ac3358_4_source_linter() {
+static void case4_source_linter() {
     std::println("\n--- #3358 AC4: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/adt_exhaust_replace_type_cone.py");
     CHECK(ixx.find("kAdtExhaustReplaceTypeConeIssue = 3358") != std::string::npos,
-          "ac3358_4_source_linter: stamp");
+          "case4_source_linter: stamp");
     CHECK(!lint.empty() && lint.find("Issue #3358") != std::string::npos, "3358 AC4: linter");
     CHECK(build.find("check_domain_serve") != std::string::npos, "3358 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3358.cpp").empty(), "3358 AC4: no invent");
@@ -760,16 +761,16 @@ static void ac3358_4_source_linter() {
           "3358 AC4: no docs/design");
 }
 
-static void ac3005_6_linter_no_design() {
+static void case6_linter_no_design() {
     std::println("\n--- #3005 AC6: linter + no invent / no design ---");
     const auto t = read_file("tests/compiler/test_adt_match_goal_table.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3005_1_cone_seed") != std::string::npos, "3005 AC6: AC1");
-    CHECK(t.find("ac3005_2_production_no_dynamic") != std::string::npos, "3005 AC6: AC2");
-    CHECK(t.find("ac3005_3_soft_observe") != std::string::npos, "3005 AC6: AC3");
-    CHECK(t.find("ac3005_4_quiet_empty") != std::string::npos, "3005 AC6: AC4");
-    CHECK(t.find("ac3005_5_schema_lineage") != std::string::npos, "3005 AC6: AC5");
+    CHECK(t.find("case1_cone_seed") != std::string::npos, "3005 AC6: AC1");
+    CHECK(t.find("case2_production_no_dynamic") != std::string::npos, "3005 AC6: AC2");
+    CHECK(t.find("cone_seed_case3_soft_observe") != std::string::npos, "3005 AC6: AC3");
+    CHECK(t.find("cone_seed_case4_quiet_empty") != std::string::npos, "3005 AC6: AC4");
+    CHECK(t.find("case5_schema_lineage") != std::string::npos, "3005 AC6: AC5");
     CHECK(lint.find("check_adt_exhaust_dirty_cone_3005") != std::string::npos ||
               lint.find("\"issue\": 3005") != std::string::npos,
           "3005 AC6: linter present");
@@ -816,7 +817,7 @@ static bool infer_match_dynamic_has_typeerror(const std::string& code, bool prod
     return err;
 }
 
-static void ac3769_1_check_via_dynamic_typeerror() {
+static void case1_check_via_dynamic_typeerror() {
     std::println("\n--- #3769 AC1: Production Dynamic-subject match is TypeError on check ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(tci.find("Issue #3769") != std::string::npos, "3769 AC1: impl cite");
@@ -833,7 +834,7 @@ static void ac3769_1_check_via_dynamic_typeerror() {
           "3769 AC1: Soft synthesize is not TypeError");
 }
 
-static void ac3769_2_post_mutate_retained() {
+static void case2_post_mutate_retained() {
     std::println("\n--- #3769 AC2: post-mutate via_dynamic reject retained ---");
     const auto ev = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto dp = read_file("src/compiler/dirty_propagation.ixx");
@@ -874,7 +875,7 @@ static bool first_match_exh(const char* code, aura::compiler::MatchExhaustivenes
     return false;
 }
 
-static void ac4010_via_dynamic_not_exhaustive() {
+static void via_dynamic_not_exhaustive() {
     std::println("\n--- #4010: via_dynamic match is not exhaustive ---");
     using aura::compiler::kMatchExhaustViaDynamicNotClosedIssue;
     CHECK(kMatchExhaustViaDynamicNotClosedIssue == 4010, "4010 stamp");
@@ -918,7 +919,7 @@ static void ac4010_via_dynamic_not_exhaustive() {
           "4010 AC4: no docs/design");
 }
 
-static void ac3769_3_quiet_no_invent() {
+static void case3_quiet_no_invent() {
     std::println("\n--- #3769 AC3: covered quiet; no invent ---");
     const auto tci = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(tci.find("schema-3769") == std::string::npos, "3769 AC3: no schema-3769");
@@ -939,38 +940,38 @@ int run_test_adt_match_goal_table() {
     ac3_cap();
     ac4_schema();
     ac5_hard_gate_retained();
-    ac3005_1_cone_seed();
-    ac3005_2_production_no_dynamic();
-    ac3005_3_soft_observe();
-    ac3005_4_quiet_empty();
-    ac3005_5_schema_lineage();
-    ac3005_6_linter_no_design();
-    ac3045_1_undermark_force_cone();
-    ac3045_2_soft_observe();
-    ac3045_3_quiet();
-    ac3045_4_schema();
-    ac3045_5_source_cites();
-    ac3083_1_complete_seed_incomplete_list();
-    ac3083_2_production_reject_retained();
-    ac3083_3_soft_observe();
-    ac3083_4_quiet_empty();
-    ac3083_5_schema_and_linter();
-    ac3236_1_match_and_arms_into_cone();
-    ac3236_2_soft_quiet();
-    ac3236_3_lineage();
-    ac3236_4_source_linter();
-    ac3317_1_production_no_green_nonexhaustive();
-    ac3317_2_soft_observe();
-    ac3317_3_reuse_apis();
-    ac3317_4_source_linter();
-    ac3358_1_replace_type_parent_cone();
-    ac3358_2_production_force_adt();
-    ac3358_3_soft_observe();
-    ac3358_4_source_linter();
-    ac3769_1_check_via_dynamic_typeerror();
-    ac3769_2_post_mutate_retained();
-    ac3769_3_quiet_no_invent();
-    ac4010_via_dynamic_not_exhaustive();
+    case1_cone_seed();
+    case2_production_no_dynamic();
+    cone_seed_case3_soft_observe();
+    cone_seed_case4_quiet_empty();
+    case5_schema_lineage();
+    case6_linter_no_design();
+    case1_undermark_force_cone();
+    undermark_force_cone_case2_soft_observe();
+    case3_quiet();
+    case4_schema();
+    case5_source_cites();
+    case1_complete_seed_incomplete_list();
+    case2_production_reject_retained();
+    production_reject_retained_case3_soft_observe();
+    case4_quiet_empty();
+    case5_schema_and_linter();
+    case1_match_and_arms_into_cone();
+    case2_soft_quiet();
+    case3_lineage();
+    lineage_case4_source_linter();
+    case1_production_no_green_nonexhaustive();
+    case2_soft_observe();
+    case3_reuse_apis();
+    reuse_apis_case4_source_linter();
+    case1_replace_type_parent_cone();
+    case2_production_force_adt();
+    case3_soft_observe();
+    case4_source_linter();
+    case1_check_via_dynamic_typeerror();
+    case2_post_mutate_retained();
+    case3_quiet_no_invent();
+    via_dynamic_not_exhaustive();
     std::println(
         "\n=== #2564/#3005/#3045/#3083/#3236/#3317/#3358/#3769/#4010: {} passed, {} failed ===",
         g_passed, g_failed);

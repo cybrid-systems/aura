@@ -169,7 +169,7 @@ def main() -> int:
     # AC7 runtime ACs in the existing hosts
     must("--- #4598 AC11: note_subtree_content_write bumps owning define cell ---", "AC7", sym_test)
     must("flat.mark_dirty_upward(fb, FlatAST::kGeneralDirty);", "AC7", sym_test)
-    must("ac4598_phase3_snapshot_share_and_stamp_restore", "AC7", round_test)
+    must("phase3_snapshot_share_and_stamp_restore", "AC7", round_test)
     must("4598p3 AC11: post-restore snapshot shares the frozen copy", "AC7", round_test)
     must(
         "4598p3 AC12: one-define restore unparses O(dirty cone), not O(workspace)",

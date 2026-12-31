@@ -95,11 +95,11 @@ def main() -> int:
 
     # AC5 — src/-aligned suite extended per #81967; linter wired; no docs.
     for fn in (
-        "ac2893_1_adaptive_budget",
-        "ac2893_2_soft_zero_cost",
-        "ac2893_3_named_captured_unchanged",
-        "ac2893_4_query_additive",
-        "ac2893_5_source_and_linter",
+        "case1_adaptive_budget",
+        "query_additive_case2_soft_zero_cost",
+        "case3_named_captured_unchanged",
+        "query_additive_case4_query_additive",
+        "query_additive_case5_source_and_linter",
     ):
         must(fn, "AC5", test)
     must("check_domain_misc.py", "AC5", wired_text)

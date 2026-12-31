@@ -92,7 +92,7 @@ std::vector<EvalValue> make_live_spine(Evaluator& ev, int n) {
     return head;
 }
 
-void ac5926_bytes_pace_an_open_cycle() {
+void bytes_pace_an_open_cycle() {
     std::println("\n--- #5926 AC1: bytes advance an open incremental cycle ---");
     // 200 us is the floor the config accepts: too short to finish marking the
     // live spine, so the cycle stays open exactly as it does on a load.
@@ -126,7 +126,7 @@ void ac5926_bytes_pace_an_open_cycle() {
           "5926: the safepoint steps the byte-paced slice");
 }
 
-void ac5926_small_objects_keep_the_stride() {
+void small_objects_keep_the_stride() {
     std::println("\n--- #5926 AC2: small-object churn keeps the object stride ---");
     ScopedGcSliceBudget slice_budget("200");
     CompilerService cs;
@@ -147,7 +147,7 @@ void ac5926_small_objects_keep_the_stride() {
           "5926: a sub-stride safepoint takes no extra slice");
 }
 
-void ac5926_ir_trigger_watches_bytes_and_pressure() {
+void ir_trigger_watches_bytes_and_pressure() {
     std::println("\n--- #5926 AC3: IR trigger watches bytes and budget pressure ---");
     const auto ir = read_source("src/compiler/ir_executor_impl.cpp");
     CHECK(!ir.empty(), "5926: ir_executor_impl.cpp is readable");
@@ -162,9 +162,9 @@ void ac5926_ir_trigger_watches_bytes_and_pressure() {
 
 int run_test_gc_byte_paced_slices() {
     std::println("=== Issue #5926: byte-paced incremental slices ===");
-    ac5926_bytes_pace_an_open_cycle();
-    ac5926_small_objects_keep_the_stride();
-    ac5926_ir_trigger_watches_bytes_and_pressure();
+    bytes_pace_an_open_cycle();
+    small_objects_keep_the_stride();
+    ir_trigger_watches_bytes_and_pressure();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

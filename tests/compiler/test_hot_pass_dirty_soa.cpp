@@ -251,7 +251,7 @@ static void ac7_mutate_stress() {
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");
 }
 
-static void ac3417_cascade_skip_full_cone() {
+static void cascade_skip_full_cone() {
     std::println("\n--- #3417: cascade skip_subtree is not 1-hop under production ---");
     std::string dirty;
     for (const auto& p : {std::string("src/compiler/dirty_propagation.ixx"),
@@ -293,7 +293,7 @@ int run_test_hot_pass_dirty_soa() {
     ac6_production_sweep();
     ac7_mutate_stress();
     ac8_lineage();
-    ac3417_cascade_skip_full_cone();
+    cascade_skip_full_cone();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

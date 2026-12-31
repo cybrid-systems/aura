@@ -197,13 +197,13 @@ def main() -> int:
     # ── AC4: existing #3165 sibling AC preserved — strict_enabled helper
     # still defined for explicit-Strict tests / non-production paths ──
     ac4_strict_helper = "inline bool dual_dep_graph_strict_enabled()" in ixx
-    ac4_sibling = "ac3165_strict_fail_closed_all_callers" in test
+    ac4_sibling = "strict_fail_closed_all_callers" in test
     ac4_setter = "set_dual_dep_graph_strict" in ixx
     ac4_ok = ac4_strict_helper and ac4_sibling and ac4_setter
     if not ac4_strict_helper:
         fails.append("AC4: dual_dep_graph_strict_enabled() helper missing — #3165 backward compat broken")
     if not ac4_sibling:
-        fails.append("AC4: ac3165_strict_fail_closed_all_callers missing from test_dep_graph_hybrid_cascade.cpp")
+        fails.append("AC4: strict_fail_closed_all_callers missing from test_dep_graph_hybrid_cascade.cpp")
     if not ac4_setter:
         fails.append(
             "AC4: set_dual_dep_graph_strict setter missing in dirty_propagation.ixx (explicit-Strict test hook)"
@@ -288,14 +288,14 @@ def main() -> int:
     )
 
     # ── AC7: test extension + build.py wire-in + no docs/design/ + no tests/issues/ ──
-    ac7_test_extended = "ac3187_production_fail_closed_default" in test
+    ac7_test_extended = "production_fail_closed_default" in test
     ac7_marker = "#3187: dual DepGraph fork" in test
     ac7_ac1 = "ac3187 AC1:" in test
     ac7_ac2 = "ac3187 AC2:" in test
     ac7_ac3 = "ac3187 AC3:" in test
     ac7_ac4 = "ac3187 AC4:" in test
     ac7_ac5 = "ac3187 AC5:" in test
-    ac7_main_call = "ac3187_production_fail_closed_default();" in test
+    ac7_main_call = "production_fail_closed_default();" in test
     ac7_wired = "check_domain_misc" in wired_text
     # Ordering was a property of the deleted cmd_lint chain (#5246); both
     # checks are gated by run_checks.py discovery now.
@@ -336,9 +336,7 @@ def main() -> int:
         if not present:
             fails.append(f"AC7: ac3187 AC{n} source-cite AC missing in test_dep_graph_hybrid_cascade.cpp")
     if not ac7_main_call:
-        fails.append(
-            "AC7: ac3187_production_fail_closed_default() must be called from run_test_dep_graph_hybrid_cascade()"
-        )
+        fails.append("AC7: production_fail_closed_default() must be called from run_test_dep_graph_hybrid_cascade()")
     if not ac7_wired:
         fails.append("AC7: linter not gated by run_checks.py")
     if not ac7_wired_after_check:

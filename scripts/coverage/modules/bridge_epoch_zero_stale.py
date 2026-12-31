@@ -124,7 +124,7 @@ def main() -> int:
 
     # AC6 — tests + linter
     must("2930", "AC6", test)
-    must("ac2930", "AC6", test)
+    must("case1_production_zero_treated_stale", "AC6", test)
     must("check_domain_misc", "AC6", wired_text)
     must("Issue #2930", "AC6 ixx", ixx)
     if (ROOT / "tests" / "compiler" / "test_issue_2930.cpp").is_file():

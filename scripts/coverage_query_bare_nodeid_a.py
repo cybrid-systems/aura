@@ -221,8 +221,8 @@ def main() -> int:
         "bare_int_refuse_case5_no_docs_linter_wired",
     ):
         must(f"{fn}();", f"AC7 {fn} dispatched", cow_test)
-    must("ac4106_read_trio();", "AC7 hygiene AC dispatched", hyg_test)
-    must("ac4106_read_trio", "AC7 hygiene AC defined", hyg_test)
+    must("read_trio();", "AC7 hygiene AC dispatched", hyg_test)
+    must("read_trio", "AC7 hygiene AC defined", hyg_test)
     if _read("tests/compiler/test_issue_4106.cpp"):
         fails.append("AC7: tests/compiler/test_issue_4106.cpp must not exist (#81934)")
     if _read("tests/serve/test_issue_4106.cpp"):

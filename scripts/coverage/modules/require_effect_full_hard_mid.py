@@ -91,9 +91,9 @@ def main() -> int:
     must("Soft only", "AC2 Soft-only comment", re_win)
 
     # AC3 — suite + wiring + no invent; not a dup of #3837.
-    must("ac3843_1_full_without_defaults_refuses", "AC3 test AC1", test)
-    must("ac3843_2_soft_mid1_unchanged", "AC3 test AC2", test)
-    must("ac3843_3_source_cite_wiring_no_invent", "AC3 test AC3", test)
+    must("case1_full_without_defaults_refuses", "AC3 test AC1", test)
+    must("case2_soft_mid1_unchanged", "AC3 test AC2", test)
+    must("full_without_defaults_case3_source_cite_wiring_no_invent", "AC3 test AC3", test)
     must("Issue #3843", "AC3 test cite", test)
     must("#3837", "AC3 not-dup-of-3837 cite", test + sec)
     must(LINTER, "AC3 build registration", wired_text)

@@ -100,9 +100,7 @@ def check() -> list:
     )
 
     # AC5 — test surface covers #2248 (ac2248 in test_adaptive_partial_relower_threshold.cpp)
-    _must(
-        "ac2248_agent_driven_adaptive_thr" in test, "AC5: ac2248_agent_driven_adaptive_thr test function missing", fails
-    )
+    _must("agent_driven_adaptive_thr" in test, "AC5: agent_driven_adaptive_thr test function missing", fails)
     _must("#2248" in test, "AC5: #2248 issue citation missing in test file comment", fails)
     # AC1 runtime smoke
     _must(

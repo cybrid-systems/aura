@@ -72,14 +72,14 @@ def main() -> int:
     must("rebuild_node_dep_graph_from_string", "AC4 rebuild", dirty)
     must("rebuild_node_dep_graph_from_string", "AC4 peel/helper", ixx)
 
-    must("ac3486_1_string_only_inject_production", "AC1 test", t)
+    must("case1_string_only_inject_production", "AC1 test", t)
     must("3486 AC1: lookup_define_v2(x3486) is not silent clean", "AC1 lookup", t)
-    must("ac3486_1b_node_drop_production", "AC1 node drop", t)
-    must("ac3486_2_cross_fiber", "AC2 cross-fiber", t)
-    must("ac3486_3_soft_zero_extra", "AC3 Soft", t)
-    must("ac3255_1_soft_fork_forces_full", "AC5 #3255 stays", t)
-    must("ac3187_production_fail_closed_default", "AC5 #3187 stays", t)
-    must("ac3165_strict_fail_closed_all_callers", "AC5 #3165 stays", t)
+    must("case1b_node_drop_production", "AC1 node drop", t)
+    must("case2_cross_fiber", "AC2 cross-fiber", t)
+    must("case3_soft_zero_extra", "AC3 Soft", t)
+    must("case1_soft_fork_forces_full", "AC5 #3255 stays", t)
+    must("production_fail_closed_default", "AC5 #3187 stays", t)
+    must("strict_fail_closed_all_callers", "AC5 #3165 stays", t)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

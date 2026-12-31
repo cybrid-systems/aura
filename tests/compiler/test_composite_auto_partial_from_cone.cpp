@@ -261,12 +261,12 @@ static void ac5_source_cite() {
 // run_test function's external linkage. The ac2851_* function definitions
 // live in a second anonymous namespace block at the end of this file
 // (with their own using directives).
-static void ac2851_log_forces_partial_production();
-static void ac2851_log_forces_partial_soft_default();
-static void ac2851_log_forces_partial_soft_env_optin();
-static void ac2851_log_forces_partial_quiet_path();
-static void ac2851_force_reason_code_12();
-static void ac2851_source_cite();
+static void log_forces_partial_production();
+static void log_forces_partial_soft_default();
+static void log_forces_partial_soft_env_optin();
+static void log_forces_partial_quiet_path();
+static void force_reason_code_12();
+static void source_cite();
 
 int run_test_composite_auto_partial_from_cone() {
     std::println("=== test_composite_auto_partial_from_cone ===");
@@ -275,18 +275,18 @@ int run_test_composite_auto_partial_from_cone() {
     ac3_soft_observe();
     ac4_readiness_and_schema();
     ac5_source_cite();
-    ac2851_log_forces_partial_production();
-    ac2851_log_forces_partial_soft_default();
-    ac2851_log_forces_partial_soft_env_optin();
-    ac2851_log_forces_partial_quiet_path();
-    ac2851_force_reason_code_12();
-    ac2851_source_cite();
+    log_forces_partial_production();
+    log_forces_partial_soft_default();
+    log_forces_partial_soft_env_optin();
+    log_forces_partial_quiet_path();
+    force_reason_code_12();
+    source_cite();
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
 
 // ── #2851 AC1: production + log_delta > 0 + !expected_partial → forced ──
-static void ac2851_log_forces_partial_production() {
+static void log_forces_partial_production() {
     std::println("\n--- #2851 AC1: production log-forces-partial ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -315,7 +315,7 @@ static void ac2851_log_forces_partial_production() {
 }
 
 // ── #2851 AC2: Soft default no behavior change (zero observe bump) ──
-static void ac2851_log_forces_partial_soft_default() {
+static void log_forces_partial_soft_default() {
     std::println("\n--- #2851 AC2: Soft default no observe bump ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -336,7 +336,7 @@ static void ac2851_log_forces_partial_soft_default() {
 }
 
 // ── #2851 AC3: Soft + env opt-in observe bump ──
-static void ac2851_log_forces_partial_soft_env_optin() {
+static void log_forces_partial_soft_env_optin() {
     std::println("\n--- #2851 AC3: Soft env opt-in observe ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -349,7 +349,7 @@ static void ac2851_log_forces_partial_soft_env_optin() {
 }
 
 // ── #2851 AC4: log_delta == 0 (read-only boundary) → zero cost ──
-static void ac2851_log_forces_partial_quiet_path() {
+static void log_forces_partial_quiet_path() {
     std::println("\n--- #2851 AC4: log_delta == 0 quiet path ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -369,7 +369,7 @@ static void ac2851_log_forces_partial_quiet_path() {
 }
 
 // ── #2851 AC5: commit_readiness_reason_code("log_forces_partial") == 12 ──
-static void ac2851_force_reason_code_12() {
+static void force_reason_code_12() {
     std::println("\n--- #2851 AC5: force_reason_code 12 ---");
     CHECK(typed_audit::commit_readiness_reason_code("log_forces_partial") == 12,
           "AC5: log_forces_partial → 12");
@@ -382,7 +382,7 @@ static void ac2851_force_reason_code_12() {
 }
 
 // ── #2851 AC6: source-cite + no regression + no design doc ──
-static void ac2851_source_cite() {
+static void source_cite() {
     std::println("\n--- #2851 AC6: source-cite + no design doc ---");
     auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -426,7 +426,7 @@ using aura::compiler::typed_audit::g_composite_commit_log_forces_partial_pending
 using aura::compiler::typed_audit::get_strategy;
 using aura::compiler::typed_audit::kCompositeCommitLogForcesPartialIssue;
 
-static void ac2851_log_forces_partial_production() {
+static void log_forces_partial_production() {
     std::println("\n--- #2851 AC1: production log-forces-partial ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -449,7 +449,7 @@ static void ac2851_log_forces_partial_production() {
     apply_dev_audit_defaults();
 }
 
-static void ac2851_log_forces_partial_soft_default() {
+static void log_forces_partial_soft_default() {
     std::println("\n--- #2851 AC2: Soft default no observe bump ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -466,7 +466,7 @@ static void ac2851_log_forces_partial_soft_default() {
           "AC2: observe counter unchanged under Soft default");
 }
 
-static void ac2851_log_forces_partial_soft_env_optin() {
+static void log_forces_partial_soft_env_optin() {
     std::println("\n--- #2851 AC3: Soft env opt-in observe ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -475,7 +475,7 @@ static void ac2851_log_forces_partial_soft_env_optin() {
     (void)optin;
 }
 
-static void ac2851_log_forces_partial_quiet_path() {
+static void log_forces_partial_quiet_path() {
     std::println("\n--- #2851 AC4: log_delta == 0 quiet path ---");
     reset_for_test();
     apply_production_audit_defaults();
@@ -493,7 +493,7 @@ static void ac2851_log_forces_partial_quiet_path() {
     apply_dev_audit_defaults();
 }
 
-static void ac2851_force_reason_code_12() {
+static void force_reason_code_12() {
     std::println("\n--- #2851 AC5: force_reason_code 12 ---");
     CHECK(commit_readiness_reason_code("log_forces_partial") == 12, "AC5: log_forces_partial → 12");
     CHECK(commit_readiness_reason_code("auto_partial") == 6,
@@ -503,7 +503,7 @@ static void ac2851_force_reason_code_12() {
     CHECK(kCompositeCommitLogForcesPartialIssue == 2851, "AC5: issue stamp 2851");
 }
 
-static void ac2851_source_cite() {
+static void source_cite() {
     std::println("\n--- #2851 AC6: source-cite + no design doc ---");
     auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
     auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");

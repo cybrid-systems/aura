@@ -121,7 +121,7 @@ static void ac3_category_counters() {
 // first pass's Warnings verdict and flipped type_ok green on the re-run
 // (a failed mutate persisted as success). The visitor must carry the
 // stamped Warnings into worst_.
-static void ac4539_stamped_warnings_carry() {
+static void stamped_warnings_carry() {
     std::println("\n--- AC4539: stamped Warnings carry on re-audit ---");
     auto ixx = read_file("src/compiler/type_checker.ixx");
     CHECK(ixx.find("Issue #4539") != std::string::npos, "4539: visitor cites #4539");
@@ -217,9 +217,9 @@ int main() {
     ac1_source();
     ac2_always_attempt_not_only_composite();
     ac3_category_counters();
-    ac4539_stamped_warnings_carry();
+    stamped_warnings_carry();
     ac4_success_fail_soundness();
-    ac4539_stamped_warnings_carry();
+    stamped_warnings_carry();
     ac5_query_schema();
     ac6_provenance_restamp_path();
     ac7_service_smoke();

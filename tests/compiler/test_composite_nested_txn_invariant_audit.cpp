@@ -232,7 +232,7 @@ static void ac7_service_smoke() {
 
 extern "C" void aura_query_hash_set_force_cap(std::uint64_t cap);
 
-static void ac4121_trail_headroom_and_overflow() {
+static void trail_headroom_and_overflow() {
     std::println("\n--- #4121: trail planned headroom and hash-overflow ---");
     reset_for_test();
     CompilerService cs;
@@ -256,7 +256,7 @@ int main() {
     ac5_partial_recover_wired();
     ac6_fine_rollback_consistency();
     ac7_service_smoke();
-    ac4121_trail_headroom_and_overflow();
+    trail_headroom_and_overflow();
     if (g_failed)
         return 1;
     std::println("composite nested txn invariant audit (#2027): OK ({} passed)", g_passed);

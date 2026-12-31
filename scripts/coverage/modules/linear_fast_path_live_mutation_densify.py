@@ -50,9 +50,9 @@ def main() -> int:
     must("linear_fast_path_live_mutation_active", "AC1 live", aud)
     must("note_densify_entry_under_live_mutation", "AC1 densify entry", mb)
     must("enforce_linear_boundary_consistency", "AC1 dirty-root", mb)
-    must("ac3238_1_live_densify_production", "AC1 test", t)
+    must("case1_live_densify_production", "AC1 test", t)
 
-    must("ac3238_2_soft_quiet", "AC2 test", t)
+    must("case2_soft_quiet", "AC2 test", t)
     must("g_linear_fast_path_force_revalidate_observe_total", "AC2 soft", aud)
     h = aud.find("note_densify_entry_under_live_mutation")
     if h < 0:
@@ -68,14 +68,14 @@ def main() -> int:
     must("kIrTypedEntryCommitReadinessIssue = 3224", "AC3 #3224", aud)
     must("invalidate_fast_path_before_steal_densify_restamp", "AC3 #3227", aud)
     must("note_densify_entry_under_live_mutation", "AC3 steal/densify", efm)
-    must("ac3238_3_lineage", "AC3 test", t)
+    must("case3_lineage", "AC3 test", t)
     if "schema-3238" in q:
         fails.append("AC3: new schema-3238 query key")
     if "g_3238_" in aud:
         fails.append("AC3: new g_3238_* counter")
 
     must("check_domain_gc", "AC4 wiring", wired_text)
-    must("ac3238_4_source_linter", "AC4 test", t)
+    must("case4_source_linter", "AC4 test", t)
     must("Issue #3238", "AC4 try_skip resample", aud)
     if (ROOT / "tests" / "compiler" / "test_issue_3238.cpp").is_file():
         fails.append("AC4: tests/compiler/test_issue_3238.cpp")

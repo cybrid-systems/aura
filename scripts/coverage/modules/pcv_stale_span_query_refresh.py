@@ -72,7 +72,7 @@ def main() -> int:
     must("pcv_span_for_agent_export", "AC5 query pin", qws)
     must("pcv_span_for_agent_export", "AC5 children_stable_batch", fiber)
     must("query:children-stable", "AC5 children-stable prim", qws)
-    must("ac3328_5_source_and_linter", "AC5 hygiene", hyg)
+    must("hygiene_mutate_closed_loop_case5_source_and_linter", "AC5 hygiene", hyg)
     must("check_domain_observability", "AC5 wiring", wired_text)
 
     # Ordering was a property of the deleted sequential chain (#5246); the

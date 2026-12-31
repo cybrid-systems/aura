@@ -134,7 +134,7 @@ def main() -> int:
     must("schema-mutate-hotpath-hygiene-wired-compat", "AC4 lineage", q)
 
     # AC5
-    must("ac2961_1_source_guard_hygiene_restamp", "AC5", test)
+    must("case1_source_guard_hygiene_restamp", "AC5", test)
     must("#2961", "AC5", test)
     must("check_domain_serve", "AC5", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_2961.cpp").is_file():

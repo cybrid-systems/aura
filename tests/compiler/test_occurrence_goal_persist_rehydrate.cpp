@@ -3369,7 +3369,7 @@ static void ac3446_linear_epoch_fence_elision_typed() {
               std::string::npos,
           "3446: #3186 probe elision-blocked ICmpEQ kept (#4512 polarity)");
     const auto t = read_file("tests/compiler/test_escape_move_elision_gate.cpp");
-    CHECK(t.find("ac3446_1_fence_or_skips_move_body") != std::string::npos,
+    CHECK(t.find("case1_fence_or_skips_move_body") != std::string::npos,
           "3446: primary fixture is test_escape_move_elision_gate");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3446: linter wired");

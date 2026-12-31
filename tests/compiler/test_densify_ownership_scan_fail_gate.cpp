@@ -99,7 +99,7 @@ static std::int64_t href(CompilerService& cs, const char* key) {
 }
 
 // Issue #2888: unified proof query helper (query:lifetime-consistency-proof).
-static std::int64_t href2888(CompilerService& cs, const char* key) {
+static std::int64_t as_int_std_int64_href(CompilerService& cs, const char* key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:lifetime-consistency-proof\") \"{}\")", key));
     if (!r || !is_int(*r))
@@ -109,7 +109,7 @@ static std::int64_t href2888(CompilerService& cs, const char* key) {
 
 // Issue #2892: post-compact lifecycle query helper
 // (query:engine-metrics → post-compact-lifecycle-* keys).
-static std::int64_t href2892(CompilerService& cs, const char* key) {
+static std::int64_t as_int_std_int64_href_secondary(CompilerService& cs, const char* key) {
     auto r =
         cs.eval(std::format("(hash-ref (engine:metrics \"query:engine-metrics\") \"{}\")", key));
     if (!r || !is_int(*r))
@@ -127,12 +127,12 @@ static std::int64_t href2892(CompilerService& cs, const char* key) {
 // AC4: #2609 densify hard-AND still holds; scan does not weaken it
 // AC5: #2664 external-root hard-fail remains independent
 // AC6: chaos soak + linter row
-static void ac2673_inject_hard_path_forces_rollback();
-static void ac2673_soft_path_observes_only();
-static void ac2673_no_linear_ops_zero_cost();
-static void ac2673_hard_and_preserved();
-static void ac2673_external_root_independent();
-static void ac2673_chaos_soak_and_linter();
+static void inject_hard_path_forces_rollback();
+static void soft_path_observes_only();
+static void no_linear_ops_zero_cost();
+static void hard_and_preserved();
+static void external_root_independent();
+static void chaos_soak_and_linter();
 
 // ── AC1: inject + Moving densify window → envframe_ok forced false, ──
 //          Phase 5 success metrics NOT advanced (overall_ok=false) ──
@@ -306,7 +306,7 @@ static void ac4_query_consistent() {
 //     Counter bump lives in force_linear_rollback(LinearDensifyRootMismatch)
 //     (evaluator_typecheck.cpp:1888) — not in scan_linear_roots_after_densify
 //     itself (scan only returns true; the authority case bumps + sets deny_kind).
-static void ac2673_inject_hard_path_forces_rollback() {
+static void inject_hard_path_forces_rollback() {
     std::println("\n--- AC1 #2673: production + inject → force_linear_rollback + "
                  "linear_densify_scan_mismatch_total++ ---");
     aura::compiler::typed_audit::clear_linear_densify_scan_mismatch_inject_for_test();
@@ -362,7 +362,7 @@ static void ac2673_inject_hard_path_forces_rollback() {
 // ── AC2 (Issue #2673): Soft + same inject → observe++ only, no hard force.
 //     linear_ops_present=true (Soft path bumps observe unconditionally;
 //     inject consumed but no force_linear_rollback authority fires).
-static void ac2673_soft_path_observes_only() {
+static void soft_path_observes_only() {
     std::println("\n--- AC2 #2673: Soft + inject → observe++ only, no hard force ---");
     aura::compiler::typed_audit::clear_linear_densify_scan_mismatch_inject_for_test();
     aura::compiler::typed_audit::set_strategy(aura::compiler::typed_audit::AuditStrategy::Sampled);
@@ -403,7 +403,7 @@ static void ac2673_soft_path_observes_only() {
 
 // ── AC3 (Issue #2673): no linear ops / empty dirty pin set → zero scan cost.
 //     scan returns false without consuming inject or bumping any counter.
-static void ac2673_no_linear_ops_zero_cost() {
+static void no_linear_ops_zero_cost() {
     std::println("\n--- AC3 #2673: no linear ops → zero scan cost (counters stable) ---");
     aura::compiler::typed_audit::clear_linear_densify_scan_mismatch_inject_for_test();
     aura::compiler::typed_audit::set_strategy(aura::compiler::typed_audit::AuditStrategy::Full);
@@ -443,7 +443,7 @@ static void ac2673_no_linear_ops_zero_cost() {
 //     evaluate_linear_type_provenance_hard_and lives in typecheck path
 //     (#2609); densify_consistency.overall_ok() retains the AND shape. The
 //     scan is an ADDITIONAL consistency gate, not a replacement.
-static void ac2673_hard_and_preserved() {
+static void hard_and_preserved() {
     std::println("\n--- AC4 #2673: #2609 densify hard-AND preserved ---");
     const auto impl = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -473,7 +473,7 @@ static void ac2673_hard_and_preserved() {
 //     #2664 lives on a separate authority (CrossBatchEscape / external root);
 //     the linear-root scan covers only linear-typed roots. Source-cite verifies
 //     the authority separation: #2664 deny_kind != linear-densify-root-mismatch.
-static void ac2673_external_root_independent() {
+static void external_root_independent() {
     std::println("\n--- AC5 #2673: #2664 external-root hard-fail independent ---");
     const auto impl = read_file("src/compiler/evaluator_typecheck.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -513,7 +513,7 @@ static void ac2673_external_root_independent() {
 //     N=64 fibers × mutate linear × densify — under production, every inject
 //     forces force_linear_rollback (no silent continue). Coverage linter
 //     extended with #2673 markers.
-static void ac2673_chaos_soak_and_linter() {
+static void chaos_soak_and_linter() {
     std::println("\n--- AC6 #2673: chaos soak + linter row ---");
     aura::compiler::typed_audit::clear_linear_densify_scan_mismatch_inject_for_test();
     aura::compiler::typed_audit::set_strategy(aura::compiler::typed_audit::AuditStrategy::Full);
@@ -615,7 +615,7 @@ static void ac5_source_cite() {
 // required fields per AC1. Verifies the struct + function exist in
 // envframe_lifetime.ixx with all 9 fields (4 counts + 2 epoch + 1 dual
 // epoch + 2 commit signals).
-static void ac2711_1_proof_struct_and_function() {
+static void case1_proof_struct_and_function() {
     std::println("\n--- #2711 AC1: proof struct + snapshot function ---");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     CHECK(efl.find("struct EnvFrameLifetimeProof") != std::string::npos,
@@ -642,7 +642,7 @@ static void ac2711_1_proof_struct_and_function() {
 // when counters are 0; force_reason_code=0. The new atomic
 // g_envframe_last_hold_gen_at_enter only writes on guard ctor (quiet path
 // doesn't construct guards — no extra atomic ops).
-static void ac2711_2_soft_zero_cost() {
+static void case2_soft_zero_cost() {
     std::println("\n--- #2711 AC2: Soft zero-cost empty-healthy ---");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     CHECK(efl.find("g_envframe_last_hold_gen_at_enter") != std::string::npos,
@@ -663,7 +663,7 @@ static void ac2711_2_soft_zero_cost() {
 // semantics itself) — the production gate that enforces the rollback is
 // #2497's DensifyConsistencyReport.envframe_ok (already covered by AC1-AC5
 // above). The proof is the Agent-visible snapshot.
-static void ac2711_3_scan_fail_reflected_in_proof() {
+static void case3_scan_fail_reflected_in_proof() {
     std::println("\n--- #2711 AC3: scan_fail reflected in proof ---");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     // The fail-densify branch in snapshot_envframe_lifetime_proof.
@@ -677,7 +677,7 @@ static void ac2711_3_scan_fail_reflected_in_proof() {
 
 // Issue #2711 AC4: read-only snapshot — does not replace Guard semantics.
 // The proof struct only reads counters; it doesn't bump any state.
-static void ac2711_4_read_only_snapshot() {
+static void case4_read_only_snapshot() {
     std::println("\n--- #2711 AC4: read-only snapshot ---");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     // snapshot returns by value; no fetch_add anywhere in the snapshot body.
@@ -693,7 +693,7 @@ static void ac2711_4_read_only_snapshot() {
 }
 
 // Issue #2711 AC5: additive query keys + schema sentinels.
-static void ac2711_5_query_keys_added() {
+static void case5_query_keys_added() {
     std::println("\n--- #2711 AC5: additive query keys ---");
     const auto q = read_query_surface();
     const auto qobs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -728,7 +728,7 @@ static void ac2711_5_query_keys_added() {
 }
 
 // Issue #2711 AC6: source-cite + linter + no docs/design/.
-static void ac2711_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2711 AC6: source-cite + linter + no docs/design/ ---");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     const auto q = read_query_surface();
@@ -739,14 +739,13 @@ static void ac2711_6_source_and_linter() {
     CHECK(efl.find("Issue #2711") != std::string::npos, "AC6: envframe_lifetime.ixx cites #2711");
     CHECK(q.find("Issue #2711") != std::string::npos,
           "AC6: evaluator_primitives_query.cpp cites #2711");
-    CHECK(t.find("ac2711_1_proof_struct_and_function") != std::string::npos,
-          "AC6: AC1 test present");
-    CHECK(t.find("ac2711_2_soft_zero_cost") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2711_3_scan_fail_reflected_in_proof") != std::string::npos,
+    CHECK(t.find("case1_proof_struct_and_function") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_soft_zero_cost") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_scan_fail_reflected_in_proof") != std::string::npos,
           "AC6: AC3 test present");
-    CHECK(t.find("ac2711_4_read_only_snapshot") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2711_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2711_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case4_read_only_snapshot") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("case5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2711") != std::string::npos,
           "AC6: coverage linter present and cites #2711");
     CHECK(build.find("check_domain_core") != std::string::npos ||
@@ -758,7 +757,7 @@ static void ac2711_6_source_and_linter() {
 }
 
 // ── Issue #2749: Moving incomplete-remap surface split ──
-static void ac2749_1_split_counters() {
+static void case1_split_counters() {
     std::println("\n--- #2749 AC1: auto-registered vs still-untracked counters ---");
     const auto h = read_file("src/core/densify_consistency_report.h");
     CHECK(h.find("g_moving_auto_registered_remapped_total") != std::string::npos,
@@ -769,7 +768,7 @@ static void ac2749_1_split_counters() {
           "AC1: issue stamp 2749");
 }
 
-static void ac2749_2_phase5_bumps_still_untracked() {
+static void case2_phase5_bumps_still_untracked() {
     std::println("\n--- #2749 AC2: Phase 5 densify bumps split counters ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("g_moving_auto_registered_remapped_total") != std::string::npos,
@@ -779,7 +778,7 @@ static void ac2749_2_phase5_bumps_still_untracked() {
     CHECK(mb.find("Issue #2749") != std::string::npos, "AC2: cites #2749");
 }
 
-static void ac2749_3_fail_closed_preserved() {
+static void case3_fail_closed_preserved() {
     std::println("\n--- #2749 AC3: fail-closed for unknown untracked preserved ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("pin_contract_held") != std::string::npos, "AC3: pin_contract_held still gated");
@@ -788,13 +787,13 @@ static void ac2749_3_fail_closed_preserved() {
           "AC3: untracked_kept still tracked");
 }
 
-static void ac2749_4_source_and_no_design() {
+static void case4_source_and_no_design() {
     std::println("\n--- #2749 AC4: source-cite + no docs/design/ ---");
     const auto t = read_file("tests/compiler/test_densify_ownership_scan_fail_gate.cpp");
-    CHECK(t.find("ac2749_1_split_counters") != std::string::npos, "AC4: AC1");
-    CHECK(t.find("ac2749_2_phase5_bumps_still_untracked") != std::string::npos, "AC4: AC2");
-    CHECK(t.find("ac2749_3_fail_closed_preserved") != std::string::npos, "AC4: AC3");
-    CHECK(t.find("ac2749_4_source_and_no_design") != std::string::npos, "AC4: self-test");
+    CHECK(t.find("case1_split_counters") != std::string::npos, "AC4: AC1");
+    CHECK(t.find("case2_phase5_bumps_still_untracked") != std::string::npos, "AC4: AC2");
+    CHECK(t.find("case3_fail_closed_preserved") != std::string::npos, "AC4: AC3");
+    CHECK(t.find("case4_source_and_no_design") != std::string::npos, "AC4: self-test");
     CHECK(read_file("docs/design/2749-moving-incomplete-remap.md").empty(),
           "AC4: no docs/design/2749-* per #1655");
 }
@@ -819,7 +818,7 @@ static void ac2749_4_source_and_no_design() {
 //   schema-steal-safety-residual-rearm-resample-wired-compat;
 //        existing #2711 / #2697 / pin stats surfaces preserved.
 //   AC5: source-cite + linter + no docs/design/ per #1655.
-static void ac2888_1_header_and_aggregation() {
+static void case1_header_and_aggregation() {
     std::println("\n--- #2888 AC1: header + pure aggregation ---");
     const auto h = read_file("src/core/lifetime_consistency_proof.hh");
     CHECK(h.find("struct LifetimeConsistencyProof") != std::string::npos,
@@ -843,19 +842,20 @@ static void ac2888_1_header_and_aggregation() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC1: warm");
-    CHECK(href2888(cs, "lifetime-consistency-proof-would-allow-commit") == 1,
+    CHECK(as_int_std_int64_href(cs, "lifetime-consistency-proof-would-allow-commit") == 1,
           "AC1: healthy-empty default would_allow_commit=1");
-    CHECK(href2888(cs, "lifetime-consistency-proof-force-reason-code") == 0,
+    CHECK(as_int_std_int64_href(cs, "lifetime-consistency-proof-force-reason-code") == 0,
           "AC1: healthy default force_reason_code=0");
-    CHECK(href2888(cs, "schema-steal-safety-residual-rearm-resample-wired-compat") == 2888,
+    CHECK(as_int_std_int64_href(cs, "schema-steal-safety-residual-rearm-resample-wired-compat") ==
+              2888,
           "AC1: schema-steal-safety-residual-rearm-resample-wired-compat");
-    CHECK(href2888(cs,
-                   "signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof") ==
+    CHECK(as_int_std_int64_href(
+              cs, "signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof") ==
               2888,
           "AC1: signature-aura-core-lifetime-consistency-proof-k-lifetime-consistency-proof");
 }
 
-static void ac2888_2_scan_fail_forces_reject() {
+static void case2_scan_fail_forces_reject() {
     std::println("\n--- #2888 AC2: inject densify ownership scan fail → reject proof ---");
     // The aggregation maps envframe_densify_scan_fail > 0 to
     // would_allow_commit=false + force_reason_code bit 0 (envframe axis).
@@ -875,7 +875,7 @@ static void ac2888_2_scan_fail_forces_reject() {
           "AC2: Soft observe-only documented");
 }
 
-static void ac2888_3_quiet_path_zero_cost() {
+static void case3_quiet_path_zero_cost() {
     std::println("\n--- #2888 AC3: quiet path zero extra atomics + healthy-empty ---");
     const auto h = read_file("src/core/lifetime_consistency_proof.hh");
     // Stamp sites are ONLY on the outermost densify success path + steal-
@@ -897,7 +897,7 @@ static void ac2888_3_quiet_path_zero_cost() {
           "AC3: steal-complete stamp site");
 }
 
-static void ac2888_4_query_additive() {
+static void case4_query_additive() {
     std::println("\n--- #2888 AC4: additive query keys + schema ---");
     const auto q = read_query_surface();
     CHECK(q.find("query:lifetime-consistency-proof") != std::string::npos, "AC4: query registered");
@@ -931,7 +931,7 @@ static void ac2888_4_query_additive() {
           "AC4: schema-type-linear-commit-proof-audit-mid-compat preserved");
 }
 
-static void ac2888_5_source_and_linter() {
+static void query_additive_case5_source_and_linter() {
     std::println("\n--- #2888 AC5: source-cite + linter + no docs/design/ ---");
     const auto h = read_file("src/core/lifetime_consistency_proof.hh");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -944,11 +944,12 @@ static void ac2888_5_source_and_linter() {
     CHECK(mb.find("Issue #2888") != std::string::npos, "AC5: boundary TU cites #2888");
     CHECK(fm.find("Issue #2888") != std::string::npos, "AC5: fiber TU cites #2888");
     CHECK(q.find("Issue #2888") != std::string::npos, "AC5: query TU cites #2888");
-    CHECK(t.find("ac2888_1_header_and_aggregation") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2888_2_scan_fail_forces_reject") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2888_3_quiet_path_zero_cost") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2888_4_query_additive") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2888_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case1_header_and_aggregation") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_scan_fail_forces_reject") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_quiet_path_zero_cost") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_query_additive") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("query_additive_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2888") != std::string::npos,
           "AC5: coverage linter present and cites #2888");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py gate entry");
@@ -973,7 +974,7 @@ static void ac2888_5_source_and_linter() {
 //        query key post-compact-lifecycle-ran-total exposed.
 //   AC5: source-cite + extend densify/ownership/EnvFrame suite per
 //        #81967; no docs/design per #1655.
-static void ac2892_1_single_entry() {
+static void case1_single_entry() {
     std::println("\n--- #2892 AC1: single ordered close entry ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1004,7 +1005,7 @@ static void ac2892_1_single_entry() {
           "AC1: steps 1-6 placement documented");
 }
 
-static void ac2892_2_order_fixed_and_documented() {
+static void case2_order_fixed_and_documented() {
     std::println("\n--- #2892 AC2: order fixed + documented ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     // Step constants exist and are ordered 1..10.
@@ -1033,7 +1034,7 @@ static void ac2892_2_order_fixed_and_documented() {
           "AC2: observability key exposed");
 }
 
-static void ac2892_3_soft_zero_work() {
+static void case3_soft_zero_work() {
     std::println("\n--- #2892 AC3: soft / empty densify → zero extra work ---");
     using namespace aura::core::post_compact_lifecycle;
     const auto before = post_compact_lifecycle_soft_skip_total.load(std::memory_order_relaxed);
@@ -1067,7 +1068,7 @@ static void ac2892_3_soft_zero_work() {
           "AC3: ran_total NOT bumped on soft path");
 }
 
-static void ac2892_4_full_run_bumps_ran() {
+static void case4_full_run_bumps_ran() {
     std::println("\n--- #2892 AC4: full Moving densify run bumps ran_total ---");
     using namespace aura::core::post_compact_lifecycle;
     const auto before = post_compact_lifecycle_ran_total.load(std::memory_order_relaxed);
@@ -1108,7 +1109,7 @@ static void ac2892_4_full_run_bumps_ran() {
           "AC4: stamp_publish_total preserved");
 }
 
-static void ac2892_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #2892 AC5: source-cite + linter + no docs/design/ ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1121,11 +1122,11 @@ static void ac2892_5_source_and_linter() {
     CHECK(mb.find("Issue #2892") != std::string::npos, "AC5: boundary TU cites #2892");
     CHECK(obs.find("post-compact-lifecycle-ran-total") != std::string::npos,
           "AC5: obs TU exposes key");
-    CHECK(t.find("ac2892_1_single_entry") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2892_2_order_fixed_and_documented") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2892_3_soft_zero_work") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2892_4_full_run_bumps_ran") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2892_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case1_single_entry") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_order_fixed_and_documented") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_soft_zero_work") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_full_run_bumps_ran") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
     CHECK(t2.find("Issue #2892") != std::string::npos, "AC5: pin suite cites #2892");
     CHECK(!lint.empty() && lint.find("Issue #2892") != std::string::npos,
           "AC5: coverage linter present and cites #2892");
@@ -1145,46 +1146,46 @@ int run_test_densify_ownership_scan_fail_gate() {
     ac5_source_cite();
     // Issue #2673: hard-path lock for densify linear-root consistency scan
     // (refine #2642 residual #2/#3). AC1/AC2/AC3/AC4/AC5/AC6.
-    ac2673_inject_hard_path_forces_rollback();
-    ac2673_soft_path_observes_only();
-    ac2673_no_linear_ops_zero_cost();
-    ac2673_hard_and_preserved();
-    ac2673_external_root_independent();
-    ac2673_chaos_soak_and_linter();
+    inject_hard_path_forces_rollback();
+    soft_path_observes_only();
+    no_linear_ops_zero_cost();
+    hard_and_preserved();
+    external_root_independent();
+    chaos_soak_and_linter();
     // Issue #2711: EnvFrame dual-epoch Agent-visible lifetime proof
     // (symmetric to TypeLinearCommitProof #2697 for type×linear).
     // AC1 proof struct/function, AC2 soft zero-cost, AC3 scan_fail reflected,
     // AC4 read-only snapshot, AC5 additive query keys, AC6 source-cite + linter.
-    ac2711_1_proof_struct_and_function();
-    ac2711_2_soft_zero_cost();
-    ac2711_3_scan_fail_reflected_in_proof();
-    ac2711_4_read_only_snapshot();
-    ac2711_5_query_keys_added();
-    ac2711_6_source_and_linter();
+    case1_proof_struct_and_function();
+    case2_soft_zero_cost();
+    case3_scan_fail_reflected_in_proof();
+    case4_read_only_snapshot();
+    case5_query_keys_added();
+    case6_source_and_linter();
     // Issue #2749: Moving incomplete-remap surface split (auto-registered vs untracked).
-    ac2749_1_split_counters();
-    ac2749_2_phase5_bumps_still_untracked();
-    ac2749_3_fail_closed_preserved();
-    ac2749_4_source_and_no_design();
+    case1_split_counters();
+    case2_phase5_bumps_still_untracked();
+    case3_fail_closed_preserved();
+    case4_source_and_no_design();
     // Issue #2888: unified LifetimeConsistencyProof (EnvFrame + TypeLinear +
     // Pin + LayoutStamp + residual) for Agent self-evo loops. AC1 header +
     // pure aggregation, AC2 scan-fail reject + Soft observe-only, AC3 quiet
     // path zero-cost, AC4 additive query keys, AC5 source-cite + linter.
-    ac2888_1_header_and_aggregation();
-    ac2888_2_scan_fail_forces_reject();
-    ac2888_3_quiet_path_zero_cost();
-    ac2888_4_query_additive();
-    ac2888_5_source_and_linter();
+    case1_header_and_aggregation();
+    case2_scan_fail_forces_reject();
+    case3_quiet_path_zero_cost();
+    case4_query_additive();
+    query_additive_case5_source_and_linter();
     // Issue #2892: converge post-compact restamp / ownership / EnvFrame
     // scan into the single post_compact_lifecycle entry (eliminate
     // call-site order drift). AC1 single entry, AC2 order fixed +
     // documented, AC3 soft zero-work, AC4 additive ran_total, AC5
     // source-cite + linter.
-    ac2892_1_single_entry();
-    ac2892_2_order_fixed_and_documented();
-    ac2892_3_soft_zero_work();
-    ac2892_4_full_run_bumps_ran();
-    ac2892_5_source_and_linter();
+    case1_single_entry();
+    case2_order_fixed_and_documented();
+    case3_soft_zero_work();
+    case4_full_run_bumps_ran();
+    case5_source_and_linter();
     std::println("\n=== #2497 + #2673 + #2711 + #2749 + #2888 + #2892: {} passed, {} failed ===",
                  g_passed, g_failed);
     return g_failed ? 1 : 0;

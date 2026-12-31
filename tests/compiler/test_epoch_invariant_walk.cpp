@@ -177,7 +177,7 @@ static void ac5_source_and_query() {
 //     signature-epoch-invariant-event-wired-compat).
 // AC6: build.py wires check_domain_tests into the gate after
 //     check_domain_tests.
-static void ac2668_1_event_driven_walk_wired() {
+static void case1_event_driven_walk_wired() {
     std::println("\n--- #2668 AC1: event-driven soft walk wired on bump ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("aura_event_driven_epoch_invariant_walk_if_due") != std::string::npos,
@@ -193,7 +193,7 @@ static void ac2668_1_event_driven_walk_wired() {
     (void)commit_site;
 }
 
-static void ac2668_2_query_keys_added() {
+static void case2_query_keys_added() {
     std::println("\n--- #2668 AC5: additive query sentinels ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-invariant-event-walks-total") != std::string::npos,
@@ -217,7 +217,7 @@ static void ac2668_2_query_keys_added() {
           "2668 AC5: epoch-invariant-wired base sentinel preserved (regression)");
 }
 
-static void ac2668_3_build_linter_wired() {
+static void case3_build_linter_wired() {
     std::println("\n--- #2668 AC6: build.py wires check_domain_tests ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_tests") != std::string::npos,
@@ -225,7 +225,7 @@ static void ac2668_3_build_linter_wired() {
 }
 
 // ── Issue #2980: merge residual remount into event-driven Soft walk ──
-static void ac2980_1_event_walk_merges_residual() {
+static void case1_event_walk_merges_residual() {
     std::println("\n--- #2980 AC1: event walk source-cites residual merge ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("Issue #2980") != std::string::npos, "2980 AC1: bridge cites #2980");
@@ -237,7 +237,7 @@ static void ac2980_1_event_walk_merges_residual() {
           "2980 AC1: event walk still the bump edge");
 }
 
-static void ac2980_2_query_and_linter() {
+static void case2_query_and_linter() {
     std::println("\n--- #2980 AC5/AC6: query keys + linter ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-residual-merged-heal-total") != std::string::npos,
@@ -249,7 +249,7 @@ static void ac2980_2_query_and_linter() {
     CHECK(q.find("schema-epoch-invariant-periodic-wired-compat") != std::string::npos,
           "2980 AC5: schema-epoch-invariant-periodic-wired-compat preserved");
     const auto t = read_file("tests/compiler/test_epoch_invariant_walk.cpp");
-    CHECK(t.find("ac2980_1_event_walk_merges_residual") != std::string::npos,
+    CHECK(t.find("case1_event_walk_merges_residual") != std::string::npos,
           "2980 AC6: epoch-invariant suite extended");
     const auto build = read_file("build.py");
     CHECK(build.find("check_epoch_residual_merged_heal_2980") != std::string::npos,
@@ -259,7 +259,7 @@ static void ac2980_2_query_and_linter() {
 }
 
 // ── Issue #2640 AC1: production + Soft + inject → walk runs, behind count drops to 0 ──
-static void ac2640_periodic_walk_clears_stale() {
+static void periodic_walk_clears_stale() {
     std::println("\n--- #2640 AC1: periodic walk clears injected stale slot ---");
     // Enable production defaults + Soft mode + short period for test.
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -287,7 +287,7 @@ static void ac2640_periodic_walk_clears_stale() {
 }
 
 // ── Issue #2640 AC2: Soft/Off/mode=0 → no periodic walk ──
-static void ac2640_off_mode_skips_walk() {
+static void off_mode_skips_walk() {
     std::println("\n--- #2640 AC2: mode off / wrong mode / off-skip counters ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_periodic_period_ms(50);
@@ -329,7 +329,7 @@ static void ac2640_off_mode_skips_walk() {
 }
 
 // ── Issue #2640 AC3: existing #2541 semantics preserved ──
-static void ac2640_semantics_preserved() {
+static void semantics_preserved() {
     std::println("\n--- #2640 AC3: existing #2541 walk semantics preserved ---");
     // The existing aura_epoch_invariant_must_deopt_stale_live_closures path
     // (called via service.ixx run_epoch_invariant_if_enabled under Soft) is
@@ -350,7 +350,7 @@ static void ac2640_semantics_preserved() {
 }
 
 // ── Issue #2640 AC4: cost bounded; no walk on every mutation ──
-static void ac2640_rate_limit_amortizes() {
+static void rate_limit_amortizes() {
     std::println("\n--- #2640 AC4: rate limit amortizes many calls ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_mode(1);
@@ -378,7 +378,7 @@ static void ac2640_rate_limit_amortizes() {
 }
 
 // ── Issue #2640 AC5: counters + query surface (schema additive) ──
-static void ac2640_counters_and_query() {
+static void counters_and_query() {
     std::println("\n--- #2640 AC5: counters + query surface (schema additive) ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_mode(1);
@@ -412,7 +412,7 @@ static void ac2640_counters_and_query() {
 }
 
 // ── Issue #2640 AC6: src-aligned test + coverage gate ──
-static void ac2640_source_and_linter() {
+static void source_and_linter() {
     std::println("\n--- #2640 AC6: source-cite + linter gate ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto brh = read_file("src/compiler/aura_jit_bridge.h");
@@ -440,13 +440,12 @@ static void ac2640_source_and_linter() {
     CHECK(q.find("schema-epoch-invariant-periodic-wired-compat") != std::string::npos,
           "AC6: query schema-epoch-invariant-periodic-wired-compat");
     CHECK(q.find("epoch-invariant-periodic-wired") != std::string::npos, "AC6: query wired flag");
-    CHECK(t.find("ac2640_periodic_walk_clears_stale") != std::string::npos,
-          "AC6: AC1 test present");
-    CHECK(t.find("ac2640_off_mode_skips_walk") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2640_semantics_preserved") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2640_rate_limit_amortizes") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2640_counters_and_query") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2640_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("periodic_walk_clears_stale") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("off_mode_skips_walk") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("semantics_preserved") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("rate_limit_amortizes") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("counters_and_query") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(lint.find("2640") != std::string::npos, "AC6: linter covers #2640");
     // Issue #3683-follow-up: the periodic-coverage wrapper wiring went
     // away with the dropped script — coverage is manifest-SSOT now.
@@ -461,7 +460,7 @@ static void ac2640_source_and_linter() {
 // fuse counter bumps via aura_soft_fuse_record. Use K=1 so a single
 // stuck walk fires (otherwise we'd need K separate injects to test the
 // threshold in a unit test).
-static void ac2693_1_consecutive_dirty_fuse_fires() {
+static void case1_consecutive_dirty_fuse_fires() {
     std::println("\n--- #2693 AC1: K consecutive Soft walks → fuse fires ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_soft_fuse_k(1); // K=1 fires on first stuck walk
@@ -495,7 +494,7 @@ static void ac2693_1_consecutive_dirty_fuse_fires() {
 }
 
 // ── Issue #2693 AC2: clean walk resets consecutive; K=0 disables ──
-static void ac2693_2_clean_resets_consecutive_and_K0() {
+static void case2_clean_resets_consecutive_and_K0() {
     std::println("\n--- #2693 AC2: clean walk resets consecutive + K=0 disables ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_mode(1);
@@ -526,7 +525,7 @@ static void ac2693_2_clean_resets_consecutive_and_K0() {
 }
 
 // ── Issue #2693 AC3: Soft / Off / mode=0 zero-cost when no behind ──
-static void ac2693_3_quiet_zero_cost() {
+static void case3_quiet_zero_cost() {
     std::println("\n--- #2693 AC3: Soft/Off/mode=0 → zero-cost on quiet path ---");
     // Off / mode=0: walk doesn't run → consecutive_dirty + fuse stay flat.
     aura_set_epoch_invariant_soft_fuse_k(3);
@@ -559,7 +558,7 @@ static void ac2693_3_quiet_zero_cost() {
 // Demonstrates the #2693 joint-epoch-bump linter catches a deliberate
 // bare-bump patch on a non-allow-listed file and that the allow-list
 // passes the same patch (lives in scripts/coverage/checks/).
-static void ac2693_4_linter_self_test() {
+static void case4_linter_self_test() {
     std::println("\n--- #2693 AC4: linter catches split-domain bump ---");
     // Run the linter's --self-test mode (canned bad/good inputs).
     // Spawn the script directly so we don't depend on a python on PATH
@@ -595,7 +594,7 @@ static void ac2693_4_linter_self_test() {
 }
 
 // ── Issue #2693 AC5: additive query sentinels (regression #2640 / #2668 / #2366) ──
-static void ac2693_5_query_keys_added() {
+static void query_keys_added_case5_query_keys_added() {
     std::println("\n--- #2693 AC5: additive query keys + schema sentinel ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-invariant-soft-fuse-total") != std::string::npos,
@@ -642,7 +641,7 @@ static void ac2693_5_query_keys_added() {
 }
 
 // ── Issue #2693 AC6: source-cite + linter wired into build.py + no docs/design/ ──
-static void ac2693_6_source_and_linter() {
+static void query_keys_added_case6_source_and_linter() {
     std::println("\n--- #2693 AC6: source-cite + build.py linter gate + no docs/design/ ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto brh = read_file("src/compiler/aura_jit_bridge.h");
@@ -670,14 +669,16 @@ static void ac2693_6_source_and_linter() {
     CHECK(lint.find("check_split_bumps") != std::string::npos,
           "AC6: linter exposes check_split_bumps helper");
     CHECK(build.find("check_domain_tests") != std::string::npos, "AC6: linter wired into build.py");
-    CHECK(t.find("ac2693_1_consecutive_dirty_fuse_fires") != std::string::npos,
+    CHECK(t.find("case1_consecutive_dirty_fuse_fires") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2693_2_clean_resets_consecutive_and_K0") != std::string::npos,
+    CHECK(t.find("case2_clean_resets_consecutive_and_K0") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2693_3_quiet_zero_cost") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2693_4_linter_self_test") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2693_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2693_6_source_and_linter") != std::string::npos, "AC6: AC6 test present");
+    CHECK(t.find("case3_quiet_zero_cost") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_linter_self_test") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("query_keys_added_case5_query_keys_added") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("query_keys_added_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 test present");
     // No docs/design/ per #1655 (aura philosophy: agent-developed repo,
     // not for human docs). docs/README etc are agent onboarding — kept.
     const std::string design_path = "docs/design/2693-";
@@ -687,7 +688,7 @@ static void ac2693_6_source_and_linter() {
 
 // Issue #2712 AC1: production + Soft + consec >= K → heal body runs
 // (heal counter bumps, slots invalidated, must_deopt called).
-static void ac2712_1_production_soft_heal_fires() {
+static void case1_production_soft_heal_fires() {
     std::println("\n--- #2712 AC1: production + Soft + consec >= K → heal fires ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_mode(1); // Soft
@@ -715,7 +716,7 @@ static void ac2712_1_production_soft_heal_fires() {
 }
 
 // Issue #2712 AC2: Soft / K=0 / mode=Off → no heal body.
-static void ac2712_2_soft_k0_or_off_no_heal() {
+static void case2_soft_k0_or_off_no_heal() {
     std::println("\n--- #2712 AC2: Soft/K=0/mode=Off → no heal body ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_mode(1);
@@ -747,7 +748,7 @@ static void ac2712_2_soft_k0_or_off_no_heal() {
 // Issue #2712 AC3: heal is bounded — consec resets to 0 after heal so
 // the next heal requires K fresh stuck walks (re-entry mid-walk /
 // consecutive walks don't double-clear).
-static void ac2712_3_heal_bounded() {
+static void case3_heal_bounded() {
     std::println("\n--- #2712 AC3: heal bounded (consec resets to 0) ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_set_epoch_invariant_mode(1);
@@ -776,7 +777,7 @@ static void ac2712_3_heal_bounded() {
 // Issue #2712 AC4: reemit-owner TLS preferred. The heal body uses
 // aura_aot_get_reemit_owner_eval() so multi-eval hosts don't wipe
 // foreign slots (per #2299 / #2606).
-static void ac2712_4_reemit_owner_tls() {
+static void case4_reemit_owner_tls() {
     std::println("\n--- #2712 AC4: reemit-owner TLS preferred ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(br.find("void* reemit_owner = aura_aot_get_reemit_owner_eval()") != std::string::npos,
@@ -789,7 +790,7 @@ static void ac2712_4_reemit_owner_tls() {
 }
 
 // Issue #2712 AC5: additive query keys (kebab + camelCase + schema/issue).
-static void ac2712_5_query_keys_added() {
+static void case5_query_keys_added() {
     std::println("\n--- #2712 AC5: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-invariant-soft-fuse-heal-total") != std::string::npos,
@@ -809,7 +810,7 @@ static void ac2712_5_query_keys_added() {
 }
 
 // Issue #2712 AC6: source-cite + linter + no docs/design/.
-static void ac2712_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2712 AC6: source-cite + linter + no docs/design/ ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -818,13 +819,12 @@ static void ac2712_6_source_and_linter() {
     const auto build = read_file("build.py");
     CHECK(br.find("Issue #2712") != std::string::npos, "AC6: bridge cites #2712");
     CHECK(q.find("Issue #2712") != std::string::npos, "AC6: obs_eval cites #2712");
-    CHECK(t.find("ac2712_1_production_soft_heal_fires") != std::string::npos,
-          "AC6: AC1 test present");
-    CHECK(t.find("ac2712_2_soft_k0_or_off_no_heal") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2712_3_heal_bounded") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2712_4_reemit_owner_tls") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2712_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2712_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_production_soft_heal_fires") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_soft_k0_or_off_no_heal") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_heal_bounded") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_reemit_owner_tls") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("case5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2712") != std::string::npos,
           "AC6: coverage linter present and cites #2712");
     CHECK(build.find("check_domain_misc") != std::string::npos ||
@@ -837,7 +837,7 @@ static void ac2712_6_source_and_linter() {
 
 // ── Issue #2747: Soft fuse heal must not process-wide invalidate when
 // reemit-owner unset under multi-eval.
-static void ac2747_1_no_owner_multi_eval_skip_process_wide() {
+static void case1_no_owner_multi_eval_skip_process_wide() {
     std::println("\n--- #2747 AC1: multi-eval no reemit-owner → skip process-wide clear ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("g_soft_fuse_heal_no_owner_total") != std::string::npos,
@@ -847,7 +847,7 @@ static void ac2747_1_no_owner_multi_eval_skip_process_wide() {
     CHECK(cpp.find("Issue #2747") != std::string::npos, "AC1: cites #2747");
 }
 
-static void ac2747_2_owner_set_still_invalidates() {
+static void case2_owner_set_still_invalidates() {
     std::println("\n--- #2747 AC2: owner set → existing #2712 heal path ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
     CHECK(cpp.find("aura_aot_invalidate_all_stale_slots_for_eval(reemit_owner)") !=
@@ -855,7 +855,7 @@ static void ac2747_2_owner_set_still_invalidates() {
           "AC2: owner path still invalidates for reemit_owner");
 }
 
-static void ac2747_3_query_keys() {
+static void case3_query_keys() {
     std::println("\n--- #2747 AC3: query keys additive ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("epoch-invariant-soft-fuse-heal-no-owner-total") != std::string::npos,
@@ -869,14 +869,14 @@ static void ac2747_3_query_keys() {
           "AC3: schema-epoch-invariant-soft-fuse-heal-wired-compat preserved");
 }
 
-static void ac2747_4_source_and_no_design() {
+static void case4_source_and_no_design() {
     std::println("\n--- #2747 AC4: source-cite + no docs/design/ ---");
     const auto t = read_file("tests/compiler/test_epoch_invariant_walk.cpp");
-    CHECK(t.find("ac2747_1_no_owner_multi_eval_skip_process_wide") != std::string::npos,
+    CHECK(t.find("case1_no_owner_multi_eval_skip_process_wide") != std::string::npos,
           "AC4: AC1 test");
-    CHECK(t.find("ac2747_2_owner_set_still_invalidates") != std::string::npos, "AC4: AC2 test");
-    CHECK(t.find("ac2747_3_query_keys") != std::string::npos, "AC4: AC3 test");
-    CHECK(t.find("ac2747_4_source_and_no_design") != std::string::npos, "AC4: self-test");
+    CHECK(t.find("case2_owner_set_still_invalidates") != std::string::npos, "AC4: AC2 test");
+    CHECK(t.find("case3_query_keys") != std::string::npos, "AC4: AC3 test");
+    CHECK(t.find("case4_source_and_no_design") != std::string::npos, "AC4: self-test");
     CHECK(read_file("docs/design/2747-soft-fuse-no-owner.md").empty(),
           "AC4: no docs/design/2747-* per #1655");
 }
@@ -894,41 +894,41 @@ int run_test_epoch_invariant_walk() {
         "\n=== #2640: production Restricted default periodic epoch-invariant soft walk ===");
     std::println("=== Issue #2668: event-driven epoch-invariant walk on table epoch bump "
                  "(extends #2366 + #2640 test file per #81967) ===");
-    ac2640_periodic_walk_clears_stale();
-    ac2640_off_mode_skips_walk();
-    ac2640_semantics_preserved();
-    ac2640_rate_limit_amortizes();
-    ac2640_counters_and_query();
-    ac2640_source_and_linter();
-    ac2668_1_event_driven_walk_wired();
-    ac2668_2_query_keys_added();
-    ac2668_3_build_linter_wired();
+    periodic_walk_clears_stale();
+    off_mode_skips_walk();
+    semantics_preserved();
+    rate_limit_amortizes();
+    counters_and_query();
+    source_and_linter();
+    case1_event_driven_walk_wired();
+    case2_query_keys_added();
+    case3_build_linter_wired();
     std::println("\n=== Issue #2980: event-walk + residual remount merged heal ===");
-    ac2980_1_event_walk_merges_residual();
-    ac2980_2_query_and_linter();
+    case1_event_walk_merges_residual();
+    case2_query_and_linter();
     std::println("\n=== Issue #2693: Soft consecutive-dirty fuse + joint epoch bump gate ===");
-    ac2693_1_consecutive_dirty_fuse_fires();
-    ac2693_2_clean_resets_consecutive_and_K0();
-    ac2693_3_quiet_zero_cost();
-    ac2693_4_linter_self_test();
-    ac2693_5_query_keys_added();
-    ac2693_6_source_and_linter();
+    case1_consecutive_dirty_fuse_fires();
+    case2_clean_resets_consecutive_and_K0();
+    case3_quiet_zero_cost();
+    case4_linter_self_test();
+    query_keys_added_case5_query_keys_added();
+    query_keys_added_case6_source_and_linter();
     // Issue #2712: Soft fuse → bounded physical heal (close #2693
     // residual). Production + Soft + consec >= K additionally drives
     // the heal body — invalidate stale slots via reemit-owner TLS +
     // must-deopt stale live closures. Bounded (consec resets to 0
     // after heal). Soft / K=0 / mode=Off → no heal body, no extra
     // cost. #2693 / #2668 / #2640 / #2541 surfaces preserved.
-    ac2712_1_production_soft_heal_fires();
-    ac2712_2_soft_k0_or_off_no_heal();
-    ac2712_3_heal_bounded();
-    ac2712_4_reemit_owner_tls();
-    ac2712_5_query_keys_added();
-    ac2712_6_source_and_linter();
-    ac2747_1_no_owner_multi_eval_skip_process_wide();
-    ac2747_2_owner_set_still_invalidates();
-    ac2747_3_query_keys();
-    ac2747_4_source_and_no_design();
+    case1_production_soft_heal_fires();
+    case2_soft_k0_or_off_no_heal();
+    case3_heal_bounded();
+    case4_reemit_owner_tls();
+    case5_query_keys_added();
+    case6_source_and_linter();
+    case1_no_owner_multi_eval_skip_process_wide();
+    case2_owner_set_still_invalidates();
+    case3_query_keys();
+    case4_source_and_no_design();
     std::println("\n=== #2366 + #2640 + #2668 + #2693 + #2712 + #2980: {} passed, {} failed ===",
                  g_passed, g_failed);
     return g_failed ? 1 : 0;

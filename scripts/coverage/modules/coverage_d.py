@@ -78,10 +78,10 @@ def main() -> int:
     must("signature-live-closure-sync-remount-anon-prod-default-wired-compat", "AC4", obs)
 
     # AC5 — test file extension
-    must("ac2666_1_production_default_enabled", "AC5", test)
-    must("ac2666_2_explicit_off_wins", "AC5", test)
-    must("ac2666_3_soft_path_unchanged", "AC5", test)
-    must("ac2666_4_query_keys_added", "AC5", test)
+    must("case1_production_default_enabled", "AC5", test)
+    must("case2_explicit_off_wins", "AC5", test)
+    must("case3_soft_path_unchanged", "AC5", test)
+    must("case4_query_keys_added", "AC5", test)
     must("Issue #2666", "AC5", test)
 
     # AC6 — run_checks.py gates the linter

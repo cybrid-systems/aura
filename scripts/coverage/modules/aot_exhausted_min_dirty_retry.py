@@ -356,11 +356,11 @@ def main() -> int:
     else:
         test_text = TEST.read_text(encoding="utf-8", errors="replace")
         for ac_fn in (
-            "ac2601_storm_clear_auto_retry",
-            "ac2601_retry_success_repromote",
-            "ac2601_cap_hit_no_infinite",
-            "ac2601_soft_zero_cost",
-            "ac2601_schema_and_source",
+            "storm_clear_auto_retry",
+            "retry_success_repromote",
+            "cap_hit_no_infinite",
+            "soft_zero_cost",
+            "cap_hit_no_schema_and_source",
         ):
             if ac_fn not in test_text:
                 failures.append(
@@ -369,11 +369,11 @@ def main() -> int:
                 )
         if "main()" in test_text:
             for ac_fn in (
-                "ac2601_storm_clear_auto_retry",
-                "ac2601_retry_success_repromote",
-                "ac2601_cap_hit_no_infinite",
-                "ac2601_soft_zero_cost",
-                "ac2601_schema_and_source",
+                "storm_clear_auto_retry",
+                "retry_success_repromote",
+                "cap_hit_no_infinite",
+                "soft_zero_cost",
+                "cap_hit_no_schema_and_source",
             ):
                 if f"{ac_fn}()" not in test_text:
                     failures.append(f"AC5: main() does not call {ac_fn}()")
@@ -550,17 +550,17 @@ def self_test() -> int:
         good_test = tmp / "test.cpp"
         good_test.write_text(
             "// test fixture\n"
-            "static void ac2601_storm_clear_auto_retry() {}\n"
-            "static void ac2601_retry_success_repromote() {}\n"
-            "static void ac2601_cap_hit_no_infinite() {}\n"
-            "static void ac2601_soft_zero_cost() {}\n"
-            "static void ac2601_schema_and_source() {}\n"
+            "static void storm_clear_auto_retry() {}\n"
+            "static void retry_success_repromote() {}\n"
+            "static void cap_hit_no_infinite() {}\n"
+            "static void soft_zero_cost() {}\n"
+            "static void cap_hit_no_schema_and_source() {}\n"
             "int main() {\n"
-            "    ac2601_storm_clear_auto_retry();\n"
-            "    ac2601_retry_success_repromote();\n"
-            "    ac2601_cap_hit_no_infinite();\n"
-            "    ac2601_soft_zero_cost();\n"
-            "    ac2601_schema_and_source();\n"
+            "    storm_clear_auto_retry();\n"
+            "    retry_success_repromote();\n"
+            "    cap_hit_no_infinite();\n"
+            "    soft_zero_cost();\n"
+            "    cap_hit_no_schema_and_source();\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",

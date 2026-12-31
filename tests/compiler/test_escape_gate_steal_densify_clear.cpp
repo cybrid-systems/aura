@@ -241,7 +241,7 @@ static void ac5_source_and_query() {
 }
 
 // ── Issue #3171: every steal/densify restamp also clears the keyed gate ──
-static void ac3171_restamp_sites_clear() {
+static void restamp_sites_clear() {
     std::println("\n--- #3171 AC: restamp sites clear keyed escape gate ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -269,7 +269,7 @@ static void ac3171_restamp_sites_clear() {
 }
 
 // ── Issue #3171 AC: schema + no invent ──
-static void ac3171_schema() {
+static void restamp_sites_clear_schema() {
     std::println("\n--- #3171 AC: schema-linear-fast-path-steal-densify-clear-complete ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3171: warm");
@@ -294,8 +294,8 @@ int run_test_escape_gate_steal_densify_clear() {
     ac3_soft_empty();
     ac4_cross_eval_isolation();
     ac5_source_and_query();
-    ac3171_restamp_sites_clear();
-    ac3171_schema();
+    restamp_sites_clear();
+    restamp_sites_clear_schema();
     if (g_failed)
         return 1;
     std::println("escape gate steal/densify clear #2507/#3171: OK ({} passed)", g_passed);

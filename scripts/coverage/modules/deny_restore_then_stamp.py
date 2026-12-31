@@ -75,7 +75,7 @@ def main() -> int:
         aud,
     )
 
-    must("ac3217_deny_restore_then_stamp", "AC6 test fn", t)
+    must("deny_restore_then_stamp", "AC6 test fn", t)
     must("ac3217_4: production mid=0 does not stamp fake Success", "AC6 mid=0", t)
     must("ac3217_5: Soft/Off deny helper does not force extra trail I/O", "AC6 Soft", t)
     must("check_domain_misc", "AC6 wiring", wired_text)

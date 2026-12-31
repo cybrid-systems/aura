@@ -170,7 +170,7 @@ static bool depth_10000_ok(CompilerService& cs) {
     return false;
 }
 
-static void ac4454_tail_forms_and_depth() {
+static void tail_forms_and_depth() {
     std::println("\n--- #4454: when/unless/and/or tail + depth guard ---");
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
@@ -237,7 +237,7 @@ int run_test_fiber_eval_depth_isolation() {
     ac4_module_path_refuse();
     ac5_shallow_recursion();
     ac_env_depth_isolated();
-    ac4454_tail_forms_and_depth();
+    tail_forms_and_depth();
     std::println("\n=== #2650: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

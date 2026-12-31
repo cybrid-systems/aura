@@ -442,7 +442,7 @@ static void reset_runtime_after_cs() {
 //      + schema-reemit-deferred-seen-on-steal-last-fiber-id-compat +
 //      signature-reemit-deferred-seen-on-steal-last-fiber-id-compat lineage.
 // AC5: runtime smoke — call C ABI + verify counter + last_fiber_id.
-static void ac2273_deferred_reemit_seen_on_steal(CompilerService& cs) {
+static void deferred_reemit_seen_on_steal(CompilerService& cs) {
     std::println("\n--- AC #2273: deferred reemit steal-path observability ---");
     auto hur_h = read_file("src/compiler/hot_update_registry.hh");
     auto hur_cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -504,7 +504,7 @@ static void ac2273_deferred_reemit_seen_on_steal(CompilerService& cs) {
 }
 
 // ── Issue #3059: unify reemit through decide_and_reemit ──────────────
-static void ac3059_1_facade_source() {
+static void case1_facade_source() {
     std::println("\n--- #3059 AC1: production sites use decide_and_reemit ---");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -528,7 +528,7 @@ static void ac3059_1_facade_source() {
     CHECK(cpp.find("ReemitReason::StormClear") != std::string::npos, "3059 AC1: storm-clear");
 }
 
-static void ac3059_2_cascade_coverage_matches_pipeline() {
+static void case2_cascade_coverage_matches_pipeline() {
     std::println("\n--- #3059 AC2: cascade success stamps last_success like pipeline ---");
     auto& reg = hot_update_registry();
     reg.on_reload_success();
@@ -574,7 +574,7 @@ static void ac3059_2_cascade_coverage_matches_pipeline() {
     reg.reset_force_jit_repromote_for_test();
 }
 
-static void ac3059_3_unwired_zero_cost() {
+static void case3_unwired_zero_cost() {
     std::println("\n--- #3059 AC3: provider unwired → no extra work ---");
     aura_set_reemit_candidate_fn(nullptr, nullptr);
     aura_set_aot_emit_fn(nullptr, nullptr);
@@ -587,7 +587,7 @@ static void ac3059_3_unwired_zero_cost() {
     CHECK(reg.last_reemit_success_region_mask() == last0, "3059 AC3: no coverage stamp");
 }
 
-static void ac3059_4_linter_no_invent() {
+static void case4_linter_no_invent() {
     std::println("\n--- #3059 AC5: linter + no invent ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_jit") != std::string::npos, "3059 AC5: build.py wires linter");
@@ -598,7 +598,7 @@ static void ac3059_4_linter_no_invent() {
 }
 
 // ── Issue #3744: emit-mask vs force-reason-mask + storm-clear ring cap ──
-static void ac3744_body_cascade_does_not_stamp_env_bit() {
+static void body_cascade_does_not_stamp_env_bit() {
     std::println("\n--- #3744 AC1: body-only cascade does not stamp last_success bit 1 ---");
     auto& reg = hot_update_registry();
     reg.on_reload_success();
@@ -626,7 +626,7 @@ static void ac3744_body_cascade_does_not_stamp_env_bit() {
     reg.reset_force_jit_repromote_for_test();
 }
 
-static void ac3744_storm_clear_caps_ring() {
+static void storm_clear_caps_ring() {
     std::println("\n--- #3744 AC2: storm-clear reemit is bounded (not full ring dump) ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto brh = read_file("src/compiler/aura_jit_bridge.h");
@@ -670,7 +670,7 @@ static void ac3744_storm_clear_caps_ring() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3744_stats_distinguish_emit_vs_force() {
+static void stats_distinguish_emit_vs_force() {
     std::println("\n--- #3744 AC3: stats distinguish emit vs force (existing keys) ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3744 AC3: warm");
@@ -692,7 +692,7 @@ static void ac3744_stats_distinguish_emit_vs_force() {
     CHECK(href(cs, "schema-schema-c") == 2035, "3744 AC3: schema-schema-c preserved");
 }
 
-static void ac3744_soft_no_extra() {
+static void soft_no_extra() {
     std::println("\n--- #3744 AC4: Soft no extra + no invent ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("aura_production_defaults_active_probe() != 0") != std::string::npos &&
@@ -730,7 +730,7 @@ static void ac3744_soft_no_extra() {
 }
 
 // ── Issue #3745: heal-path n>0 stamps one last_force_jit_reason bit ──
-static void ac3745_heal_path_stamps_one_group_bit() {
+static void heal_path_stamps_one_group_bit() {
     std::println("\n--- #3745 AC1: CoverageVerify n>0 stamps Defuse bit, residual shrinks ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("maybe_stamp_heal_reason_last_success") != std::string::npos,
@@ -782,7 +782,7 @@ static void ac3745_heal_path_stamps_one_group_bit() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3745_cascade_does_not_stamp() {
+static void agent_override_wins_cascade_does_not_stamp() {
     std::println("\n--- #3745 AC2: Cascade dirty n>0 does not stamp last_success (#3682) ---");
     auto& reg = hot_update_registry();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -813,7 +813,7 @@ static void ac3745_cascade_does_not_stamp() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3745_agent_override_wins() {
+static void agent_override_wins() {
     std::println("\n--- #3745 AC3: Agent note_reemit_success_coverage still overrides ---");
     auto& reg = hot_update_registry();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -846,7 +846,7 @@ static void ac3745_agent_override_wins() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3745_soft_wholesale_unchanged() {
+static void agent_override_wins_soft_wholesale_unchanged() {
     std::println("\n--- #3745 AC4: Soft wholesale does not auto-stamp ---");
     auto& reg = hot_update_registry();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -877,7 +877,7 @@ static void ac3745_soft_wholesale_unchanged() {
 }
 
 // ── Issue #3885: only_covered multi-reason force sticky until coverage / belt ──
-static void ac3885_multi_reason_single_heal_leaves_residual() {
+static void multi_reason_single_heal_leaves_residual() {
     std::println("\n--- #3885 AC1: multi-reason force + single-bit heal leaves residual ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("Issue #3885") != std::string::npos, "3885 AC: cpp cites #3885");
@@ -924,7 +924,7 @@ static void ac3885_multi_reason_single_heal_leaves_residual() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3885_agent_coverage_note_clears_residual() {
+static void agent_coverage_note_clears_residual() {
     std::println("\n--- #3885 AC2: Agent coverage note clears remaining residual ---");
     auto& reg = hot_update_registry();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -958,7 +958,7 @@ static void ac3885_agent_coverage_note_clears_residual() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3885_second_heal_ors_other_bit() {
+static void second_heal_ors_other_bit() {
     std::println("\n--- #3885 AC2: second heal ORs the other covered face ---");
     auto& reg = hot_update_registry();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -1004,7 +1004,7 @@ static void ac3885_second_heal_ors_other_bit() {
 }
 
 // ── Issue #4023: heal stamp ORs covered demoted bits (emit ∩ demoted) ──
-static void ac4023_residual_force_heal_ors_covered_demoted() {
+static void residual_force_heal_ors_covered_demoted() {
     std::println("\n--- #4023 AC1: ResidualForceHeal multi-heal ORs residual ∩ demoted ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("Issue #4023") != std::string::npos, "4023 AC: cpp cites #4023");
@@ -1014,8 +1014,10 @@ static void ac4023_residual_force_heal_ors_covered_demoted() {
     // fallback textually; assert absence in the #4023 heal-stamp region
     // (the AC's actual target) instead of the whole file.
     {
-        const auto heal4023 = cpp.find("Issue #4023");
-        const auto impl = heal4023 == std::string::npos ? std::string{} : cpp.substr(heal4023, 900);
+        const auto dirty_reemit_heal_cite_pos = cpp.find("Issue #4023");
+        const auto impl = dirty_reemit_heal_cite_pos == std::string::npos
+                              ? std::string{}
+                              : cpp.substr(dirty_reemit_heal_cite_pos, 900);
         CHECK(impl.find("covered = demoted") == std::string::npos,
               "4023 AC: no wholesale covered = demoted (#3413)");
     }
@@ -1063,11 +1065,11 @@ static void ac4023_residual_force_heal_ors_covered_demoted() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4023_agent_note_and_soft_unchanged() {
+static void agent_note_and_soft_unchanged() {
     std::println(
         "\n--- #4023 AC2: Agent coverage note clears residual; Soft wholesale unchanged ---");
-    ac3885_agent_coverage_note_clears_residual();
-    ac3745_soft_wholesale_unchanged();
+    agent_coverage_note_clears_residual();
+    agent_override_wins_soft_wholesale_unchanged();
     CHECK(read_file("tests/compiler/test_issue_4023.cpp").empty(),
           "4023 AC3: no test_issue_4023.cpp");
     CHECK(read_file("docs/design/4023-heal-emit-demoted.md").empty(),
@@ -1076,25 +1078,25 @@ static void ac4023_agent_note_and_soft_unchanged() {
 
 // ── Issue #3976: only_covered last_success is a reason-group proxy;
 // idle define-side must not FIFO-remount every named sid ──
-static void ac3976_cascade_does_not_stamp() {
+static void cascade_does_not_stamp() {
     std::println("\n--- #3976 AC1: Cascade dirty n>0 does not stamp last_success (#3682) ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("Issue #3682") != std::string::npos, "3976 AC1: cascade no-stamp retained");
     CHECK(cpp.find("Issue #3976") != std::string::npos, "3976 AC1: idle remount skip cited");
-    ac3745_cascade_does_not_stamp();
+    agent_override_wins_cascade_does_not_stamp();
 }
 
-static void ac3976_multi_reason_heal_leaves_residual() {
+static void multi_reason_heal_leaves_residual() {
     std::println("\n--- #3976 AC3: multi-reason force + single-bit heal leaves residual ---");
-    ac3885_multi_reason_single_heal_leaves_residual();
+    multi_reason_single_heal_leaves_residual();
 }
 
-static void ac3976_soft_wholesale_unchanged() {
+static void soft_wholesale_unchanged() {
     std::println("\n--- #3976 AC4: Soft wholesale re-promote unchanged ---");
-    ac3745_soft_wholesale_unchanged();
+    agent_override_wins_soft_wholesale_unchanged();
 }
 
-static void ac3976_soak_two_force_reasons() {
+static void soak_two_force_reasons() {
     std::println("\n--- #3976 AC5: soak mutate×reemit two force reasons; only healed bit ---");
     auto& reg = hot_update_registry();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -1203,7 +1205,7 @@ static void ac_soak_mutate_reemit_hygiene() {
 }
 
 // ── Issue #3751: production facade/store must feed the dirty ring ──
-static void ac3751_production_facade_feeds_dirty_ring() {
+static void production_facade_feeds_dirty_ring() {
     std::println("\n--- #3751: production facade/store feeds dirty ring ---");
     const auto hur = read_file("src/compiler/hot_update_registry.cpp");
     const auto svc = aura_test::service_module_source();
@@ -1276,7 +1278,7 @@ static void ac3751_production_facade_feeds_dirty_ring() {
 }
 
 // ── Issue #3636: per-region force watermark + storm attribution ──
-static void ac3636_watermark() {
+static void advisory_watermark() {
     std::println("\n--- #3636 AC7: force-arm watermark ---");
     auto& reg = hot_update_registry();
     reg.on_force_jit_for_reason(AotReloadFail::Env); // group bit 1 (#2927)
@@ -1296,7 +1298,7 @@ static void ac3636_watermark() {
     CHECK(reg.snapshot().region_force_max_age_ms == 0, "3636 AC7: no force bits → age 0");
 }
 
-static void ac3636_scoped_storm() {
+static void scoped_storm() {
     std::println("\n--- #3636 AC8: soft storm scoped to attributed dirty regions ---");
     auto& reg = hot_update_registry();
     // Region A = bit 1 (0x2) storms + is the attributed dirty mask; candidate
@@ -1315,11 +1317,11 @@ static void ac3636_scoped_storm() {
     for (std::uint64_t i = 0; i < 17; ++i)
         reg.on_stale_deopt(0); // region 0 → Global window (#2236)
     CHECK(reg.should_throttle_reemit(0x2), "3636 AC8: attributed region throttled");
-    static ReemitFeed feed3636;
-    feed3636.names = {"b3636_cand", "a3636_cand"};
-    feed3636.regions = {0, 1}; // B proceeds; A attributed → defers
-    feed3636.cursor = 0;
-    aura_set_reemit_candidate_fn(&reemit_candidate_iter, &feed3636);
+    static ReemitFeed dirty_reemit_feed;
+    dirty_reemit_feed.names = {"b3636_cand", "a3636_cand"};
+    dirty_reemit_feed.regions = {0, 1}; // B proceeds; A attributed → defers
+    dirty_reemit_feed.cursor = 0;
+    aura_set_reemit_candidate_fn(&reemit_candidate_iter, &dirty_reemit_feed);
     aura_set_aot_emit_fn(&emit_install_ok, nullptr);
     const auto scope_skips0 = reg.reemit_soft_storm_region_skips();
     const auto throttle_skips0 = reg.snapshot().reemit_throttle_skips_total;
@@ -1339,7 +1341,7 @@ static void ac3636_scoped_storm() {
         reg.on_stale_deopt(0);
     CHECK(reg.hard_storm_active(), "3636 AC8: hard ceiling tripped");
     const auto hard_scope0 = reg.reemit_soft_storm_region_skips();
-    feed3636.cursor = 0;
+    dirty_reemit_feed.cursor = 0;
     (void)aura_reemit_aot_for_dirty(0);
     CHECK(aura_reemit_dirty_count() == 0, "3636 AC8: hard ceiling throttles all");
     CHECK(reg.reemit_soft_storm_region_skips() == hard_scope0,
@@ -1354,36 +1356,37 @@ static void ac3636_scoped_storm() {
     reg.set_hard_deopt_storm_threshold(0);
 }
 
-static void ac3636_advisory() {
+static void advisory() {
     std::println("\n--- #3636 AC9: advisory region-force-starve ---");
     // Pure face: the starve flag flips the advisory reason and nothing
     // else (no bp change, no force_reason change — #2543 semantics).
-    aura::compiler::AotHotUpdateHealthSnapshot s3636{};
-    s3636.force_jit_regions_mask = 0x2;
-    s3636.region_force_max_age_ms = aura::compiler::kRegionForceStarveAdvisoryMs + 1;
-    s3636.region_force_starve = 1;
-    const auto r1 = aura::compiler::compute_aot_hot_update_health(s3636);
+    aura::compiler::AotHotUpdateHealthSnapshot println_aura_compiler_s{};
+    println_aura_compiler_s.force_jit_regions_mask = 0x2;
+    println_aura_compiler_s.region_force_max_age_ms =
+        aura::compiler::kRegionForceStarveAdvisoryMs + 1;
+    println_aura_compiler_s.region_force_starve = 1;
+    const auto r1 = aura::compiler::compute_aot_hot_update_health(println_aura_compiler_s);
     CHECK(std::string_view(r1.advisory_reason) == "region-force-starve",
           "3636 AC9: advisory reason set");
-    s3636.region_force_starve = 0;
-    const auto r0 = aura::compiler::compute_aot_hot_update_health(s3636);
+    println_aura_compiler_s.region_force_starve = 0;
+    const auto r0 = aura::compiler::compute_aot_hot_update_health(println_aura_compiler_s);
     // #3814: mask armed + empty residual is itself the advisory signal now
     // (observe-only; bp/force_reason unchanged below).
     CHECK(std::string_view(r0.advisory_reason) == "sticky-force-empty-residual",
           "3636 AC9: sticky-force-empty-residual advisory (#3814)");
     // True quiet: nothing armed → no advisory at all.
-    s3636.force_jit_regions_mask = 0;
-    const auto r2 = aura::compiler::compute_aot_hot_update_health(s3636);
+    println_aura_compiler_s.force_jit_regions_mask = 0;
+    const auto r2 = aura::compiler::compute_aot_hot_update_health(println_aura_compiler_s);
     CHECK(r2.advisory_reason.empty(), "3636 AC9: quiet advisory empty (nothing armed)");
-    s3636.force_jit_regions_mask = 0x2;
-    const auto r0b = aura::compiler::compute_aot_hot_update_health(s3636);
+    println_aura_compiler_s.force_jit_regions_mask = 0x2;
+    const auto r0b = aura::compiler::compute_aot_hot_update_health(println_aura_compiler_s);
     CHECK(r1.health_bp == r0b.health_bp, "3636 AC9: advisory does not change bp");
     CHECK(r1.force_reason_code == r0b.force_reason_code, "3636 AC9: force_reason unchanged");
 }
 
 // Issue #4306: a skeleton reemit returns the candidate count and must
 // not stamp heal coverage. A real install (success count > 0) still stamps.
-static void ac4306_skeleton_reemit_does_not_stamp_heal() {
+static void skeleton_reemit_does_not_stamp_heal() {
     std::println("\n--- #4306: skeleton reemit does not stamp heal coverage ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto fn = cpp.find("HotUpdateRegistry::decide_and_reemit");
@@ -1465,61 +1468,61 @@ int main() {
     reset_runtime_after_cs();
     ac9_recovery_metrics_and_idempotent();
     reset_runtime_after_cs();
-    ac3059_1_facade_source();
-    ac3059_2_cascade_coverage_matches_pipeline();
+    case1_facade_source();
+    case2_cascade_coverage_matches_pipeline();
     reset_runtime_after_cs();
-    ac3059_3_unwired_zero_cost();
-    ac3059_4_linter_no_invent();
+    case3_unwired_zero_cost();
+    case4_linter_no_invent();
     {
         CompilerService cs;
-        ac2273_deferred_reemit_seen_on_steal(cs);
+        deferred_reemit_seen_on_steal(cs);
     }
     reset_runtime_after_cs();
     ac_soak_mutate_reemit_hygiene();
     reset_runtime_after_cs();
-    ac3751_production_facade_feeds_dirty_ring();
+    production_facade_feeds_dirty_ring();
     reset_runtime_after_cs();
-    ac3636_watermark();
+    advisory_watermark();
     reset_runtime_after_cs();
-    ac3636_scoped_storm();
+    scoped_storm();
     reset_runtime_after_cs();
-    ac3636_advisory();
+    advisory();
     reset_runtime_after_cs();
-    ac3744_body_cascade_does_not_stamp_env_bit();
+    body_cascade_does_not_stamp_env_bit();
     reset_runtime_after_cs();
-    ac3744_storm_clear_caps_ring();
+    storm_clear_caps_ring();
     reset_runtime_after_cs();
-    ac3744_stats_distinguish_emit_vs_force();
+    stats_distinguish_emit_vs_force();
     reset_runtime_after_cs();
-    ac3744_soft_no_extra();
+    soft_no_extra();
     reset_runtime_after_cs();
-    ac3745_heal_path_stamps_one_group_bit();
+    heal_path_stamps_one_group_bit();
     reset_runtime_after_cs();
-    ac3745_cascade_does_not_stamp();
+    agent_override_wins_cascade_does_not_stamp();
     reset_runtime_after_cs();
-    ac3745_agent_override_wins();
+    agent_override_wins();
     reset_runtime_after_cs();
-    ac3745_soft_wholesale_unchanged();
+    agent_override_wins_soft_wholesale_unchanged();
     reset_runtime_after_cs();
-    ac3885_multi_reason_single_heal_leaves_residual();
+    multi_reason_single_heal_leaves_residual();
     reset_runtime_after_cs();
-    ac3885_agent_coverage_note_clears_residual();
+    agent_coverage_note_clears_residual();
     reset_runtime_after_cs();
-    ac3885_second_heal_ors_other_bit();
+    second_heal_ors_other_bit();
     reset_runtime_after_cs();
-    ac4023_residual_force_heal_ors_covered_demoted();
+    residual_force_heal_ors_covered_demoted();
     reset_runtime_after_cs();
-    ac4023_agent_note_and_soft_unchanged();
+    agent_note_and_soft_unchanged();
     reset_runtime_after_cs();
-    ac3976_cascade_does_not_stamp();
+    cascade_does_not_stamp();
     reset_runtime_after_cs();
-    ac3976_multi_reason_heal_leaves_residual();
+    multi_reason_heal_leaves_residual();
     reset_runtime_after_cs();
-    ac3976_soft_wholesale_unchanged();
+    soft_wholesale_unchanged();
     reset_runtime_after_cs();
-    ac3976_soak_two_force_reasons();
+    soak_two_force_reasons();
     reset_runtime_after_cs();
-    ac4306_skeleton_reemit_does_not_stamp_heal();
+    skeleton_reemit_does_not_stamp_heal();
     reset_runtime_after_cs();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

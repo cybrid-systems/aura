@@ -85,7 +85,7 @@ def check() -> list:
 
     # AC5 - test surface covers #2254
     _must(
-        ("ac2254_soa_only_default" in test) or ("AC #2254" in test),
+        ("soa_only_default" in test) or ("AC #2254" in test),
         "AC5: ac2254 test function (or AC #2254 inline block) missing",
         fails,
     )

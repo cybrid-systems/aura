@@ -122,12 +122,12 @@ def main() -> int:
     must("non-macro replace-value commits", "AC5 non-macro", test)
 
     # AC6 — suite + linter + no invent.
-    must("ac3213_1_source_all_gates_parse", "AC6 AC1 fn", test)
-    must("ac3213_2_per_op_opt_in_no_global", "AC6 AC2 fn", test)
-    must("ac3213_3_default_deny", "AC6 AC3 fn", test)
-    must("ac3213_4_surgical_sibling_denied", "AC6 AC4 fn", test)
-    must("ac3213_5_soft_non_macro_zero_extra", "AC6 AC5 fn", test)
-    must("ac3213_6_linter_no_docs", "AC6 AC6 fn", test)
+    must("case1_source_all_gates_parse", "AC6 AC1 fn", test)
+    must("case2_per_op_opt_in_no_global", "AC6 AC2 fn", test)
+    must("case3_default_deny", "AC6 AC3 fn", test)
+    must("case4_surgical_sibling_denied", "AC6 AC4 fn", test)
+    must("case5_soft_non_macro_zero_extra", "AC6 AC5 fn", test)
+    must("default_deny_case6_linter_no_docs", "AC6 AC6 fn", test)
     must("check_domain_compiler", "AC6 wiring", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3213.cpp").is_file():
         fails.append("AC6: tests/compiler/test_issue_3213.cpp present (forbidden #81967)")

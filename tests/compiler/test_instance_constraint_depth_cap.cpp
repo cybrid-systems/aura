@@ -300,7 +300,7 @@ static void ac5_source_cite() {
 
 // ── #2643 AC1+AC2+AC6: depth-cap → TIMEOUT with repair hint sample,
 //                              escalate_if_production unchanged ──
-static void ac2643_repair_hint_on_timeout() {
+static void repair_hint_on_timeout() {
     std::println("\n--- #2643 AC1+AC2+AC6: depth-cap → TIMEOUT + repair hint sample ---");
     // Build a goal that is guaranteed to hit kInstanceDepthCap (nest > cap + 4
     // layers against a mono Int) so the worklist re-queues until pass limit.
@@ -368,7 +368,7 @@ static void ac2643_repair_hint_on_timeout() {
 }
 
 // ── #2643 AC3: SOLVED path → empty hints, zero extra alloc ──
-static void ac2643_solved_no_hints() {
+static void solved_no_hints() {
     std::println("\n--- #2643 AC3: SOLVED path → empty hints ---");
     // Shallow INSTANCE peel (≤ kInstanceDepthCap) solves cleanly. The
     // bounded sample must be empty and no repair-hint atomics touched.
@@ -401,7 +401,7 @@ static void ac2643_solved_no_hints() {
 }
 
 // ── #2643 AC4: query surface exposes sample without free-form parse ──
-static void ac2643_query_surface() {
+static void query_surface() {
     std::println("\n--- #2643 AC4: query surface exposes sample ---");
     CompilerService cs;
     // Schema-additive keys present.
@@ -433,7 +433,7 @@ static void ac2643_query_surface() {
 }
 
 // ── #2643 AC5: source-cite + linter + cmake wiring ──
-static void ac2643_source_cite() {
+static void source_cite() {
     std::println("\n--- #2643 AC5: source-cite + wiring ---");
     auto ix = read_file("src/compiler/type_checker.ixx");
     auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -529,7 +529,7 @@ static SolveResult clean_deep_instance(ConstraintSystem& cs, TypeRegistry& reg,
     return r.status;
 }
 
-static void ac4102_production_clean_depth_cap_not_green() {
+static void production_clean_depth_cap_not_green() {
     std::println("\n--- #4102: clean depth-capped INSTANCE is not commit-green ---");
     AuditFaceRestore restore;
     {
@@ -560,7 +560,7 @@ static void ac4102_production_clean_depth_cap_not_green() {
     (void)restore;
 }
 
-static void ac4102_soft_no_pending_latch() {
+static void soft_no_pending_latch() {
     std::println("\n--- #4102: Soft clean depth-cap does not latch pending ---");
     AuditFaceRestore restore;
     arm_face(/*production=*/false, /*full=*/false);
@@ -574,7 +574,7 @@ static void ac4102_soft_no_pending_latch() {
     (void)restore;
 }
 
-static void ac4102_shallow_still_solved() {
+static void shallow_still_solved() {
     std::println("\n--- #4102: ground INSTANCE inside the cap still SOLVED ---");
     AuditFaceRestore restore;
     arm_face(/*production=*/true, /*full=*/true);
@@ -590,7 +590,7 @@ static void ac4102_shallow_still_solved() {
     (void)restore;
 }
 
-static void ac4102_worklist_and_bfs_unchanged() {
+static void worklist_and_bfs_unchanged() {
     std::println("\n--- #4102: worklist re-queue and BFS residual stay ---");
     AuditFaceRestore restore;
     arm_face(/*production=*/false, /*full=*/true);
@@ -641,15 +641,15 @@ int run_test_instance_constraint_depth_cap() {
     ac3_soft_vs_conflict();
     ac4_query_schema();
     ac5_source_cite();
-    ac2643_repair_hint_on_timeout();
-    ac2643_solved_no_hints();
-    ac2643_query_surface();
-    ac2643_source_cite();
+    repair_hint_on_timeout();
+    solved_no_hints();
+    query_surface();
+    source_cite();
     std::println("\n=== Issue #4102: depth-capped INSTANCE reverify ===");
-    ac4102_production_clean_depth_cap_not_green();
-    ac4102_soft_no_pending_latch();
-    ac4102_shallow_still_solved();
-    ac4102_worklist_and_bfs_unchanged();
+    production_clean_depth_cap_not_green();
+    soft_no_pending_latch();
+    shallow_still_solved();
+    worklist_and_bfs_unchanged();
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

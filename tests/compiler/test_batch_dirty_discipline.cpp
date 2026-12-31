@@ -263,7 +263,7 @@ static void ac5_fence_rate() {
 }
 
 // ── #2681 AC5: derived bp key computes blocks*10000/cascades ──
-static void ac2681_blocks_per_cascade_bp() {
+static void blocks_per_cascade_bp() {
     std::println("\n--- #2681 AC5: soa-batch-blocks-per-cascade-bp ---");
     // Bring-up: 0 cascades → bp == 0 (no division by zero).
     // Process-wide atomics leak from earlier batch members (cascade).
@@ -301,7 +301,7 @@ static void ac2681_blocks_per_cascade_bp() {
 }
 
 // ── #2681 AC6: source-cite / no regression ──
-static void ac2681_source_cite() {
+static void source_cite() {
     std::println("\n--- #2681 AC6: source-cite + no regression ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto dce = read_file("src/compiler/pass_impls.ixx");
@@ -387,7 +387,7 @@ static void ac2681_source_cite() {
 
 // ── Issue #2773: unified logical invalidation epoch ──
 
-static void ac2773_1_batch_one_fence_one_logical() {
+static void case1_batch_one_fence_one_logical() {
     std::println("\n--- #2773 AC1: multi-block batch → fence +1, logical +1 ---");
     CHECK(kUnifiedDirtyFenceIssue == 2773, "AC1: issue stamp");
     auto fn = make_n_block_fn(4);
@@ -405,7 +405,7 @@ static void ac2773_1_batch_one_fence_one_logical() {
           "AC1: last sources includes IR batch bit");
 }
 
-static void ac2773_2_single_separate() {
+static void case2_single_separate() {
     std::println("\n--- #2773 AC2: single mark counted separately from batch ---");
     auto fn = make_n_block_fn(2);
     const auto fence0 = current_ir_soa_generation_fence();
@@ -424,7 +424,7 @@ static void ac2773_2_single_separate() {
           "AC2: last sources includes IR single bit");
 }
 
-static void ac2773_3_shape_isolation() {
+static void case3_shape_isolation() {
     std::println("\n--- #2773 AC3: Shape compact≠storm isolation preserved ---");
     const auto shape = read_file("src/compiler/shape_profiler.h");
     CHECK(shape.find("2617") != std::string::npos, "AC3: #2617 still present");
@@ -440,7 +440,7 @@ static void ac2773_3_shape_isolation() {
     CHECK(soa.find("note_logical_invalidation_epoch") != std::string::npos, "AC3: helper present");
 }
 
-static void ac2773_4_obs_schema() {
+static void obs_schema_case4_obs_schema() {
     std::println(
         "\n--- #2773 AC4: schema-soa-batch-dirty-discipline-hardened-compat observability ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -464,7 +464,7 @@ static void ac2773_4_obs_schema() {
           "AC4: process-wide advance total ≥ 2 after AC1+AC2 marks");
 }
 
-static void ac2773_5_source_cite_quiet() {
+static void case5_source_cite_quiet() {
     std::println("\n--- #2773 AC5: source-cite quiet path + linter ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     CHECK(soa.find("note_logical_invalidation_epoch") != std::string::npos, "AC5: helper");
@@ -488,7 +488,7 @@ static void ac2773_5_source_cite_quiet() {
 
 // ── Issue #2774: residual multi-via-single ban ──
 
-static void ac2774_1_batch_no_residual() {
+static void case1_batch_no_residual() {
     std::println("\n--- #2774 AC1: multi-block batch leaves residual==0 ---");
     CHECK(kIrSoaMultiViaSingleBanIssue == 2774, "AC1: issue stamp");
     auto fn = make_n_block_fn(5);
@@ -507,7 +507,7 @@ static void ac2774_1_batch_no_residual() {
     CHECK(dce.find("mark_blocks_dirty") != std::string::npos, "AC1: DCE uses batch");
 }
 
-static void ac2774_2_single_allowed() {
+static void empty_quiet_case2_single_allowed() {
     std::println("\n--- #2774 AC2: true single mark_block_dirty no residual ---");
     auto fn = make_n_block_fn(3);
     const auto r0 =
@@ -523,7 +523,7 @@ static void ac2774_2_single_allowed() {
           "AC2: one single mark → residual marks unchanged");
 }
 
-static void ac2774_3_empty_quiet() {
+static void case3_empty_quiet() {
     std::println("\n--- #2774 AC3: empty span quiet ---");
     auto fn = make_n_block_fn(2);
     const auto fence0 = current_ir_soa_generation_fence();
@@ -535,7 +535,7 @@ static void ac2774_3_empty_quiet() {
           "AC3: empty span no residual");
 }
 
-static void ac2774_4_residual_trips_and_schema() {
+static void case4_residual_trips_and_schema() {
     std::println("\n--- #2774 AC4: N× mark_block_dirty residual + schema ---");
     auto fn = make_n_block_fn(4);
     // Clear streak by batch first, then deliberately residual-loop.
@@ -575,7 +575,7 @@ static void ac2774_4_residual_trips_and_schema() {
           "AC4: schema-soa-batch-dirty-wired-compat preserved");
 }
 
-static void ac2774_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #2774 AC5: source-cite + linter wire ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     CHECK(soa.find("#2774") != std::string::npos, "AC5: ir_soa cites #2774");
@@ -591,7 +591,7 @@ static void ac2774_5_source_cite() {
 
 // ── Issue #2936: production multi-block IR dirty = batch API only ──
 
-static void ac2936_1_production_smoke_residual_zero() {
+static void case1_production_smoke_residual_zero() {
     std::println("\n--- #2936 AC1: production multi-block batch-only; residual==0 smoke ---");
     CHECK(kSchemaResidualMultiViaSingleProductionSmoke == 2936, "AC1: schema stamp 2936");
     CHECK(ir_dirty_batch_only_production_smoke_wired() == 1, "AC1: production smoke wired");
@@ -670,7 +670,7 @@ static void ac2936_1_production_smoke_residual_zero() {
                       r2, r0));
 }
 
-static void ac2936_2_single_allowed() {
+static void case2_single_allowed() {
     std::println("\n--- #2936 AC2: single mark_block_dirty remains valid ---");
     auto fn = make_n_block_fn(3);
     // Batch first so streak is clear relative to this fn.
@@ -686,7 +686,7 @@ static void ac2936_2_single_allowed() {
           "AC2: streak==1 never bumps residual cascade");
 }
 
-static void ac2936_3_empty_span_quiet() {
+static void case3_empty_span_quiet() {
     std::println("\n--- #2936 AC3: empty span batch quiet ---");
     auto fn = make_n_block_fn(2);
     const auto fence0 = current_ir_soa_generation_fence();
@@ -695,7 +695,7 @@ static void ac2936_3_empty_span_quiet() {
     CHECK(current_ir_soa_generation_fence() == fence0, "AC3: empty span no fence (#2522 AC3)");
 }
 
-static void ac2936_4_obs_schema() {
+static void case4_obs_schema() {
     std::println("\n--- #2936 AC4: additive observability + lineage ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
@@ -723,7 +723,7 @@ static void ac2936_4_obs_schema() {
 }
 
 // ── #3105 AC1: hard-fail wiring armed (std::abort path + observability counter) ──
-static void ac3105_hard_fail_armed() {
+static void hard_fail_armed() {
     std::println("\n--- #3105 AC1: hard-fail wiring armed ---");
     // Issue stamp + sentinel.
     CHECK(kIrSoaBatchOnlyHardAbortIssue == 3105, "AC1: issue stamp = 3105");
@@ -749,7 +749,7 @@ static void ac3105_hard_fail_armed() {
 }
 
 // ── #2936 AC5: Soft / unit residual still works (env unset) ──
-static void ac2936_5_soft_residual_still_works() {
+static void case5_soft_residual_still_works() {
     std::println("\n--- #2936 AC5: intentional residual under test (batch-only hard off) ---");
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
     CHECK(!ir_dirty_batch_only_hard(), "AC5: hard assert off (env=0)");
@@ -770,17 +770,17 @@ static void ac2936_5_soft_residual_still_works() {
     CHECK(soa.find("ir_dirty_batch_only_hard") != std::string::npos, "AC5: hard probe helper");
 }
 
-static void ac2936_6_linter_and_no_design() {
+static void case6_linter_and_no_design() {
     std::println("\n--- #2936 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto lint = read_file("scripts/coverage/modules/batch_dirty_production_multi_only.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2936_1_production_smoke_residual_zero") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2936_2_single_allowed") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2936_3_empty_span_quiet") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2936_4_obs_schema") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2936_5_soft_residual_still_works") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2936_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_production_smoke_residual_zero") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_single_allowed") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_empty_span_quiet") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_obs_schema") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_soft_residual_still_works") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2936") != std::string::npos,
           "AC6: coverage linter present");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC6: build.py gate");
@@ -790,7 +790,7 @@ static void ac2936_6_linter_and_no_design() {
           "AC6: no invent test file per #81967");
 }
 
-static void ac3201_1_production_default_on() {
+static void case1_production_default_on() {
     std::println("\n--- #3201 AC1: production_defaults default-on hard-abort ---");
     CHECK(kIrSoaBatchOnlyProductionDefaultIssue == 3201, "3201 AC1: issue stamp");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -810,7 +810,7 @@ static void ac3201_1_production_default_on() {
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
 }
 
-static void ac3201_2_soft_env0() {
+static void case2_soft_env0() {
     std::println("\n--- #3201 AC2: env=0 Soft residual unchanged even under production ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
@@ -828,7 +828,7 @@ static void ac3201_2_soft_env0() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3201_3_batch_clears() {
+static void case3_batch_clears() {
     std::println("\n--- #3201 AC3: batch APIs still clear residual under production ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
@@ -846,7 +846,7 @@ static void ac3201_3_batch_clears() {
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
 }
 
-static void ac3201_4_source_and_linter() {
+static void batch_clears_case4_source_and_linter() {
     std::println("\n--- #3201 AC4/AC5/AC6: source-cite + linter + no invent ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
@@ -858,7 +858,7 @@ static void ac3201_4_source_and_linter() {
     CHECK(soa.find("aura_production_defaults_active_probe") != std::string::npos,
           "3201 AC5: production probe");
     CHECK(soa.find("e[0] == '0'") != std::string::npos, "3201 AC2: env=0 force off");
-    CHECK(t.find("ac3201_1_production_default_on") != std::string::npos, "3201 AC4: AC1");
+    CHECK(t.find("case1_production_default_on") != std::string::npos, "3201 AC4: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3201") != std::string::npos, "3201 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3201 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3201.cpp").empty(), "3201 AC6: no invent");
@@ -870,7 +870,7 @@ static void ac3201_4_source_and_linter() {
 // single-mark residual under production defaults (2× mark_block_dirty on
 // the same fn with no batch between); the child must die by SIGABRT, not
 // slip through a Soft re-entry.
-static void ac3293_1_production_hard_face() {
+static void case1_production_hard_face() {
     std::println("\n--- #3293 AC1: production residual hard face (SIGABRT) ---");
     CHECK(kIrSoaBatchOnlyProductionDefaultIssue == 3201, "3293 AC1: #3201 lineage");
     const pid_t pid = ::fork();
@@ -900,7 +900,7 @@ static void ac3293_1_production_hard_face() {
 
 // AC2 (issue AC2): Soft / env=0 residual stays metric-only — cascade
 // counter trips, hard-abort counter untouched, process survives.
-static void ac3293_2_soft_metric_only() {
+static void production_hard_face_case2_soft_metric_only() {
     std::println("\n--- #3293 AC2: Soft residual metric-only (no abort) ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
@@ -921,7 +921,7 @@ static void ac3293_2_soft_metric_only() {
 }
 
 // AC3 (issue AC5/AC6): source-cite + linter wiring + no invent.
-static void ac3293_3_source_and_linter() {
+static void case3_source_and_linter() {
     std::println("\n--- #3293 AC3: source-cite + linter + no invent ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto hooks = read_file("src/compiler/typed_mutation_audit_hooks.cpp");
@@ -936,7 +936,7 @@ static void ac3293_3_source_and_linter() {
           "3293 AC3: strong probe returns production_defaults_active()");
     CHECK(!lint.empty() && lint.find("Issue #3293") != std::string::npos, "3293 AC3: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3293 AC3: build.py wiring");
-    CHECK(t.find("ac3293_1_production_hard_face") != std::string::npos, "3293 AC3: AC1");
+    CHECK(t.find("case1_production_hard_face") != std::string::npos, "3293 AC3: AC1");
     CHECK(read_file("tests/compiler/test_issue_3293.cpp").empty(), "3293 AC3: no invent");
     CHECK(read_file("docs/design/3293-ir-dirty-batch-only.md").empty(), "3293 AC3: no docs/design");
 }
@@ -946,7 +946,7 @@ static void ac3293_3_source_and_linter() {
 // (AC2 metric-only; AC3 #3293 SIGABRT fixture). Linter enumerates
 // one-arg SoA single-mark call sites in src/.
 
-static void ac3355_1_production_batch_of_one() {
+static void case1_production_batch_of_one() {
     std::println("\n--- #3355 AC1: production dual-emit batch-of-1 ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto svc = aura_test::service_module_source();
@@ -960,7 +960,7 @@ static void ac3355_1_production_batch_of_one() {
           "3355 AC1: dual-emit no longer calls SoA single-mark");
 }
 
-static void ac3355_2_soft_metric_only() {
+static void case2_soft_metric_only() {
     std::println("\n--- #3355 AC2: Soft residual metric-only (no extra abort) ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
@@ -980,16 +980,16 @@ static void ac3355_2_soft_metric_only() {
           "3355 AC2: Soft residual does NOT bump hard-abort counter");
 }
 
-static void ac3355_3_fixture_retained() {
+static void case3_fixture_retained() {
     std::println("\n--- #3355 AC3: #3293 SIGABRT fixture retained ---");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
-    CHECK(t.find("ac3293_1_production_hard_face") != std::string::npos,
+    CHECK(t.find("case1_production_hard_face") != std::string::npos,
           "3355 AC3: ac3293_1 still present");
     CHECK(soa.find("std::abort()") != std::string::npos, "3355 AC3: abort path retained");
 }
 
-static void ac3355_4_linter_enumerates() {
+static void case4_linter_enumerates() {
     std::println("\n--- #3355 AC4: linter enumerates production single-mark ---");
     const auto lint = read_file("scripts/coverage/modules/ir_soa_single_mark_production_ban.py");
     CHECK(!lint.empty(), "3355 AC4: linter present");
@@ -999,20 +999,24 @@ static void ac3355_4_linter_enumerates() {
     CHECK(lint.find("SINGLE_MARK_EXEMPT") != std::string::npos, "3355 AC4: Soft/test EXEMPT class");
 }
 
-static void ac3355_5_source_and_linter() {
+static void fixture_retained_case5_source_and_linter() {
     std::println("\n--- #3355 AC5: source-cite + linter + no invent ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/ir_soa_single_mark_production_ban.py");
     CHECK(soa.find("#3355") != std::string::npos, "3355 AC5: ir_soa cites #3355");
-    CHECK(t.find("ac3355_1_production_batch_of_one") != std::string::npos, "3355 AC5: AC1 test");
-    CHECK(t.find("ac3355_3_fixture_retained") != std::string::npos, "3355 AC5: AC3 test");
+    CHECK(t.find("case1_production_batch_of_one") != std::string::npos, "3355 AC5: AC1 test");
+    CHECK(t.find("case3_fixture_retained") != std::string::npos, "3355 AC5: AC3 test");
     CHECK(!lint.empty() && lint.find("Issue #3355") != std::string::npos, "3355 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3355 AC5: build.py wires linter");
-    const auto p3293 = build.find("check_ir_dirty_batch_only_production_default_3293");
-    const auto p3355 = build.find("check_ir_soa_single_mark_production_ban_3355");
-    CHECK(p3293 != std::string::npos && p3355 != std::string::npos && p3355 > p3293,
+    const auto dirty_batch_only_production_default_pos =
+        build.find("check_ir_dirty_batch_only_production_default_3293");
+    const auto soa_single_mark_production_ban_pos =
+        build.find("check_ir_soa_single_mark_production_ban_3355");
+    CHECK(dirty_batch_only_production_default_pos != std::string::npos &&
+              soa_single_mark_production_ban_pos != std::string::npos &&
+              soa_single_mark_production_ban_pos > dirty_batch_only_production_default_pos,
           "3355 AC5: linter AFTER #3293");
     CHECK(soa.find("schema-3355") == std::string::npos, "3355 AC5: no schema-3355");
     CHECK(soa.find("g_3355_") == std::string::npos, "3355 AC5: no g_3355_*");
@@ -1024,7 +1028,7 @@ static void ac3355_5_source_and_linter() {
           "3355 AC5: no tests/issues/test_issue_3355.cpp");
 }
 
-static void ac3489_1_production_symbol_deleted() {
+static void case1_production_symbol_deleted() {
     std::println("\n--- #3489 AC1: production pack deletes mark_block_dirty ---");
     using aura::compiler::kIrSoaSingleMarkDeleted;
     using aura::compiler::kIrSoaSingleMarkDeletedIssue;
@@ -1045,7 +1049,7 @@ static void ac3489_1_production_symbol_deleted() {
           "3489 AC1: fixture gated on production pack");
 }
 
-static void ac3489_2_batch_one_ensure() {
+static void case2_batch_one_ensure() {
     std::println("\n--- #3489 AC2: batch ensure once, no per-id resize ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     CHECK(soa.find("ensure_block_dirty_len") != std::string::npos, "3489 AC2: ensure helper");
@@ -1066,7 +1070,7 @@ static void ac3489_2_batch_one_ensure() {
     CHECK(fn.is_block_dirty(1), "3489 AC2: bits-only marks id");
 }
 
-static void ac3489_3_soft_single_remains() {
+static void case3_soft_single_remains() {
     std::println("\n--- #3489 AC3: Soft mark_block_dirty remains ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
@@ -1080,7 +1084,7 @@ static void ac3489_3_soft_single_remains() {
           "3489 AC3: residual hard-abort path retained");
 }
 
-static void ac3489_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3489 AC4/AC5: linter + quiet + no invent ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto t = read_file("tests/compiler/test_batch_dirty_discipline.cpp");
@@ -1094,11 +1098,14 @@ static void ac3489_5_source_and_linter() {
     CHECK(soa.find("schema-3489") == std::string::npos, "3489 AC5: no schema-3489");
     CHECK(!lint.empty() && lint.find("3489") != std::string::npos, "3489 AC4: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3489 AC4: build.py");
-    const auto p3355 = build.find("check_ir_soa_single_mark_production_ban_3355");
-    const auto p3489 = build.find("check_ir_soa_single_mark_deleted_3489");
-    CHECK(p3355 != std::string::npos && p3489 != std::string::npos && p3489 > p3355,
+    const auto soa_single_mark_production_ban_pos =
+        build.find("check_ir_soa_single_mark_production_ban_3355");
+    const auto soa_single_mark_deleted_pos = build.find("check_ir_soa_single_mark_deleted_3489");
+    CHECK(soa_single_mark_production_ban_pos != std::string::npos &&
+              soa_single_mark_deleted_pos != std::string::npos &&
+              soa_single_mark_deleted_pos > soa_single_mark_production_ban_pos,
           "3489 AC4: linter AFTER #3355");
-    CHECK(t.find("ac3489_1_production_symbol_deleted") != std::string::npos, "3489 AC4: AC1 test");
+    CHECK(t.find("case1_production_symbol_deleted") != std::string::npos, "3489 AC4: AC1 test");
     CHECK(read_file("docs/design/3489-ir-soa-single-mark-deleted.md").empty(),
           "3489 AC4: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3489.cpp").empty(), "3489 AC4: no invent");
@@ -1109,7 +1116,7 @@ static void ac3489_5_source_and_linter() {
 // abort off, so Soft counters read "green" while incremental lower/opt may
 // re-scan whole modules. Dashboard must surface pretend_amortized=1 and
 // refuse HP readiness claims; observe counters and batch APIs unchanged.
-static void ac4168_1_soft_pretends() {
+static void case1_soft_pretends() {
     std::println("\n--- #4168 AC1: Soft → pretend_amortized=1 + HP claim refused ---");
     CHECK(kIrSoaSoftPretendAmortizedIssue == 4168, "4168 AC1: issue stamp");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -1137,7 +1144,7 @@ static void ac4168_1_soft_pretends() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4168_2_residual_zero_not_hp_proof() {
+static void case2_residual_zero_not_hp_proof() {
     std::println("\n--- #4168 AC2: Soft smoke residual==0 does not claim HP amortization ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     // Quiet batch-only workload: residual multi-via-single stays 0 — the
@@ -1158,7 +1165,7 @@ static void ac4168_2_residual_zero_not_hp_proof() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4168_3_production_face_grants() {
+static void case3_production_face_grants() {
     std::println("\n--- #4168 AC3: production face clears pretend + grants HP ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ::aura::config::test_unsetenv("AURA_IR_DIRTY_BATCH_ONLY");
@@ -1183,7 +1190,7 @@ static void ac4168_3_production_face_grants() {
     ::aura::config::test_setenv("AURA_IR_DIRTY_BATCH_ONLY", "0", 1);
 }
 
-static void ac4168_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #4168 AC4: source-cite + dashboard keys + top-level linter ---");
     const auto soa = read_file("src/compiler/ir_soa.ixx");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -1208,8 +1215,8 @@ static void ac4168_4_source_and_linter() {
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "4168 AC4: build.py registers linter");
     CHECK(allow.find("check_domain_compiler.py") != std::string::npos, "4168 AC4: allowlist row");
-    CHECK(t.find("ac4168_1_soft_pretends") != std::string::npos &&
-              t.find("ac4168_3_production_face_grants") != std::string::npos,
+    CHECK(t.find("case1_soft_pretends") != std::string::npos &&
+              t.find("case3_production_face_grants") != std::string::npos,
           "4168 AC4: ACs dispatched");
     CHECK(read_file("tests/compiler/test_issue_4168.cpp").empty(),
           "4168 AC4: no invent test file per #81967");
@@ -1227,53 +1234,53 @@ int run_test_batch_dirty_discipline() {
     ac3_finish_sync();
     ac4_no_residual_loops();
     ac5_fence_rate();
-    ac2681_blocks_per_cascade_bp();
-    ac2681_source_cite();
-    ac3105_hard_fail_armed();
+    blocks_per_cascade_bp();
+    source_cite();
+    hard_fail_armed();
     std::println("\n=== Issue #2773: unified dirty fence protocol ===");
-    ac2773_1_batch_one_fence_one_logical();
-    ac2773_2_single_separate();
-    ac2773_3_shape_isolation();
-    ac2773_4_obs_schema();
-    ac2773_5_source_cite_quiet();
+    case1_batch_one_fence_one_logical();
+    case2_single_separate();
+    case3_shape_isolation();
+    obs_schema_case4_obs_schema();
+    case5_source_cite_quiet();
     std::println("\n=== Issue #2774: residual multi-via-single ban ===");
-    ac2774_1_batch_no_residual();
-    ac2774_2_single_allowed();
-    ac2774_3_empty_quiet();
-    ac2774_4_residual_trips_and_schema();
-    ac2774_5_source_cite();
+    case1_batch_no_residual();
+    empty_quiet_case2_single_allowed();
+    case3_empty_quiet();
+    case4_residual_trips_and_schema();
+    case5_source_cite();
     std::println("\n=== Issue #2936: production multi-block dirty batch-only smoke ===");
-    ac2936_1_production_smoke_residual_zero();
-    ac2936_2_single_allowed();
-    ac2936_3_empty_span_quiet();
-    ac2936_4_obs_schema();
-    ac2936_5_soft_residual_still_works();
-    ac2936_6_linter_and_no_design();
+    case1_production_smoke_residual_zero();
+    case2_single_allowed();
+    case3_empty_span_quiet();
+    case4_obs_schema();
+    case5_soft_residual_still_works();
+    case6_linter_and_no_design();
     std::println("\n=== Issue #3201: production batch-only hard-abort default-on ===");
-    ac3201_1_production_default_on();
-    ac3201_2_soft_env0();
-    ac3201_3_batch_clears();
-    ac3201_4_source_and_linter();
+    case1_production_default_on();
+    case2_soft_env0();
+    case3_batch_clears();
+    batch_clears_case4_source_and_linter();
     std::println("\n=== Issue #3293: production residual multi-via-single stays hard-abort ===");
-    ac3293_1_production_hard_face();
-    ac3293_2_soft_metric_only();
-    ac3293_3_source_and_linter();
+    case1_production_hard_face();
+    production_hard_face_case2_soft_metric_only();
+    case3_source_and_linter();
     std::println("\n=== Issue #3355: production TU hard-ban SoA single-mark ===");
-    ac3355_1_production_batch_of_one();
-    ac3355_2_soft_metric_only();
-    ac3355_3_fixture_retained();
-    ac3355_4_linter_enumerates();
-    ac3355_5_source_and_linter();
+    case1_production_batch_of_one();
+    case2_soft_metric_only();
+    case3_fixture_retained();
+    case4_linter_enumerates();
+    fixture_retained_case5_source_and_linter();
     std::println("\n=== Issue #3489: production pack deletes SoA single-mark ---");
-    ac3489_1_production_symbol_deleted();
-    ac3489_2_batch_one_ensure();
-    ac3489_3_soft_single_remains();
-    ac3489_5_source_and_linter();
+    case1_production_symbol_deleted();
+    case2_batch_one_ensure();
+    case3_soft_single_remains();
+    case5_source_and_linter();
     std::println("\n=== Issue #4168: Soft dirty/batch-only honesty (pretend amortized) ===");
-    ac4168_1_soft_pretends();
-    ac4168_2_residual_zero_not_hp_proof();
-    ac4168_3_production_face_grants();
-    ac4168_4_source_and_linter();
+    case1_soft_pretends();
+    case2_residual_zero_not_hp_proof();
+    case3_production_face_grants();
+    case4_source_and_linter();
     std::println("\n=== #2615/#2681/#2773/#2774/#2936/#3201/#3293/#3355/#3489/#4168: {} passed, "
                  "{} failed ===",
                  g_passed, g_failed);

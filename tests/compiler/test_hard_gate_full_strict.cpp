@@ -232,7 +232,7 @@ static void ac6_schema_source() {
 
 } // namespace
 
-static void ac3217_deny_restore_then_stamp() {
+static void deny_restore_then_stamp() {
     std::println("\n--- #3217: deny restore then stamp ---");
     CHECK(kDenyRestoreThenStampIssue == 3217, "ac3217: issue stamp");
 
@@ -331,7 +331,7 @@ int run_test_hard_gate_full_strict() {
     ac4_off_unchanged();
     ac5_composite_escape();
     ac6_schema_source();
-    ac3217_deny_restore_then_stamp();
+    deny_restore_then_stamp();
     std::println("\n=== #2145/#3217 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

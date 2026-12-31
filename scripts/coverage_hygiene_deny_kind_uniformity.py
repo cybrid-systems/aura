@@ -87,7 +87,7 @@ def check_ac4(mut: str) -> tuple[bool, str]:
 def check_ac5() -> tuple[bool, str]:
     closed = CLOSED.read_text() if CLOSED.exists() else ""
     unif = UNIF.read_text() if UNIF.exists() else ""
-    if "ac3683_deny_kind_unified" not in closed:
+    if "deny_kind_unified" not in closed:
         return False, "closed-loop test must carry the #3683 ACs"
     if "#3683" not in unif:
         return False, "capability-uniformity test must cite #3683"

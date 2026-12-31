@@ -55,17 +55,17 @@ def main() -> int:
     lu_win = svc[lu : lu + 2500] if lu >= 0 else ""
     must("Issue #3324", "AC1 lookup cite", lu_win)
     must("abort_map_invalid", "AC1 lookup flag", lu_win)
-    must("ac3324_1_lookup_refuses_after_abort", "AC1 test", t)
+    must("case1_lookup_refuses_after_abort", "AC1 test", t)
 
     must("force_full_rebuild", "AC2 recover param", pure)
     must("do not partial-patch a pre-abort map", "AC2 skip patch", pure)
-    must("ac3324_2_map_not_green_with_preabort_ids", "AC2 test", t)
+    must("case2_map_not_green_with_preabort_ids", "AC2 test", t)
 
     rb = svc.find("bool relower_define_blocks(")
     rb_win = svc[rb : rb + 40000] if rb >= 0 else ""
     must("abort_stale_map", "AC3 relower gate", rb_win)
     must("Issue #3324", "AC3 relower cite", rb_win)
-    must("ac3324_3_relower_skips_partial", "AC3 test", t)
+    must("case3_relower_skips_partial", "AC3 test", t)
 
     fd = svc.find("void force_ir_cache_dirty_after_abort()")
     fd_win = svc[fd : fd + 3200] if fd >= 0 else ""
@@ -74,10 +74,10 @@ def main() -> int:
     must("Issue #3324", "AC4 force-dirty cite", fd_win)
     must("abort_map_invalid", "AC4 lookup face", fd_win)
     must("if (gen == 0)", "AC4 gen==0 skip", svc)
-    must("ac3324_4_recover_force_full", "AC4 test", t)
+    must("case4_recover_force_full", "AC4 test", t)
 
     must("check_domain_core", "AC5 wiring", wired_text)
-    must("ac3324_5_source_and_linter", "AC5 test", t)
+    must("case5_source_and_linter", "AC5 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_compiler", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

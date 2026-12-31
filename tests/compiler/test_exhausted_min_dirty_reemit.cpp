@@ -487,7 +487,7 @@ static void ac5_schema_and_source() {
 
 // ── Issue #2601: exhausted min-dirty retry closed loop ──
 // AC1: Exhaust + Global storm → storm-skipped; after storm clear, auto retry fires.
-static void ac2601_storm_clear_auto_retry() {
+static void storm_clear_auto_retry() {
     std::println("\n--- #2601 AC1: Storm skip → storm clear → auto retry ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -556,7 +556,7 @@ static void ac2601_storm_clear_auto_retry() {
 }
 
 // AC2: Retry success × N → force_jit_repromote_total advances; mask cleared.
-static void ac2601_retry_success_repromote() {
+static void retry_success_repromote() {
     std::println("\n--- #2601 AC2: Retry success × N → re-promote ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -616,7 +616,7 @@ static void ac2601_retry_success_repromote() {
 }
 
 // AC3: Cap hit → no infinite retry; cap_hit counter bumped.
-static void ac2601_cap_hit_no_infinite() {
+static void cap_hit_no_infinite() {
     std::println("\n--- #2601 AC3: Cap hit → no infinite retry ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -667,7 +667,7 @@ static void ac2601_cap_hit_no_infinite() {
 }
 
 // AC4: Soft / idle force-JIT → zero extra work; counters do not bump.
-static void ac2601_soft_zero_cost() {
+static void soft_zero_cost() {
     std::println("\n--- #2601 AC4: Soft / idle force-JIT → zero extra work ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -700,7 +700,7 @@ static void ac2601_soft_zero_cost() {
 }
 
 // AC5: Additive schema + source-cite (#2601 cross-links).
-static void ac2601_schema_and_source() {
+static void cap_hit_no_schema_and_source() {
     std::println("\n--- #2601 AC5: Additive schema + source-cite ---");
     CompilerService cs;
     auto& reg = aura::compiler::hot_update_registry();
@@ -767,7 +767,7 @@ static void ac2601_schema_and_source() {
 //
 // Test strategy: drive the storm via the C ABI setters that the
 // bridge uses, then verify counter transitions on the lazy hook.
-static void ac2639_storm_clear_fires_on_transition() {
+static void storm_clear_fires_on_transition() {
     std::println("\n--- #2639 AC1: storm-clear fires on non-None → None + pending ---");
     // Reset to clean state (on_reload_success clears force_jit_regions_mask_).
     auto& reg = aura::compiler::hot_update_registry();
@@ -797,7 +797,7 @@ static void ac2639_storm_clear_fires_on_transition() {
     reg.on_reload_success(); // clear force-JIT mask for subsequent ACs
 }
 
-static void ac2639_quiet_path_zero_cost() {
+static void storm_reenters_mid_quiet_path_zero_cost() {
     std::println(
         "\n--- #2639 AC2: quiet path (storm already None, no pending) → zero extra work ---");
     auto& reg = aura::compiler::hot_update_registry();
@@ -813,7 +813,7 @@ static void ac2639_quiet_path_zero_cost() {
           "AC2: quiet path (storm None, no pending) → counter unchanged (zero extra work)");
 }
 
-static void ac2639_storm_reenters_mid_pass_skips() {
+static void storm_reenters_mid_pass_skips() {
     std::println("\n--- #2639 AC3: storm re-enters mid-pass → skip + bump skipped_reentered ---");
     auto& reg = aura::compiler::hot_update_registry();
     reg.reset_storm_clear_health_pass_for_test();
@@ -838,7 +838,7 @@ static void ac2639_storm_reenters_mid_pass_skips() {
     reg.on_reload_success(); // clear force-JIT mask
 }
 
-static void ac2639_schema_and_source() {
+static void storm_reenters_mid_schema_and_source() {
     std::println("\n--- #2639 AC5+AC6: schema + source-cite + linter ---");
     const auto h = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -893,7 +893,7 @@ static void ac2639_schema_and_source() {
 //        silently dropped (take_deferred_reemit_version is exchange-not-check)
 //   AC6: schema + source-cite + linter (check_storm_clear_drive_body_
 //        coverage.py + build.py cmd_storm_clear_drive_body_coverage)
-static void ac2669_drive_deferred_branch() {
+static void drive_deferred_branch() {
     std::println("\n--- #2669 AC1: deferred reemit pending → take + drive body ---");
     auto& reg = aura::compiler::hot_update_registry();
     reg.on_reload_success();
@@ -922,7 +922,7 @@ static void ac2669_drive_deferred_branch() {
     reg.on_reload_success();
 }
 
-static void ac2669_drive_force_jit_branch() {
+static void drive_force_jit_branch() {
     std::println("\n--- #2669 AC2: force-JIT mask → #2601 retry drives body ---");
     auto& reg = aura::compiler::hot_update_registry();
     reg.on_reload_success();
@@ -948,7 +948,7 @@ static void ac2669_drive_force_jit_branch() {
     reg.on_reload_success();
 }
 
-static void ac2669_quiet_path_zero_cost() {
+static void quiet_path_zero_cost() {
     std::println("\n--- #2669 AC4: quiet path (no pending) → zero extra work ---");
     auto& reg = aura::compiler::hot_update_registry();
     reg.on_reload_success();
@@ -964,7 +964,7 @@ static void ac2669_quiet_path_zero_cost() {
           "AC4: quiet path → driven unchanged (zero body work)");
 }
 
-static void ac2669_storm_reentry_skips() {
+static void storm_reentry_skips() {
     std::println("\n--- #2669 AC5: storm re-entry mid-pass → skip + deferred not dropped ---");
     auto& reg = aura::compiler::hot_update_registry();
     reg.on_reload_success();
@@ -984,7 +984,7 @@ static void ac2669_storm_reentry_skips() {
     reg.on_reload_success();
 }
 
-static void ac2669_schema_and_source() {
+static void schema_and_source() {
     std::println("\n--- #2669 AC6: schema + source-cite + linter ---");
     const auto h = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -1027,20 +1027,20 @@ int run_test_exhausted_min_dirty_reemit() {
     ac3_storm_skip_region_staging();
     ac4_soft_zero_cost();
     ac5_schema_and_source();
-    ac2601_storm_clear_auto_retry();
-    ac2601_retry_success_repromote();
-    ac2601_cap_hit_no_infinite();
-    ac2601_soft_zero_cost();
-    ac2601_schema_and_source();
-    ac2639_storm_clear_fires_on_transition();
-    ac2639_quiet_path_zero_cost();
-    ac2639_storm_reenters_mid_pass_skips();
-    ac2639_schema_and_source();
-    ac2669_drive_deferred_branch();
-    ac2669_drive_force_jit_branch();
-    ac2669_quiet_path_zero_cost();
-    ac2669_storm_reentry_skips();
-    ac2669_schema_and_source();
+    storm_clear_auto_retry();
+    retry_success_repromote();
+    cap_hit_no_infinite();
+    soft_zero_cost();
+    cap_hit_no_schema_and_source();
+    storm_clear_fires_on_transition();
+    storm_reenters_mid_quiet_path_zero_cost();
+    storm_reenters_mid_pass_skips();
+    storm_reenters_mid_schema_and_source();
+    drive_deferred_branch();
+    drive_force_jit_branch();
+    quiet_path_zero_cost();
+    storm_reentry_skips();
+    schema_and_source();
 
     // ── #2690 AC1: unified PendingRecovery drain (single owner) ──
     {

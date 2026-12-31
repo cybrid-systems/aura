@@ -52,11 +52,11 @@ def main() -> int:
     )
 
     for name in (
-        "ac3786_1_allow_macro_inline_denied",
-        "ac3786_2_mse_grant_toggle_ok",
-        "ac3786_3_soft_ungated",
-        "ac3786_4_mutate_flag_unchanged_and_cite",
-        "ac3786_1_allow_macro_inline_denied();",
+        "case1_allow_macro_inline_denied",
+        "case2_mse_grant_toggle_ok",
+        "case3_soft_ungated",
+        "case4_mutate_flag_unchanged_and_cite",
+        "case1_allow_macro_inline_denied();",
     ):
         must(name, f"AC4 {name}", test)
 

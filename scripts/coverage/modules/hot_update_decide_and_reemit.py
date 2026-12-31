@@ -74,7 +74,7 @@ def main() -> int:
     must("ReemitReason::ReloadRecovery", "AC1 reload", br)
     must("ReemitReason::ExhaustedMinDirty", "AC1 min-dirty", br)
     must("ReemitReason::StormClear", "AC1 storm-clear", cpp)
-    must("ac3059_1_facade_source", "AC1 test", test)
+    must("case1_facade_source", "AC1 test", test)
 
     # Production call sites must not invoke the C ABI as the *entry*
     # (comments mentioning the name are fine). Check a tight window
@@ -129,19 +129,19 @@ def main() -> int:
 
     # AC2
     must("note_reemit_success_coverage", "AC2 coverage", cpp)
-    must("ac3059_2_cascade_coverage_matches_pipeline", "AC2 test", test)
+    must("case2_cascade_coverage_matches_pipeline", "AC2 test", test)
     must("last_reemit_success_region_mask", "AC2 last_success", test)
 
     # AC3 Soft / unwired: C ABI already no-ops; facade adds work only on n>0
     must("if (n > 0)", "AC3 success-only stamp", cpp)
-    must("ac3059_3_unwired_zero_cost", "AC3 test", test)
+    must("case3_unwired_zero_cost", "AC3 test", test)
 
     # AC4 — no new query keys / schema-3059
     mut = _read("src/compiler/evaluator_primitives_mutate.cpp")
     q = _read("src/compiler/evaluator_primitives_query.cpp")
     if "schema-3059" in mut or "schema-3059" in q:
         fails.append("AC4: new schema-3059 query key (forbidden)")
-    must("ac3059_4_linter_no_invent", "AC4/5 test", test)
+    must("case4_linter_no_invent", "AC4/5 test", test)
 
     # AC5
     must("check_domain_jit", "AC5 build", wired_text)

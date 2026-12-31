@@ -55,12 +55,12 @@ def main() -> int:
     must("aura_pure_anon_maybe_heal_starved", "AC1 helper", rt)
     must("kPureAnonHealFailExitStride", "AC1 stride", rt)
     must("kPureAnonPressurePendingThresh", "AC1 thresh reuse", rt)
-    must("ac3342_1_fail_exit_heals_after_overflow", "AC1 test", test)
+    must("case1_fail_exit_heals_after_overflow", "AC1 test", test)
     must("aura_pure_anon_maybe_heal_starved", "AC1 boundary", mb)
 
     must("Issue #2928: outermost success BoundaryExit", "AC2 success cite", mb)
     must("else if (outermost && !success)", "AC2 failure else-if", mb)
-    must("ac3342_2_success_boundary_still_primary", "AC2 test", test)
+    must("case2_success_boundary_still_primary", "AC2 test", test)
     suc = mb.find("Issue #2928: outermost success BoundaryExit")
     fail = mb.find("else if (outermost && !success)", suc if suc >= 0 else 0)
     if suc < 0 or fail < 0 or fail < suc:
@@ -69,14 +69,14 @@ def main() -> int:
         fails.append("AC2: failure else-if does not call starved helper")
 
     must("production_defaults_active()", "AC3 production gate", rt)
-    must("ac3342_3_soft_zero_extra", "AC3 test", test)
+    must("case3_soft_zero_extra", "AC3 test", test)
     body = rt.find('extern "C" void aura_pure_anon_maybe_heal_starved')
     if body < 0:
         fails.append("AC3: helper definition missing")
     elif "production_defaults_active()" not in rt[body : body + 1800]:
         fails.append("AC3: helper not production-gated")
 
-    must("ac3342_4_pressure_rate_limit_and_steal", "AC4 test", test)
+    must("case4_pressure_rate_limit_and_steal", "AC4 test", test)
     must("maybe_storm_clear_health_pass", "AC4 storm-clear", hur)
     must("aura_sync_remount_named_live_closures", "AC4 named", rt)
     pos = steal.find("aura_evaluator_on_steal_complete")
@@ -90,7 +90,7 @@ def main() -> int:
             fails.append("AC4: steal starved-heal")
 
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must("ac3342_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("aura_pure_anon_maybe_heal_starved", "AC5 shared.h", sh)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

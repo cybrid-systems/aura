@@ -76,7 +76,7 @@ def main() -> int:
     good = (
         "ac3684_deny_codes" in lim
         and "ac3684_inner_depth_restore" in lim
-        and "ac3684_inner_expand_refuse" in closed
+        and "inner_expand_refuse" in closed
         and not (ROOT / "tests" / "compiler" / "test_issue_3684.cpp").exists()
         and not (ROOT / "docs" / "design" / "3684-inner-expand-refuse.md").exists()
         and "query:macro-hygiene-provenance-stats"

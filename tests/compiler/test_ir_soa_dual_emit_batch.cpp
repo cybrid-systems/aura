@@ -108,7 +108,7 @@ static IRModuleV2 make_sample_mod() {
 
 // ── #1629 ACs ─────────────────────────────────────────────────────────
 
-static void ac1629_1_default_off() {
+static void case1_default_off() {
     std::println("\n--- AC9: default dual-emit off (#1629 AC1) ---");
     aura::compiler::ir_soa_migration::set_soa_dual_emit_enabled(false);
     CompilerService cs;
@@ -116,7 +116,7 @@ static void ac1629_1_default_off() {
     CHECK(!aura::compiler::ir_soa_migration::soa_dual_emit_enabled(), "process default false");
 }
 
-static void ac1629_2_lower_respects() {
+static void case2_lower_respects() {
     std::println("\n--- AC10: lower respects flag (#1629 AC2) ---");
     aura::compiler::ir_soa_migration::set_soa_dual_emit_enabled(false);
     CompilerService cs;
@@ -131,7 +131,7 @@ static void ac1629_2_lower_respects() {
           "skipped advanced");
 }
 
-static void ac1629_3_bridge_early_out() {
+static void case3_bridge_early_out() {
     std::println("\n--- AC20: SoAtoAoSBridge early-out (#1629 AC3) ---");
     aura::compiler::ir_soa_migration::set_soa_dual_emit_enabled(false);
     NoopPass nop;
@@ -147,7 +147,7 @@ static void ac1629_3_bridge_early_out() {
     CHECK(bridge.run(empty), "empty run");
 }
 
-static void ac1629_4_stress_off() {
+static void case4_stress_off() {
     std::println("\n--- AC9 (stress): 100× lower stress default-off (#1629 AC4) ---");
     aura::compiler::ir_soa_migration::set_soa_dual_emit_enabled(false);
     CompilerService cs;
@@ -170,7 +170,7 @@ static void ac1629_4_stress_off() {
     CHECK(true, "stress completed");
 }
 
-static void ac1629_5_parity() {
+static void case5_parity() {
     std::println("\n--- AC21: flag on correctness + parity (#1629 AC5) ---");
     auto run = [](bool dual) -> std::int64_t {
         CompilerService cs;
@@ -199,7 +199,7 @@ static void ac1629_5_parity() {
     aura::compiler::ir_soa_migration::set_soa_dual_emit_enabled(false);
 }
 
-static void ac1629_6_schema() {
+static void parity_case6_schema() {
     std::println("\n--- AC10 (schema): query:soa-adoption-stats schema-1629 (#1629 AC6) ---");
     aura::compiler::ir_soa_migration::set_soa_dual_emit_enabled(false);
     CompilerService cs;
@@ -220,7 +220,7 @@ static void ac1629_6_schema() {
           "issue 1629");
 }
 
-static void ac1629_7_lineage() {
+static void case7_lineage() {
     std::println("\n--- AC11: #1377 lineage toggle (#1629 AC7) ---");
     CompilerService cs;
     cs.set_soa_dual_emit(true);
@@ -233,7 +233,7 @@ static void ac1629_7_lineage() {
 
 // ── #1920 ACs ─────────────────────────────────────────────────────────
 
-static void ac1920_1_views() {
+static void case1_views() {
     std::println("\n--- AC12: IRModuleV2View + walk + to_aos (#1920 AC1) ---");
     CHECK(mig::kIrSoaMigrationPhase == 2, "phase == 2");
     auto mod = make_sample_mod();
@@ -261,7 +261,7 @@ static void ac1920_1_views() {
     CHECK(load_u64(mig::consumer_executor_hits) >= 1, "executor consumer");
 }
 
-static void ac1920_2_pass_soa() {
+static void case2_pass_soa() {
     std::println("\n--- AC13: DCE / TypeProp / ConstFold SoA run (#1920 AC2) ---");
     auto mod = make_sample_mod();
     DeadCoercionEliminationPass dce(nullptr);
@@ -281,7 +281,7 @@ static void ac1920_2_pass_soa() {
     CHECK(cf.folded_count() >= 0, "folded count");
 }
 
-static void ac1920_3_families() {
+static void case3_families() {
     std::println("\n--- AC14: consumer families (#1920 AC3) ---");
     mig::record_consumer_lowering();
     mig::record_consumer_jit();
@@ -292,7 +292,7 @@ static void ac1920_3_families() {
     CHECK(load_u64(mig::consumer_jit_hits) >= 1, "jit");
 }
 
-static void ac1920_4_dirty_rate() {
+static void case4_dirty_rate() {
     std::println("\n--- AC15: dirty-driven clean hit rate (#1920 AC4) ---");
     mig::record_dirty_block_skip(5);
     mig::record_dirty_block_run(5);
@@ -300,7 +300,7 @@ static void ac1920_4_dirty_rate() {
     CHECK(bp > 0 && bp <= 10000, std::format("clean hit rate bp={}", bp));
 }
 
-static void ac1920_5_shape_capture() {
+static void case5_shape_capture() {
     std::println("\n--- AC16: shape/linear consult + capture dirty (#1920 AC5) ---");
     auto mod = make_sample_mod();
     auto view = make_function_soa_view(&mod.functions[0]);
@@ -314,7 +314,7 @@ static void ac1920_5_shape_capture() {
     CHECK(load_u64(mig::capture_dirty_marks_total) >= 2, "capture dirty");
 }
 
-static void ac1920_6_schema() {
+static void case6_schema() {
     std::println("\n--- AC17: query:soa-adoption-stats schema-constfold-soa-run-wired-compat "
                  "(#1920 AC6) ---");
     CompilerService cs;
@@ -341,7 +341,7 @@ static void ac1920_6_schema() {
     CHECK(href(cs, "query:soa-adoption-stats", "soa-dual-emit-flag-wired") == 1, "dual-emit");
 }
 
-static void ac1920_7_mutate_stress() {
+static void case7_mutate_stress() {
     std::println("\n--- AC18: mutate stress + capture dirty (#1920 AC7) ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (+ x 1)) (define (g y) (f y))\")").has_value(),
@@ -359,7 +359,7 @@ static void ac1920_7_mutate_stress() {
     CHECK(cs.eval("(+ 1 2)").has_value(), "eval after stress");
 }
 
-static void ac1920_8_lineage() {
+static void case8_lineage() {
     std::println("\n--- AC19: #1629 lineage (#1920 AC8) ---");
     CompilerService cs;
     CHECK(href(cs, "query:soa-adoption-stats", "schema") == 1629, "schema 1629");
@@ -373,7 +373,7 @@ static void ac1920_8_lineage() {
 // AC1: under AURA_IR_SOA_ONLY=1 (production default), dual-emit
 //      counters stay 0 + soa_only_path bumps.
 // AC4: residual_aos_bridge stays 0 in production; tests can force.
-static void ac2254_soa_only_default() {
+static void soa_only_default() {
     std::println("\n--- AC #2254: SoA-only default (production) ---");
     auto soa = read_file("src/compiler/ir_soa.ixx");
     auto low = read_file("src/compiler/lowering_impl.cpp");
@@ -405,7 +405,7 @@ static void ac2254_soa_only_default() {
           "AC3: finish_dirty_sync is the single authority");
 }
 
-static void ac2254_residual_bridge_zero() {
+static void residual_bridge_zero() {
     std::println("\n--- AC #2254: residual AoS bridge stays 0 ---");
     // Default OFF in production: residual counter starts at 0.
     CHECK(aura::compiler::g_residual_aos_bridge_total_atomic().load() >= 0,
@@ -533,23 +533,23 @@ int main() {
     }
 
     // ── #1629 ACs (function-style) ──
-    ac1629_1_default_off();
-    ac1629_2_lower_respects();
-    ac1629_3_bridge_early_out();
-    ac1629_4_stress_off();
-    ac1629_5_parity();
-    ac1629_6_schema();
-    ac1629_7_lineage();
+    case1_default_off();
+    case2_lower_respects();
+    case3_bridge_early_out();
+    case4_stress_off();
+    case5_parity();
+    parity_case6_schema();
+    case7_lineage();
 
     // ── #1920 ACs (function-style) ──
-    ac1920_1_views();
-    ac1920_2_pass_soa();
-    ac1920_3_families();
-    ac1920_4_dirty_rate();
-    ac1920_5_shape_capture();
-    ac1920_6_schema();
-    ac1920_7_mutate_stress();
-    ac1920_8_lineage();
+    case1_views();
+    case2_pass_soa();
+    case3_families();
+    case4_dirty_rate();
+    case5_shape_capture();
+    case6_schema();
+    case7_mutate_stress();
+    case8_lineage();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

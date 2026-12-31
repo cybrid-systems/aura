@@ -78,7 +78,7 @@ def main() -> int:
         fails.append("AC3: second invalidate gen model (must reuse rehydrate_miss_invalidate_gen)")
 
     # AC4 wiring
-    must("ac3063_hermetic_success_invalidate", "AC4 escape", esc)
+    must("hermetic_success_invalidate", "AC4 escape", esc)
     must("ac3063_health_schema", "AC4 health", health)
     must("check_domain_gc", "AC4 build", wired_text)
     must("check_domain_gc.py", "AC4 cmd", wired_text)

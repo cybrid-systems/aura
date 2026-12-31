@@ -115,19 +115,19 @@ def main() -> int:
         failures.append("AC5: cpp missing extern C hook definition")
 
     # AC6: tests + coverage runner
+    must_present(TEST, "storm_clear_fires_on_transition", "AC6: test missing storm_clear_fires_on_transition")
     must_present(
-        TEST, "ac2639_storm_clear_fires_on_transition", "AC6: test missing ac2639_storm_clear_fires_on_transition"
+        TEST, "storm_reenters_mid_quiet_path_zero_cost", "AC6: test missing storm_reenters_mid_quiet_path_zero_cost"
     )
-    must_present(TEST, "ac2639_quiet_path_zero_cost", "AC6: test missing ac2639_quiet_path_zero_cost")
-    must_present(TEST, "ac2639_storm_reenters_mid_pass_skips", "AC6: test missing ac2639_storm_reenters_mid_pass_skips")
-    must_present(TEST, "ac2639_schema_and_source", "AC6: test missing ac2639_schema_and_source")
+    must_present(TEST, "storm_reenters_mid_pass_skips", "AC6: test missing storm_reenters_mid_pass_skips")
+    must_present(TEST, "storm_reenters_mid_schema_and_source", "AC6: test missing storm_reenters_mid_schema_and_source")
     test_text = _read("tests/compiler/test_exhausted_min_dirty_reemit.cpp")
     if "main()" in test_text:
         for ac_fn in (
-            "ac2639_storm_clear_fires_on_transition",
-            "ac2639_quiet_path_zero_cost",
-            "ac2639_storm_reenters_mid_pass_skips",
-            "ac2639_schema_and_source",
+            "storm_clear_fires_on_transition",
+            "storm_reenters_mid_quiet_path_zero_cost",
+            "storm_reenters_mid_pass_skips",
+            "storm_reenters_mid_schema_and_source",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: main() does not call {ac_fn}()")

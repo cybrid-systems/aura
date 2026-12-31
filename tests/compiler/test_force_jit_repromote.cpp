@@ -259,7 +259,7 @@ static void ac5_source_and_gate() {
 }
 
 // ── #2895 AC1: partial re-promote clears only covered bits ──
-static void ac2895_partial_clear_covered_only() {
+static void partial_clear_covered_only() {
     std::println("\n--- #2895 AC1: partial clear covered bit; retain uncovered ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -295,7 +295,7 @@ static void ac2895_partial_clear_covered_only() {
 }
 
 // ── #2895 AC2: default policy preserves #2502 wholesale + require-pending-idle ──
-static void ac2895_default_preserves() {
+static void default_preserves() {
     std::println("\n--- #2895 AC2: default knobs preserve #2502 wholesale clear ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -330,7 +330,7 @@ static void ac2895_default_preserves() {
 }
 
 // ── #2895 AC3: query surface ──
-static void ac2895_query_surface() {
+static void query_surface() {
     std::println("\n--- #2895 AC3: query last-success mask + partial counter ---");
     if (light_link_env()) {
         std::println("  (light link: CompilerService engine:metrics queries not wired → "
@@ -377,7 +377,7 @@ static void ac2895_query_surface() {
 }
 
 // ── #2895 AC4: storm still blocks (existing guards) ──
-static void ac2895_storm_blocks() {
+static void storm_blocks() {
     std::println("\n--- #2895 AC4: storm active → no partial/full repromote ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -402,7 +402,7 @@ static void ac2895_storm_blocks() {
 }
 
 // ── #2895 AC5: source-cite ──
-static void ac2895_source_cite() {
+static void source_cite() {
     std::println("\n--- #2895 AC5: source-cite coverage + knobs ---");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -441,7 +441,7 @@ static void ac2895_source_cite() {
 // AC4: #2502 window/storm/on_reload_success + #2895 stamp preserved
 // AC5: schema-schema-p additive; schema-schema-n/2502 preserved
 // AC6: source-cite; no docs/design
-static void ac2949_production_only_covered_default() {
+static void production_only_covered_default() {
     std::println("\n--- #2949 AC1–AC6: production default only_covered ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -609,7 +609,7 @@ static void ac2949_production_only_covered_default() {
 }
 
 // ── #3541 AC1: two evals; A's partial clear leaves B's overlay bits ──
-static void ac3541_peer_bits_preserved() {
+static void peer_bits_preserved() {
     std::println("\n--- #3541 AC1: peer eval force bits survive this eval's partial clear ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -659,7 +659,7 @@ static void ac3541_peer_bits_preserved() {
 }
 
 // ── #4289: cap-full owner must not process-word-clear peer slot bits ──
-static void ac4289_noslot_refuses_process_clear() {
+static void noslot_refuses_process_clear() {
     std::println("\n--- #4289: no-slot owner refuses process-word clear ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -703,7 +703,7 @@ static void ac4289_noslot_refuses_process_clear() {
 }
 
 // ── #4290: peer slot gets one ResidualForceHeal drive; bits stay put ──
-static void ac4290_peer_slot_heal_nudge() {
+static void peer_slot_heal_nudge() {
     std::println("\n--- #4290: peer EvalForceSlot ResidualForceHeal nudge ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -821,7 +821,7 @@ static void ac4290_peer_slot_heal_nudge() {
 }
 
 // ── #3541 AC2: nullptr owner keeps legacy process-word partial ──
-static void ac3541_legacy_null_owner() {
+static void legacy_null_owner() {
     std::println("\n--- #3541 AC2: nullptr owner is the legacy process-word path ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -845,7 +845,7 @@ static void ac3541_legacy_null_owner() {
 }
 
 // ── #3541 AC3: idle overlay is one live-count load ──
-static void ac3541_idle_zero_cost() {
+static void idle_zero_cost() {
     std::println("\n--- #3541 AC3: idle overlay one live-count load ---");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -857,7 +857,7 @@ static void ac3541_idle_zero_cost() {
 }
 
 // ── #3541 AC4: Soft walk / no abort ──
-static void ac3541_soft_no_abort() {
+static void soft_no_abort() {
     std::println("\n--- #3541 AC4: dual-eval partial clear returns ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -870,7 +870,7 @@ static void ac3541_soft_no_abort() {
 }
 
 // ── #3541 AC5: source-cite + query + no new files ──
-static void ac3541_source_query() {
+static void source_query() {
     std::println("\n--- #3541 AC5: source-cite + schema-schema-w ---");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
@@ -902,7 +902,7 @@ static void ac3541_source_query() {
 }
 
 // ── #3682: idle-override cascade invents no last_success coverage ──
-static void ac3682_idle_cascade_no_coverage() {
+static void idle_cascade_no_coverage() {
     std::println("\n--- #3682 AC1: unrelated cascade n>0 does not stamp fail-reason bit ---");
     auto& reg = aura::compiler::hot_update_registry();
     clear_idle(reg);
@@ -969,20 +969,20 @@ int run_test_force_jit_repromote() {
     ac3_reload_success_clears();
     ac4_query_keys();
     ac5_source_and_gate();
-    ac2895_partial_clear_covered_only();
-    ac2895_default_preserves();
-    ac2895_query_surface();
-    ac2895_storm_blocks();
-    ac2895_source_cite();
-    ac2949_production_only_covered_default();
-    ac3541_peer_bits_preserved();
-    ac4289_noslot_refuses_process_clear();
-    ac4290_peer_slot_heal_nudge();
-    ac3541_legacy_null_owner();
-    ac3541_idle_zero_cost();
-    ac3541_soft_no_abort();
-    ac3541_source_query();
-    ac3682_idle_cascade_no_coverage();
+    partial_clear_covered_only();
+    default_preserves();
+    query_surface();
+    storm_blocks();
+    source_cite();
+    production_only_covered_default();
+    peer_bits_preserved();
+    noslot_refuses_process_clear();
+    peer_slot_heal_nudge();
+    legacy_null_owner();
+    idle_zero_cost();
+    soft_no_abort();
+    source_query();
+    idle_cascade_no_coverage();
     if (g_failed)
         return 1;
     std::println("force-jit re-promote #2502/#2895/#2949/#2978/#3541/#4290: OK ({} passed)",

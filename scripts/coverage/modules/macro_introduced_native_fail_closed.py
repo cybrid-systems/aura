@@ -91,7 +91,7 @@ def main() -> int:
 
     must("3475 AC1: production refuses native install", "AC6 live refuse", test)
     must("3475 AC3: Soft/Off helper is zero extra", "AC6 Soft", test)
-    must("ac3475_production_macro_refuse_native", "AC6 test fn", test)
+    must("production_macro_refuse_native", "AC6 test fn", test)
     must("Issue #2022", "AC5 preserve suite", preserve)
 
     must("check_domain_compiler", "AC6 wiring", wired_text)

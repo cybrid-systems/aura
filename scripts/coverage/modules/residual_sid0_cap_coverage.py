@@ -213,19 +213,19 @@ def main() -> int:
     # AC6: tests + coverage runner
     test_text = TEST.read_text(encoding="utf-8", errors="replace") if TEST.exists() else ""
     for ac_fn in (
-        "ac2638_cap_below_threshold_backfill_works",
-        "ac2638_cap_above_threshold_force_must_deopt",
-        "ac2638_named_sid_nonzero_skips_cap",
-        "ac2638_source_and_schema_cite",
+        "cap_below_threshold_backfill_works",
+        "cap_above_threshold_force_must_deopt",
+        "named_sid_nonzero_skips_cap",
+        "source_and_schema_cite",
     ):
         if ac_fn not in test_text:
             failures.append(f"AC6: test missing {ac_fn}")
     if "main()" in test_text:
         for ac_fn in (
-            "ac2638_cap_below_threshold_backfill_works",
-            "ac2638_cap_above_threshold_force_must_deopt",
-            "ac2638_named_sid_nonzero_skips_cap",
-            "ac2638_source_and_schema_cite",
+            "cap_below_threshold_backfill_works",
+            "cap_above_threshold_force_must_deopt",
+            "named_sid_nonzero_skips_cap",
+            "source_and_schema_cite",
         ):
             if f"{ac_fn}()" not in test_text:
                 failures.append(f"AC6: main() does not call {ac_fn}()")

@@ -57,7 +57,7 @@ void write_text(const std::filesystem::path& path, const char* text) {
     out << text;
 }
 
-void ac5931_parse_bytes_rejects_overflow() {
+void parse_bytes_rejects_overflow() {
     std::println("\n--- #5931 AC1: parse_bytes overflow is invalid ---");
     CHECK(hb::parse_bytes("1M") == (1ull << 20U), "5931: 1M");
     CHECK(hb::parse_bytes("512k") == (512ull << 10U), "5931: 512k");
@@ -71,7 +71,7 @@ void ac5931_parse_bytes_rejects_overflow() {
     CHECK(hb::parse_bytes("max") == 0, "5931: max stays unset");
 }
 
-void ac5931_cgroup_path_and_ancestors() {
+void cgroup_path_and_ancestors() {
     std::println("\n--- #5931 AC2: cgroup v2 path and ancestor minimum ---");
     CHECK(hb::parse_cgroup_v2_path("1:name=systemd:/x\n0::/a/b\n4:cpu:/y\n") == "/a/b",
           "5931: parses the 0:: line");
@@ -101,7 +101,7 @@ void ac5931_cgroup_path_and_ancestors() {
     fs::remove_all(base, ec);
 }
 
-void ac5931_compact_code_is_gone() {
+void compact_code_is_gone() {
     std::println("\n--- #5931 AC3: the dead pair/string movers are gone ---");
     const auto gc = read_source("src/compiler/evaluator_gc.cpp");
     const auto ixx = read_source("src/compiler/evaluator.ixx");
@@ -119,7 +119,7 @@ void ac5931_compact_code_is_gone() {
           "5931: the string remap accessor removed");
 }
 
-void ac5931_parallel_mark_name() {
+void parallel_mark_name() {
     std::println("\n--- #5931 AC4: AURA_GC_PARALLEL_MARK with the old alias ---");
     const auto table = read_source("src/core/runtime_config_table.inc");
     const auto gc = read_source("src/compiler/evaluator_gc.cpp");
@@ -135,10 +135,10 @@ void ac5931_parallel_mark_name() {
 
 int run_test_gc_cleanup_boundaries() {
     std::println("=== Issue #5931: GC cleanup and boundaries ===");
-    ac5931_parse_bytes_rejects_overflow();
-    ac5931_cgroup_path_and_ancestors();
-    ac5931_compact_code_is_gone();
-    ac5931_parallel_mark_name();
+    parse_bytes_rejects_overflow();
+    cgroup_path_and_ancestors();
+    compact_code_is_gone();
+    parallel_mark_name();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

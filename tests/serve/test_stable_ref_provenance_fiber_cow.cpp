@@ -1110,8 +1110,7 @@ static void test_case5_suites_and_linter() {
           "3661 AC5: #3660 linter retained");
     std::ifstream f_hyg("tests/compiler/test_hygiene_mutate_closed_loop.cpp");
     std::string hyg((std::istreambuf_iterator<char>(f_hyg)), std::istreambuf_iterator<char>());
-    CHECK(hyg.find("ac3661_hygiene_source_cite") != std::string::npos,
-          "3661 AC5: hygiene extended");
+    CHECK(hyg.find("hygiene_source_cite") != std::string::npos, "3661 AC5: hygiene extended");
     std::ifstream f_ten("tests/compiler/test_stable_ref_tenant_mandate.cpp");
     std::string ten((std::istreambuf_iterator<char>(f_ten)), std::istreambuf_iterator<char>());
     CHECK(ten.find("3661") != std::string::npos, "3661 AC5: tenant isolation extended");

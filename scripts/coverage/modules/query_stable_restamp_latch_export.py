@@ -124,8 +124,8 @@ def main() -> int:
     if ov < 0 or eager < 0 or eager < ov:
         fails.append("AC4: overflow still skips eager-bit allow (whole-set fail-close)")
 
-    must("ac3487_1_latch_torn_restamp_lag", "AC5 AC1 test", t)
-    must("ac3487_2_soft_unlatched_under_budget", "AC5 AC2 test", t)
+    must("case1_latch_torn_restamp_lag", "AC5 AC1 test", t)
+    must("case2_soft_unlatched_under_budget", "AC5 AC2 test", t)
     must("3487 AC1: latch+torn rejects even with defaults false", "AC5 live allow", t)
     must("3487 AC1: stable-ref structured", "AC5 live query", t)
     must("3487", "AC5 #3386 suite", gate)

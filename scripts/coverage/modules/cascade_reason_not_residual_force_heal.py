@@ -74,7 +74,7 @@ def main() -> int:
 
     must("hard_invalidate_via_facade", "AC3 facade still used", md)
     must("g_dual_track_bypass_total", "AC3 dual-track counter", md)
-    must("ac3221_cascade_reason_not_residual_force_heal", "AC3 test fn", t)
+    must("cascade_reason_not_residual_force_heal", "AC3 test fn", t)
     must("check_domain_misc", "AC3 wiring", wired_text)
     if "query:last-reemit-reason" in hur or "query:cascade-reason" in hur:
         fails.append("AC3: new query:* name (reuse last_reemit_reason hook)")

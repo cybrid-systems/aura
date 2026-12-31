@@ -57,15 +57,15 @@ def main() -> int:
     must("g_closure_bridge_epochs[cid] = 0", "AC1 poison", rt)
     must("invalidate_closure_cache_for(closure_id)", "AC1 cache drop", rt)
     must("g_pure_anon_overflow_epoch", "AC1 overflow epoch", rt)
-    must("ac3323_1_overflow_no_subsequent_native", "AC1 test", test)
+    must("case1_overflow_no_subsequent_native", "AC1 test", test)
 
     must("last-look MustDeopt before any native dispatch", "AC2 last-look", rt)
     must("ov_samp", "AC2 seqlock sample", rt)
-    must("ac3323_2_concurrent_call_no_stale_native", "AC2 test", test)
+    must("case2_concurrent_call_no_stale_native", "AC2 test", test)
 
     must("MUST still drain when pending", "AC3 render-fast drain", mb)
     must("aura_pure_anon_bg_remount_drain", "AC3 drain call", mb)
-    must("ac3323_3_boundary_drain_after_overflow", "AC3 test", test)
+    must("case3_boundary_drain_after_overflow", "AC3 test", test)
     cite = mb.find("Issue #3323: RenderFastExit MUST still drain")
     if cite < 0:
         fails.append("AC3: #3323 drain cite missing")
@@ -75,13 +75,13 @@ def main() -> int:
     must("Soft never calls this helper", "AC4 soft helper", rt)
     must("ov_samp stays 0", "AC4 soft epoch", rt)
     must("Soft / budget=0: max_n==0, no drain", "AC4 soft drain", mb)
-    must("ac3323_4_soft_zero_extra", "AC4 test", test)
+    must("case4_soft_zero_extra", "AC4 test", test)
 
     must("aura_sync_remount_named_live_closures", "AC5 named", rt)
     must("aura_sync_remount_anon_captured_live_closures", "AC5 captured", rt)
     must("maybe_storm_clear_health_pass", "AC5 storm-clear", hur)
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must("ac3323_5_source_and_linter", "AC5 test", test)
+    must("overflow_no_subsequent_case5_source_and_linter", "AC5 test", test)
     pos = steal.find("aura_evaluator_on_steal_complete")
     if pos != -1:
         win = steal[pos : pos + 8000]

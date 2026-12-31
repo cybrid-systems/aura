@@ -154,7 +154,7 @@ def main() -> int:
 
     # AC5 — no test_issue_3192.cpp, no docs/design/3192-*. Extend existing
     # hygiene_mutate_closed_loop suite.
-    must("ac3192_", "AC5", t)
+    must("case1_set_body_uses_ssol_acquire", "AC5", t)
     must("Issue #3192", "AC5", mut)
     must("Issue #3192", "AC5", _read("tests/compiler/test_hygiene_mutate_closed_loop.cpp"))
     if (ROOT / "tests" / "issues" / "test_issue_3192.cpp").is_file():

@@ -102,7 +102,7 @@ def main() -> int:
     must("mark_all_blocks_dirty", "AC1", soa)
     must("mark_blocks_dirty", "AC1 DCE", dce)
     must("mark_blocks_dirty", "AC1 service", svc)
-    must("ac2936_1_production_smoke_residual_zero", "AC1", test)
+    must("case1_production_smoke_residual_zero", "AC1", test)
     # Production TUs: no residual for-loops of mark_block_dirty (lineage #2681/#2774)
     src = ROOT / "src" / "compiler"
     for p in sorted(src.rglob("*")):
@@ -116,12 +116,12 @@ def main() -> int:
     # ── AC2: single allowed ──
     must("g_ir_soa_single_dirty_marks_total", "AC2", soa)
     must("mark_block_dirty", "AC2", soa)
-    must("ac2936_2_single_allowed", "AC2", test)
+    must("case2_single_allowed", "AC2", test)
     must("streak==1 never bumps residual cascade", "AC2", test)
 
     # ── AC3: empty span quiet ──
     must("AC3 quiet", "AC3", soa)
-    must("ac2936_3_empty_span_quiet", "AC3", test)
+    must("case3_empty_span_quiet", "AC3", test)
 
     # ── AC4: observability + lineage ──
     must("schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke", "AC4", obs)
@@ -133,20 +133,20 @@ def main() -> int:
     must("schema-soa-batch-dirty-discipline-hardened-compat", "AC4", obs)
     must("soa-residual-multi-via-single-cascades-total", "AC4", obs)
     must("soa-residual-multi-via-single-marks-total", "AC4", obs)
-    must("ac2936_4_obs_schema", "AC4", test)
+    must("case4_obs_schema", "AC4", test)
 
     # ── AC5: Soft residual still works ──
     must("ir_dirty_batch_only_hard", "AC5", soa)
-    must("ac2936_5_soft_residual_still_works", "AC5", test)
+    must("case5_soft_residual_still_works", "AC5", test)
     must("AURA_IR_DIRTY_BATCH_ONLY", "AC5", test)
 
     # ── AC6: tests + build + no design ──
-    must("ac2936_1_production_smoke_residual_zero", "AC6", test)
-    must("ac2936_2_single_allowed", "AC6", test)
-    must("ac2936_3_empty_span_quiet", "AC6", test)
-    must("ac2936_4_obs_schema", "AC6", test)
-    must("ac2936_5_soft_residual_still_works", "AC6", test)
-    must("ac2936_6_linter_and_no_design", "AC6", test)
+    must("case1_production_smoke_residual_zero", "AC6", test)
+    must("case2_single_allowed", "AC6", test)
+    must("case3_empty_span_quiet", "AC6", test)
+    must("case4_obs_schema", "AC6", test)
+    must("case5_soft_residual_still_works", "AC6", test)
+    must("case6_linter_and_no_design", "AC6", test)
     must("check_domain_compiler", "AC6", wired_text)
     must("check_domain_compiler.py", "AC6", wired_text)
     docs = ROOT / "docs" / "design"

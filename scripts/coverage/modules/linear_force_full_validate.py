@@ -51,10 +51,10 @@ def main() -> int:
     must("g_linear_force_full_validate_total", "AC1 hard counter", aud)
     must("linear_force_full_validate_needed", "AC1 impl call", tci)
     must("validate_ownership_full", "AC1 impl full walk", tci)
-    must("ac3295_1_production_escape_forces_full", "AC1 test", t)
+    must("case1_production_escape_forces_full", "AC1 test", t)
 
     must("g_linear_force_full_validate_observe_total", "AC2 soft counter", aud)
-    must("ac3295_2_soft_observe_only", "AC2 test", t)
+    must("case2_soft_observe_only", "AC2 test", t)
     h = aud.find("linear_force_full_validate_needed")
     if h < 0:
         fails.append("AC2: helper missing")
@@ -69,12 +69,12 @@ def main() -> int:
     must("Issue #2460", "AC3 impl #2460", tci)
     must("kLinearFastPathDirtyRevalidateIssue", "AC3 #3006", aud)
     must("linear_fast_path_ok", "AC3 #2964", aud)
-    must("ac3295_3_lineage", "AC3 test", t)
+    must("case3_lineage", "AC3 test", t)
     if "g_3295_" in aud or "g_3295_" in tci:
         fails.append("AC3: invented g_3295_* counter")
 
     must("check_domain_compiler", "AC4 wiring", wired_text)
-    must("ac3295_4_source_linter", "AC4 test", t)
+    must("case4_source_linter", "AC4 test", t)
     must("Issue #3295", "AC4 impl cite", tci)
     if (ROOT / "tests" / "compiler" / "test_issue_3295.cpp").is_file():
         fails.append("AC4: tests/compiler/test_issue_3295.cpp")

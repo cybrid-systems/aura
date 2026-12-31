@@ -3247,14 +3247,14 @@ int main() {
                 ~ProdScope() { apply_dev_audit_defaults(); }
             };
 
-            struct Infer4107 {
+            struct ProdScopeStructInfer {
                 aura::core::TypeId ty{};
                 bool saw_gate_te = false;
                 bool saw_any_te = false;
                 bool authoritative = false;
             };
-            auto infer_src = [](std::string_view src, TypeRegistry& treg) -> Infer4107 {
-                Infer4107 r;
+            auto infer_src = [](std::string_view src, TypeRegistry& treg) -> ProdScopeStructInfer {
+                ProdScopeStructInfer r;
                 TypeChecker tc(treg);
                 tc.set_strict(false);
                 aura::diag::DiagnosticCollector diag;
@@ -3882,12 +3882,12 @@ int main() {
             using aura::core::TypeRegistry;
             using aura::diag::ErrorKind;
 
-            struct ProdScope4527 {
-                ProdScope4527() { apply_production_audit_defaults(); }
-                ~ProdScope4527() { apply_dev_audit_defaults(); }
+            struct ApplyDevAuditStructProdScope {
+                ApplyDevAuditStructProdScope() { apply_production_audit_defaults(); }
+                ~ApplyDevAuditStructProdScope() { apply_dev_audit_defaults(); }
             };
 
-            struct Run4527 {
+            struct ApplyDevAuditStructRun {
                 bool saw_gate_te_partial = false;
                 bool authoritative_after_partial = true;
                 bool full_recheck_reports_te = false;
@@ -3895,8 +3895,8 @@ int main() {
 
             // Fresh TC over `(begin (define p #t) (if p 1 "a"))` + one
             // leafish mutation record (target = IfExpr, parent = Begin).
-            auto run4527 = []() -> Run4527 {
-                Run4527 r;
+            auto prod_scope_runner = []() -> ApplyDevAuditStructRun {
+                ApplyDevAuditStructRun r;
                 TypeRegistry treg;
                 TypeChecker tc(treg);
                 tc.set_strict(false);
@@ -3949,10 +3949,10 @@ int main() {
             // run_post_mutate_typecheck_no_lock's production early
             // return now fires before the cache-hit recheck).
             {
-                ProdScope4527 prod;
+                ApplyDevAuditStructProdScope prod;
                 reset_pending_full_solve_residual_for_test();
                 clear_occurrence_partial_drift_grant_refuse();
-                auto r = run4527();
+                auto r = prod_scope_runner();
                 reset_pending_full_solve_residual_for_test();
                 if (r.saw_gate_te_partial && !r.authoritative_after_partial) {
                     ++ts_passed;
@@ -3969,10 +3969,10 @@ int main() {
             // join as a clean cached Void — the hard-gate full recheck
             // still reports the TypeError instead of cache-hitting empty.
             {
-                ProdScope4527 prod;
+                ApplyDevAuditStructProdScope prod;
                 reset_pending_full_solve_residual_for_test();
                 clear_occurrence_partial_drift_grant_refuse();
-                auto r = run4527();
+                auto r = prod_scope_runner();
                 reset_pending_full_solve_residual_for_test();
                 if (r.saw_gate_te_partial && r.full_recheck_reports_te) {
                     ++ts_passed;
@@ -3992,7 +3992,7 @@ int main() {
                 apply_dev_audit_defaults();
                 reset_pending_full_solve_residual_for_test();
                 clear_occurrence_partial_drift_grant_refuse();
-                auto r = run4527();
+                auto r = prod_scope_runner();
                 if (!r.saw_gate_te_partial && r.authoritative_after_partial) {
                     ++ts_passed;
                     std::println("TS OK: ac4527_3_soft_historical_pass");

@@ -365,7 +365,7 @@ static void ac7_aot_marker_parity() {
     return n.find(key) != std::string::npos;
 }
 
-static void ac2764_1_propagate_and_inline_hard_filter() {
+static void case1_propagate_and_inline_hard_filter() {
     std::println("\n--- #2764 AC1: propagate_marker_from_ast + InlinePass hard filter ---");
     const auto low = read_file("src/compiler/lowering.ixx");
     const auto pass = read_file("src/compiler/pass_impls.ixx");
@@ -406,7 +406,7 @@ static void ac2764_1_propagate_and_inline_hard_filter() {
           "AC1: production default respect-macro-hygiene");
 }
 
-static void ac2764_2_deopt_restore_fidelity() {
+static void case2_deopt_restore_fidelity() {
     std::println("\n--- #2764 AC2: expand → deopt → MacroIntroduced + provenance ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC2: macro workspace");
@@ -436,7 +436,7 @@ static void ac2764_2_deopt_restore_fidelity() {
           "AC2: deopt restore wired");
 }
 
-static void ac2764_3_multi_eval_no_marker_loss() {
+static void case3_multi_eval_no_marker_loss() {
     std::println("\n--- #2764 AC3: multi-eval denseness — no marker loss ---");
     CompilerService cs;
     CHECK(setup_macro_ws(cs), "AC3: macro workspace");
@@ -479,7 +479,7 @@ static void ac2764_3_multi_eval_no_marker_loss() {
           "AC3: hygiene-leakage key readable");
 }
 
-static void ac2764_4_non_macro_quiet() {
+static void case4_non_macro_quiet() {
     std::println("\n--- #2764 AC4: non-macro IR path zero regression ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) (+ x 1)) (h 2)\")").has_value(), "AC4: set-code");
@@ -491,7 +491,7 @@ static void ac2764_4_non_macro_quiet() {
     CHECK(aura_hygiene_ir_ancestor_propagation_total() >= 0, "AC4: ancestor counter readable");
 }
 
-static void ac2764_5_observability() {
+static void case5_observability() {
     std::println(
         "\n--- #2764 AC5: schema-deopt-restore-macro-introduced-wired-compat + additive keys ---");
     const auto q = ::aura::test::aura_query_prims_source();
@@ -539,7 +539,7 @@ static void ac2764_5_observability() {
           "AC5: live multi-eval total");
 }
 
-static void ac3263_1_marker_sampled_once() {
+static void case1_marker_sampled_once() {
     std::println("\n--- #3263 AC1: quote_lambda samples marker once ---");
     const auto lo = read_file("src/compiler/lowering_impl.cpp");
     auto pos = lo.find("Issue #3263: propagate SyntaxMarker");
@@ -554,7 +554,7 @@ static void ac3263_1_marker_sampled_once() {
     CHECK(n == 1, "3263 AC1: one marker(v.id) lookup");
 }
 
-static void ac3263_2_no_stripped_on_null_flat() {
+static void case2_no_stripped_on_null_flat() {
     std::println("\n--- #3263 AC2: no-flat is invariant, not stripped ---");
     const auto lo = read_file("src/compiler/lowering_impl.cpp");
     auto pos = lo.find("Issue #3263: propagate SyntaxMarker");
@@ -566,7 +566,7 @@ static void ac3263_2_no_stripped_on_null_flat() {
           "3263 AC2: no record(0)");
 }
 
-static void ac3263_3_keep_record_one() {
+static void case3_keep_record_one() {
     std::println("\n--- #3263 AC3: MacroIntroduced still record(1) ---");
     const auto lo = read_file("src/compiler/lowering_impl.cpp");
     auto pos = lo.find("Issue #3263: propagate SyntaxMarker");
@@ -580,7 +580,7 @@ static void ac3263_3_keep_record_one() {
           "3263 AC3: hook signature kept");
 }
 
-static void ac3263_4_quiet_zero_extra() {
+static void case4_quiet_zero_extra() {
     std::println("\n--- #3263 AC4: non-macro lambda zero extra stripped ---");
     const auto s0 = aura_aot_macro_marker_stripped_total();
     CompilerService cs;
@@ -591,12 +591,12 @@ static void ac3263_4_quiet_zero_extra() {
     CHECK(s1 == s0, "3263 AC4: quiet path zero extra stripped");
 }
 
-static void ac3263_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3263 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_jit_macro_deopt_hygiene.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/quote_lambda_marker_once.py");
-    CHECK(t.find("ac3263_1_marker_sampled_once") != std::string::npos, "3263 AC5: AC1");
+    CHECK(t.find("case1_marker_sampled_once") != std::string::npos, "3263 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3263") != std::string::npos, "3263 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3263 AC5: build.py");
     {
@@ -609,7 +609,7 @@ static void ac3263_5_source_and_linter() {
     }
 }
 
-static void ac3475_production_macro_refuse_native() {
+static void production_macro_refuse_native() {
     std::println("\n--- #3475: production MacroIntroduced refuse native ---");
     const auto jit_src = read_file("src/compiler/aura_jit.cpp");
     const auto low = read_file("src/compiler/lowering.ixx");
@@ -675,7 +675,7 @@ static void ac3475_production_macro_refuse_native() {
     CHECK(read_file("tests/compiler/test_issue_3475.cpp").empty(), "3475 AC6: no invent");
 }
 
-static void ac2764_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2764 AC6: source-cite + linter ---");
     const auto low = read_file("src/compiler/lowering.ixx");
     const auto pass = read_file("src/compiler/pass_impls.ixx");
@@ -686,9 +686,9 @@ static void ac2764_6_source_and_linter() {
     CHECK(low.find("#2764") != std::string::npos, "AC6: lowering cites #2764");
     CHECK(pass.find("#2764") != std::string::npos, "AC6: InlinePass cites #2764");
     CHECK(rt.find("#2764") != std::string::npos, "AC6: runtime cites #2764");
-    CHECK(t.find("ac2764_1_propagate_and_inline_hard_filter") != std::string::npos, "AC6: AC1");
-    CHECK(t.find("ac2764_2_deopt_restore_fidelity") != std::string::npos, "AC6: AC2");
-    CHECK(t.find("ac2764_5_observability") != std::string::npos, "AC6: AC5");
+    CHECK(t.find("case1_propagate_and_inline_hard_filter") != std::string::npos, "AC6: AC1");
+    CHECK(t.find("case2_deopt_restore_fidelity") != std::string::npos, "AC6: AC2");
+    CHECK(t.find("case5_observability") != std::string::npos, "AC6: AC5");
     CHECK(build.find("check_ir_jit_macro_marker_enforcement_2764") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
@@ -708,20 +708,20 @@ int run_test_jit_macro_deopt_hygiene() {
     ac6_source_wiring();
     ac7_aot_marker_parity();
     std::println("\n=== Issue #2764: residual IR/JIT MacroIntroduced enforcement ===");
-    ac2764_1_propagate_and_inline_hard_filter();
-    ac2764_2_deopt_restore_fidelity();
-    ac2764_3_multi_eval_no_marker_loss();
-    ac2764_4_non_macro_quiet();
-    ac2764_5_observability();
-    ac2764_6_source_and_linter();
+    case1_propagate_and_inline_hard_filter();
+    case2_deopt_restore_fidelity();
+    case3_multi_eval_no_marker_loss();
+    case4_non_macro_quiet();
+    case5_observability();
+    case6_source_and_linter();
     std::println("\n=== Issue #3263: quote_lambda marker sample-once ===");
-    ac3263_1_marker_sampled_once();
-    ac3263_2_no_stripped_on_null_flat();
-    ac3263_3_keep_record_one();
-    ac3263_4_quiet_zero_extra();
-    ac3263_5_source_and_linter();
+    case1_marker_sampled_once();
+    case2_no_stripped_on_null_flat();
+    case3_keep_record_one();
+    case4_quiet_zero_extra();
+    case5_source_and_linter();
     std::println("\n=== Issue #3475: production MacroIntroduced refuse native ===");
-    ac3475_production_macro_refuse_native();
+    production_macro_refuse_native();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

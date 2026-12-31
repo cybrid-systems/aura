@@ -270,12 +270,12 @@ def main() -> int:
     must("schema-emit-joint-version-fields-compat", "AC5", obs)
 
     # AC6 — test file extension
-    must("ac2693_1_consecutive_dirty_fuse_fires", "AC6", test)
-    must("ac2693_2_clean_resets_consecutive_and_K0", "AC6", test)
-    must("ac2693_3_quiet_zero_cost", "AC6", test)
-    must("ac2693_4_linter_self_test", "AC6", test)
-    must("ac2693_5_query_keys_added", "AC6", test)
-    must("ac2693_6_source_and_linter", "AC6", test)
+    must("case1_consecutive_dirty_fuse_fires", "AC6", test)
+    must("case2_clean_resets_consecutive_and_K0", "AC6", test)
+    must("case3_quiet_zero_cost", "AC6", test)
+    must("case4_linter_self_test", "AC6", test)
+    must("query_keys_added_case5_query_keys_added", "AC6", test)
+    must("query_keys_added_case6_source_and_linter", "AC6", test)
     must("Issue #2693", "AC6", test)
     # No docs/design/ per #1655 — confirm no docs/design/2693-*.md exists
     # on disk (aura philosophy: agent-developed repo, not human docs;

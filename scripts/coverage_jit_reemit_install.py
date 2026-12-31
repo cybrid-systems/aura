@@ -131,9 +131,7 @@ def _rows(bridge: str, test: str, build: str, allow: str) -> list[str]:
         test,
     )
     must('std::string_view(name) == "ac4126a"', "AC4 A metric-only true branch", test)
-    must(
-        'aura_register_fn_named("ac4126b", 4127, ac4126_scalar_b, 4, 1, 0);', "AC4 B new ScalarFn install branch", test
-    )
+    must('aura_register_fn_named("ac4126b", 4127, scalar_b, 4, 1, 0);', "AC4 B new ScalarFn install branch", test)
     must("aura_set_aot_emit_fn(&emit_fn_a, &fx)", "AC4 batch drives the emit face", test)
     must('"4126 AC3: A stays MustDeopt (not in the remount id list)"', "AC4 A-not-remounted assertion", test)
     must('"4126 AC2: A metric-only true does not count as reemit success"', "AC4 success-heal assertion", test)

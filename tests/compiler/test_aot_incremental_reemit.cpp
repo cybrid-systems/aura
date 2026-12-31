@@ -1239,7 +1239,7 @@ static void ac13c_reemit_query() {
 }
 
 // Issue #3736: winning hash carries LLVM emit + dirty-region reemit.
-static void ac3736_dirty_region_on_winning_hash() {
+static void dirty_region_on_winning_hash() {
     std::println("\n--- #3736 AC1: dirty-region + LLVM families on one hash ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura_hot_update_set_reemit_boundary_policy(0);
@@ -1642,7 +1642,7 @@ static void ac_capture_remount_source_cite() {
 //      on query:aot-incremental-reemit-stats.
 // AC5: Runtime smoke — stamp env_gen via set/get C ABI + verify
 //      mismatch bumps counter on remount path; source-cite gate.
-static void ac2272_env_gen_remount(CompilerService& cs) {
+static void env_gen_remount(CompilerService& cs) {
     std::println("\n--- AC #2272: closure remount env_generation_ PRIMARY axis ---");
     auto jit_rt = read_file("src/compiler/aura_jit_runtime.cpp");
     auto bridge_h = read_file("src/compiler/aura_jit_bridge.h");
@@ -1727,7 +1727,7 @@ static void ac2272_env_gen_remount(CompilerService& cs) {
 // AC3: empty remap / no cells → zero extra work.
 // AC4: metrics + query keys + schema-closure-capture-cell-remap-fail-total-compat.
 // AC5: source-cite; #2272 / #2234 paths remain green.
-static void ac2297_structural_cell_remap(CompilerService& cs) {
+static void structural_cell_remap(CompilerService& cs) {
     std::println("\n--- AC #2297: structural capture-cell remount after densify ---");
     allow_reemit_outside_boundary();
     auto jit_rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -1881,7 +1881,7 @@ static void ac2297_structural_cell_remap(CompilerService& cs) {
 // remap arm (window → LCP → remap). Restores the process-wide atomics.
 // Same axes as the #3972 live AC; eval_id stays null (native passes
 // nullptr, so the process-wide LCP bit is the one consulted).
-struct ProdDensifyWindowGuard4045 {
+struct ProdDensifyWindowGuard {
     std::uint32_t prev_prod;
     std::uint64_t prev_moved;
     std::uint8_t prev_lcp;
@@ -1890,10 +1890,9 @@ struct ProdDensifyWindowGuard4045 {
     std::uint8_t prev_incomplete;
     std::uint64_t prev_untracked;
     std::uint64_t prev_root_fail;
-    ProdDensifyWindowGuard4045(bool prod, std::uint64_t moved, bool lcp_allow,
-                               bool had_moving = true, bool pin_held = true,
-                               bool incomplete = false, std::uint64_t untracked = 0,
-                               std::uint64_t root_fail = 0) {
+    ProdDensifyWindowGuard(bool prod, std::uint64_t moved, bool lcp_allow, bool had_moving = true,
+                           bool pin_held = true, bool incomplete = false,
+                           std::uint64_t untracked = 0, std::uint64_t root_fail = 0) {
         using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
         using aura::core::lifetime_consistency_proof::g_lcp_last_would_allow_commit;
         using aura::core::moving_densify_health::g_last_objects_moved;
@@ -1928,7 +1927,7 @@ struct ProdDensifyWindowGuard4045 {
         aura::core::moving_densify_health::g_last_window_seq.fetch_add(1,
                                                                        std::memory_order_relaxed);
     }
-    ~ProdDensifyWindowGuard4045() {
+    ~ProdDensifyWindowGuard() {
         using aura::compiler::typed_audit::g_typed_mutation_audit_counters;
         using aura::core::lifetime_consistency_proof::g_lcp_last_would_allow_commit;
         using aura::core::moving_densify_health::g_last_objects_moved;
@@ -1958,7 +1957,7 @@ struct ProdDensifyWindowGuard4045 {
 // same mirror no longer hits. Integer non-keys stay untouched. Soft
 // never consults the walk. Heap #2297 AC1 above stays the g_closure_envs
 // arm.
-static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
+static void arena_closure_densify_cells(CompilerService& cs) {
     std::println("\n--- AC #4045: arena closure captures follow densify remount and refuse ---");
     allow_reemit_outside_boundary();
     const auto jit_rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -2017,7 +2016,7 @@ static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
         aura_clear_densify_candidates();
         std::uint64_t d_control = 0;
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             (void)aura_closure_dispatch_native_checked(cid, args, 1);
             d_control = aura_deopt_count() - before;
@@ -2030,7 +2029,7 @@ static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
         CHECK(m->closure_capture_cell_remap_ok_total.load() > ok0,
               "4045: publish rewrote the arena cell");
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             (void)aura_closure_dispatch_native_checked(cid, args, 1);
             CHECK(aura_deopt_count() - before == d_control,
@@ -2040,13 +2039,13 @@ static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
         aura_closure_capture(
             cid, 0, static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(&arena_old)));
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/false, /*moved=*/0, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/false, /*moved=*/0, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             (void)aura_closure_dispatch_native_checked(cid, args, 1);
             CHECK(aura_deopt_count() - before == d_control, "4045: Soft never consults the walk");
         }
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             const auto got = aura_closure_dispatch_native_checked(cid, args, 1);
             CHECK(got == 0, "4045: arena remap hit leaves native");
@@ -2056,7 +2055,7 @@ static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
         const int r = aura_remount_closure_captures(cid, stamp, live_linear);
         CHECK(r == 1, "4045: arena remount ok");
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             (void)aura_closure_dispatch_native_checked(cid, args, 1);
             CHECK(aura_deopt_count() - before == d_control,
@@ -2088,7 +2087,7 @@ static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
             CHECK(m->closure_capture_cell_remap_fail_total.load() == fail0,
                   "4045: integer non-key does not bump cell_remap_fail");
             {
-                ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+                ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
                 const auto before = aura_deopt_count();
                 (void)aura_closure_dispatch_native_checked(icid, args, 1);
                 CHECK(aura_deopt_count() == before, "4045: integer cell is not a remap hit");
@@ -2153,7 +2152,7 @@ static void ac4045_arena_closure_densify_cells(CompilerService& cs) {
 // Issue #4046: a later window must not drop a tombstone a closure cell
 // still holds, and native must refuse on any live arena remap or the
 // fiber's per-eval LCP. Soft does not walk the mirror.
-static void ac4046_densify_mirror_retain_and_arena_refuse(CompilerService& cs) {
+static void densify_mirror_retain_and_arena_refuse(CompilerService& cs) {
     std::println("\n--- AC #4046: JIT densify mirror retains live tombstones ---");
     (void)cs;
     const auto jit_rt = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -2204,13 +2203,13 @@ static void ac4046_densify_mirror_retain_and_arena_refuse(CompilerService& cs) {
     CHECK(aura_closure_get_must_deopt(alias) == 1, "4046: unre-written alias is MustDeopt");
     aura_closure_set_must_deopt(alias, 0);
     {
-        ProdDensifyWindowGuard4045 g(/*prod=*/false, /*moved=*/0, /*lcp_allow=*/true);
+        ProdDensifyWindowGuard g(/*prod=*/false, /*moved=*/0, /*lcp_allow=*/true);
         const auto before = aura_deopt_count();
         (void)aura_closure_dispatch_native_checked(alias, args, 1);
         CHECK(aura_deopt_count() == before, "4046: Soft does not walk the mirror");
     }
     {
-        ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+        ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
         const auto before = aura_deopt_count();
         const auto got = aura_closure_dispatch_native_checked(alias, args, 1);
         CHECK(got == 0, "4046: retained tombstone leaves native");
@@ -2235,14 +2234,14 @@ static void ac4046_densify_mirror_retain_and_arena_refuse(CompilerService& cs) {
         aura_clear_densify_object_remap();
         aura_closure_set_must_deopt(cid, 0);
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             const auto got = aura_closure_dispatch_native_checked(cid, args, 1);
             CHECK(got == 0, "4046: live arena remap leaves native");
             CHECK(aura_deopt_count() == before + 1, "4046: arena resolve took the refuse");
         }
         {
-            ProdDensifyWindowGuard4045 g(/*prod=*/false, /*moved=*/0, /*lcp_allow=*/true);
+            ProdDensifyWindowGuard g(/*prod=*/false, /*moved=*/0, /*lcp_allow=*/true);
             const auto before = aura_deopt_count();
             (void)aura_closure_dispatch_native_checked(cid, args, 1);
             CHECK(aura_deopt_count() == before, "4046: Soft does not resolve arena remaps");
@@ -2253,7 +2252,7 @@ static void ac4046_densify_mirror_retain_and_arena_refuse(CompilerService& cs) {
     // Per-eval LCP: process-wide allow, this fiber's evaluator is red.
     {
         static char marker;
-        ProdDensifyWindowGuard4045 g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
+        ProdDensifyWindowGuard g(/*prod=*/true, /*moved=*/3, /*lcp_allow=*/true);
         auto proof = aura::core::lifetime_consistency_proof::LifetimeConsistencyProof{};
         proof.would_allow_commit = false;
         aura::core::lifetime_consistency_proof::stamp_lifetime_consistency_proof_for(&marker,
@@ -2296,7 +2295,7 @@ static std::string href_str(CompilerService& cs, const char* q, std::string_view
     return std::string(heap[idx]);
 }
 
-static void ac4065_reemit_last_mid() {
+static void reemit_last_mid() {
     std::println("\n--- #4065: reemit stats record the mutation mid ---");
     aura_hot_update_reset_deopt_storm_state_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -2416,7 +2415,7 @@ static void ac4065_reemit_last_mid() {
 // audit mid captured before clear_boundary_audit_mid. join(0) after that
 // clear is the process Mutation epoch. A hard skip stamps the same mid
 // with reemit-storm-skip. A cleared note and no caller stores 0.
-static void ac4432_boundary_exit_reemit_session_mid() {
+static void boundary_exit_reemit_session_mid() {
     std::println("\n--- #4432: BoundaryExit reemit uses the session mid ---");
     aura_hot_update_reset_deopt_storm_state_for_test();
     aura::compiler::hot_update_registry().reset_reemit_boundary_handshake_for_test();
@@ -2581,7 +2580,7 @@ static void ac4432_boundary_exit_reemit_session_mid() {
 // must still be stamped with the session mid captured before the TLS
 // clear — never the table epoch. Reason appends after storm-skip (no
 // renumber of 1/2/3).
-static void ac4507_render_fast_deferred_reemit_session_mid() {
+static void render_fast_deferred_reemit_session_mid() {
     std::println("\n--- #4507: render-fast defer stamps the session mid ---");
     aura_hot_update_reset_deopt_storm_state_for_test();
     aura::compiler::hot_update_registry().reset_reemit_boundary_handshake_for_test();
@@ -2715,7 +2714,7 @@ static void ac4507_render_fast_deferred_reemit_session_mid() {
 // generation signal that still moves: the pre-recycle closure takes the
 // fail-closed miss (MustDeopt stays, no restamp) while a post-recycle
 // binding remaps normally.
-static void ac4339_recycled_epoch_wash_miss() {
+static void recycled_epoch_wash_miss() {
     std::println("\n--- #4339: recycled-sid equal-epoch wash fails closed ---");
     allow_reemit_outside_boundary();
     aura_aot_set_reemit_owner_eval(nullptr);
@@ -2728,7 +2727,7 @@ static void ac4339_recycled_epoch_wash_miss() {
 
     // Production posture arms the #3549 retire-into-pool face of the
     // per-eval clear (the owner-scoped wash precondition). Save/restore the
-    // counter like ProdDensifyWindowGuard4045.
+    // counter like ProdDensifyWindowGuard.
     const auto prev_prod = aura::compiler::typed_audit::g_typed_mutation_audit_counters
                                .production_defaults_active.load(std::memory_order_relaxed);
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -2820,7 +2819,7 @@ int main() {
     ac13a_reemit_fail_counter();
     ac13b_reemit_keep_fail();
     ac13c_reemit_query();
-    ac3736_dirty_region_on_winning_hash();
+    dirty_region_on_winning_hash();
     ac14_specjit_shape_conservative();
     ac_restamp_hit();
     ac_restamp_miss();
@@ -2830,22 +2829,22 @@ int main() {
     ac_capture_remount_miss();
     ac_capture_remount_query();
     ac_capture_remount_source_cite();
-    ac4339_recycled_epoch_wash_miss();
+    recycled_epoch_wash_miss();
     {
         CompilerService cs;
-        ac2272_env_gen_remount(cs);
+        env_gen_remount(cs);
     }
     {
         CompilerService cs;
-        ac2297_structural_cell_remap(cs);
+        structural_cell_remap(cs);
     }
     {
         CompilerService cs;
-        ac4045_arena_closure_densify_cells(cs);
+        arena_closure_densify_cells(cs);
     }
     {
         CompilerService cs;
-        ac4046_densify_mirror_retain_and_arena_refuse(cs);
+        densify_mirror_retain_and_arena_refuse(cs);
     }
 
     // ── #3412: aura_closure_call slow path deopt_pending gate.
@@ -3503,10 +3502,10 @@ int main() {
               "3471: independent table stamp arg");
         CHECK(br.find("captured_bridge_epoch == cur_c_bridge") == std::string::npos,
               "3471: C-bridge wash removed");
-        const auto rt3471 = read_file("src/compiler/aura_jit_runtime.cpp");
-        CHECK(rt3471.find("g_closure_table_epochs") != std::string::npos,
+        const auto jit_runtime_source = read_file("src/compiler/aura_jit_runtime.cpp");
+        CHECK(jit_runtime_source.find("g_closure_table_epochs") != std::string::npos,
               "3471: per-closure table stamp column");
-        CHECK(rt3471.find("stamp_closure_table_epoch_locked") != std::string::npos,
+        CHECK(jit_runtime_source.find("stamp_closure_table_epoch_locked") != std::string::npos,
               "3471: stamp on alloc/remap only");
         aura_set_current_bridge_epoch(t1 + 9);
         const auto c_now = aura_get_current_bridge_epoch();
@@ -3552,18 +3551,19 @@ int main() {
         CHECK(!aura_is_jit_closure_fresh(aura_get_closure_bridge_epoch(cid),
                                          aura_get_closure_defuse_version(cid), 0),
               "3748 AC1: live slot table==0 is stale");
-        std::int64_t args3748[1] = {0};
-        CHECK(aura_closure_dispatch_native_checked(cid, args3748, 0) == 0,
+        std::int64_t aura_get_closure_std_int64_args[1] = {0};
+        CHECK(aura_closure_dispatch_native_checked(cid, aura_get_closure_std_int64_args, 0) == 0,
               "3748 AC1: dispatch leaves native");
         aura_test_set_closure_table_epoch(cid, t_now);
         CHECK(aura_is_jit_closure_fresh(aura_get_closure_bridge_epoch(cid),
                                         aura_get_closure_defuse_version(cid), t_now),
               "3748 AC2: alloc/remap table stamp may be fresh");
-        CHECK(rt3471.find("stamp_closure_table_epoch_locked(cid); // Issue #3471: remap retargeted "
-                          "catalog") != std::string::npos,
+        CHECK(jit_runtime_source.find(
+                  "stamp_closure_table_epoch_locked(cid); // Issue #3471: remap retargeted "
+                  "catalog") != std::string::npos,
               "3748 AC2: remap-retarget still stamps table");
-        CHECK(rt3471.find("No table") != std::string::npos &&
-                  rt3471.find("restamp here (#3503)") != std::string::npos,
+        CHECK(jit_runtime_source.find("No table") != std::string::npos &&
+                  jit_runtime_source.find("restamp here (#3503)") != std::string::npos,
               "3748 AC3: capture remount does not restamp table");
         CHECK(br.find("AURA_BRIDGE_EPOCH_LEGACY_TRUST") != std::string::npos,
               "3748 AC4: Soft LEGACY_TRUST may still trust 0");
@@ -3577,9 +3577,9 @@ int main() {
         aura_set_aot_defuse_version(d0);
     }
 
-    ac4065_reemit_last_mid();
-    ac4432_boundary_exit_reemit_session_mid();
-    ac4507_render_fast_deferred_reemit_session_mid();
+    reemit_last_mid();
+    boundary_exit_reemit_session_mid();
+    render_fast_deferred_reemit_session_mid();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

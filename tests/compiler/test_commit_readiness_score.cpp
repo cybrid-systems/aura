@@ -240,7 +240,7 @@ static void ac5_source_schema_live() {
 }
 
 // ── #3414: Production/Full + no live TC must not default SOLVED ──
-static void ac3414_no_tls_default_solved_refused() {
+static void no_tls_default_solved_refused() {
     std::println("\n--- #3414: no-TLS live_policy default SOLVED is not authority ---");
     apply_production_audit_defaults();
     aura_typed_audit_clear_readiness_evaluator();
@@ -286,7 +286,7 @@ static void ac3414_no_tls_default_solved_refused() {
 }
 
 // ── #3416: last-proof last-writer across dual-Evaluator ──
-static void ac3416_last_proof_eval_identity() {
+static void last_proof_eval_identity() {
     std::println("\n--- #3416: last-proof stamper identity dual-Evaluator ---");
     apply_production_audit_defaults();
     aura::compiler::typed_audit::clear_last_proof_face_for_test();
@@ -321,7 +321,7 @@ static void ac3416_last_proof_eval_identity() {
 }
 
 // ── #3510: depth==0 refuses negative type/linear authority ──
-static void ac3510_depth_zero_negative_authority() {
+static void depth_zero_negative_authority() {
     std::println("\n--- #3510: depth==0 Reject / would_allow=0 / pending residual refuse ---");
     apply_production_audit_defaults();
     clear_type_linear_commit_proof_for_test();
@@ -389,7 +389,7 @@ static bool file_exists_cwd_c(const char* rel) {
     return std::ifstream(rel).good() || std::ifstream(std::string("../") + rel).good();
 }
 
-static void ac3579_1_pending_depth0_real_quiet_allows() {
+static void case1_pending_depth0_real_quiet_allows() {
     std::println("\n--- #3579 AC1: leftover pending without green stamp still allows ---");
     apply_production_audit_defaults();
     clear_type_linear_commit_proof_for_test();
@@ -405,7 +405,7 @@ static void ac3579_1_pending_depth0_real_quiet_allows() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3579_2_pending_depth_gt0_refuses() {
+static void case2_pending_depth_gt0_refuses() {
     std::println("\n--- #3579 AC2: pending residual + depth>0 / probe refuses ---");
     apply_production_audit_defaults();
     clear_type_linear_commit_proof_for_test();
@@ -432,7 +432,7 @@ static void ac3579_2_pending_depth_gt0_refuses() {
     g_linear_ir_fastpath_boundary_depth_override = -1;
 }
 
-static void ac3579_3_consume_scope_source_cite() {
+static void case3_consume_scope_source_cite() {
     std::println("\n--- #3579 AC3: consume-scope boundary comment source-cite ---");
     const auto h = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(kPendingFullSolveTypedEntryConsumeIssue == 3579, "3579 AC3: issue constant");
@@ -454,7 +454,7 @@ static void ac3579_3_consume_scope_source_cite() {
 }
 
 // ── Issue #3610: real-Quiet live commit TC + pending residual face split ──
-static void ac3610_real_quiet_live_tc_face_split() {
+static void real_quiet_live_tc_face_split() {
     std::println(
         "\n--- #3610: live TC + pending residual refuses real Quiet; no-TLS still allows ---");
     apply_production_audit_defaults();
@@ -508,7 +508,7 @@ static void ac3610_real_quiet_live_tc_face_split() {
 }
 
 // ── Issue #3983: real Quiet no-TLS refuses pending residual riding green stamp ──
-static void ac3983_quiet_pending_green_no_tls_refuses() {
+static void quiet_pending_green_no_tls_refuses() {
     std::println("\n--- #3983: pending + still-green last-proof refuses real Quiet no-TLS ---");
     apply_production_audit_defaults();
     clear_type_linear_commit_proof_for_test();
@@ -604,14 +604,14 @@ int run_test_commit_readiness_score() {
     ac3_truncate_hard();
     ac4_soft_observe();
     ac5_source_schema_live();
-    ac3414_no_tls_default_solved_refused();
-    ac3416_last_proof_eval_identity();
-    ac3510_depth_zero_negative_authority();
-    ac3579_1_pending_depth0_real_quiet_allows();
-    ac3579_2_pending_depth_gt0_refuses();
-    ac3579_3_consume_scope_source_cite();
-    ac3610_real_quiet_live_tc_face_split();
-    ac3983_quiet_pending_green_no_tls_refuses();
+    no_tls_default_solved_refused();
+    last_proof_eval_identity();
+    depth_zero_negative_authority();
+    case1_pending_depth0_real_quiet_allows();
+    case2_pending_depth_gt0_refuses();
+    case3_consume_scope_source_cite();
+    real_quiet_live_tc_face_split();
+    quiet_pending_green_no_tls_refuses();
     apply_dev_audit_defaults();
     std::println("\n=== #2553: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

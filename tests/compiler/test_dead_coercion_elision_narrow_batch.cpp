@@ -154,7 +154,7 @@ static IRInstruction make_inst(IROpcode op, std::array<std::uint32_t, 4> ops,
 
 // ── #799 ACs (function-style, renamed from aura_issue_799_detail::run_matrix) ──
 
-static void ac799_1_schema() {
+static void case1_schema() {
     std::println("\n--- AC1: query:dead-coercion-elision-stats (schema 799) (#799 AC1) ---");
     CompilerService cs;
     auto h = cs.eval("(engine:metrics \"query:dead-coercion-elision-stats\")");
@@ -166,7 +166,7 @@ static void ac799_1_schema() {
     CHECK(runtime_check_savings(cs) >= 0, "runtime-check-savings non-negative");
 }
 
-static void ac799_2_elided_casts() {
+static void case2_elided_casts() {
     std::println("\n--- AC2: elided-casts bumps on direct path (#799 AC2) ---");
     CompilerService cs;
     const auto e0 = elided_casts(cs);
@@ -174,7 +174,7 @@ static void ac799_2_elided_casts() {
     CHECK(elided_casts(cs) == e0 + 2, "elided-casts bumps by exactly 2");
 }
 
-static void ac799_3_evidence_hit_rate() {
+static void case3_evidence_hit_rate() {
     std::println("\n--- AC3: evidence-hit-rate derived (#799 AC3) ---");
     CompilerService cs;
     const auto rate0 = evidence_hit_rate(cs);
@@ -183,7 +183,7 @@ static void ac799_3_evidence_hit_rate() {
     CHECK(rate1 >= rate0, "evidence-hit-rate monotonic after evidence bumps");
 }
 
-static void ac799_4_narrowing_stable() {
+static void case4_narrowing_stable() {
     std::println("\n--- AC4: narrowing-stable-paths bumps on direct path (#799 AC4) ---");
     CompilerService cs;
     const auto n0 = narrowing_stable_paths(cs);
@@ -191,7 +191,7 @@ static void ac799_4_narrowing_stable() {
     CHECK(narrowing_stable_paths(cs) == n0 + 1, "narrowing-stable-paths bumps by 1");
 }
 
-static void ac799_5_runtime_check_savings() {
+static void case5_runtime_check_savings() {
     std::println("\n--- AC5: runtime-check-savings bumps on direct path (#799 AC5) ---");
     CompilerService cs;
     const auto s0 = runtime_check_savings(cs);
@@ -199,7 +199,7 @@ static void ac799_5_runtime_check_savings() {
     CHECK(runtime_check_savings(cs) == s0 + 2, "runtime-check-savings bumps by exactly 2");
 }
 
-static void ac799_6_dce_rule6() {
+static void case6_dce_rule6() {
     std::println("\n--- AC6: DCE Rule 6 narrow_evidence elision (#799 AC6) ---");
     auto mod = make_narrow_cast_module();
     CHECK(count_cast_ops(mod) == 1, "module starts with one CastOp");
@@ -209,7 +209,7 @@ static void ac799_6_dce_rule6() {
     CHECK(dce.narrow_evidence_hits() >= 1, "DCE reports narrow_evidence hit");
 }
 
-static void ac799_7_metrics_monotonic() {
+static void case7_metrics_monotonic() {
     std::println("\n--- AC7: metrics monotonic after DCE matrix (#799 AC7) ---");
     CompilerService cs;
     const auto ev7a = elided_casts(cs) + narrowing_stable_paths(cs) + runtime_check_savings(cs);
@@ -220,7 +220,7 @@ static void ac799_7_metrics_monotonic() {
     CHECK(ev7b >= ev7a + 3, "aggregate elision counters monotonic");
 }
 
-static void ac799_8_query_regression() {
+static void case8_query_regression() {
     std::println("\n--- AC8: query regression (#799 AC8) ---");
     CompilerService cs;
     auto elim687 = cs.eval("(engine:metrics \"query:dead-coercion-elim-stats\")");
@@ -231,7 +231,7 @@ static void ac799_8_query_regression() {
 
 // ── #1925 ACs (function-style) ──
 
-static void ac1925_1_source() {
+static void case1_source() {
     std::println("\n--- AC9: #1925 source surface (#1925 AC1) ---");
     auto low = read_first({"src/compiler/lowering_impl.cpp", "../src/compiler/lowering_impl.cpp"});
     auto pm = read_first({"src/compiler/pass_manager.ixx", "../src/compiler/pass_manager.ixx"});
@@ -253,7 +253,7 @@ static void ac1925_1_source() {
     CHECK(hdr.find("dead_coercion_elision_rate_bp") != std::string::npos, "rate bp");
 }
 
-static void ac1925_2_schema() {
+static void case2_schema() {
     std::println("\n--- AC10: schema-narrow-mutation-wired-compat on dead-coercion-elision-stats "
                  "(#1925 AC2) ---");
     CompilerService cs;
@@ -271,7 +271,7 @@ static void ac1925_2_schema() {
     CHECK(href(cs, "elision-rate-bp") >= 0, "rate bp");
 }
 
-static void ac1925_3_typeprop_dce() {
+static void case3_typeprop_dce() {
     std::println("\n--- AC11: TypeProp + DCE identity under narrow_evidence (#1925 AC3) ---");
     TypeRegistry reg;
     IRModule mod;
@@ -295,7 +295,7 @@ static void ac1925_3_typeprop_dce() {
     CHECK(dce.narrow_evidence_hits() >= 1, "narrow hits");
 }
 
-static void ac1925_4_dynamic_target() {
+static void case4_dynamic_target() {
     std::println("\n--- AC12: Rule 6c Dynamic target + narrow_evidence (#1925 AC4) ---");
     TypeRegistry reg;
     IRModule mod;
@@ -315,7 +315,7 @@ static void ac1925_4_dynamic_target() {
     CHECK(dce.narrow_evidence_hits() >= 1 || dce.dynamic_hits() >= 1, "hits");
 }
 
-static void ac1925_5_overlapping_evidence() {
+static void case5_overlapping_evidence() {
     std::println("\n--- AC13: Rule 6b overlapping narrow_evidence (#1925 AC5) ---");
     TypeRegistry reg;
     IRModule mod;
@@ -336,7 +336,7 @@ static void ac1925_5_overlapping_evidence() {
     CHECK(dce.eliminated_count() >= 1 || count_cast(mod) == 0, "elided via 6a/6b");
 }
 
-static void ac1925_6_mutate_stress() {
+static void case6_mutate_stress() {
     std::println("\n--- AC14: multi-round mutate + elision metrics (#1925 AC6) ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (f x) (if (number? x) (+ x 1) 0))\")").has_value(),
@@ -363,7 +363,7 @@ static void ac1925_6_mutate_stress() {
     CHECK(cs.eval("(+ 1 2)").has_value(), "still evals");
 }
 
-static void ac1925_7_lineage() {
+static void case7_lineage() {
     std::println("\n--- AC15: #799 lineage (#1925 AC7) ---");
     CompilerService cs;
     CHECK(href(cs, "schema") == 799, "schema 799");
@@ -371,7 +371,7 @@ static void ac1925_7_lineage() {
     CHECK(href(cs, "evidence-hit-rate") >= 0, "evidence rate");
 }
 
-static void ac1925_8_type_tag() {
+static void case8_type_tag() {
     std::println("\n--- AC16: type_tag_for_coercion surface (#1925 AC8) ---");
     auto low = read_first({"src/compiler/lowering_impl.cpp", "../src/compiler/lowering_impl.cpp"});
     auto pm = read_first({"src/compiler/pass_manager.ixx", "../src/compiler/pass_manager.ixx"});
@@ -391,22 +391,22 @@ static void ac1925_8_type_tag() {
 #ifndef AURA_TEST_BUNDLE_MEMBER
 int main() {
     std::println("=== dead_coercion_elision_narrow pair: #799 (evidence) + #1925 (mutation) ===\n");
-    ac799_1_schema();
-    ac799_2_elided_casts();
-    ac799_3_evidence_hit_rate();
-    ac799_4_narrowing_stable();
-    ac799_5_runtime_check_savings();
-    ac799_6_dce_rule6();
-    ac799_7_metrics_monotonic();
-    ac799_8_query_regression();
-    ac1925_1_source();
-    ac1925_2_schema();
-    ac1925_3_typeprop_dce();
-    ac1925_4_dynamic_target();
-    ac1925_5_overlapping_evidence();
-    ac1925_6_mutate_stress();
-    ac1925_7_lineage();
-    ac1925_8_type_tag();
+    case1_schema();
+    case2_elided_casts();
+    case3_evidence_hit_rate();
+    case4_narrowing_stable();
+    case5_runtime_check_savings();
+    case6_dce_rule6();
+    case7_metrics_monotonic();
+    case8_query_regression();
+    case1_source();
+    case2_schema();
+    case3_typeprop_dce();
+    case4_dynamic_target();
+    case5_overlapping_evidence();
+    case6_mutate_stress();
+    case7_lineage();
+    case8_type_tag();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

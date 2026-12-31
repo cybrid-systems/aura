@@ -18,7 +18,7 @@
 #     - Soft / off (non-Strict): rebuild only, zero extra force
 #
 #  3. Test extension (tests/compiler/test_dep_graph_hybrid_cascade.cpp):
-#     - ac3165_strict_fail_closed_all_callers() function present
+#     - strict_fail_closed_all_callers() function present
 #     - ac3165 registered in run_test_dep_graph_hybrid_cascade()
 #     - All-callers walk via "for (const auto& [callee_name, callee_entry] : dep_graph_)"
 #     - Source-cite: Issue #3165 + dual_dep_graph_strict_enabled + rebuild call
@@ -89,7 +89,7 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # Layer 4: test extension AC3165
     (
         "tests/compiler/test_dep_graph_hybrid_cascade.cpp",
-        r"ac3165_strict_fail_closed_all_callers",
+        r"strict_fail_closed_all_callers",
         "ac3165 function + registration present",
     ),
     (
@@ -214,7 +214,7 @@ def _self_test() -> int:
     """
     fixture_test = """
     // Issue #3165: dual DepGraph parity fail under Strict must fail-closed
-    static void ac3165_strict_fail_closed_all_callers() {
+    static void strict_fail_closed_all_callers() {
         auto svc = read_file("src/compiler/service.ixx");
         auto rd_pos = svc.find("void record_dependency(const std::string& caller, const std::string& callee)");
         ...
@@ -240,8 +240,8 @@ def _self_test() -> int:
               "3165: existing parity_fail counter reused (no new metric key)");
     }
     int run_test_dep_graph_hybrid_cascade() {
-        ac3067_4_soak_and_linter();
-        ac3165_strict_fail_closed_all_callers();
+        case4_soak_and_linter();
+        strict_fail_closed_all_callers();
     }
     """
     fixtures = {

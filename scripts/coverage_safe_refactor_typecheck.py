@@ -48,13 +48,13 @@ BUILD = "build.py"
 ALLOWLIST = "scripts/coverage/root_check_allowlist.txt"
 
 AC_FUNCS = [
-    "ac4266_1_structured_status",
-    "ac4266_2_replace_fn_applies_well_typed",
-    "ac4266_3_replace_fn_rejects_and_restores",
-    "ac4266_4_check_apply_post_verify_throw_restores",
-    "ac4266_5_check_apply_post_verify_false_still_rolls_back",
-    "ac4266_6_source_cite",
-    "ac4266_7_set_code_invalidates_typecheck_cache",
+    "case1_structured_status",
+    "case2_replace_fn_applies_well_typed",
+    "case3_replace_fn_rejects_and_restores",
+    "case4_check_apply_post_verify_throw_restores",
+    "case5_check_apply_post_verify_false_still_rolls_back",
+    "case6_source_cite",
+    "case7_set_code_invalidates_typecheck_cache",
 ]
 
 SMOKE_CASES = [

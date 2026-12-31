@@ -96,7 +96,7 @@ def main() -> int:
 
     # AC6: test file + build.py wired
     must("run_layered_coherence", "AC6", test)
-    must("ac2674_linter_and_build_py", "AC6", test)
+    must("linter_and_build_py", "AC6", test)
     must("check_domain_misc", "AC6", wired_text)
     must("#2674", "AC6", cixx)  # source-cite in production
 

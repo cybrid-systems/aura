@@ -250,7 +250,7 @@ static void ac5_source_schema() {
 
 // ── Issue #2991: high-frequency mutate provenance ──
 
-static void ac2991_1_session_beats_log_back() {
+static void case1_session_beats_log_back() {
     std::println("\n--- #2991 AC1: session mid beats log.back() ---");
     CHECK(kCoercionBlameHfMutateIssue == 2991, "AC1: issue stamp");
     clear_coercion_active_mutation_context();
@@ -270,7 +270,7 @@ static void ac2991_1_session_beats_log_back() {
     CHECK(e2.source_mutation_id == 100, "AC1: wrong-epoch restamp to session");
 }
 
-static void ac2991_2_occurrence_predicate() {
+static void case2_occurrence_predicate() {
     std::println("\n--- #2991 AC2: occurrence predicate attached ---");
     clear_coercion_active_mutation_context();
     CoercionEntry e{};
@@ -284,7 +284,7 @@ static void ac2991_2_occurrence_predicate() {
     CHECK(e.source_mutation_id == 42, "AC2: mid");
 }
 
-static void ac2991_3_multi_mutate_loop() {
+static void case3_multi_mutate_loop() {
     std::println("\n--- #2991 AC3: multi-mutate loop stamps correct mid ---");
     clear_coercion_active_mutation_context();
     const auto c0 = g_coercion_blame_chain_complete_total.load();
@@ -307,7 +307,7 @@ static void ac2991_3_multi_mutate_loop() {
     CHECK(denom == 0 || (complete * 100) / denom >= 95, "AC3: >=95% complete");
 }
 
-static void ac2991_4_metrics_schema() {
+static void case4_metrics_schema() {
     std::println("\n--- #2991 AC4: metrics + schema-coercion-stamp-at-add-wired-compat-a ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -321,7 +321,7 @@ static void ac2991_4_metrics_schema() {
     CHECK(href(cs, "schema-coercion-stamp-at-add-wired-compat") == 2512, "AC4: #2512 retained");
 }
 
-static void ac2991_5_source_linter() {
+static void case5_source_linter() {
     std::println("\n--- #2991 AC5: source-cite + linter ---");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
@@ -333,7 +333,7 @@ static void ac2991_5_source_linter() {
     CHECK(impl.find("explicit_source_mutation_id") != std::string::npos, "AC5: explicit param");
     CHECK(impl.find("cs_.active_mutation_id()") != std::string::npos,
           "AC5: check_flat/synthesize pass session");
-    CHECK(t.find("ac2991_1_session_beats_log_back") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case1_session_beats_log_back") != std::string::npos, "AC5: AC1 test");
     CHECK(build.find("check_coercion_provenance_hf_mutate_2991") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
@@ -343,7 +343,7 @@ static void ac2991_5_source_linter() {
 
 // ── Issue #3046: session-always-stamp + leftover epoch reject ──
 
-static void ac3046_1_session_always_stamps_weak() {
+static void case1_session_always_stamps_weak() {
     std::println("\n--- #3046 AC1: session mid overwrites weak leftover ---");
     CHECK(kCoercionBlameHfLagIssue == 3046, "3046 AC1: issue stamp");
     clear_coercion_active_mutation_context();
@@ -359,7 +359,7 @@ static void ac3046_1_session_always_stamps_weak() {
     CHECK(g_coercion_blame_session_force_total.load() > force0, "3046 AC1: session-force counter");
 }
 
-static void ac3046_2_stale_narrowing_rejected() {
+static void case2_stale_narrowing_rejected() {
     std::println("\n--- #3046 AC2: leftover narrowing mid not used ---");
     clear_coercion_active_mutation_context();
     CoercionEntry e{};
@@ -375,7 +375,7 @@ static void ac3046_2_stale_narrowing_rejected() {
           "3046 AC2: leftover NarrowingRecord drop wired");
 }
 
-static void ac3046_3_quiet_no_session() {
+static void case3_quiet_no_session() {
     std::println("\n--- #3046 AC3: Quiet no session → no force ---");
     clear_coercion_active_mutation_context();
     const auto force0 = g_coercion_blame_session_force_total.load();
@@ -386,7 +386,7 @@ static void ac3046_3_quiet_no_session() {
     CHECK(g_coercion_blame_session_force_total.load() == force0, "3046 AC3: no session-force");
 }
 
-static void ac3046_4_schema() {
+static void case4_schema() {
     std::println("\n--- #3046 AC4: schema-coercion-blame-hf-mutate-wired-compat ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -408,7 +408,7 @@ static void ac3046_4_schema() {
           "3046 AC4: schema-coercion-stamp-at-add-wired-compat-a preserved");
 }
 
-static void ac3046_5_source_cites() {
+static void case5_source_cites() {
     std::println("\n--- #3046 AC5: source cites + no invent ---");
     CHECK(read_file("src/compiler/coercion_map.ixx").find("kCoercionBlameHfLagIssue = 3046") !=
               std::string::npos,
@@ -428,7 +428,7 @@ static void ac3046_5_source_cites() {
 }
 
 // ── Issue #3318: restamp blame on mutation-epoch advance ──
-static void ac3318_1_epoch_advance_restamp() {
+static void case1_epoch_advance_restamp() {
     std::println("\n--- #3318 AC1: after epoch advance live mid >= epoch mid ---");
     CHECK(kCoercionBlameEpochRestampIssue == 3318, "3318 AC1: issue stamp");
     clear_coercion_active_mutation_context();
@@ -439,7 +439,7 @@ static void ac3318_1_epoch_advance_restamp() {
     const auto r0 = g_coercion_blame_epoch_restamp_total.load();
     CHECK(coercion_entry_epoch_stale(e), "3318 AC1: leftover mid is epoch-stale");
     CHECK(restamp_coercion_entry_epoch_blame(e), "3318 AC1: restamp rewrites");
-    CHECK(e.source_mutation_id == 100, "ac3318_1_epoch_advance_restamp: mid = session");
+    CHECK(e.source_mutation_id == 100, "case1_epoch_advance_restamp: mid = session");
     CHECK(e.source_mutation_id >= current_mutation_epoch_mid(), "3318 AC1: live mid >= epoch mid");
     CHECK(e.predicate_cond_node == 3, "3318 AC1: existing pred kept");
     CHECK(g_coercion_blame_epoch_restamp_total.load() > r0, "3318 AC1: restamp counter");
@@ -458,7 +458,7 @@ static void ac3318_1_epoch_advance_restamp() {
     clear_coercion_active_mutation_context();
 }
 
-static void ac3318_2_soft_observe_production_incomplete() {
+static void case2_soft_observe_production_incomplete() {
     std::println("\n--- #3318 AC2: Soft restamp observe; Production stale incomplete ---");
     clear_coercion_active_mutation_context();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -467,7 +467,7 @@ static void ac3318_2_soft_observe_production_incomplete() {
     e.source_mutation_id = 11;
     e.predicate_cond_node = 2;
     CHECK(!coercion_entry_dual_complete(e),
-          "ac3318_2_soft_observe_production_incomplete: stale is incomplete");
+          "case2_soft_observe_production_incomplete: stale is incomplete");
     const auto r0 = g_coercion_blame_epoch_restamp_total.load();
     CHECK(restamp_coercion_entry_epoch_blame(e), "3318 AC2: Soft restamp");
     CHECK(g_coercion_blame_epoch_restamp_total.load() > r0, "3318 AC2: observe counter");
@@ -481,19 +481,19 @@ static void ac3318_2_soft_observe_production_incomplete() {
     clear_coercion_active_mutation_context();
 }
 
-static void ac3318_3_elision_unchanged() {
+static void case3_elision_unchanged() {
     std::println("\n--- #3318 AC3: identity elision / density policy unchanged ---");
     const auto cm = read_file("src/compiler/coercion_map.ixx");
     CHECK(cm.find("identity coercion") != std::string::npos, "3318 AC3: identity elision kept");
     CHECK(cm.find("g_dead_coercion_ast_elided_total") != std::string::npos,
           "3318 AC3: AST elide counter");
     CHECK(cm.find("restamp_coercion_entry_epoch_blame(e)") != std::string::npos,
-          "ac3318_3_elision_unchanged: restamp before elide/insert");
+          "case3_elision_unchanged: restamp before elide/insert");
     CHECK(read_file("src/compiler/castop_density_policy.hh").find("#3046") != std::string::npos,
           "3318 AC3: density policy retained");
 }
 
-static void ac3318_4_no_new_schema() {
+static void case4_no_new_schema() {
     std::println("\n--- #3318 AC4: extend stamp-at-add; no new schema ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp") +
                    read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -504,7 +504,7 @@ static void ac3318_4_no_new_schema() {
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_build_source();
     CHECK(!lint.empty() && lint.find("\"issue\": 3318") != std::string::npos,
-          "ac3318_4_no_new_schema: linter");
+          "case4_no_new_schema: linter");
     CHECK(build.find("check_coercion_blame_epoch_restamp_3318") != std::string::npos,
           "3318 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3318.cpp").empty(), "3318 AC4: no invent");
@@ -521,20 +521,20 @@ int run_test_coercion_stamp_at_add() {
     ac3_no_active_remains_zero();
     ac4_reject_on_miss();
     ac5_source_schema();
-    ac2991_1_session_beats_log_back();
-    ac2991_2_occurrence_predicate();
-    ac2991_3_multi_mutate_loop();
-    ac2991_4_metrics_schema();
-    ac2991_5_source_linter();
-    ac3046_1_session_always_stamps_weak();
-    ac3046_2_stale_narrowing_rejected();
-    ac3046_3_quiet_no_session();
-    ac3046_4_schema();
-    ac3046_5_source_cites();
-    ac3318_1_epoch_advance_restamp();
-    ac3318_2_soft_observe_production_incomplete();
-    ac3318_3_elision_unchanged();
-    ac3318_4_no_new_schema();
+    case1_session_beats_log_back();
+    case2_occurrence_predicate();
+    case3_multi_mutate_loop();
+    case4_metrics_schema();
+    case5_source_linter();
+    case1_session_always_stamps_weak();
+    case2_stale_narrowing_rejected();
+    case3_quiet_no_session();
+    case4_schema();
+    case5_source_cites();
+    case1_epoch_advance_restamp();
+    case2_soft_observe_production_incomplete();
+    case3_elision_unchanged();
+    case4_no_new_schema();
     if (g_failed)
         return 1;
     std::println("coercion stamp-at-add #2512: OK ({} passed)", g_passed);

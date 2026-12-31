@@ -90,7 +90,7 @@ def main() -> int:
     must("Issue #3188 AC1: residual of #3150", "AC4 #3188", svc)
     must("notify_dirty_define(name)", "AC4 #3150", hur)
     must("check_domain_misc", "AC5 wiring", wired_text)
-    must("ac3345_production_hybrid_depth1_fanout", "AC5 test", test)
+    must("production_hybrid_depth1_fanout", "AC5 test", test)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

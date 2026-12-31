@@ -74,7 +74,7 @@ def main() -> int:
     if "epoch = me != 0 ? me : 1" not in emit_body:
         fails.append("AC1: Soft/Off legacy stamp missing (#3462)")
 
-    must("ac3335_1_emit_stamps_mutation", "AC1 test", test)
+    must("case1_emit_stamps_mutation", "AC1 test", test)
     must("kMutationAuditEpochUnifyIssue = 3335", "AC1 stamp", cap)
 
     must("bridge_epoch = 0", "AC2 END-append field", ixx)
@@ -87,11 +87,11 @@ def main() -> int:
         be_pos = entry.find("std::uint64_t bridge_epoch = 0;")
         if be_pos < 0 or epoch_pos < 0 or be_pos < epoch_pos:
             fails.append("AC2: bridge_epoch must END-append after epoch (#2906)")
-    must("ac3335_2_bridge_bump_no_ring_flip", "AC2 test", test)
+    must("case2_bridge_bump_no_ring_flip", "AC2 test", test)
     if "slot.epoch = current_bridge_epoch()" in emit_body:
         fails.append("AC2: Bridge must not be the ring join key")
 
-    must("ac3335_3_grant_mutate_ring_epoch", "AC3 test", test)
+    must("case3_grant_mutate_ring_epoch", "AC3 test", test)
     must("schema-grant-epoch-fiber-bind", "AC3 schema-grant-epoch-fiber-bind retained", prim)
     must("schema-mutation-audit-epoch-unify", "AC3 additive schema", prim)
     must(
@@ -100,17 +100,17 @@ def main() -> int:
         wal,
     )
 
-    must("ac3335_4_soft_off_write", "AC4 test", test)
+    must("case4_soft_off_write", "AC4 test", test)
     must("Soft/Off: relaxed loads only", "AC4 zero extra cost", emit_body)
 
-    must("ac3335_5_agent_join_vocab", "AC5 test", test)
+    must("case5_agent_join_vocab", "AC5 test", test)
     must("ring.epoch + SE.mutation_id + grant.bound_mutation_id", "AC5 join sentence", test)
     must("last_type_linear_commit_proof_stamp_v_read()", "AC5 TypedMid mid fill", emit_body)
     must("mutation-audit-epoch-mutation-wired", "AC5 wired key", prim)
 
     must("check_domain_compiler", "AC6 wiring", wired_text)
     must("check_domain_misc", "AC6 #3296 linter wired", wired_text)
-    must("ac3335_6_source_and_linter", "AC6 test", test)
+    must("case6_source_and_linter", "AC6 test", test)
     must("Issue #3296", "AC6 3296 linter retained", linter_check)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

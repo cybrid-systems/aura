@@ -53,7 +53,7 @@ def main() -> int:
     must("kDeadCoercionPersistBeforePartialIssue = 3349", "AC1 stamp", dirty)
     must("mark_entry_from_dead_coercion_persist_", "AC1 helper", svc)
     must("force_residual_castop_undermark_into_cone", "AC1 remirror", svc)
-    must("ac3349_1_relower_remirrors_before_impact_ub", "AC1 test", t)
+    must("case1_relower_remirrors_before_impact_ub", "AC1 test", t)
 
     pos = svc.find("if (want_partial && dirty_n > 0)")
     win = svc[pos : pos + 2800] if pos >= 0 else ""
@@ -67,13 +67,13 @@ def main() -> int:
     must("Issue #3349", "AC1 dirty cite", dirty_cpp)
 
     must("residual_castop_persist_active", "AC2 persist gate", dirty)
-    must("ac3349_2_soft_quiet", "AC2 test", t)
+    must("case2_soft_quiet", "AC2 test", t)
     must("force_residual_castop_undermark_into_cone", "AC2 #3228 retained", dirty)
     must("kResidualCastopReadinessUndermarkIssue = 3347", "AC2 #3347 retained", dirty)
 
     must("mark_entry_from_dead_coercion_persist_", "AC3 mark path", svc)
     must("partial_forced_full_by_impact_total", "AC3 distinguisher", svc)
-    must("ac3349_3_production_persist_marks_or_force_full", "AC3 test", t)
+    must("case3_production_persist_marks_or_force_full", "AC3 test", t)
     if "schema-3349" in q:
         fails.append("AC3: new schema-3349 query key")
     if "g_3349_" in dirty or "g_3349_" in svc:
@@ -85,7 +85,7 @@ def main() -> int:
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC4: #3349 linter must run (both gated)", wired_text)
     must("check_domain_compiler", "AC4: #3349 linter must run (both gated)", wired_text)
-    must("ac3349_4_linter_no_invent", "AC4 test", t)
+    must("case4_linter_no_invent", "AC4 test", t)
     if (ROOT / "tests" / "issues" / "test_issue_3349.cpp").is_file():
         fails.append("AC4: forbidden tests/issues/test_issue_3349.cpp")
     if (ROOT / "tests" / "compiler" / "test_issue_3349.cpp").is_file():

@@ -72,10 +72,10 @@ def main() -> int:
         fails.append("AC5: 3105 abort window (fetch_add then abort) missing")
 
     must("clear_single_mark_residual", "AC3", soa)
-    must("ac3201_1_production_default_on", "AC1 test", t)
-    must("ac3201_2_soft_env0", "AC2 test", t)
-    must("ac3201_3_batch_clears", "AC3 test", t)
-    must("ac3201_4_source_and_linter", "AC5 test", t)
+    must("case1_production_default_on", "AC1 test", t)
+    must("case2_soft_env0", "AC2 test", t)
+    must("case3_batch_clears", "AC3 test", t)
+    must("batch_clears_case4_source_and_linter", "AC5 test", t)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     if "query:ir-dirty-batch-only" in soa:
         fails.append("AC6: new public query key")

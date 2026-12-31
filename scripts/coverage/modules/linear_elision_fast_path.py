@@ -168,8 +168,8 @@ def main() -> int:
 
     must("Issue #3591", "AC3591", lint_self)
     must("classify_elision_decisions", "AC3591", lint_self)
-    must("ac3591_1_elision_routes_predicate", "AC3591", test_esc)
-    must("ac3591_2_linter_rejects_unsynced_elide", "AC3591", test_esc)
+    must("case1_elision_routes_predicate", "AC3591", test_esc)
+    must("case2_linter_rejects_unsynced_elide", "AC3591", test_esc)
     must("ac3591_3_epoch_arm_and_soft", "AC3591", test_h)
 
     qws = _read("src/compiler/evaluator_primitives_obs_jit.cpp")

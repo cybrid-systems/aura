@@ -140,15 +140,15 @@ def _rows(efl: str, mut: str, cpp: str, test: str, build: str, allow: str) -> li
 
     # AC7 — test wiring + no artifacts + registration.
     for ac in (
-        "static void ac3652_1_batch_allow_denied_without_mse()",
-        "static void ac3652_2_public_prim_still_denied()",
-        "static void ac3652_3_mse_grant_batch_allow_ok()",
-        "static void ac3652_4_soft_off_unchanged()",
-        "static void ac3652_5_set_allow_flag_gate()",
-        "static void ac3652_6_source_cite()",
+        "static void case1_batch_allow_denied_without_mse()",
+        "static void case2_public_prim_still_denied()",
+        "static void case3_mse_grant_batch_allow_ok()",
+        "static void case4_soft_off_unchanged()",
+        "static void case5_set_allow_flag_gate()",
+        "static void case6_source_cite()",
     ):
         must(ac, "AC7 test present", test)
-    must("ac3652_1_batch_allow_denied_without_mse();", "AC7 runner wired", test)
+    must("case1_batch_allow_denied_without_mse();", "AC7 runner wired", test)
     must("check_domain_misc", "AC7 build.py registration", wired_text)
     must("check_domain_misc.py", "AC7 allowlist entry", allow)
     for stale in ROOT.glob("docs/design/*3652*"):

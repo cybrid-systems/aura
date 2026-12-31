@@ -187,7 +187,7 @@ static void ac5_source_cite() {
 }
 
 // ── #3443: JIT/module cached Env* join known-root slot walk ──
-static void ac3443_modules_slot_inventory() {
+static void modules_slot_inventory() {
     std::println("\n--- #3443: modules_ Env* lasting slots on densify inventory ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto dcr = read_file("src/core/densify_consistency_report.h");
@@ -208,7 +208,7 @@ int run_test_densify_root_closure_closed_loop() {
     ac3_dual_epoch_closure();
     ac4_query();
     ac5_source_cite();
-    ac3443_modules_slot_inventory();
+    modules_slot_inventory();
     std::println("\n=== #2365/#3443: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

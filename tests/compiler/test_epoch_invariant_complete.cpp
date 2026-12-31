@@ -199,7 +199,7 @@ static void align_closure_stamp_clocks() {
 }
 
 // ── #3540 AC1: sid stale only (bridge epoch current) → MustDeopt ──
-static void ac3540_sid_stale_marks() {
+static void sid_stale_marks() {
     std::println("\n--- #3540 AC1: sid stale only → MustDeopt ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort)");
@@ -230,7 +230,7 @@ static void ac3540_sid_stale_marks() {
 }
 
 // ── #3540 AC2: matching sid + current epoch → not marked ──
-static void ac3540_matching_sid_fresh() {
+static void matching_sid_fresh() {
     std::println("\n--- #3540 AC2: matching sid stays fresh ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort)");
@@ -254,7 +254,7 @@ static void ac3540_matching_sid_fresh() {
 }
 
 // ── #3540 AC3: sid==0 anonymous skip (like be==0) ──
-static void ac3540_unstamped_sid_skip() {
+static void unstamped_sid_skip() {
     std::println("\n--- #3540 AC3: unstamped sid==0 skip ---");
     aura_set_epoch_invariant_mode(1);
     align_closure_stamp_clocks();
@@ -269,7 +269,7 @@ static void ac3540_unstamped_sid_skip() {
 }
 
 // ── #3540 AC4: Soft walk with sid inject returns ──
-static void ac3540_soft_no_abort() {
+static void soft_no_abort() {
     std::println("\n--- #3540 AC4: soft walk with sid inject returns ---");
     if (light_stable_map_stub()) {
         std::println("  (light link: stable map stub → behavioral asserts best-effort)");
@@ -302,10 +302,10 @@ int run_test_epoch_invariant_complete() {
     ac2_closure_must_deopt();
     ac4_soft_no_abort();
     ac5_source_query();
-    ac3540_sid_stale_marks();
-    ac3540_matching_sid_fresh();
-    ac3540_unstamped_sid_skip();
-    ac3540_soft_no_abort();
+    sid_stale_marks();
+    matching_sid_fresh();
+    unstamped_sid_skip();
+    soft_no_abort();
     std::println("\n=== #2501/#3540 summary: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

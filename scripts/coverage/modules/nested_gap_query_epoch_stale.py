@@ -65,18 +65,18 @@ def main() -> int:
         fails.append("AC1: force_query_epoch_stale_from_restamp_budget must follow note_nested_authority_gap")
     if "unified_restamp_after_boundary(" in nwin:
         fails.append("AC1: nested #3451 block calls unified_restamp_after_boundary")
-    must("ac3451_1_nested_held_query_result_stale", "AC1 test", hyg)
+    must("case1_nested_held_query_result_stale", "AC1 test", hyg)
 
     must("allow_query_stable_ref_export", "AC2 #3312 export kept", hyg)
-    must("ac3451_2_nested_touched_export_unchanged", "AC2 test", hyg)
+    must("case2_nested_touched_export_unchanged", "AC2 test", hyg)
     must("restamp_hot_cone_after_budget", "AC2 thin-cone kept", nwin)
 
     must("clear_nested_authority_gap", "AC3 outermost clear", mb)
-    must("ac3451_3_outermost_clears_new_capture_fresh", "AC3 test", hyg)
+    must("case3_outermost_clears_new_capture_fresh", "AC3 test", hyg)
     must("nested abort does not poison", "AC3 abort", hyg)
 
     must("Soft / Off never reach this arm", "AC4 poison gated", mb)
-    must("ac3451_4_soft_zero_extra", "AC4 test", hyg)
+    must("case4_soft_zero_extra", "AC4 test", hyg)
     must("production_defaults_active()", "AC4 decode production-gate", dec)
     # Soft decode path must not bump stale on the gap face without hard.
     dfun = dec.find("query_result_is_fresh_with_refs")
@@ -87,7 +87,7 @@ def main() -> int:
 
     must("Issue #3451", "AC5 query_workspace cite", qw)
     must("kNestedGapQueryEpochStaleIssue = 3451", "AC5 stamp", we)
-    must("ac3451_5_source_and_linter", "AC5 hygiene source", hyg)
+    must("nested_held_query_case5_source_and_linter", "AC5 hygiene source", hyg)
     must("3451", "AC5 incremental restamp", rest)
     must("check_domain_observability", "AC5 wiring", wired_text)
     must("force_query_epoch_stale_from_restamp_budget", "AC5 extend #3312 linter", linter_src)

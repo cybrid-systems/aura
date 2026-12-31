@@ -260,18 +260,21 @@ int run_test_hot_contract_placement() {
               "3043 AC5: schema-hot-contract-soft-observe-compat query key");
         CHECK(q.find("hot-contract-false-total") != std::string::npos,
               "3043 AC5: false-total query key");
-        CompilerService cs3043;
-        CHECK(cs3043.eval("(+ 1 2)").has_value(), "3043 eval ok");
-        CHECK(href(cs3043, "schema-hot-contract-soft-observe-compat") == 3043,
+        CompilerService hot_contract_service_base;
+        CHECK(hot_contract_service_base.eval("(+ 1 2)").has_value(), "3043 eval ok");
+        CHECK(href(hot_contract_service_base, "schema-hot-contract-soft-observe-compat") == 3043,
               "3043 AC5: schema-hot-contract-soft-observe-compat runtime");
-        CHECK(href(cs3043, "signature-hot-contract-soft-observe-compat") == 3043,
+        CHECK(href(hot_contract_service_base, "signature-hot-contract-soft-observe-compat") == 3043,
               "3043 AC5: signature-hot-contract-soft-observe-compat");
-        CHECK(href(cs3043, "hot-contract-soft-observe-wired") == 1, "3043 AC5: soft-observe wired");
-        CHECK(href(cs3043, "hot-contract-false-total") >= 0, "3043 AC5: false-total readable");
-        CHECK(href(cs3043, "hot-contract-soft-observe-sample-period") == 256,
+        CHECK(href(hot_contract_service_base, "hot-contract-soft-observe-wired") == 1,
+              "3043 AC5: soft-observe wired");
+        CHECK(href(hot_contract_service_base, "hot-contract-false-total") >= 0,
+              "3043 AC5: false-total readable");
+        CHECK(href(hot_contract_service_base, "hot-contract-soft-observe-sample-period") == 256,
               "3043 AC5: sample period queryable");
-        CHECK(href(cs3043, "hot-contracts-mode-env") >= 0, "3043 AC5: mode-env readable");
-        CHECK(href(cs3043, "hot-contracts-production-off-default") == 1,
+        CHECK(href(hot_contract_service_base, "hot-contracts-mode-env") >= 0,
+              "3043 AC5: mode-env readable");
+        CHECK(href(hot_contract_service_base, "hot-contracts-production-off-default") == 1,
               "3043 AC5: production OFF default wired");
     }
 
@@ -351,17 +354,22 @@ int run_test_hot_contract_placement() {
             aura::core::cpp26::hotpath_contract_harden_trap_total.load(std::memory_order_relaxed);
         CHECK(ht1 > ht0, "3106 AC1: trap helper bumps counter");
         // Query surface exposes the new keys
-        CompilerService cs3106;
-        CHECK(cs3106.eval("(+ 1 2)").has_value(), "3106 eval ok");
-        CHECK(href(cs3106, "schema-hot-contract-harden-compat") == 3106,
+        CompilerService hot_contract_service_lineage;
+        CHECK(hot_contract_service_lineage.eval("(+ 1 2)").has_value(), "3106 eval ok");
+        CHECK(href(hot_contract_service_lineage, "schema-hot-contract-harden-compat") == 3106,
               "3106 AC1: schema-hot-contract-harden-compat runtime");
-        CHECK(href(cs3106, "signature-hot-contract-harden-compat") == 3106,
+        CHECK(href(hot_contract_service_lineage, "signature-hot-contract-harden-compat") == 3106,
               "3106 AC1: signature-hot-contract-harden-compat");
-        CHECK(href(cs3106, "hot-contract-harden-wired") == 1, "3106 AC1: harden wired");
-        CHECK(href(cs3106, "hotpath-contracts-3106-active") == 1, "3106 AC1: 3106 active");
-        CHECK(href(cs3106, "hot-contract-harden-issue") == 3106, "3106 AC1: harden issue");
-        CHECK(href(cs3106, "hot-contract-harden-trap-total") >= 0, "3106 AC1: trap-total readable");
-        CHECK(href(cs3106, "hot-contract-harden-armed") >= 0, "3106 AC1: armed probe readable");
+        CHECK(href(hot_contract_service_lineage, "hot-contract-harden-wired") == 1,
+              "3106 AC1: harden wired");
+        CHECK(href(hot_contract_service_lineage, "hotpath-contracts-3106-active") == 1,
+              "3106 AC1: 3106 active");
+        CHECK(href(hot_contract_service_lineage, "hot-contract-harden-issue") == 3106,
+              "3106 AC1: harden issue");
+        CHECK(href(hot_contract_service_lineage, "hot-contract-harden-trap-total") >= 0,
+              "3106 AC1: trap-total readable");
+        CHECK(href(hot_contract_service_lineage, "hot-contract-harden-armed") >= 0,
+              "3106 AC1: armed probe readable");
 
         std::println("\n--- #3106 AC2: harden-disarmed OFF path remains zero-cost ---");
         // Issue #3313 residual: NDEBUG OFF CHECK is runtime-gated. Soft /
@@ -391,7 +399,7 @@ int run_test_hot_contract_placement() {
         const auto cf1 =
             aura::core::cpp26::contract_violation_hotpath_count.load(std::memory_order_relaxed);
         CHECK(cf1 > cf0, "3106 AC3: observe counter bumps in isolation");
-        CHECK(href(cs3106, "hot-contract-soft-observe-sample-period") == 256,
+        CHECK(href(hot_contract_service_lineage, "hot-contract-soft-observe-sample-period") == 256,
               "3106 AC3: sample period queryable");
 
         std::println("\n--- #3106 AC4: production-soak / agent-self-modify presets ---");
@@ -402,7 +410,7 @@ int run_test_hot_contract_placement() {
         CHECK(hh.find("AURA_HOT_SOFT_OBSERVE_HARDEN") != std::string::npos,
               "3106 AC4: HARDEN legacy alias declared");
         // runtime accessor exposed via query
-        const int armed = href(cs3106, "hot-contract-harden-armed");
+        const int armed = href(hot_contract_service_lineage, "hot-contract-harden-armed");
         CHECK(armed == 0 || armed == 1, "3106 AC4: armed is 0/1");
 
         std::println("\n--- #3106 AC5: cold contracts / arena / shape unchanged ---");
@@ -446,15 +454,20 @@ int run_test_hot_contract_placement() {
 #else
         CHECK(!aura::core::cpp26::hot_contract_harden_armed(), "3313 AC1: Soft restores disarmed");
 #endif
-        CompilerService cs3313;
-        CHECK(cs3313.eval("(+ 1 2)").has_value(), "3313 eval ok");
-        CHECK(href(cs3313, "schema-hot-contract-production-harden-compat") == 3313,
+        CompilerService hot_contract_service_harden;
+        CHECK(hot_contract_service_harden.eval("(+ 1 2)").has_value(), "3313 eval ok");
+        CHECK(href(hot_contract_service_harden, "schema-hot-contract-production-harden-compat") ==
+                  3313,
               "3313 AC1: schema-hot-contract-production-harden-compat");
-        CHECK(href(cs3313, "signature-hot-contract-production-harden-compat") == 3313,
+        CHECK(href(hot_contract_service_harden,
+                   "signature-hot-contract-production-harden-compat") == 3313,
               "3313 AC1: signature-hot-contract-production-harden-compat");
-        CHECK(href(cs3313, "hot-contract-harden-armed") >= 0, "3313 AC1: armed key reused");
-        CHECK(href(cs3313, "hot-contract-harden-trap-total") >= 0, "3313 AC1: trap-total reused");
-        CHECK(href(cs3313, "hotpath-contracts-3313-active") == 1, "3313 AC1: 3313 active");
+        CHECK(href(hot_contract_service_harden, "hot-contract-harden-armed") >= 0,
+              "3313 AC1: armed key reused");
+        CHECK(href(hot_contract_service_harden, "hot-contract-harden-trap-total") >= 0,
+              "3313 AC1: trap-total reused");
+        CHECK(href(hot_contract_service_harden, "hotpath-contracts-3313-active") == 1,
+              "3313 AC1: 3313 active");
 
         std::println("\n--- #3313 AC2: Soft / unit macros remain no-op ---");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -570,10 +583,12 @@ int run_test_hot_contract_placement() {
         CHECK(soa.find("g_3428_") == std::string::npos, "3428 AC5: no g_3428_*");
         CHECK(read_file("docs/design/3428-view-at-harden.md").empty(), "3428 AC5: no docs/design");
         CHECK(hh.find("AURA_COLD_CONTRACT") != std::string::npos, "3428 AC5: cold unchanged");
-        CompilerService cs3428;
-        CHECK(cs3428.eval("(+ 1 2)").has_value(), "3428 eval ok");
-        CHECK(href(cs3428, "hot-contract-harden-trap-total") >= 0, "3428 AC5: trap-total readable");
-        CHECK(href(cs3428, "hot-contract-harden-armed") >= 0, "3428 AC5: armed readable");
+        CompilerService hot_contract_service_placement;
+        CHECK(hot_contract_service_placement.eval("(+ 1 2)").has_value(), "3428 eval ok");
+        CHECK(href(hot_contract_service_placement, "hot-contract-harden-trap-total") >= 0,
+              "3428 AC5: trap-total readable");
+        CHECK(href(hot_contract_service_placement, "hot-contract-harden-armed") >= 0,
+              "3428 AC5: armed readable");
     }
 
     // ── #3490: cache Harden arm; CONSTEXPR honors the same flag ──────
@@ -635,12 +650,12 @@ int run_test_hot_contract_placement() {
         CHECK(soa.find("AURA_HOT_CHECK_CONSTEXPR") != std::string::npos,
               "3490 AC3: column accessors keep CONSTEXPR");
         CHECK(soa.find("Issue #3490") != std::string::npos, "3490 AC3: ir_soa cite");
-        IRModuleV2 mod3490;
-        auto fi = mod3490.add_function("f3490", 1);
-        auto bi = mod3490.add_block(fi);
-        mod3490.add_instruction(fi, IROpcode::ConstI64, {0, 7, 0, 0}, 0, 1, 0, 0);
-        mod3490.seal_block(fi, bi);
-        auto view = mod3490.view_at(fi, 0);
+        IRModuleV2 hot_contract_module;
+        auto fi = hot_contract_module.add_function("f3490", 1);
+        auto bi = hot_contract_module.add_block(fi);
+        hot_contract_module.add_instruction(fi, IROpcode::ConstI64, {0, 7, 0, 0}, 0, 1, 0, 0);
+        hot_contract_module.seal_block(fi, bi);
+        auto view = hot_contract_module.view_at(fi, 0);
         CHECK(view.opcode() == IROpcode::ConstI64, "3490 AC3: happy-path opcode");
         CHECK(view.operand(1) == 7, "3490 AC3: happy-path operand");
 
@@ -658,9 +673,13 @@ int run_test_hot_contract_placement() {
         auto build = read_file("build.py");
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(build.find("check_domain_misc") != std::string::npos, "3490 AC5: build.py");
-        const auto p3313 = build.find("check_hot_contract_production_harden_3313");
-        const auto p3490 = build.find("check_hot_contract_harden_cache_3490");
-        CHECK(p3313 != std::string::npos && p3490 != std::string::npos && p3490 > p3313,
+        const auto hot_contract_production_harden_pos =
+            build.find("check_hot_contract_production_harden_3313");
+        const auto hot_contract_harden_cache_pos =
+            build.find("check_hot_contract_harden_cache_3490");
+        CHECK(hot_contract_production_harden_pos != std::string::npos &&
+                  hot_contract_harden_cache_pos != std::string::npos &&
+                  hot_contract_harden_cache_pos > hot_contract_production_harden_pos,
               "3490 AC5: linter AFTER #3313");
         CHECK(q.find("schema-3490") == std::string::npos, "3490 AC5: no schema-3490");
         CHECK(hh.find("g_3490_") == std::string::npos && soa.find("g_3490_") == std::string::npos,

@@ -25,7 +25,7 @@ Contract:
      (no ABI regression).
   AC5 Bridge audit linter (#3112) still clean.
   AC6 tests/compiler/test_compiler_hot_update_facade.cpp extended with
-     ac3129_facade_owns_full_invalidate (no new test_issue_3129.cpp).
+     facade_owns_full_invalidate (no new test_issue_3129.cpp).
   ──────────────────────────────────────────────────────────────────
   AC7 (#3150) Facade body now also advances bridge_epoch +
       defuse_version (joint epoch under production). C-ABI bumpers
@@ -38,7 +38,7 @@ Contract:
       set for the mutated define (mutate → dirty → reemit closed loop).
       Soft / Off unchanged (early-return before notify_dirty_define).
   AC9 (#3150) tests/compiler/test_compiler_hot_update_facade.cpp extended
-      with ac3150_facade_owns_full_joint_epoch_and_dirty (no new
+      with facade_owns_full_joint_epoch_and_dirty (no new
       test_issue_3150.cpp per #81967; no docs/design/3150-* per #1655).
 
 Exit 0 = all rows satisfied.
@@ -119,8 +119,8 @@ def main() -> int:
     # since #3129 doesn't add docs/design/ artifacts.)
 
     # AC6 — tests/compiler/test_compiler_hot_update_facade.cpp extended
-    # with ac3129_facade_owns_full_invalidate; no new test_issue_3129.cpp.
-    must("ac3129_facade_owns_full_invalidate", "AC6 test function added", test)
+    # with facade_owns_full_invalidate; no new test_issue_3129.cpp.
+    must("facade_owns_full_invalidate", "AC6 test function added", test)
     must("Issue #3129", "AC6 test source-cite", test)
     must("aura_aot_bump_func_table_epoch()", "AC6 test cite", test)
     # Existing #3112 ACs preserved.
@@ -182,7 +182,7 @@ def main() -> int:
     # AC9 (#3150) — test extension. No new test_issue_3150.cpp /
     # docs/design/3150-* per #81967 / #1655.
     must(
-        "ac3150_facade_owns_full_joint_epoch_and_dirty",
+        "facade_owns_full_joint_epoch_and_dirty",
         "AC9 test function added to test_compiler_hot_update_facade.cpp",
         test,
     )

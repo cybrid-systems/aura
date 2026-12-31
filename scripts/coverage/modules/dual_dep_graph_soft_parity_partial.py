@@ -83,7 +83,7 @@ def main() -> int:
     must("want_partial = false", "AC1 fail-closed", helper_win)
     must("mark_all_blocks_dirty", "AC1 mark dirty", helper_win)
     must("for (const auto& [callee_name, callee_entry] : dep_graph_)", "AC1 all-callers", helper_win)
-    must("ac3255_1_soft_fork_forces_full", "AC1 test", t)
+    must("case1_soft_fork_forces_full", "AC1 test", t)
 
     rd_pos = svc.find("void record_dependency(const std::string& caller")
     if rd_pos < 0:
@@ -95,7 +95,7 @@ def main() -> int:
     must("for (const auto& [callee_name, callee_entry] : dep_graph_)", "AC2 record walk", rd_win)
     must("dual_dep_graph_strict_or_production()", "AC2 drain", drain_win)
     must("for (const auto& [callee_name, callee_entry] : dep_graph_)", "AC2 drain walk", drain_win)
-    must("ac3255_2_production_unchanged", "AC2 test", t)
+    must("case2_production_unchanged", "AC2 test", t)
 
     must("OrderedSharedLock", "AC3 shared walk", helper_win)
     must("OrderedUniqueLock", "AC3 exclusive on fail", helper_win)
@@ -105,7 +105,7 @@ def main() -> int:
         fails.append("AC3: exclusive lock must follow shared graphs_consistent walk")
     if "if (graphs_ok)" not in helper_win:
         fails.append("AC3: exclusive rebuild must return early when graphs already consistent")
-    must("ac3255_3_clean_soft_zero_extra", "AC3 test", t)
+    must("case3_clean_soft_zero_extra", "AC3 test", t)
 
     must("dual_dep_graph_parity_fail_total", "AC4 fail_total", helper_win)
     must("partial_forced_full_by_impact_total", "AC4 distinguisher", helper_win)
@@ -114,12 +114,12 @@ def main() -> int:
     must("schema-hybrid-deferred-cascade-wired-compat-a", "AC4 schema sweep", q_std)
     if "dual_dep_graph_parity_forced_full_total" in obs:
         fails.append("AC4: new dual_dep_graph_parity_forced_full_total (reuse existing distinguisher)")
-    must("ac3255_4_metrics_soak_and_linter", "AC4/AC5 test", t)
+    must("case4_metrics_soak_and_linter", "AC4/AC5 test", t)
 
-    must("ac3255_1_soft_fork_forces_full();", "AC5 main", t)
-    must("ac3255_2_production_unchanged();", "AC5 main", t)
-    must("ac3255_3_clean_soft_zero_extra();", "AC5 main", t)
-    must("ac3255_4_metrics_soak_and_linter();", "AC5 main", t)
+    must("case1_soft_fork_forces_full();", "AC5 main", t)
+    must("case2_production_unchanged();", "AC5 main", t)
+    must("case3_clean_soft_zero_extra();", "AC5 main", t)
+    must("case4_metrics_soak_and_linter();", "AC5 main", t)
     must("#3255: Soft dual-graph parity fail", "AC5 marker", t)
 
     must("check_domain_misc", "AC6 wiring", wired_text)

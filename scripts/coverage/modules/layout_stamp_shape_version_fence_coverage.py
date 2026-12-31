@@ -121,8 +121,8 @@ def check() -> list:
 
     # AC5 - test surface covers #2255
     _must(
-        ("ac2250_fiber_resume_fence" in test) or ("AC #2255" in test),
-        "AC5: ac2250_fiber_resume_fence (or AC #2255 inline block) missing",
+        ("fiber_resume_fence" in test) or ("AC #2255" in test),
+        "AC5: fiber_resume_fence (or AC #2255 inline block) missing",
         fails,
     )
     _must("#2255" in test, "AC5: #2255 issue citation missing in test file comment", fails)

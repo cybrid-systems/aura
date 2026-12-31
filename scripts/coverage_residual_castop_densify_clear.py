@@ -124,15 +124,15 @@ def main() -> int:
     must("schema-4155" not in svc and "schema-4155" not in dirty, "AC3: no new query key / schema row")
 
     # ── AC4: runtime door + wiring ──────────────────────────────────
-    must("static void ac4155_1_densify_clears_stale_persist()" in tst, "AC4: ac4155_1 defined")
-    must("static void ac4155_2_stale_ids_cannot_drive_remirror()" in tst, "AC4: ac4155_2 defined")
-    must("static void ac4155_3_empty_persist_and_soft_zero_cost()" in tst, "AC4: ac4155_3 defined")
-    must("static void ac4155_4_source_cite_and_wiring()" in tst, "AC4: ac4155_4 defined")
+    must("static void case1_densify_clears_stale_persist()" in tst, "AC4: ac4155_1 defined")
+    must("static void case2_stale_ids_cannot_drive_remirror()" in tst, "AC4: ac4155_2 defined")
+    must("static void case3_empty_persist_and_soft_zero_cost()" in tst, "AC4: ac4155_3 defined")
+    must("static void case4_source_cite_and_wiring()" in tst, "AC4: ac4155_4 defined")
     runner = _between(tst, "int run_test_dead_coercion_dirty_cone()", "#ifndef AURA_ISSUE_BATCH_MEMBER")
-    must("ac4155_1_densify_clears_stale_persist();" in runner, "AC4: ac4155_1 registered in runner")
-    must("ac4155_2_stale_ids_cannot_drive_remirror();" in runner, "AC4: ac4155_2 registered in runner")
-    must("ac4155_3_empty_persist_and_soft_zero_cost();" in runner, "AC4: ac4155_3 registered in runner")
-    must("ac4155_4_source_cite_and_wiring();" in runner, "AC4: ac4155_4 registered in runner")
+    must("case1_densify_clears_stale_persist();" in runner, "AC4: ac4155_1 registered in runner")
+    must("case2_stale_ids_cannot_drive_remirror();" in runner, "AC4: ac4155_2 registered in runner")
+    must("case3_empty_persist_and_soft_zero_cost();" in runner, "AC4: ac4155_3 registered in runner")
+    must("case4_source_cite_and_wiring();" in runner, "AC4: ac4155_4 registered in runner")
     must(
         not glob.glob(str(ROOT / "tests" / "**" / "test_issue_4155.cpp"), recursive=True),
         "AC4: no tests/**/test_issue_4155.cpp (per #81934)",

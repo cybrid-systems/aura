@@ -79,7 +79,7 @@ def main() -> int:
     must("!is_macro_introduced", "AC4 quiet-path cite", mx)
 
     must("hygiene-macro-introduced", "AC5 mutate suite", loop)
-    must("ac3215_macro_introduced_reason_string", "AC5 mutate AC", loop)
+    must("macro_introduced_reason_string", "AC5 mutate AC", loop)
     must("hygiene-rest-unmarked", "AC5 rest suite", rest)
     must("check_domain_orch", "AC5 wiring", wired_text)
     must("aura_note_macro_hygiene_last_limit_reason", "AC5 C ABI", hdr)

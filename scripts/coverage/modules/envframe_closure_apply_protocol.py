@@ -89,7 +89,7 @@ def main() -> int:
     # ── AC4: tests ──
     must("ac3021_freed_reapply_canary", "AC4 canary", scan_t)
     must("AC3021: freed/tombstone re-apply rejected", "AC4 apply reject", scan_t)
-    must("ac3021_envframe_apply_protocol", "AC4 truncate suite", trunc_t)
+    must("envframe_apply_protocol", "AC4 truncate suite", trunc_t)
     must("AC3021: steal×compact FiberSteal Guard", "AC4 steal", trunc_t)
     must("AC3021: steal×compact CompactSweep Guard", "AC4 compact", trunc_t)
     must("check_domain_gc", "AC4 build", wired_text)

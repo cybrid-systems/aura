@@ -53,7 +53,7 @@ std::string read_source(const char* rel) {
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-void ac5927_native_reservation_is_subtracted() {
+void native_reservation_is_subtracted() {
     std::println("\n--- #5927 AC1: native memory is outside the Aura budget ---");
     namespace hb = aura::heap_budget;
     hb::reset_native_reserved_for_test();
@@ -73,7 +73,7 @@ void ac5927_native_reservation_is_subtracted() {
           "5927: releasing the registration clears the reservation");
 }
 
-void ac5927_env_reservation_feeds_the_budget() {
+void env_reservation_feeds_the_budget() {
     std::println("\n--- #5927 AC2: AURA_HEAP_NATIVE_RESERVED ---");
     namespace hb = aura::heap_budget;
     hb::reset_native_reserved_for_test();
@@ -86,7 +86,7 @@ void ac5927_env_reservation_feeds_the_budget() {
     CHECK(hb::native_reserved_bytes() == 0, "5927: unsetting removes the reservation");
 }
 
-void ac5927_sample_records_native_and_aura() {
+void sample_records_native_and_aura() {
     std::println("\n--- #5927 AC3: one shared sample feeds every path ---");
     namespace hb = aura::heap_budget;
     CompilerService cs;
@@ -112,7 +112,7 @@ void ac5927_sample_records_native_and_aura() {
     hb::reset_native_reserved_for_test();
 }
 
-void ac5927_force_flag_resets_on_throw() {
+void force_flag_resets_on_throw() {
     std::println("\n--- #5927 AC4: the force-reclaim flag survives an exception ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -137,10 +137,10 @@ void ac5927_force_flag_resets_on_throw() {
 
 int run_test_gc_budget_native() {
     std::println("=== Issue #5927: native-aware heap budget ===");
-    ac5927_native_reservation_is_subtracted();
-    ac5927_env_reservation_feeds_the_budget();
-    ac5927_sample_records_native_and_aura();
-    ac5927_force_flag_resets_on_throw();
+    native_reservation_is_subtracted();
+    env_reservation_feeds_the_budget();
+    sample_records_native_and_aura();
+    force_flag_resets_on_throw();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

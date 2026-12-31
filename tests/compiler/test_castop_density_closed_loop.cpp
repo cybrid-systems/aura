@@ -134,7 +134,7 @@ static void ac3_under_budget_reset() {
 // Issue #5310: a sweep after the density decision must not leave a pending
 // reject for the next body. A new boundary (or a test reset) arms again,
 // and the streak threshold still gates the hot-residual path.
-static void ac5310_post_decision_arm_does_not_stick() {
+static void post_decision_arm_does_not_stick() {
     std::println("\n--- #5310: post-decision density arm does not stick ---");
     using aura::compiler::castop_density::begin_density_gate_boundary;
     using aura::compiler::castop_density::density_gate_reject_pending;
@@ -228,7 +228,7 @@ int run_test_castop_density_closed_loop() {
     ac1_soft_no_gate_reject();
     ac4_then_ac2_streak_gate();
     ac3_under_budget_reset();
-    ac5310_post_decision_arm_does_not_stick();
+    post_decision_arm_does_not_stick();
     ac5_schema_source();
     std::println("\n=== #2459 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

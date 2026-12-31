@@ -60,21 +60,21 @@ def main() -> int:
     if not re.search(r'mev\(\s*"restamp-lag"', asr):
         fails.append('AC1 as-stable-ref structured: missing mev("restamp-lag"')
     must("Issue #3121", "AC1 as-stable-ref cite", asr)
-    must("ac3121_1_production_structured_lag", "AC1 test", t)
+    must("case1_production_structured_lag", "AC1 test", t)
     asr_win = asr[asr.find("query:as-stable-ref") : asr.find("query:as-stable-ref") + 1200]
     if "allow_query_stable_ref_export" in asr_win and not re.search(r'mev\(\s*"restamp-lag"', asr_win):
         fails.append("AC1: query:as-stable-ref reject is not structured restamp-lag")
 
-    must("ac3121_2_soft_shape_unchanged", "AC2 test", t)
+    must("under_budget_green_case2_soft_shape_unchanged", "AC2 test", t)
     must("should_hard_reject_soft_sibling", "AC2 Soft gate", sec)
 
-    must("ac3121_3_under_budget_green", "AC3 test", t)
+    must("under_budget_green_case3_under_budget_green", "AC3 test", t)
     must("!ws->restamp_last_budget_exceeded()", "AC3 quiet allow", sec)
 
     must("kQueryStableRestampLagStructuredIssue", "AC4 ast export", astx)
     must("Issue #3121", "AC4 query sites", qws)
     must("Issue #3121", "AC4 restamp", restamp)
-    must("ac3121_4_source_and_linter", "AC4 test", t)
+    must("under_budget_green_case4_source_and_linter", "AC4 test", t)
     must("check_domain_observability", "AC5 wiring", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3121.cpp").is_file():
         fails.append("AC5: test_issue_3121.cpp present (forbidden #81967)")

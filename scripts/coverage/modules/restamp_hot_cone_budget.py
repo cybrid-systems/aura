@@ -59,7 +59,7 @@ def main() -> int:
     must("restamp_hot_cone_after_budget", "AC1 FlatAST", astx)
     must("restamp_hot_cone_after_budget", "AC1 impl", impl)
     must("case1_hot_cone_export", "AC1 tenant-capture", cap)
-    must("ac3259_1_hot_cone_query_stable", "AC1 hygiene", t)
+    must("case1_hot_cone_query_stable", "AC1 hygiene", t)
 
     lu = fiber.find("if (r.budget_exceeded)")
     lu_win = fiber[lu : lu + 2000] if lu >= 0 else ""
@@ -68,12 +68,12 @@ def main() -> int:
     must("if (production)", "AC1 production gate", lu_win)
 
     must("case2_outside_cone_restamp_lag", "AC2 tenant-capture", cap)
-    must("ac3259_2_outside_cone_query_lag", "AC2 hygiene", t)
+    must("case2_outside_cone_query_lag", "AC2 hygiene", t)
     must("never green a pre-mutate gen", "AC2 fail-closed", fiber)
     must("Issue #3259", "AC2 stamp/allow", sec)
 
     must("case3_soft_gen0_zero_extra", "AC3 tenant-capture", cap)
-    must("ac3259_3_soft_zero_extra", "AC3 hygiene", t)
+    must("case3_soft_zero_extra", "AC3 hygiene", t)
     must("if (budget == 0)", "AC3 cap zero", restamp)
     must("return 0", "AC3 cap no-op", restamp)
 

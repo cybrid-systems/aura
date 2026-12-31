@@ -35,42 +35,41 @@ using aura::compiler::types::make_int;
 using aura::compiler::types::make_string;
 
 // Issue #4531 fixtures: local C functions standing in for c-func targets.
-static double ffi4531_si(const char* p, std::int64_t n) {
+static double ffi_si(const char* p, std::int64_t n) {
     return static_cast<double>(p[0]) + static_cast<double>(n);
 }
-static double ffi4531_sf(const char* p, double k) {
+static double ffi_sf(const char* p, double k) {
     return static_cast<double>(p[0]) * k;
 }
-static double ffi4531_i(std::int64_t a) {
+static double ffi_i(std::int64_t a) {
     return static_cast<double>(a) * 0.5;
 }
-static std::int64_t ffi4531_if(std::int64_t a, double k) {
+static std::int64_t ffi_if(std::int64_t a, double k) {
     return a + static_cast<std::int64_t>(k);
 }
-static double ffi4531_z() {
+static double ffi_z() {
     return 2.5;
 }
-static std::int64_t ffi4531_len(const char* p) {
+static std::int64_t ffi_len(const char* p) {
     return static_cast<std::int64_t>(p[0]);
 }
 // Issue #4553 fixtures: more than 6 integer-class slots (stack-passed past
 // rdi..r9) and mixed classes past the old 6-argument total.
-static std::int64_t ffi4553_pos8(std::int64_t a, std::int64_t b, std::int64_t c, std::int64_t d,
-                                 std::int64_t e, std::int64_t f, std::int64_t g, std::int64_t h) {
+static std::int64_t ffi_pos8(std::int64_t a, std::int64_t b, std::int64_t c, std::int64_t d,
+                             std::int64_t e, std::int64_t f, std::int64_t g, std::int64_t h) {
     return a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f + 1000000 * g + 10000000 * h;
 }
-static double ffi4553_mix(std::int64_t a, double x, std::int64_t b, double y, std::int64_t c,
-                          double z, std::int64_t d, double w) {
+static double ffi_mix(std::int64_t a, double x, std::int64_t b, double y, std::int64_t c, double z,
+                      std::int64_t d, double w) {
     return static_cast<double>(a) + 10 * x + 100 * static_cast<double>(b) + 1000 * y +
            10000 * static_cast<double>(c) + 100000 * z + 1000000 * static_cast<double>(d) +
            10000000 * w;
 }
-static std::int64_t ffi4553_sum16(std::int64_t a0, std::int64_t a1, std::int64_t a2,
-                                  std::int64_t a3, std::int64_t a4, std::int64_t a5,
-                                  std::int64_t a6, std::int64_t a7, std::int64_t a8,
-                                  std::int64_t a9, std::int64_t a10, std::int64_t a11,
-                                  std::int64_t a12, std::int64_t a13, std::int64_t a14,
-                                  std::int64_t a15, double f0, double f7) {
+static std::int64_t ffi_sum16(std::int64_t a0, std::int64_t a1, std::int64_t a2, std::int64_t a3,
+                              std::int64_t a4, std::int64_t a5, std::int64_t a6, std::int64_t a7,
+                              std::int64_t a8, std::int64_t a9, std::int64_t a10, std::int64_t a11,
+                              std::int64_t a12, std::int64_t a13, std::int64_t a14,
+                              std::int64_t a15, double f0, double f7) {
     return a0 + 2 * a1 + 3 * a2 + 4 * a3 + 5 * a4 + 6 * a5 + 7 * a6 + 8 * a7 + 9 * a8 + 10 * a9 +
            11 * a10 + 12 * a11 + 13 * a12 + 14 * a13 + 15 * a14 + 16 * a15 +
            static_cast<std::int64_t>(f0 * 100) + static_cast<std::int64_t>(f7 * 1000);
@@ -130,8 +129,8 @@ int run_test_bugfix() {
         // (String Int) -> Float: both classes, Float return from xmm0.
         {
             const std::int64_t ic[2] = {p_s, 3};
-            CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi4531_si), ic, nullptr, 2,
-                                            0) == 68.0,
+            CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi_si), ic, nullptr, 2, 0) ==
+                      68.0,
                   "4531: (String Int) -> Float reads xmm0");
         }
         // (String Float) -> Float: mixed classes, each in its own register
@@ -139,35 +138,34 @@ int run_test_bugfix() {
         {
             const std::int64_t ic[1] = {p_s};
             const double dc[1] = {2.0};
-            CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi4531_sf), ic, dc, 1, 1) ==
-                      130.0,
+            CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi_sf), ic, dc, 1, 1) == 130.0,
                   "4531: (String Float) -> Float keeps the pointer in rdi");
         }
         // (Int) -> Float: Float return without a Float argument (the old
         // int trampoline read rax).
         {
             const std::int64_t ic[1] = {3};
-            CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi4531_i), ic, nullptr, 1,
-                                            0) == 1.5,
+            CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi_i), ic, nullptr, 1, 0) ==
+                      1.5,
                   "4531: (Int) -> Float reads xmm0");
         }
         // (Int Float) -> Int: integer return from rax with a Float slot.
         {
             const std::int64_t ic[1] = {2};
             const double dc[1] = {4.0};
-            CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi4531_if), ic, dc, 1,
-                                                  1) == 6,
+            CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi_if), ic, dc, 1, 1) ==
+                      6,
                   "4531: (Int Float) -> Int reads rax");
         }
         // () -> Float: no args at all.
-        CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi4531_z), nullptr, nullptr, 0,
-                                        0) == 2.5,
+        CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi_z), nullptr, nullptr, 0, 0) ==
+                  2.5,
               "4531: () -> Float reads xmm0");
         // String slot lands in rdi (the callee dereferences it).
         {
             const std::int64_t ic[1] = {p_s};
-            CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi4531_len), ic, nullptr,
-                                                  1, 0) == 65,
+            CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi_len), ic, nullptr, 1,
+                                                  0) == 65,
                   "4531: String slot passes a live pointer");
         }
     }
@@ -179,23 +177,23 @@ int run_test_bugfix() {
     {
         using aura::compiler::pure::ffi_call_by_class;
         const std::int64_t ic8[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-        CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi4553_pos8), ic8, nullptr,
-                                              8, 0) == 87654321,
+        CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi_pos8), ic8, nullptr, 8,
+                                              0) == 87654321,
               "4553: 8 Int slots arrive in order (7th and 8th on the stack)");
         const std::int64_t ic4[4] = {1, 3, 5, 7};
         const double dc4[4] = {2.0, 4.0, 6.0, 8.0};
-        CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi4553_mix), ic4, dc4, 4, 4) ==
+        CHECK(ffi_call_by_class<double>(reinterpret_cast<void*>(ffi_mix), ic4, dc4, 4, 4) ==
                   87654321.0,
               "4553: 4 Int + 4 Float interleaved (8 args) arrive in order");
         std::int64_t ic16[16];
         for (int i = 0; i < 16; ++i)
             ic16[i] = 1;
         const double dc2[2] = {0.5, 0.25};
-        CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi4553_sum16), ic16, dc2, 16,
+        CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi_sum16), ic16, dc2, 16,
                                               2) == 136 + 50 + 250,
               "4553: 16 integer-class slots + 2 Float arrive in order");
-        CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi4553_pos8), ic8, nullptr,
-                                              17, 0) == 0,
+        CHECK(ffi_call_by_class<std::int64_t>(reinterpret_cast<void*>(ffi_pos8), ic8, nullptr, 17,
+                                              0) == 0,
               "4553: a shape past the slot limits is not called");
     }
 
@@ -322,11 +320,11 @@ int run_test_bugfix() {
     {
         CompilerService cs;
         auto& ev = cs.evaluator();
-        CHECK(cs.eval("(define f4532 (lambda (x) (* x 2)))").has_value(),
+        CHECK(cs.eval("(define double_fn (lambda (x) (* x 2)))").has_value(),
               "4532: early TW closure defined");
-        auto f4532 = cs.eval("f4532");
-        CHECK(is_closure(*f4532), "4532: closure value resolvable");
-        CHECK(!is_ffi_closure_id(as_closure_id(*f4532)),
+        auto double_fn = cs.eval("double_fn");
+        CHECK(is_closure(*double_fn), "4532: closure value resolvable");
+        CHECK(!is_ffi_closure_id(as_closure_id(*double_fn)),
               "4532: TW closure is outside the ffi namespace");
 
         CHECK(cs.eval("(require \"std/ffi\")").has_value(), "4532: require std/ffi");
@@ -337,27 +335,28 @@ int run_test_bugfix() {
         auto name_s = make_string(static_cast<std::uint64_t>(ev.push_string_heap("strlen")));
         auto sig_s =
             make_string(static_cast<std::uint64_t>(ev.push_string_heap("(String) -> Int")));
-        EvalValue proc4532;
+        EvalValue make_string_evalvalue_proc;
         bool registered = true;
         for (int i = 0; i < 200 && registered; ++i) {
             auto r = (*cfunc_fn)({make_int(-1), name_s, sig_s});
             if (is_error(r) || !is_closure(r))
                 registered = false;
             else
-                proc4532 = r;
+                make_string_evalvalue_proc = r;
         }
         CHECK(registered, "4532: 200 c-func procedures registered");
-        CHECK(is_closure(proc4532) && is_ffi_closure_id(as_closure_id(proc4532)),
+        CHECK(is_closure(make_string_evalvalue_proc) &&
+                  is_ffi_closure_id(as_closure_id(make_string_evalvalue_proc)),
               "4532: ffi namespace bit survives make_ref");
         // The small-id TW closure must still dispatch as a TW closure after
         // func_count() blew past its id.
-        auto r42 = cs.eval("(f4532 21)");
+        auto r42 = cs.eval("(double_fn 21)");
         CHECK(r42 && is_int(*r42) && as_int(*r42) == 42,
               "4532: small-id closure survives 200 c-funcs");
         // The registered FFI proc still dispatches natively.
         auto arg_s = make_string(static_cast<std::uint64_t>(ev.push_string_heap("abcd")));
         auto arglist = (*list_fn)({arg_s});
-        auto r_len = (*apply_fn)({proc4532, arglist});
+        auto r_len = (*apply_fn)({make_string_evalvalue_proc, arglist});
         CHECK(is_int(r_len) && as_int(r_len) == 4,
               "4532: registered ffi proc still dispatches natively");
     }

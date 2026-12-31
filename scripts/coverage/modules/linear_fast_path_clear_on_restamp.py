@@ -118,8 +118,8 @@ def main() -> int:
         fails.append("AC4: new top-level query key (forbidden)")
 
     # AC5 / AC6 tests + wire
-    must("ac3171_hermetic_clear_and_invalidate", "AC5 escape", esc)
-    must("ac3171_restamp_sites_clear", "AC5 steal-clear", steal)
+    must("hermetic_clear_and_invalidate", "AC5 escape", esc)
+    must("restamp_sites_clear", "AC5 steal-clear", steal)
     must("ac3171_health_schema", "AC5 health", health)
     must("check_domain_compiler", "AC6 build", wired_text)
     must("check_domain_compiler.py", "AC6 cmd", wired_text)

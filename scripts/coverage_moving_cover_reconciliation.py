@@ -136,7 +136,7 @@ def _rows(arena: str, remap: str, probe: str, lp: str, build: str, core_test: st
     must("case2_unregistered_alias_fail_closed", "AC6", core_test)
     must("case6_hard_face_sticky_block", "AC6", core_test)
     must("Issue #3633", "AC6", core_test)
-    must("ac3633_health_probe_and_publish", "AC6", health_test)
+    must("health_probe_and_publish", "AC6", health_test)
     must("check_domain_gc", "AC6", build)
     must_not("docs/design/3633", "AC6", build)
     p_inv = ROOT / "tests" / "core" / "test_issue_3633.cpp"
@@ -176,7 +176,7 @@ def _self_test() -> int:
     good_probe = "thread_local\nIssue #3633\n"
     good_build = "check_domain_gc\n"
     good_core = "case2_unregistered_alias_fail_closed\nac3633_6_hard_face_sticky_block\nIssue #3633\n"
-    good_health = "ac3633_health_probe_and_publish\n"
+    good_health = "health_probe_and_publish\n"
 
     good_lp = (
         "std::vector<void*>* covered_old_out = nullptr) noexcept {\n"

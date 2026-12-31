@@ -172,7 +172,7 @@ def main() -> int:
 
     # ── AC6: behavioral ACs extend the existing test file; placement ──
     tst = _read("tests/compiler/test_dispatch_required_effects.cpp")
-    if "ac4094_1_foreign_deny" not in tst or "ac4094_source_cite" not in tst:
+    if "case1_foreign_deny" not in tst or "foreign_deny_source_cite_secondary" not in tst:
         fails.append("AC6: behavioral ACs missing from test_dispatch_required_effects.cpp")
     if (ROOT / "tests/core/test_issue_4094.cpp").exists():
         fails.append("AC6: tests/**/test_issue_4094.cpp must not exist (per #81934)")

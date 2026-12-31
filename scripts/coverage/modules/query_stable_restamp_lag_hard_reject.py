@@ -62,14 +62,14 @@ def main() -> int:
 
     must("kQueryStableRestampLagHardRejectIssue = 3230", "AC1 stamp", restamp)
     must("restamp_over_budget_torn", "AC1 helper", restamp)
-    must("ac3230_1_production_stamp_before_layout", "AC1 test", t)
+    must("case1_production_stamp_before_layout", "AC1 test", t)
     must("case1_hot_cone_export", "3259 hot-cone residual", cap)
     must("kRestampHotConeBudgetIssue = 3259", "3259 helper", restamp)
 
-    must("ac3230_2_soft_and_quiet", "AC2 test", t)
+    must("case2_soft_and_quiet", "AC2 test", t)
     must("should_hard_reject_soft_sibling", "AC2 Soft gate", sec)
 
-    must("ac3230_3_under_budget_green", "AC3 test", t)
+    must("case3_under_budget_green", "AC3 test", t)
     must("!ws->restamp_over_budget_torn()", "AC3 quiet", t)
 
     stamp = _window(sec, "void Evaluator::stamp_query_stable_ref_export")

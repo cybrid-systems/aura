@@ -55,7 +55,7 @@ def main() -> int:
     must("defuse_index_invalidate(defuse_index_)", "AC1 defuse", mb)
     must("nested_authority_gap()", "AC1 export", sec)
     must("note_nested_authority_gap", "AC1 FlatAST", ast)
-    must("ac3196_1_production_nested_export_fail_closed", "AC1 test", hyg)
+    must("case1_production_nested_export_fail_closed", "AC1 test", hyg)
     must("run_nested_authority_gap", "AC1 batch", batch)
 
     # Nested path must not call unified_restamp (outermost owns triad).
@@ -66,12 +66,12 @@ def main() -> int:
 
     # AC2
     must("Soft / Off: zero extra", "AC2 comment", mb)
-    must("ac3196_2_soft_zero_extra", "AC2 test", hyg)
+    must("outermost_clears_gap_case2_soft_zero_extra", "AC2 test", hyg)
 
     # AC3
     must("clear_nested_authority_gap", "AC3 outermost clear", mb)
     must("unified_restamp_after_boundary", "AC3 outermost triad", mb)
-    must("ac3196_3_outermost_clears_gap", "AC3 test", hyg)
+    must("case3_outermost_clears_gap", "AC3 test", hyg)
 
     # AC4
     must("nested_authority_gap_total{0}", "AC4 counter", met)
@@ -86,7 +86,7 @@ def main() -> int:
 
     # AC5 / AC6
     must("check_domain_misc", "AC6 wiring", wired_text)
-    must("ac3196_4_source_and_linter", "AC5 hygiene source", hyg)
+    must("outermost_clears_gap_case4_source_and_linter", "AC5 hygiene source", hyg)
     # Residual #3312: nested thin hot-cone does not replace the gap face.
 
     if (ROOT / "tests" / "issues" / "test_issue_3196.cpp").is_file():

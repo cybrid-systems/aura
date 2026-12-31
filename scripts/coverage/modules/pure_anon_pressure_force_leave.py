@@ -47,7 +47,7 @@ def main() -> int:
     must("kPureAnonPressurePendingThresh", "AC1 thresh", rt)
     must("pure_anon_bg_overflow_force_leave_native", "AC1 reuse 3024", rt)
     must("g_residual_budget_skip_streak", "AC1 streak atom", rt)
-    must("ac3060_1_prod_skip_streak_must_deopt", "AC1 test", test)
+    must("case1_prod_skip_streak_must_deopt", "AC1 test", test)
 
     skip = rt.find('extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {')
     if skip < 0:
@@ -61,13 +61,13 @@ def main() -> int:
 
     # AC2
     must("g_residual_budget_skip_streak.store(0", "AC2 budget=0 reset", rt)
-    must("ac3060_2_soft_skip_no_force", "AC2 test", test)
+    must("case2_soft_skip_no_force", "AC2 test", test)
     must("Soft / Off: skip counter only", "AC2 cite", rt)
 
     # AC3 named + steal
     must("Issue #3060: pure-anon", "AC3 named", rt)
     must("does not promote sid==0", "AC3 covered-named", rt)
-    must("ac3060_3_named_and_steal_unchanged", "AC3 test", test)
+    must("case3_named_and_steal_unchanged", "AC3 test", test)
     pos = steal.find("aura_evaluator_on_steal_complete")
     if pos < 0:
         fails.append("AC3: steal-complete missing")
@@ -83,14 +83,14 @@ def main() -> int:
     # AC4 shared fail + soak
     must("Issue #3060: remount fail uses the shared MustDeopt path", "AC4 drain fail", rt)
     must("Issue #3060: residual / drain fail-closed", "AC4 remount fail", rt)
-    must("ac3060_4_soak_bounded_leave", "AC4 soak", test)
+    must("case4_soak_bounded_leave", "AC4 soak", test)
 
     # AC5 — no new query keys
     if "schema-3060" in obs:
         fails.append("AC5: new schema-3060 query key (forbidden)")
     must("check_domain_misc", "AC5 build", wired_text)
     must("check_domain_misc.py", "AC5 cmd", wired_text)
-    must("ac3060_5_source_and_linter", "AC5 test", test)
+    must("soak_bounded_leave_case5_source_and_linter", "AC5 test", test)
     cite = rt.find("Issue #3060")
     if cite >= 0 and "AgentRegistry" in rt[cite : cite + 2500]:
         fails.append("AC5: must not introduce AgentRegistry")

@@ -100,7 +100,7 @@ def main() -> int:
     )
     must("ac3341_per_fiber_last_limit_reason" in fiber_test, "G7a: fiber hygiene AC")
     must("steal-abort-mid-expand Agent string" in steal_test, "G7b: steal-abort suite")
-    must("ac3341_per_fiber_reason_and_steal_abort_string" in loop, "G7c: closed-loop AC")
+    must("per_fiber_reason_and_steal_abort_string" in loop, "G7c: closed-loop AC")
     must(
         "check_domain_serve.py" in wired_text,
         "G8: run_checks.py gates linter",

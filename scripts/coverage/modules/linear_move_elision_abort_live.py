@@ -76,19 +76,19 @@ def main() -> int:
 
     must("kLinearMoveElisionAbortLiveIssue = 3663", "AC1 stamp", gate)
     must("aura_jit_linear_move_drop_elision_ok", "AC1 gate ABI decl", gate)
-    must("ac3663_1_abort_in_flight_emits", "AC1 test", test)
+    must("case1_abort_in_flight_emits", "AC1 test", test)
 
     must("Issue #3591", "AC2 #3591", move_win)
     must("Issue #3519", "AC2 #3519", move_win)
     must("aura_linear_fast_path_depth_or_densify_block()", "AC2 depth", move_win)
     must("escape_blocks_move_elision_for_current", "AC2 blocked-escape", move_win)
-    must("ac3663_2_still_emit", "AC2 test", test)
+    must("case2_still_emit", "AC2 test", test)
     check_path = move_win.find("Issue #3519")
     check_path_b = move_win.find("Issue #3663")
     if check_path < 0 or check_path_b < 0 or check_path > check_path_b:
         fails.append("AC2: #3519 depth arm must stay before #3663 conjunct")
 
-    must("ac3663_3_soft_still_elides", "AC3 test", test)
+    must("case3_soft_still_elides", "AC3 test", test)
     must("#2263 clean", "AC3 Soft #2263", move_win)
     must("elide unchanged", "AC3 Soft elide kept", move_win)
 
@@ -113,7 +113,7 @@ def main() -> int:
         "AC4 JIT #3446 OR typed-entry",
         jit,
     )
-    must("ac3663_4_drop_and_executor_unchanged", "AC4 test", test)
+    must("case4_drop_and_executor_unchanged", "AC4 test", test)
 
     must("check_domain_misc", "AC5 prev linter", wired_text)
     must("check_domain_compiler", "AC5 wiring", wired_text)
@@ -125,7 +125,7 @@ def main() -> int:
         "AC5: linter must be gated by run_checks.py (both gated)",
         wired_text,
     )
-    must("ac3663_5_suite_linter_no_invent", "AC5 test", test)
+    must("case5_suite_linter_no_invent", "AC5 test", test)
     must("query:type-linear-commit-health", "AC5 commit-health key", qh + obs)
     must("query:type-linear-evolution-snapshot", "AC5 evolution-snapshot key", qh + obs)
     must_not("schema-3663", "AC5 no new query key", lin + mut + qh + obs)

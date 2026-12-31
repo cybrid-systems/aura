@@ -138,26 +138,26 @@ def main() -> int:
         "AC4: latch reuses the existing #3031 face setter (no new model)",
     )
     must(
-        "static void ac4154_1_miss_column_latches_face()" in tst,
+        "static void case1_miss_column_latches_face()" in tst,
         "AC4: ac4154_1 defined in test_dead_coercion_dirty_cone.cpp",
     )
     must(
-        "static void ac4154_2_keep_alive_stays_clear()" in tst,
+        "static void case2_keep_alive_stays_clear()" in tst,
         "AC4: ac4154_2 defined",
     )
     must(
-        "static void ac4154_3_readiness_deny_and_authority()" in tst,
+        "static void case3_readiness_deny_and_authority()" in tst,
         "AC4: ac4154_3 defined",
     )
     must(
-        "static void ac4154_4_quiet_soft_source_cite()" in tst,
+        "static void case4_quiet_soft_source_cite()" in tst,
         "AC4: ac4154_4 defined",
     )
     runner = _between(tst, "int run_test_dead_coercion_dirty_cone()", "#ifndef AURA_ISSUE_BATCH_MEMBER")
-    must("ac4154_1_miss_column_latches_face();" in runner, "AC4: ac4154_1 registered in runner")
-    must("ac4154_2_keep_alive_stays_clear();" in runner, "AC4: ac4154_2 registered in runner")
-    must("ac4154_3_readiness_deny_and_authority();" in runner, "AC4: ac4154_3 registered in runner")
-    must("ac4154_4_quiet_soft_source_cite();" in runner, "AC4: ac4154_4 registered in runner")
+    must("case1_miss_column_latches_face();" in runner, "AC4: ac4154_1 registered in runner")
+    must("case2_keep_alive_stays_clear();" in runner, "AC4: ac4154_2 registered in runner")
+    must("case3_readiness_deny_and_authority();" in runner, "AC4: ac4154_3 registered in runner")
+    must("case4_quiet_soft_source_cite();" in runner, "AC4: ac4154_4 registered in runner")
     must(
         not glob.glob(str(ROOT / "tests" / "**" / "test_issue_4154.cpp"), recursive=True),
         "AC4: no tests/**/test_issue_4154.cpp (per #81934)",

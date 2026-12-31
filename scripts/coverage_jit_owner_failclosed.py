@@ -144,11 +144,11 @@ def main() -> int:
     # ── AC5: test home + no new test file / design doc ──
     test_src = _read("tests/compiler/test_dispatch_required_effects.cpp")
     for fn in (
-        "ac4134_source_cite",
-        "ac4134_1_owner_wired_deny_unchanged",
-        "ac4134_2_unwired_hook_denies",
-        "ac4134_3_soft_zero_cost",
-        "ac4134_4_require_effect_precedes_store",
+        "unwired_hook_denies_source_cite",
+        "case1_owner_wired_deny_unchanged",
+        "case2_unwired_hook_denies",
+        "case3_soft_zero_cost",
+        "case4_require_effect_precedes_store",
     ):
         if fn not in test_src:
             fails.append(f"AC5: test_dispatch_required_effects.cpp missing {fn}")

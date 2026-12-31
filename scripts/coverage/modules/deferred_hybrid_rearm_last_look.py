@@ -61,23 +61,23 @@ def main() -> int:
     must("attr_seen_size", "AC1 snapshot", rel_win)
     must("post_attr_armed", "AC1 last-look", rel_win)
     must("size_now > attr_seen_size", "AC1 fail-closed", rel_win)
-    must("ac3257_1_last_look_source", "AC1 test", t)
+    must("last_look_source_case1_last_look_source", "AC1 test", t)
 
     must("Issue #3168: prefer new-edge-only mark over full fallback", "AC2 attribution", rel_win)
     must("cascade_rearm_new_edge_only_total", "AC2 distinguisher", obs)
     must("cascade_rearm_new_edge_only_total.fetch_add", "AC2 bump", rel_win)
-    must("ac3257_2_attribution_prefers_partial", "AC2 test", t)
+    must("case2_attribution_prefers_partial", "AC2 test", t)
 
     must("const bool need_lock =", "AC3 need_lock", rel_win)
     last = rel_win.find("Issue #3257: last-look armed immediately before attribution")
     last_win = rel_win[last : last + 900] if last >= 0 else ""
     must("memory_order_acquire", "AC3 acquire", last_win)
-    must("ac3257_3_soft_zero_extra", "AC3 test", t)
+    must("case3_soft_zero_extra", "AC3 test", t)
 
-    must("ac3257_4_concurrent_rearm_soak", "AC4 soak", t)
+    must("case4_concurrent_rearm_soak", "AC4 soak", t)
     must("public_note_stale_dep_reject", "AC4 inject", t)
 
-    must("ac3257_5_source_and_linter", "AC5 test", t)
+    must("last_look_source_case5_source_and_linter", "AC5 test", t)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

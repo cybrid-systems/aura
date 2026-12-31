@@ -232,7 +232,7 @@ static void ac8_source_wiring() {
 
 // Issue #3358: production/Full adt_ok=false force-rollbacks via the
 // unified authority table; Soft observes only.
-static void ac3358_1_production_force_via_authority() {
+static void case1_production_force_via_authority() {
     std::println("\n--- #3358 AC1: production/Full adt_ok=false → force_linear_rollback ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
@@ -247,7 +247,7 @@ static void ac3358_1_production_force_via_authority() {
     InvariantAuditResult inv{};
     (void)cs.evaluator().run_typed_mutation_invariant_audit(
         /*mid=*/3358, "test-adt-3358", 0, 0, 1, /*composite=*/false, &inv);
-    CHECK(!inv.adt_ok, "ac3358_1_production_force_via_authority: adt_ok false");
+    CHECK(!inv.adt_ok, "case1_production_force_via_authority: adt_ok false");
     const auto auth = cs.evaluator().classify_linear_force(&inv);
     CHECK(static_cast<int>(auth) == 6, "3358 AC1: classify AdtNonExhaustive (=6)");
     CHECK(cs.evaluator().force_linear_rollback("mutate:replace-type", &inv),
@@ -265,7 +265,7 @@ static void ac3358_1_production_force_via_authority() {
     apply_dev_audit_defaults();
 }
 
-static void ac3358_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #3358 AC2: Soft observe-only; no force-rollback for ADT ---");
     reset_for_test();
     set_strategy(AuditStrategy::Sampled);
@@ -290,7 +290,7 @@ static void ac3358_2_soft_observe_only() {
 
 // Issue #3517: persist-then-Full-audit force-rollback must drop query:type
 // grant and flip Guard success (I5 residual of persist-before-audit).
-static void ac3517_1_audit_rollback_drops_grant() {
+static void case1_audit_rollback_drops_grant() {
     std::println("\n--- #3517 AC1/AC2: Production note arms; consume flips fail ---");
     reset_for_test();
     set_strategy(AuditStrategy::Full);
@@ -317,7 +317,7 @@ static void ac3517_1_audit_rollback_drops_grant() {
     apply_dev_audit_defaults();
 }
 
-static void ac3517_4_soft_noop() {
+static void case4_soft_noop() {
     std::println("\n--- #3517 AC4: Soft note is a no-op ---");
     reset_for_test();
     apply_dev_audit_defaults();
@@ -327,7 +327,7 @@ static void ac3517_4_soft_noop() {
     CHECK(!consume_outermost_audit_rollback_needs_fail(), "3517 AC4: Soft note does not arm");
 }
 
-static void ac3517_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #3517 AC5: source-cite + no invent ---");
     const auto tma = read_file("src/compiler/typed_mutation_audit.h");
     CHECK(tma.find("kAuditRollbackDropsGrantIssue = 3517") != std::string::npos,
@@ -360,11 +360,11 @@ int run_test_adt_hard_gate_exhaustiveness() {
     ac6_partial_non_exhaustive_counter();
     ac7_schema();
     ac8_source_wiring();
-    ac3358_1_production_force_via_authority();
-    ac3358_2_soft_observe_only();
-    ac3517_1_audit_rollback_drops_grant();
-    ac3517_4_soft_noop();
-    ac3517_5_source_cite();
+    case1_production_force_via_authority();
+    case2_soft_observe_only();
+    case1_audit_rollback_drops_grant();
+    case4_soft_noop();
+    case5_source_cite();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -57,7 +57,7 @@ def main() -> int:
     must("!hard && set.is_dirty(nxt)", "AC1 drop skip under hard", fn_win)
 
     must("q.push({nxt, depth + 1})", "AC2 enqueue reachable", fn_win)
-    must("ac3417_production_full_cone", "AC2 cascade test", tcas)
+    must("production_full_cone", "AC2 cascade test", tcas)
     must("production cascade(R) marks grandchild C", "AC2 fixture", tcas)
 
     must("dirty_skip_subtree.fetch_add", "AC3 Soft skip observe", fn_win)

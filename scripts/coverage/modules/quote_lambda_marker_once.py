@@ -57,7 +57,7 @@ def main() -> int:
     must("const auto m = state.current_flat->marker(v.id)", "AC1 once", win)
     if win.count("marker(v.id)") != 1:
         fails.append("AC1: marker(v.id) must be sampled once")
-    must("ac3263_1_marker_sampled_once", "AC1 test", test)
+    must("case1_marker_sampled_once", "AC1 test", test)
 
     must("contract_assert(state.current_flat != nullptr)", "AC2 invariant", win)
     if "aura_record_aot_marker_propagated(0)" in win:
@@ -65,18 +65,18 @@ def main() -> int:
     if "g_aot_macro_marker_stripped_total" in win:
         fails.append("AC2: quote_lambda must not bump stripped")
     must("zero extra", "AC2 soft skip", win)
-    must("ac3263_2_no_stripped_on_null_flat", "AC2 test", test)
+    must("case2_no_stripped_on_null_flat", "AC2 test", test)
 
     must("aura_record_aot_marker_propagated(1)", "AC3 record(1)", win)
     must("aura::ast::SyntaxMarker::MacroIntroduced", "AC3 macro path", win)
     must("void aura_record_aot_marker_propagated(int propagated)", "AC3 hook", br)
     must("aura_record_aot_marker_propagated(int propagated)", "AC3 stub", hdr_stub)
-    must("ac3263_3_keep_record_one", "AC3 test", test)
+    must("case3_keep_record_one", "AC3 test", test)
 
     must("if (state.current_flat)", "AC4 observe backup", win)
-    must("ac3263_4_quiet_zero_extra", "AC4 test", test)
+    must("case4_quiet_zero_extra", "AC4 test", test)
 
-    must("ac3263_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("check_domain_gc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

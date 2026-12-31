@@ -77,7 +77,7 @@ def check() -> list:
     )
 
     # AC5 — test surface covers #2251 (ac2251 in test_envframe_truncate_epoch.cpp)
-    _must("ac2251_env_gen_fence" in test, "AC5: ac2251_env_gen_fence test function missing", fails)
+    _must("env_gen_fence" in test, "AC5: env_gen_fence test function missing", fails)
     _must("#2251" in test, "AC5: #2251 issue citation missing in test file comment", fails)
 
     return fails

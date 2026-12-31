@@ -110,11 +110,11 @@ def main() -> int:
         must("abort_map_invalid = true", "AC4 abort_map_invalid", body)
 
     # ── AC5: tests + build wiring; no invent ──
-    must("ac3821_1_synth_hard_fail_pairs_force_dirty", "AC5 test fn", t)
+    must("case1_synth_hard_fail_pairs_force_dirty", "AC5 test fn", t)
     must("3821 AC1: synth-hard-fail pairs force_dirty", "AC5 AC1 cite", t)
-    must("ac3821_2_begin_equals_dirty_count", "AC5 pairing count", t)
-    must("ac3821_3_force_dirty_clears_in_progress", "AC5 runtime latch", t)
-    must("ac3821_4_soak_no_permanent_latch", "AC5 soak", t)
+    must("case2_begin_equals_dirty_count", "AC5 pairing count", t)
+    must("case3_force_dirty_clears_in_progress", "AC5 runtime latch", t)
+    must("case4_soak_no_permanent_latch", "AC5 soak", t)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     if (ROOT / "tests" / "compiler" / "test_issue_3821.cpp").is_file():
         fails.append("AC5: test_issue_3821.cpp present (forbidden #81967)")

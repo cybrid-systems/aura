@@ -225,7 +225,7 @@ void ac6_noop() {
 //      schema break).
 // AC5: dual-region concurrent apply on shared parent -> fence reject
 //      or empty Env, no dual-path desync panic / UAF.
-void ac2251_env_gen_fence(CompilerService& cs) {
+void env_gen_fence(CompilerService& cs) {
     std::println("\n--- AC #2251: env_gen fence ---");
     auto eval_ixx = read_file("src/compiler/evaluator.ixx");
     auto env = read_file("src/compiler/evaluator_env.cpp");
@@ -291,7 +291,7 @@ void ac2251_env_gen_fence(CompilerService& cs) {
 //      lineage.
 // AC5: runtime smoke — hold Ref → force env_generation bump via
 //      truncate → use_site_check fails + counter bumped.
-void ac2268_use_site_fence(CompilerService& cs) {
+void use_site_fence(CompilerService& cs) {
     std::println("\n--- AC #2268: EnvFrameRef use-site fence ---");
     auto eval_ixx = read_file("src/compiler/evaluator.ixx");
     auto env = read_file("src/compiler/evaluator_env.cpp");
@@ -372,7 +372,7 @@ void ac2268_use_site_fence(CompilerService& cs) {
 // AC5: Query keys additive on query:envframe-truncate-epoch-stats +
 //      schema-envframe-ownership-drop-wired-compat / signature-envframe-ownership-drop-wired-compat
 //      lineage; #2268 tests remain green.
-void ac2295_ownership_transfer(CompilerService& cs) {
+void ownership_transfer(CompilerService& cs) {
     std::println("\n--- AC #2295: EnvFrame ownership transfer protocol ---");
     auto eval_ixx = read_file("src/compiler/evaluator.ixx");
     auto env = read_file("src/compiler/evaluator_env.cpp");
@@ -530,7 +530,7 @@ void ac2295_ownership_transfer(CompilerService& cs) {
 // Issue #2340 AC2340_1: densify_ownership_scan_total counter is
 // queryable + live read. Mirrors the #2164 / #2003 site counter
 // pattern (process-level atomic; tests read via accessor).
-void ac2340_1_densify_scan_counter_queryable() {
+void case1_densify_scan_counter_queryable() {
     std::println("\n--- AC2340_1: densify_ownership_scan_total counter queryable ---");
     using aura::core::envframe_lifetime::envframe_lifetime_densify_ownership_scan_total;
     const auto before = envframe_lifetime_densify_ownership_scan_total();
@@ -541,7 +541,7 @@ void ac2340_1_densify_scan_counter_queryable() {
 // bumped (counter stays at 0). Today densify scan only fires when
 // compact_sweep runs (which is the explicit sweep, not soft). Pure
 // eval doesn't trigger compact_sweep → counter stays at 0.
-void ac2340_2_soft_no_densify_no_scan() {
+void case2_soft_no_densify_no_scan() {
     std::println("\n--- AC2340_2: soft / no densify → no scan atomics ---");
     using aura::core::envframe_lifetime::envframe_lifetime_densify_ownership_scan_total;
     CompilerService cs;
@@ -553,7 +553,7 @@ void ac2340_2_soft_no_densify_no_scan() {
 // Issue #2340 AC2340_3: CompactSweep site attribution —
 // EnvFrameLifetimeSite::CompactSweep reachable + site_constructs
 // queryable. Mirrors #2164 / #2003 pattern (per-site counter).
-void ac2340_3_compact_sweep_site_metric() {
+void case3_compact_sweep_site_metric() {
     std::println("\n--- AC2340_3: CompactSweep site metric attribute ---");
     using aura::core::envframe_lifetime::envframe_lifetime_site_constructs;
     using aura::core::envframe_lifetime::EnvFrameLifetimeSite;
@@ -568,7 +568,7 @@ void ac2340_3_compact_sweep_site_metric() {
 // with #2340 keys (schema-envframe-densify-ownership-scan-wired-compat +
 // signature-envframe-densify-ownership-scan-wired-compat + envframe-densify- ownership-scan-total
 // kebab + snake alias + wired sentinel).
-void ac2340_4_query_schema(CompilerService& cs) {
+void case4_query_schema(CompilerService& cs) {
     std::println("\n--- AC2340_4: envframe-truncate-epoch-stats #2340 surface ---");
     CHECK(href(cs, "schema-envframe-densify-ownership-scan-wired-compat") == 2340,
           "AC2340_4.1: schema-envframe-densify-ownership-scan-wired-compat == 2340");
@@ -585,7 +585,7 @@ void ac2340_4_query_schema(CompilerService& cs) {
 // Issue #2340 AC2340_5: source-cite grep verifier — Issue #2340
 // cites present in envframe_lifetime.ixx + evaluator.ixx +
 // evaluator_env.cpp + evaluator_gc.cpp + evaluator_primitives_mutate.cpp.
-void ac2340_5_source_cite() {
+void case5_source_cite() {
     std::println("\n--- AC2340_5: Issue #2340 source-cite across 5 files ---");
     auto check = [](const std::filesystem::path& p, std::initializer_list<const char*> needles,
                     std::string_view tag) {
@@ -628,7 +628,7 @@ void ac2340_5_source_cite() {
 // tracking replaces the #2340 empty-vector stub). Registry is the
 // bounded live slot set (#2362 core): each hand-out registers a slot,
 // distinct frames grow the set.
-void ac2360_1_registry_populated(CompilerService& cs) {
+void case1_registry_populated(CompilerService& cs) {
     std::println("\n--- AC2360_1: live_env_frame_refs registry populated ---");
     auto& ev = cs.evaluator();
     CHECK(ev.live_env_frame_refs().empty(), "AC2360_1.1: registry empty on fresh evaluator");
@@ -655,7 +655,7 @@ void ac2360_1_registry_populated(CompilerService& cs) {
 // Issue #2360 AC2360_2: densify scan sync protocol (#2362 core).
 // still-valid ref → no-op (no transfer/drop); generation advanced but
 // index live → transfer_to restamps; scan counter bumps each run.
-void ac2360_2_scan_transfers_live(CompilerService& cs) {
+void case2_scan_transfers_live(CompilerService& cs) {
     std::println("\n--- AC2360_2: densify scan sync protocol ---");
     auto& ev = cs.evaluator();
     const auto t0 = cs.metrics().envframe_ownership_transfer_total.load(std::memory_order_relaxed);
@@ -724,7 +724,7 @@ void ac2360_2_scan_transfers_live(CompilerService& cs) {
 // truncate makes the index OOB, the scan drops the tracked ref:
 // drop_total moves, registry pruned, reject counter consistent
 // (stale-at-drop bumps reject per AC1 of #2295).
-void ac2360_3_scan_drops_oob(CompilerService& cs) {
+void case3_scan_drops_oob(CompilerService& cs) {
     std::println("\n--- AC2360_3: densify scan drops reclaimed / OOB refs ---");
     auto& ev = cs.evaluator();
     const std::size_t base = ev.env_frames_size();
@@ -751,7 +751,7 @@ void ac2360_3_scan_drops_oob(CompilerService& cs) {
 // Issue #2360 AC2360_4: empty registry → scan is AC3 of #2340 happy
 // path: one empty-vector iterate + one atomic (no transfer/drop
 // atomics touched; only the scan counter bumps).
-void ac2360_4_empty_registry_zero_cost(CompilerService& cs) {
+void case4_empty_registry_zero_cost(CompilerService& cs) {
     std::println("\n--- AC2360_4: empty registry → scan zero-cost (AC3 #2340) ---");
     auto& ev = cs.evaluator();
     CHECK(ev.live_env_frame_refs().empty(), "AC2360_4.1: registry empty");
@@ -771,7 +771,7 @@ void ac2360_4_empty_registry_zero_cost(CompilerService& cs) {
 // with #2360 keys (schema-envframe-ownership-protocol-densify-wired-compat +
 // signature-envframe-ownership-protocol-densify-wired-compat + envframe-live-refs- tracked + wired
 // sentinel).
-void ac2360_5_query_schema(CompilerService& cs) {
+void case5_query_schema(CompilerService& cs) {
     std::println("\n--- AC2360_5: envframe-truncate-epoch-stats #2360 surface ---");
     CHECK(href(cs, "schema-envframe-ownership-protocol-densify-wired-compat") == 2360,
           "AC2360_5.1: schema-envframe-ownership-protocol-densify-wired-compat == 2360");
@@ -786,7 +786,7 @@ void ac2360_5_query_schema(CompilerService& cs) {
 // Issue #2360 AC2360_6: source-cite grep verifier — Issue #2360 cites
 // present in evaluator_env.cpp + evaluator.ixx + evaluator_mutation_
 // boundary.cpp + evaluator_primitives_mutate.cpp (+ registry symbols).
-void ac2360_6_source_cite() {
+void case6_source_cite() {
     std::println("\n--- AC2360_6: Issue #2360 source-cite ---");
     auto check = [](const std::filesystem::path& p, std::initializer_list<const char*> needles,
                     std::string_view tag) {
@@ -823,7 +823,7 @@ void ac2360_6_source_cite() {
 // Issue #3021: EnvFrame use-site + densify proof + steal×compact
 // Guard inventory. Apply/use points force freed/tombstone skip
 // (scan_skip_freed semantics); no second lifetime model.
-void ac3021_envframe_apply_protocol() {
+void envframe_apply_protocol() {
     std::println("\n--- #3021: EnvFrame use-site + densify gate + steal×compact ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -871,7 +871,7 @@ void ac3021_envframe_apply_protocol() {
 // serialized (alloc_storage_lock_ + shard uniques + env_frames_mtx_).
 // This stress hammers the walker family from worker threads while the main
 // thread loops grow + truncate — no abort, graceful OOB faces only.
-static void ac4529_walker_truncate_stress() {
+static void walker_truncate_stress() {
     std::println("\n--- #4529 AC: concurrent walker faces vs truncate resize ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -966,47 +966,47 @@ int main() {
     ac6_noop();
     {
         CompilerService cs;
-        ac2251_env_gen_fence(cs);
+        env_gen_fence(cs);
     }
     {
         CompilerService cs;
-        ac2268_use_site_fence(cs);
+        use_site_fence(cs);
     }
     {
         CompilerService cs;
-        ac2295_ownership_transfer(cs);
+        ownership_transfer(cs);
     }
-    ac2340_1_densify_scan_counter_queryable();
-    ac2340_2_soft_no_densify_no_scan();
-    ac2340_3_compact_sweep_site_metric();
+    case1_densify_scan_counter_queryable();
+    case2_soft_no_densify_no_scan();
+    case3_compact_sweep_site_metric();
     {
         CompilerService cs;
-        ac2340_4_query_schema(cs);
+        case4_query_schema(cs);
     }
-    ac2340_5_source_cite();
+    case5_source_cite();
     {
         CompilerService cs;
-        ac2360_1_registry_populated(cs);
-    }
-    {
-        CompilerService cs;
-        ac2360_2_scan_transfers_live(cs);
+        case1_registry_populated(cs);
     }
     {
         CompilerService cs;
-        ac2360_3_scan_drops_oob(cs);
+        case2_scan_transfers_live(cs);
     }
     {
         CompilerService cs;
-        ac2360_4_empty_registry_zero_cost(cs);
+        case3_scan_drops_oob(cs);
     }
     {
         CompilerService cs;
-        ac2360_5_query_schema(cs);
+        case4_empty_registry_zero_cost(cs);
     }
-    ac2360_6_source_cite();
-    ac3021_envframe_apply_protocol();
-    ac4529_walker_truncate_stress();
+    {
+        CompilerService cs;
+        case5_query_schema(cs);
+    }
+    case6_source_cite();
+    envframe_apply_protocol();
+    walker_truncate_stress();
     std::println(
         "\n=== #1889 + #2251 + #2268 + #2295 + #2340 + #2360 + #3021 + #4529: {} passed, {} "
         "failed ===",

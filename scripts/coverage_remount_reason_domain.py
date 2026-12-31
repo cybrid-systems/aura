@@ -66,7 +66,7 @@ def main() -> int:
     must("relower_success_covers_define", "AC1 runtime filter", rt)
     must("full named FIFO", "AC1 residual idle FIFO", rt)
     must("Issue #3976", "AC1 covered idle skip", rt)
-    must("ac3607_1_covered_define_domain", "AC1 test row", test)
+    must("case1_covered_define_domain", "AC1 test row", test)
 
     # AC2
     # Issue #3682: the idle-override inference (fail & demoted) is gone —
@@ -75,29 +75,29 @@ def main() -> int:
     must("Issue #3682", "AC2 reason stamp", reg)
     must("last_reemit_success is a reason-group bitmap", "AC2 #3445 comment", reg)
     must("it is NOT a sid", "AC2 domain comment", rt)
-    must("ac3607_2_reason_domain_untouched", "AC2 test row", test)
+    must("case2_reason_domain_untouched", "AC2 test row", test)
 
     # AC3
     must("prefer_define", "AC3 prefer gate", rt)
     must("aura_hot_update_relower_success_define_active", "AC3 define-active gate", rt)
     must("pre-#2977", "AC3 idle FIFO fallback", rt)
-    must("ac3607_3_prefer_define_not_sid_decoy", "AC3 test row", test)
+    must("case3_prefer_define_not_sid_decoy", "AC3 test row", test)
 
     # AC4
     must("!relower_success_covers_define(id)", "AC4 hh collision guard", hh)
     must("unrecorded id stays residual", "AC4 hh fail-close doc", hh)
     must("unrecorded id stays residual", "AC4 runtime fail-close", rt)
-    must("ac3607_4_fail_close_unrecorded", "AC4 test row", test)
+    must("case4_fail_close_unrecorded", "AC4 test row", test)
 
     # AC5
     must("mask == 0 || cap == 0", "AC5 zero-walk gate", rt)
     must("production_defaults_active()", "AC5 production gate", rt)
     must("aura_production_defaults_active_probe", "AC5 registry probe", reg)
-    must("ac3607_5_idle_zero_extra", "AC5 test row", test)
+    must("case5_idle_zero_extra", "AC5 test row", test)
 
     # AC6
     must("check_domain_misc", "AC6 build wiring", wired_text)
-    must("ac3607_6_source_and_linter", "AC6 test row", test)
+    must("case6_source_and_linter", "AC6 test row", test)
     if (ROOT / "tests" / "compiler" / "test_issue_3607.cpp").is_file():
         fails.append("AC6: test_issue_3607.cpp present (forbidden per #81934/#81967)")
     docs = ROOT / "docs" / "design"

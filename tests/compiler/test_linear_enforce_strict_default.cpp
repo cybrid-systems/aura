@@ -202,12 +202,14 @@ static void ac4_query_schema() {
 static void ac5_composite_unchanged() {
     std::println("\n--- AC5: composite commit hard-block path unchanged ---");
     auto esc = read_file("src/compiler/evaluator_typecheck.cpp");
-    auto test2108 = read_file("tests/compiler/test_linear_escape_commit_hardblock.cpp");
+    auto println_read_file_test =
+        read_file("tests/compiler/test_linear_escape_commit_hardblock.cpp");
     // Soft-fail if paths moved; source-cite the hard-block contract.
     const bool has_escape = esc.find("cross_batch") != std::string::npos ||
                             esc.find("linear_escape") != std::string::npos ||
                             esc.find("#2108") != std::string::npos;
-    const bool has_test = !test2108.empty() && test2108.find("#2108") != std::string::npos;
+    const bool has_test = !println_read_file_test.empty() &&
+                          println_read_file_test.find("#2108") != std::string::npos;
     CHECK(has_escape || has_test, "AC5: #2108 composite hard-block retained");
     CHECK(has_test, "AC5: #2108 regression test still present");
 

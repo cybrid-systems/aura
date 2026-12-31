@@ -762,7 +762,7 @@
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
             "3576 AC3",
-            "kMutateHygieneExempt3576",
+            "kMutateHygieneExempt",
             "GUARD_EXEMPT",
             "HYGIENE_EXEMPT"
           ]
@@ -772,8 +772,8 @@
           "path": "tests/compiler/test_hygiene_mutate_closed_loop.cpp",
           "contains": [
             "3576 AC4",
-            "ac3027_1_default_reject_all_prims",
-            "ac3115_1_default_reject"
+            "case1_default_reject_all_prims",
+            "default_reject_case1_default_reject"
           ]
         },
         {

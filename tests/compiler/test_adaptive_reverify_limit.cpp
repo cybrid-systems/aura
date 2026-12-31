@@ -299,7 +299,7 @@ static void ac5_schema_source() {
 
 // ── Issue #2939: dep-closure reverify ──
 
-static void ac2939_1_small_dirty_closure_no_cap() {
+static void case1_small_dirty_closure_no_cap() {
     std::println("\n--- #2939 AC1: small dirty + large pool → closure, cap_hit==0 ---");
     TypeRegistry reg;
     ConstraintSystem cs(reg);
@@ -343,7 +343,7 @@ static void ac2939_1_small_dirty_closure_no_cap() {
           "AC1: dep-closure collection present");
 }
 
-static void ac2939_2_cap_hit_pending() {
+static void case2_cap_hit_pending() {
     std::println("\n--- #2939 AC2: cap hit → pending_full_solve non-empty ---");
     TypeRegistry reg;
     ConstraintSystem cs(reg);
@@ -387,7 +387,7 @@ static void ac2939_2_cap_hit_pending() {
           "AC2: residual frontier enqueued to pending");
 }
 
-static void ac2939_3_soft_empty_zero() {
+static void case3_soft_empty_zero() {
     std::println("\n--- #2939 AC3: empty seeds → zero extra work ---");
     TypeRegistry reg;
     ConstraintSystem cs(reg);
@@ -411,7 +411,7 @@ static void ac2939_3_soft_empty_zero() {
           "AC3: empty-seed guard includes pending");
 }
 
-static void ac2939_4_conflict_timeout_preserved() {
+static void case4_conflict_timeout_preserved() {
     std::println("\n--- #2939 AC4: CONFLICT / TIMEOUT escalate preserved ---");
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     const auto ixx = read_file("src/compiler/type_checker.ixx");
@@ -445,7 +445,7 @@ static void ac2939_4_conflict_timeout_preserved() {
     CHECK(r == SolveResult::CONFLICT, "AC4: planted CONFLICT still detected");
 }
 
-static void ac2939_5_metrics_lineage() {
+static void case5_metrics_lineage() {
     std::println("\n--- #2939 AC5: additive metrics + lineage ---");
     auto h = read_file("src/compiler/observability_metrics.h");
     auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
@@ -469,17 +469,17 @@ static void ac2939_5_metrics_lineage() {
           "AC5: schema key wired on query surface");
 }
 
-static void ac2939_6_linter_and_no_design() {
+static void case6_linter_and_no_design() {
     std::println("\n--- #2939 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/compiler/test_adaptive_reverify_limit.cpp");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2939_1_small_dirty_closure_no_cap") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2939_2_cap_hit_pending") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2939_3_soft_empty_zero") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2939_4_conflict_timeout_preserved") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2939_5_metrics_lineage") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2939_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_small_dirty_closure_no_cap") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_cap_hit_pending") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_soft_empty_zero") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_conflict_timeout_preserved") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_metrics_lineage") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("\"issue\": 2939") != std::string::npos,
           "AC6: linter present");
     CHECK(build.find("check_solve_delta_dep_closure_2939") != std::string::npos,
@@ -500,12 +500,12 @@ int run_test_adaptive_reverify_limit() {
     ac4_small_delta_unchanged();
     ac5_schema_source();
     std::println("\n=== Issue #2939: dep-closure reverify (O(delta)) ===");
-    ac2939_1_small_dirty_closure_no_cap();
-    ac2939_2_cap_hit_pending();
-    ac2939_3_soft_empty_zero();
-    ac2939_4_conflict_timeout_preserved();
-    ac2939_5_metrics_lineage();
-    ac2939_6_linter_and_no_design();
+    case1_small_dirty_closure_no_cap();
+    case2_cap_hit_pending();
+    case3_soft_empty_zero();
+    case4_conflict_timeout_preserved();
+    case5_metrics_lineage();
+    case6_linter_and_no_design();
     std::println("\n=== #2146/#2939 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

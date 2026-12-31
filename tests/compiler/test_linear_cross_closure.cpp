@@ -923,7 +923,7 @@ namespace legacy_case_y {
 using aura::core::provenance::effective_linear_enforce;
 using aura::core::provenance::LinearEnforceEffective;
 
-static void ac2675_production_defaults_strict() {
+static void production_defaults_strict() {
     std::println("\n--- #2675 AC1: production_defaults → effective Strict ---");
     // AC1: production_defaults=true → Strict (regardless of fiber_hold / env)
     CHECK(effective_linear_enforce(/*production_defaults=*/true,
@@ -940,7 +940,7 @@ static void ac2675_production_defaults_strict() {
           "AC1 #2675: production_defaults=true → Strict (with env flag)");
 }
 
-static void ac2675_soft_no_hold_vs_fiber_hold() {
+static void soft_no_hold_vs_fiber_hold() {
     std::println("\n--- #2675 AC2: Soft + no hold → Soft; fiber hold → Strict ---");
     // AC2a: Soft + no hold → Soft
     CHECK(effective_linear_enforce(/*production_defaults=*/false,
@@ -954,7 +954,7 @@ static void ac2675_soft_no_hold_vs_fiber_hold() {
           "AC2 #2675: Soft + fiber hold → Strict (boundary wins over process Soft)");
 }
 
-static void ac2675_env_force_strict_wins() {
+static void env_force_strict_wins() {
     std::println("\n--- #2675 AC3: AURA_LINEAR_ENFORCE=strict env forces Strict ---");
     // AC3: env_force_strict=true → Strict (wins over Soft + no hold)
     CHECK(effective_linear_enforce(/*production_defaults=*/false,
@@ -968,7 +968,7 @@ static void ac2675_env_force_strict_wins() {
           "AC3 #2675: env_force_strict=false + production + fiber → Strict (decision table)");
 }
 
-static void ac2675_cross_batch_escape_independent() {
+static void cross_batch_escape_independent() {
     std::println("\n--- #2675 AC4: #2108 cross-batch escape hard-block independent ---");
     // AC4: #2108 cross-batch escape must hard-block commit independent of Soft.
     // The pure effective_linear_enforce table does NOT route this — it’s
@@ -989,7 +989,7 @@ static void ac2675_cross_batch_escape_independent() {
           "independently)");
 }
 
-static void ac2675_audit_ir_agree() {
+static void audit_ir_agree() {
     std::println("\n--- #2675 AC5: AST audit vs IR execute agree (golden table) ---");
     // AC5: same inputs → same decision regardless of caller (AST audit
     // or IR execute). Exhaustively cover the truth table.
@@ -1024,7 +1024,7 @@ static void ac2675_audit_ir_agree() {
     }
 }
 
-static void ac2675_query_surface_keys() {
+static void query_surface_keys() {
     std::println("\n--- #2675 AC6: query:linear-enforce-effective surface keys ---");
     // AC6: linear-enforce-effective + schema-linear-enforce-effective-pure-api-wired-compat +
     // signature-linear-enforce-effective-pure-api-wired-compat +
@@ -1068,12 +1068,12 @@ static void ac2675_query_surface_keys() {
 
 void run_all() {
     std::println("\n── #2675 ──");
-    ac2675_production_defaults_strict();
-    ac2675_soft_no_hold_vs_fiber_hold();
-    ac2675_env_force_strict_wins();
-    ac2675_cross_batch_escape_independent();
-    ac2675_audit_ir_agree();
-    ac2675_query_surface_keys();
+    production_defaults_strict();
+    soft_no_hold_vs_fiber_hold();
+    env_force_strict_wins();
+    cross_batch_escape_independent();
+    audit_ir_agree();
+    query_surface_keys();
 }
 
 } // namespace legacy_case_y

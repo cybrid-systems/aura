@@ -236,7 +236,7 @@ void ac4_query_additive() {
 // Issue #2341 AC_2341_1: default-constructed DensifyConsistencyReport
 // is overall_ok + force_reason=="none". Mirrors the soft / empty remap
 // / no Moving trivially-ok contract. Sets baseline for AC_2341_2.
-void ac2341_1_report_default_ok() {
+void case1_report_default_ok() {
     std::println("\n--- AC_2341_1: DensifyConsistencyReport default-ok ---");
     DensifyConsistencyReport r;
     CHECK(r.pin_ok, "AC_2341_1.1: pin_ok default true");
@@ -257,7 +257,7 @@ void ac2341_1_report_default_ok() {
 // pin > linear > type > root_remap > closure > envframe > none (#2353 type).
 // Each axis failure flips overall_ok → false AND the most-severe failing
 // axis drives the priority.
-void ac2341_2_force_reason_priority() {
+void case2_force_reason_priority() {
     std::println("\n--- AC_2341_2: force_reason priority "
                  "pin>linear>type>root_remap>closure>envframe ---");
     // Only pin fail: reason == "pin".
@@ -332,7 +332,7 @@ void ac2341_2_force_reason_priority() {
 
 // Issue #2341 AC_2341_3: densify_consistency_fail_total counter is
 // queryable + process-level atomic + bumps monotonically.
-void ac2341_3_counter_queryable() {
+void case3_counter_queryable() {
     std::println("\n--- AC_2341_3: densify_consistency_fail_total counter ---");
     const auto before = densify_consistency_fail_total();
     CHECK(before >= 0, "AC_2341_3.1: densify_consistency_fail_total queryable + >= 0");
@@ -345,7 +345,7 @@ void ac2341_3_counter_queryable() {
 // #2341 keys. kebab + snake aliases per axis; overall ok flag;
 // force_reason_code (priority int); fail-total counter; sentinel;
 // schema + issue sentinels.
-void ac2341_4_query_schema(CompilerService& cs) {
+void case4_query_schema(CompilerService& cs) {
     std::println("\n--- AC_2341_4: query:lifetime-contract-snapshot #2341 surface ---");
     CHECK(href(cs, "query:lifetime-contract-snapshot", "schema-densify-consistency-wired-compat") ==
               2341,
@@ -385,7 +385,7 @@ void ac2341_4_query_schema(CompilerService& cs) {
 // must contain the Issue #2341 cite + the contract surface (header
 // struct + atomic + accessor + bump helper + getter + report gate +
 // query keys + ac2341_* test functions).
-void ac2341_5_source_cite() {
+void case5_source_cite() {
     std::println("\n--- AC_2341_5: Issue #2341 source-cite across 5 files ---");
     auto check = [](const std::filesystem::path& p, std::initializer_list<const char*> needles,
                     std::string_view tag) {
@@ -428,14 +428,14 @@ int run_test_lifetime_contract_snapshot() {
     ac3_pin_contract_fail();
     ac2_armed_hold_and_linear();
     ac4_query_additive();
-    ac2341_1_report_default_ok();
-    ac2341_2_force_reason_priority();
-    ac2341_3_counter_queryable();
+    case1_report_default_ok();
+    case2_force_reason_priority();
+    case3_counter_queryable();
     {
         CompilerService cs;
-        ac2341_4_query_schema(cs);
+        case4_query_schema(cs);
     }
-    ac2341_5_source_cite();
+    case5_source_cite();
     std::println("\n=== #2300 + #2341: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

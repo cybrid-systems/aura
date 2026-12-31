@@ -60,8 +60,8 @@ def main() -> int:
     must("Issue #3252", "AC1 ixx", ixx)
     must("schema-marker-compat-t", "AC5 additive schema", q)
     must("hygiene-checkpoint-gen-drift-wired", "AC5 wired", q)
-    must("ac3252_prod_gen_drift_restamp_homology", "AC4 prod test", test)
-    must("ac3252_soft_gen_drift_zero_extra", "AC5 Soft test", test)
+    must("prod_gen_drift_restamp_homology", "AC4 prod test", test)
+    must("soft_gen_drift_zero_extra", "AC5 Soft test", test)
     must("check_domain_compiler", "AC4 wiring", wired_text)
     must("hygiene-checkpoint-gen-drift", "AC6 reason test", test)
 

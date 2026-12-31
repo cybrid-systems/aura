@@ -555,7 +555,8 @@ void case4_source_and_linter() {
     CHECK(sec.find("note_restamp_hot_cone_held_node") != std::string::npos,
           "3327 AC5: last-export notes held");
     CHECK(t.find("case1_held_set_export") != std::string::npos, "3327 AC4: AC1 test");
-    CHECK(hyg.find("ac3327_") != std::string::npos || hyg.find("Issue #3327") != std::string::npos,
+    CHECK(hyg.find("multi_round_held_cite") != std::string::npos ||
+              hyg.find("Issue #3327") != std::string::npos,
           "3327 AC4: hygiene suite cites #3327");
     CHECK(!lint.empty() && lint.find("3327") != std::string::npos, "3327 AC5: linter");
     CHECK(build.find("check_domain_orch") != std::string::npos, "3327 AC5: build.py");

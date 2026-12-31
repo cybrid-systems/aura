@@ -214,7 +214,7 @@ static void ac6_source_wiring() {
     CHECK(obs.find("cascade-skip-subtree-total") != std::string::npos, "skip key");
 }
 
-static void ac3264_1_atomic_graph_pointer() {
+static void case1_atomic_graph_pointer() {
     std::println("\n--- #3264 AC1: g_pipeline_dep_graph is atomic release/acquire ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(dirty.find("Issue #3264") != std::string::npos, "3264 AC1: cite");
@@ -227,7 +227,7 @@ static void ac3264_1_atomic_graph_pointer() {
           "3264 AC1: acquire load");
 }
 
-static void ac3264_2_flush_mutex() {
+static void case2_flush_mutex() {
     std::println("\n--- #3264 AC2: flush holds mutex around dirty writes ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     auto pos = dirty.find("inline std::size_t flush_pipeline_cascade_roots()");
@@ -243,7 +243,7 @@ static void ac3264_2_flush_mutex() {
           "3264 AC2: set also locks");
 }
 
-static void ac3264_3_dropped_counter() {
+static void case3_dropped_counter() {
     std::println("\n--- #3264 AC3: unset graph counts dropped roots ---");
     const auto dirty = read_file("src/compiler/dirty_propagation.ixx");
     CHECK(dirty.find("cascade_roots_dropped_no_dep_graph_total") != std::string::npos,
@@ -258,7 +258,7 @@ static void ac3264_3_dropped_counter() {
     aura::compiler::dirty::clear_pipeline_cascade_roots();
 }
 
-static void ac3264_4_quiet_empty_zero_extra() {
+static void case4_quiet_empty_zero_extra() {
     std::println("\n--- #3264 AC4: empty-root flush zero extra dropped ---");
     aura::compiler::dirty::clear_pipeline_cascade_roots();
     aura::compiler::dirty::set_pipeline_dep_graph(nullptr);
@@ -297,13 +297,13 @@ static void ac3264_4_quiet_empty_zero_extra() {
     CHECK(ops.load() >= 40, "3264 AC4: concurrent flush no hang");
 }
 
-static void ac3264_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3264 AC5: linter + no invent ---");
     const auto t = read_file("tests/compiler/test_cascade_skip_metrics.cpp");
     const auto batch = read_file("tests/compiler/test_dirty_propagation_cascade.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/cascade_dep_graph_atomic.py");
-    CHECK(t.find("ac3264_1_atomic_graph_pointer") != std::string::npos, "3264 AC5: AC1");
+    CHECK(t.find("case1_atomic_graph_pointer") != std::string::npos, "3264 AC5: AC1");
     CHECK(batch.find("run_source_i") != std::string::npos, "3264 AC5: cascade family");
     CHECK(!lint.empty() && lint.find("Issue #3264") != std::string::npos, "3264 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3264 AC5: build.py");
@@ -317,7 +317,7 @@ static void ac3264_5_source_and_linter() {
     }
 }
 
-static void ac3417_production_marks_grandchild() {
+static void production_marks_grandchild() {
     std::println("\n--- #3417: production cascade marks grandchild past 1-hop dirty ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     DepGraph g;
@@ -343,12 +343,12 @@ int run_test_cascade_skip_metrics() {
     ac5_dead_coercion_dirty_cone_early_out();
     ac6_source_wiring();
     std::println("\n=== Issue #3264: cascade dep-graph atomic + dropped roots ===");
-    ac3264_1_atomic_graph_pointer();
-    ac3264_2_flush_mutex();
-    ac3264_3_dropped_counter();
-    ac3264_4_quiet_empty_zero_extra();
-    ac3264_5_source_and_linter();
-    ac3417_production_marks_grandchild();
+    case1_atomic_graph_pointer();
+    case2_flush_mutex();
+    case3_dropped_counter();
+    case4_quiet_empty_zero_extra();
+    case5_source_and_linter();
+    production_marks_grandchild();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

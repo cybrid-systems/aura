@@ -52,7 +52,7 @@ def main() -> int:
     must("Issue #3265", "AC1 cite", rt)
     must("std::atomic<std::uint8_t> g_jit_fn_source_marker", "AC1 marker", rt)
     must("std::atomic<std::uint32_t> g_jit_fn_provenance", "AC1 provenance", rt)
-    must("ac3265_1_atomic_side_table", "AC1 test", test)
+    must("case1_atomic_side_table", "AC1 test", test)
 
     spos = rt.find("void aura_jit_stamp_fn_macro_marker")
     swin = rt[spos : spos + 2200] if spos >= 0 else ""
@@ -65,14 +65,14 @@ def main() -> int:
     zpos = rt.find("void aura_counters_reset()")
     zwin = rt[zpos : zpos + 1600] if zpos >= 0 else ""
     must("store(0, std::memory_order_relaxed)", "AC2 reset relaxed", zwin)
-    must("ac3265_2_stamp_acquire_roundtrip", "AC2 test", test)
+    must("case2_stamp_acquire_roundtrip", "AC2 test", test)
 
     apos = rt.find("void* tl_arena_alloc(")
     awin = rt[apos : apos + 1600] if apos >= 0 else ""
     if "aligned2" in awin:
         fails.append("AC3: aligned2 recompute still present")
     must("arena->base + aligned", "AC3 reuse", awin)
-    must("ac3265_3_alloc_no_aligned2", "AC3 test", test)
+    must("case3_alloc_no_aligned2", "AC3 test", test)
 
     must("kMaxMarks", "AC4 header", hdr)
     must("marks[kMaxMarks]", "AC4 marks", hdr)
@@ -82,9 +82,9 @@ def main() -> int:
     must("marks[--arena->mark_depth]", "AC4 pop marks", pwin)
     if "base + arena->offset))[-1]" in pwin:
         fails.append("AC4: pop still reads arena memory")
-    must("ac3265_4_mark_stack_intervening_alloc", "AC4 test", test)
+    must("case4_mark_stack_intervening_alloc", "AC4 test", test)
 
-    must("ac3265_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("3265", "AC5 arena family", arena)
     must("check_domain_gc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

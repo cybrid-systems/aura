@@ -70,7 +70,7 @@ std::vector<EvalValue> make_live_spine(Evaluator& ev, int n) {
     return head;
 }
 
-void ac5928_registered_frame_does_not_starve() {
+void registered_frame_does_not_starve() {
     std::println("\n--- #5928 AC1: a registered codec frame lets the collector run ---");
     (void)::setenv("AURA_GC_SLICE_US", "200", 1);
     CompilerService cs;
@@ -115,7 +115,7 @@ void ac5928_registered_frame_does_not_starve() {
     decoder.join();
 }
 
-void ac5928_deferred_frame_still_blocks() {
+void deferred_frame_still_blocks() {
     std::println("\n--- #5928 AC2/AC5: a deferred frame stands the collector down ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -135,7 +135,7 @@ void ac5928_deferred_frame_still_blocks() {
     aura_gc_clear_pending_reclaim();
 }
 
-void ac5928_consumed_pressure_survives_standdown() {
+void consumed_pressure_survives_standdown() {
     std::println("\n--- #5928 AC3: a consumed pressure sample is re-armed ---");
     (void)::setenv("AURA_GC_SLICE_US", "200", 1);
     CompilerService cs;
@@ -155,7 +155,7 @@ void ac5928_consumed_pressure_survives_standdown() {
     aura_gc_clear_pending_reclaim();
 }
 
-void ac5928_growable_hash_protection() {
+void growable_hash_protection() {
     std::println("\n--- #5928 AC4: hash-slot protection is not bounded by 1 << 20 ---");
     using namespace aura::compiler::codec_inflight_roots;
     constexpr std::uint64_t kHigh = (std::uint64_t{1} << 20U) + 12345U;
@@ -224,7 +224,7 @@ void ac_content_intern_resurrects_dead_slot_marks_seen() {
 }
 
 // ── Issue #6004: channel pure-string recv mint/publish root window ──
-void ac6004_channel_pure_string_creation_guard() {
+void channel_pure_string_creation_guard() {
     std::println("\n--- #6004: channel recv pure-string mint is guarded through publish ---");
     const auto msg =
         aura::test::aura_read_repo_file("src/compiler/evaluator_primitives_messaging.cpp");
@@ -243,7 +243,7 @@ void ac6004_channel_pure_string_creation_guard() {
 }
 
 // ── Issue #6005: aura_ext root scope covers the first mint and fiber flush ──
-void ac6005_ext_root_scope_contract() {
+void ext_root_scope_contract() {
     std::println("\n--- #6005: aura_ext ScopedFrame opened before first mint ---");
     const auto ffi = aura::test::aura_read_repo_file("src/compiler/ffi_primitives_impl.cpp");
     CHECK(!ffi.empty(), "6005: ffi source readable");
@@ -278,7 +278,7 @@ void ac6005_ext_root_scope_contract() {
 }
 
 // ── Issue #6006: bulk string mints register roots regardless of stamps ──
-void ac6006_bulk_string_registration_contract() {
+void bulk_string_registration_contract() {
     std::println("\n--- #6006: bulk string mint registration contract ---");
     const auto ctor = aura::test::aura_read_repo_file("src/compiler/evaluator_ctor.cpp");
     const auto heap = aura::test::aura_read_repo_file("src/compiler/locked_string_heap.hh");
@@ -294,7 +294,7 @@ void ac6006_bulk_string_registration_contract() {
 }
 
 // ── Issue #6007: CSV pair reuse during an active incremental sweep ──
-void ac6007_csv_pair_reuse_active_sweep() {
+void csv_pair_reuse_active_sweep() {
     std::println("\n--- #6007: csv pair reuse marks the slot seen mid-sweep ---");
     (void)::setenv("AURA_GC_SLICE_US", "200", 1);
     CompilerService cs;
@@ -330,7 +330,7 @@ void ac6007_csv_pair_reuse_active_sweep() {
 }
 
 // ── Issue #6008: process-global hash registry locking across Evaluators ──
-void ac6008_two_evaluators_concurrent_hash() {
+void two_evaluators_concurrent_hash() {
     std::println("\n--- #6008: two Evaluators concurrent hash registry access ---");
     const auto hdr = aura::test::aura_read_repo_file("src/compiler/runtime_shared.h");
     const auto ssot = aura::test::aura_read_repo_file("src/compiler/runtime_ssot.cpp");
@@ -369,7 +369,7 @@ void ac6008_two_evaluators_concurrent_hash() {
 }
 
 // ── Issues #6009-#6015 regression contracts ──
-void ac6009_to_contracts() {
+void to_contracts() {
     std::println("\n--- #6009-#6015: concurrency, reclaim, barrier and test contracts ---");
     const auto service = aura::test::aura_read_repo_file("src/compiler/service.ixx");
     CHECK(service.find("static thread_local JitToEvalCache state;") != std::string::npos &&
@@ -443,7 +443,7 @@ void ac6009_to_contracts() {
 }
 
 // ── Issue #6018: idle scheduler GC slices, root chunking, prune throttle ──
-void ac6018_scheduler_gc_contracts() {
+void scheduler_gc_contracts() {
     std::println("\n--- #6018: scheduler idle GC/root chunk/prune throttle ---");
     const auto worker = aura::test::aura_read_repo_file("src/serve/worker.cpp");
     const auto eval_flat = aura::test::aura_read_repo_file("src/compiler/evaluator_eval_flat.cpp");
@@ -461,7 +461,7 @@ void ac6018_scheduler_gc_contracts() {
 }
 
 // ── Issue #6020: repeated require/export seal short-circuit ──
-void ac6020_startup_seal_contracts() {
+void startup_seal_contracts() {
     std::println("\n--- #6020: module seal skip on already-sealed values ---");
     const auto security = aura::test::aura_read_repo_file("src/compiler/evaluator_security.cpp");
     const auto module =
@@ -475,7 +475,7 @@ void ac6020_startup_seal_contracts() {
 }
 
 // ── Issue #6022: webhook literal route cache ──
-void ac6022_webhook_route_cache_contract() {
+void webhook_route_cache_contract() {
     std::println("\n--- #6022: webhook route cache ---");
     const auto webhook = aura::test::aura_read_repo_file("lib/std/webhook.aura");
     CHECK(!webhook.empty(), "6022: webhook source readable");
@@ -486,7 +486,7 @@ void ac6022_webhook_route_cache_contract() {
 }
 
 // ── Issue #6001 follow-up: vector heap reads hold alloc_storage_lock_ ──
-void ac6001_vector_heap_read_under_alloc_lock() {
+void vector_heap_read_under_alloc_lock() {
     std::println("\n--- #6001 follow-up: vector heap reads hold alloc_storage_lock_ ---");
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -534,7 +534,7 @@ void ac6001_vector_heap_read_under_alloc_lock() {
 }
 
 // ── Issue #6023: O(1) linear guard when no linear state was ever written ──
-void ac6023_linear_guard_fastpath_contract() {
+void linear_guard_fastpath_contract() {
     std::println("\n--- #6023: linear guard fast path ---");
     const auto gc = aura::test::aura_read_repo_file("src/compiler/evaluator_gc.cpp");
     CHECK(!gc.empty(), "6023: evaluator_gc source readable");
@@ -547,22 +547,22 @@ void ac6023_linear_guard_fastpath_contract() {
 
 int run_test_gc_codec_inflight() {
     std::println("=== Issue #5928: codec in-flight frames and GC ===");
-    ac5928_registered_frame_does_not_starve();
-    ac5928_deferred_frame_still_blocks();
-    ac5928_consumed_pressure_survives_standdown();
-    ac5928_growable_hash_protection();
+    registered_frame_does_not_starve();
+    deferred_frame_still_blocks();
+    consumed_pressure_survives_standdown();
+    growable_hash_protection();
     ac_content_intern_resurrects_dead_slot_marks_seen();
-    ac6004_channel_pure_string_creation_guard();
-    ac6005_ext_root_scope_contract();
-    ac6006_bulk_string_registration_contract();
-    ac6007_csv_pair_reuse_active_sweep();
-    ac6008_two_evaluators_concurrent_hash();
-    ac6009_to_contracts();
-    ac6018_scheduler_gc_contracts();
-    ac6020_startup_seal_contracts();
-    ac6022_webhook_route_cache_contract();
-    ac6023_linear_guard_fastpath_contract();
-    ac6001_vector_heap_read_under_alloc_lock();
+    channel_pure_string_creation_guard();
+    ext_root_scope_contract();
+    bulk_string_registration_contract();
+    csv_pair_reuse_active_sweep();
+    two_evaluators_concurrent_hash();
+    to_contracts();
+    scheduler_gc_contracts();
+    startup_seal_contracts();
+    webhook_route_cache_contract();
+    linear_guard_fastpath_contract();
+    vector_heap_read_under_alloc_lock();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

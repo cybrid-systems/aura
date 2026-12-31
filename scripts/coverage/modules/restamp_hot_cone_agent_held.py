@@ -66,7 +66,7 @@ def main() -> int:
 
     must("note_restamp_hot_cone_held_node", "AC4 last-export notes", sec)
     must("Issue #3327", "AC4 pin dump", fiber)
-    must("ac3327_multi_round_held_cite", "AC4 hygiene", hyg)
+    must("multi_round_held_cite", "AC4 hygiene", hyg)
     must("g_unified_restamp_torn_visible_total", "AC4 reuse torn", lu_win)
 
     must("check_domain_orch", "AC5 wiring", wired_text)

@@ -278,9 +278,9 @@ int run_test_cache_stamp_restamp_contract() {
         const auto hash = e0->source_hash;
         const auto stamp_bridge0 = e0->version_stamp_.bridge_epoch;
         const auto stamp_defuse0 = e0->version_stamp_.defuse_version;
-        auto* cm3481 = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
+        auto* stamp_metrics = static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
         const auto bits0 =
-            cm3481->cache_stamp_mismatch_reasons_bits.load(std::memory_order_relaxed);
+            stamp_metrics->cache_stamp_mismatch_reasons_bits.load(std::memory_order_relaxed);
         // Issue #4377: set-code's store runs inside the mutation boundary.
         // The exit bump used to leave DefuseVersion stale (lookup 1). The
         // exit now writes that post-exit defuse onto the stored entry and

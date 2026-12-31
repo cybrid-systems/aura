@@ -300,7 +300,7 @@ static std::int64_t href_aot_stats(CompilerService& cs, const char* key) {
 }
 
 // AC1: named closure held across reemit → sync remount succeeds.
-static void ac2602_named_held_no_mustdeopt() {
+static void named_held_no_mustdeopt() {
     std::println("\n--- #2602 AC1: named closure held → sync remount ok ---");
     // #2602 sync walk iterates the global closure table; clear the ~17
     // closures left by the #2542 section so sync_ok/sync_fail count only
@@ -335,7 +335,7 @@ static void ac2602_named_held_no_mustdeopt() {
 }
 
 // AC2: remount fail path — verify helper exists + sync_fail bumped structure.
-static void ac2602_remount_fail_path() {
+static void remount_fail_path() {
     std::println("\n--- #2602 AC2: remount fail → sync_fail + MustDeopt ---");
     aura_reset_runtime();
     CompilerMetrics metrics{};
@@ -357,7 +357,7 @@ static void ac2602_remount_fail_path() {
 }
 
 // AC3: anonymous closure (sid=0) stays on call-time path — sync walk skips.
-static void ac2602_anonymous_still_force_deopt() {
+static void anonymous_still_force_deopt() {
     std::println("\n--- #2602 AC3: anonymous sid=0 → call-time path ---");
     aura_reset_runtime();
     CompilerMetrics metrics{};
@@ -386,7 +386,7 @@ static void ac2602_anonymous_still_force_deopt() {
 }
 
 // AC4: soft / no live named closures → zero extra work (decide short-circuit).
-static void ac2602_soft_zero_cost() {
+static void soft_zero_cost() {
     std::println("\n--- #2602 AC4: soft / no live closures → zero extra work ---");
     aura_reset_runtime();
     CompilerMetrics metrics{};
@@ -409,7 +409,7 @@ static void ac2602_soft_zero_cost() {
 }
 
 // AC5: source-cite + schema-live-closure-sync-remount-wired-compat cross-links on query:aot-stats.
-static void ac2602_source_and_schema() {
+static void source_and_schema() {
     std::println(
         "\n--- #2602 AC5: source-cite + schema-live-closure-sync-remount-wired-compat ---");
     const auto runtime = read_file("src/compiler/aura_jit_runtime.cpp");
@@ -459,7 +459,7 @@ static void ac2602_source_and_schema() {
 // Issue #4075: sync remount must pass the live linear fingerprint.
 // A non-zero stamp that matches the closure stays remounted (no MustDeopt,
 // no batch_deopt). A real mismatch still MustDeopts and calls batch_deopt.
-static void ac4075_sync_remount_live_linear_fp() {
+static void sync_remount_live_linear_fp() {
     std::println("\n--- #4075: sync remount uses the live linear fingerprint ---");
     const auto rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(rt.find("Issue #4075") != std::string::npos, "4075: runtime cites");
@@ -529,12 +529,12 @@ int run_test_live_closure_full_restamp() {
     ac5_soak_no_fallback_growth();
     ac6_source_query();
     std::println("\n=== Issue #2602: synchronous remount walk for named live closures ===");
-    ac2602_named_held_no_mustdeopt();
-    ac2602_remount_fail_path();
-    ac2602_anonymous_still_force_deopt();
-    ac2602_soft_zero_cost();
-    ac2602_source_and_schema();
-    ac4075_sync_remount_live_linear_fp();
+    named_held_no_mustdeopt();
+    remount_fail_path();
+    anonymous_still_force_deopt();
+    soft_zero_cost();
+    source_and_schema();
+    sync_remount_live_linear_fp();
     std::println("\n=== #2542 + #2602 summary: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

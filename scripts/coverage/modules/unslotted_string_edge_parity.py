@@ -61,20 +61,20 @@ def main() -> int:
     must("production_defaults_active()", "AC1 production face", gc)
     must("return false", "AC1 unslotted is miss", gc)
     must("inject_string_called_by_unslotted_for_test", "AC1 inject hook", svc)
-    must("ac3657_1_unslotted_production_inconsistent", "AC1 hybrid test", hy)
+    must("case1_unslotted_production_inconsistent", "AC1 hybrid test", hy)
 
     rd_at = svc.find("void record_dependency(const std::string& caller, const std::string& callee)")
     rd = svc[rd_at : rd_at + 4500] if rd_at >= 0 else ""
     must("Issue #3657", "AC2 reject cite", rd)
     must("deferred_hybrid_armed_.store(1", "AC2 reject arms", rd)
     must("public_deferred_hybrid_armed_for_test", "AC2 armed hook", svc)
-    must("ac3657_2_reject_arms_pending_ub", "AC2 cascade test", cas)
+    must("case2_reject_arms_pending_ub", "AC2 cascade test", cas)
 
     must("never mirrored; not a parity violation (Soft)", "AC3 Soft continue", gc)
-    must("ac3657_3_soft_unslotted_continue", "AC3 hybrid test", hy)
+    must("case3_soft_unslotted_continue", "AC3 hybrid test", hy)
 
-    must("ac3165_strict_fail_closed_all_callers", "AC4 #3165 stays", hy)
-    must("ac3657_4_slotted_still_consistent", "AC4 slotted soak", hy)
+    must("strict_fail_closed_all_callers", "AC4 #3165 stays", hy)
+    must("case4_slotted_still_consistent", "AC4 slotted soak", hy)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

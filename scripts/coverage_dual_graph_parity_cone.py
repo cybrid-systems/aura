@@ -10,9 +10,9 @@
 #      path skips the cone helper entirely.
 # AC3: No new query key, no docs/design/*3615-*, no test_issue_3615.cpp.
 # AC4: ACs in tests/compiler/test_dep_graph_hybrid_cascade.cpp
-#      (ac3615_1_cone_wide_non_front_fork, ac3615_2_soft_erased_hole_take_full,
-#       ac3615_3_soft_zero_extra_path, ac3615_4_no_new_metrics_or_query_key,
-#       ac3615_5_linter_self_test).
+#      (case1_cone_wide_non_front_fork, case2_soft_erased_hole_take_full,
+#       case3_soft_zero_extra_path, case4_no_new_metrics_or_query_key,
+#       case5_linter_self_test).
 # AC5: build.py wires this linter + scripts/coverage/root_check_allowlist.txt.
 
 from __future__ import annotations
@@ -110,11 +110,11 @@ def _rows(svc: str, health: str, build: str, query: str, obs: str, allow: str) -
                 fails.append(f"AC3: forbidden docs/design/{p.name} (#1655)")
                 break
 
-    must("ac3615_1_cone_wide_non_front_fork", "AC4 cone AC", health)
-    must("ac3615_2_soft_erased_hole_take_full", "AC4 Soft-erased AC", health)
-    must("ac3615_3_soft_zero_extra_path", "AC4 Soft AC", health)
-    must("ac3615_4_no_new_metrics_or_query_key", "AC4 no-invent AC", health)
-    must("ac3615_5_linter_self_test", "AC4 linter AC", health)
+    must("case1_cone_wide_non_front_fork", "AC4 cone AC", health)
+    must("case2_soft_erased_hole_take_full", "AC4 Soft-erased AC", health)
+    must("case3_soft_zero_extra_path", "AC4 Soft AC", health)
+    must("case4_no_new_metrics_or_query_key", "AC4 no-invent AC", health)
+    must("case5_linter_self_test", "AC4 linter AC", health)
     must(SITE, "AC4 test cite", health)
 
     must("check_domain_misc", "AC5 build.py wiring", build)
@@ -142,11 +142,11 @@ def main() -> int:
             "std::size_t relower_dirty_defines_from_workspace()\n" + CONE + "\n" + SITE + "\n"
         )
         sample_health = (
-            "ac3615_1_cone_wide_non_front_fork\n"
-            "ac3615_2_soft_erased_hole_take_full\n"
-            "ac3615_3_soft_zero_extra_path\n"
-            "ac3615_4_no_new_metrics_or_query_key\n"
-            "ac3615_5_linter_self_test\n" + SITE
+            "case1_cone_wide_non_front_fork\n"
+            "case2_soft_erased_hole_take_full\n"
+            "case3_soft_zero_extra_path\n"
+            "case4_no_new_metrics_or_query_key\n"
+            "case5_linter_self_test\n" + SITE
         )
         ok_fails = _rows(
             sample_svc,
