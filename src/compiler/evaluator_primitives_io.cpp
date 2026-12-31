@@ -14,6 +14,7 @@
 // docs/tcp.md.
 module;
 #include "core/scale_constants.hh"
+#include "scope_policy.hh" // #6248 network:host scope
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -1609,6 +1610,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const auto port_num = types::as_int(a[1]);
             if (port_num < 0 || port_num > 65535)
                 return make_void();
+            if (!aura::compiler::security::host_in_net_scope(host)) {
+                ev.bump_capability_denial();
+                return ev.make_refusal_error(
+                    std::string("effect-denied: network target not granted: ") + host +
+                    " op=tcp-connect");
+            }
             int fd = -1;
             sockaddr_in sin{};
             struct addrinfo* res = nullptr;
@@ -2209,6 +2216,30 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         const std::string body = body_is_string ? std::string(ev.string_at(bidx)) : std::string();
         if (!ev.check_tenant_http_scheme(url, "http-request"))
             return make_void();
+        {
+            std::string_view rest(url);
+            if (const auto scheme = rest.find("://"); scheme != std::string_view::npos)
+                rest.remove_prefix(scheme + 3);
+            else if (rest.starts_with("//"))
+                rest.remove_prefix(2);
+            const auto authority = rest.substr(0, rest.find_first_of("/?#"));
+            std::string target_host(authority);
+            if (const auto at = target_host.find('@'); at != std::string::npos)
+                target_host.erase(0, at + 1);
+            if (!target_host.empty() && target_host.front() == '[') {
+                const auto close = target_host.find(']');
+                if (close != std::string::npos)
+                    target_host = target_host.substr(1, close - 1);
+            } else if (const auto colon = target_host.find(':'); colon != std::string::npos) {
+                target_host.erase(colon);
+            }
+            if (!target_host.empty() && !aura::compiler::security::host_in_net_scope(target_host)) {
+                ev.bump_capability_denial();
+                return ev.make_refusal_error(
+                    std::string("effect-denied: network target not granted: ") + target_host +
+                    " op=http-request");
+            }
+        }
         if (!url.empty() && url.front() == '-')
             return fail("http-request: url rejected");
         for (char& ch : method) {

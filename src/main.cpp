@@ -75,6 +75,7 @@
 #include "compiler/jit_assumptions.hh"      // #4569 --jit-session stats
 #include "compiler/write_scope.hh"          // #4912 write:out/
 #include "compiler/read_scope.hh"           // #6240 read:DIR/
+#include "compiler/scope_policy.hh"         // #6248 network:/exec:/ffi:
 import std;
 import aura.core;
 import aura.compiler.service;
@@ -5578,7 +5579,8 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
     }
     const std::uint16_t network_ffi_bits = static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
-        static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi) |
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Exec));
     // A lone mutate:rebind must not start the full soft session (#5885).
     // network/ffi outside prod still do: `--grant network,ffi` keeps
     // Mutate|Read|Network|Ffi.
@@ -5592,7 +5594,8 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
     bool soft_without_mutate = false;
     const std::uint16_t prod_session_bits = static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
-        static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi) |
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Exec));
     if (preset_a == "prod" && !broad_grant_a && (soft_extra & prod_session_bits) != 0) {
         soft_launch = true;
         soft_without_mutate = true;
@@ -5685,19 +5688,37 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 continue;
             }
             std::uint16_t bit = 0;
-            if (tok == "ffi")
+            if (tok == "ffi") {
                 bit = static_cast<std::uint16_t>(Effect::Ffi);
-            else if (tok == "write") {
+                aura::compiler::security::add_ffi_scope("*");
+            } else if (tok.starts_with("ffi:") && tok.size() > 4) {
+                bit = static_cast<std::uint16_t>(Effect::Ffi);
+                aura::compiler::security::add_ffi_scope(tok.substr(4));
+            } else if (tok == "write") {
                 bit = static_cast<std::uint16_t>(Effect::Write);
                 write_unscoped = true;
             } else if (tok.starts_with("write:") && tok.size() > 6) {
                 bit = static_cast<std::uint16_t>(Effect::Write);
                 write_dirs.emplace_back(tok.substr(6));
-            } else if (tok == "exec" || tok == "shell")
+            } else if (tok == "exec" || tok == "shell") {
                 bit = static_cast<std::uint16_t>(Effect::Exec);
-            else if (tok == "network" || tok == "net")
+                aura::compiler::security::add_exec_scope("*");
+            } else if (tok.starts_with("exec:") && tok.size() > 5) {
+                bit = static_cast<std::uint16_t>(Effect::Exec);
+                aura::compiler::security::add_exec_scope(tok.substr(5));
+            } else if (tok.starts_with("shell:") && tok.size() > 6) {
+                bit = static_cast<std::uint16_t>(Effect::Exec);
+                aura::compiler::security::add_exec_scope(tok.substr(6));
+            } else if (tok == "network" || tok == "net") {
                 bit = static_cast<std::uint16_t>(Effect::Network);
-            else if (tok == "read") {
+                aura::compiler::security::add_net_scope("*");
+            } else if (tok.starts_with("network:") && tok.size() > 8) {
+                bit = static_cast<std::uint16_t>(Effect::Network);
+                aura::compiler::security::add_net_scope(tok.substr(8));
+            } else if (tok.starts_with("net:") && tok.size() > 4) {
+                bit = static_cast<std::uint16_t>(Effect::Network);
+                aura::compiler::security::add_net_scope(tok.substr(4));
+            } else if (tok == "read") {
                 bit = static_cast<std::uint16_t>(Effect::Read);
                 read_unscoped = true;
             } else if (tok.starts_with("read:") && tok.size() > 5) {
@@ -5714,7 +5735,12 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             // Every other extra (write, exec, read) stays broad and prod
             // rejects it.
             if (tok != "network" && tok != "net" && tok != "ffi" &&
-                !(tok.starts_with("read:") && tok.size() > 5))
+                !(tok.starts_with("read:") && tok.size() > 5) &&
+                !(tok.starts_with("network:") && tok.size() > 8) &&
+                !(tok.starts_with("net:") && tok.size() > 4) &&
+                !(tok.starts_with("exec:") && tok.size() > 5) &&
+                !(tok.starts_with("shell:") && tok.size() > 6) &&
+                !(tok.starts_with("ffi:") && tok.size() > 4))
                 broad_grant_a = true;
             soft_extra = static_cast<std::uint16_t>(soft_extra | bit);
             if (!soft_allow_list.empty())

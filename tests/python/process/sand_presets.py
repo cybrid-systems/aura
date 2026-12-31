@@ -10,6 +10,7 @@ one stderr line names the effective caps, and --quiet suppresses it.
 
 from __future__ import annotations
 
+import base64
 import os
 import subprocess
 import sys
@@ -478,6 +479,80 @@ class Presets(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for needle in ("inside=2", "live=1", "a=3 b=4", "live2=1"):
             self.assertIn(needle, r.stdout)
+
+    def test_network_and_exec_scoped_grants(self) -> None:
+        # Issue #6248: network:host and exec:cmd narrow tool targets.
+        net = (
+            '(require "std/socket" all:)\n'
+            '(define l (tcp-listen 0 "127.0.0.1"))\n'
+            "(define port (tcp-local-port l))\n"
+            '(define fd (tcp-connect "127.0.0.1" port))\n'
+            '(display "allowed=") (display (number? fd)) (newline)\n'
+            "(if (number? fd) (tcp-close fd))\n"
+            '(display "denied=") (display (try (number? (tcp-connect "example.com" 80)) '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+            "(tcp-close l)\n"
+        )
+        rn = self.run_file("net.aura", net, "--grant", "network:127.0.0.1")
+        self.assertEqual(rn.returncode, 0, rn.stdout + rn.stderr)
+        self.assertIn("allowed=#t", rn.stdout)
+        self.assertIn("network target not granted: example.com", rn.stdout + rn.stderr)
+
+        ex = (
+            '(require "std/process" all:)\n'
+            '(display "allow=") (display (sh "echo hi >/dev/null")) (newline)\n'
+            '(display "deny=") (display (try (sh "true") (catch (e) (format "~a" e)))) '
+            "(newline)\n"
+        )
+        re = self.run_file("exec.aura", ex, "--grant", "exec:echo")
+        self.assertEqual(re.returncode, 0, re.stdout + re.stderr)
+        self.assertIn("allow=0", re.stdout)
+        self.assertIn("exec command not granted", re.stdout + re.stderr)
+
+    def test_untrusted_agent_cannot_load_ffi(self) -> None:
+        src = (
+            '(require "std/ffi" all:)\n'
+            '(define sp (orch:spawn-agent "a" (lambda () (begin (display "load=") '
+            '(display (try (c-load "libc.so.6") (catch (e) (format "err ~a" e)))) '
+            '(newline))) :attach-mailbox #f :grant "read"))\n'
+            '(orch:agent-join "a" :timeout-ms 5000)\n'
+        )
+        r = self.run_file("ffi.aura", src, "--preset", "prod", "--grant", "ffi:libc.so.6")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("agent 1 op=c-load denied", r.stdout + r.stderr)
+
+    def test_secret_agent_cannot_export_plaintext(self) -> None:
+        # Issue #6249: agent can use secret through secret:use (redacted),
+        # direct read-file denied; audit/stdout never carry plaintext.
+        secret_dir = self.cwd / "secrets"
+        secret_dir.mkdir(mode=0o700)
+        secret_file = secret_dir / "api.secret"
+        secret_file.write_text(base64.b64encode(b"SUPERSECRET").decode())
+        secret_file.chmod(0o600)
+        src = (
+            '(require "std/secret" all:)\n'
+            "(define st (secret:default-store))\n"
+            '(define h (secret:get st "api"))\n'
+            '(define sp (orch:spawn-agent "a" (lambda () (begin\n'
+            '(display "agent-use=") (write (secret:use h (lambda (v) v))) (newline)\n'
+            '(display "agent-read=") (display (try (begin (read-file (hash-ref h "path" "")) '
+            '"LEAK") (catch (e) (format "denied ~a" e)))) (newline)\n'
+            '(display "agent-audit=") (write (secret:audit)) (newline)\n'
+            ')) :attach-mailbox #f :grant "read"))\n'
+            '(orch:agent-join "a" :timeout-ms 5000)\n'
+        )
+        r = self.run_file(
+            "secret.aura",
+            src,
+            "--preset",
+            "dev",
+            AURA_SECRET_STORE=str(secret_dir),
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('agent-use="***"', r.stdout)
+        self.assertIn("agent-read=denied", r.stdout)
+        self.assertNotIn("SUPERSECRET", r.stdout + r.stderr)
+        self.assertIn("agent-audit=", r.stdout)
 
 
 if __name__ == "__main__":

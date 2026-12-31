@@ -41,10 +41,10 @@ inline ReadScope& read_scope_storage() noexcept {
 [[nodiscard]] inline std::filesystem::path
 read_scope_canonical(const std::filesystem::path& input_path) {
     std::error_code error;
-    auto absolute_path = std::filesystem::absolute(input_path, error);
+    const auto absolute_path = std::filesystem::absolute(input_path, error);
     if (error)
         return {};
-    auto canonical_path = std::filesystem::weakly_canonical(absolute_path, error);
+    const auto canonical_path = std::filesystem::weakly_canonical(absolute_path, error);
     if (error)
         return absolute_path.lexically_normal();
     return canonical_path.lexically_normal();

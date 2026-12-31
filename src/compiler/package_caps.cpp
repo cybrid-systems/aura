@@ -6,6 +6,7 @@
 #include "compiler/package_caps.hh"
 
 #include "security_capabilities.h"
+#include "scope_policy.hh"
 
 #include <algorithm>
 #include <cstddef>
@@ -306,12 +307,36 @@ namespace {
             return 0;
         if (token == "ffi")
             return kEffectFfi;
+        if (token.starts_with("ffi:") && token.size() > 4) {
+            security::add_ffi_scope(token.substr(4));
+            return kEffectFfi;
+        }
         if (token == "write" || (token.starts_with("write:") && token.size() > 6))
             return kEffectWrite;
-        if (token == "exec" || token == "shell")
+        if (token == "exec" || token == "shell") {
+            security::add_exec_scope("*");
             return kEffectExec;
-        if (token == "network" || token == "net")
+        }
+        if (token.starts_with("exec:") && token.size() > 5) {
+            security::add_exec_scope(token.substr(5));
+            return kEffectExec;
+        }
+        if (token.starts_with("shell:") && token.size() > 6) {
+            security::add_exec_scope(token.substr(6));
+            return kEffectExec;
+        }
+        if (token == "network" || token == "net") {
+            security::add_net_scope("*");
             return kEffectNetwork;
+        }
+        if (token.starts_with("network:") && token.size() > 8) {
+            security::add_net_scope(token.substr(8));
+            return kEffectNetwork;
+        }
+        if (token.starts_with("net:") && token.size() > 4) {
+            security::add_net_scope(token.substr(4));
+            return kEffectNetwork;
+        }
         if (token == "read" || (token.starts_with("read:") && token.size() > 5))
             return kEffectRead;
         bad = true;
@@ -489,6 +514,7 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
             bool broad = false;
             bool network = false;
             bool ffi = false;
+            bool exec_allowed = false;
             std::size_t cursor = 0;
             while (cursor < grants.size()) {
                 while (cursor < grants.size() && (grants[cursor] == ' ' || grants[cursor] == ','))
@@ -508,10 +534,37 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                     continue;
                 if (token == "network" || token == "net") {
                     network = true;
+                    security::add_net_scope("*");
+                    continue;
+                }
+                if (token.starts_with("network:") && token.size() > 8) {
+                    network = true;
+                    security::add_net_scope(token.substr(8));
+                    continue;
+                }
+                if (token.starts_with("net:") && token.size() > 4) {
+                    network = true;
+                    security::add_net_scope(token.substr(4));
                     continue;
                 }
                 if (token == "ffi") {
                     ffi = true;
+                    security::add_ffi_scope("*");
+                    continue;
+                }
+                if (token.starts_with("ffi:") && token.size() > 4) {
+                    ffi = true;
+                    security::add_ffi_scope(token.substr(4));
+                    continue;
+                }
+                if (token.starts_with("exec:") && token.size() > 5) {
+                    security::add_exec_scope(token.substr(5));
+                    exec_allowed = true;
+                    continue;
+                }
+                if (token.starts_with("shell:") && token.size() > 6) {
+                    security::add_exec_scope(token.substr(6));
+                    exec_allowed = true;
                     continue;
                 }
                 if (token.starts_with("read:") && token.size() > 5)
@@ -531,6 +584,8 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                 bits = static_cast<std::uint16_t>(bits | security::kEffectNetwork);
             if (ffi)
                 bits = static_cast<std::uint16_t>(bits | security::kEffectFfi);
+            if (exec_allowed)
+                bits = static_cast<std::uint16_t>(bits | security::kEffectExec);
             out.bits = bits;
             return out;
         }

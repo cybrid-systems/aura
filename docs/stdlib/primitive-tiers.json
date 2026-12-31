@@ -68,7 +68,8 @@
     "K-EXC-5699": "ext:load, ext:func, and ext:registered? are the stable C ABI for a loaded .so (#5699). They dlopen a library, check AURA_EXT_ABI, and call a native function pointer. Aura has no expression for that boundary. They install with the c-* family on (require \"std/ffi\") under effect:ffi. No registration was removable in the same change.",
     "K-EXC-6228": "jit:warm is the explicit JIT warm-up entry (#6228): it marks named top-level functions in the compiler service tier table so their first call promotes to Tier JIT, without lowering the process-wide AURA_TIER_JIT_HOT default. The tier table is engine state Aura code cannot reach, and no registration was removable in the same change.",
     "K-EXC-6243": "Agent principal/grant/delegation primitives (#6243/#6244) read and mutate the tenant-scoped agent security registry and emit durable audit rows; Aura cannot own that cross-fiber state without losing atomicity. No registration was removable in the same change.",
-    "K-EXC-6246": "Approval primitives (#6246) own host-owned approval records bound to op/target/agent with revocation/expiry and durable audit; Aura cannot enforce proposer != approver without host identity. No registration was removable in the same change."
+    "K-EXC-6246": "Approval primitives (#6246) own host-owned approval records bound to op/target/agent with revocation/expiry and durable audit; Aura cannot enforce proposer != approver without host identity. No registration was removable in the same change.",
+    "K-EXC-6249": "secret-read (#6249) is the bounded secret-store read channel used by std/secret; direct read-file of the secret directory is denied for agent layers and the callback/audit surface never returns plaintext. Host filesystem boundary cannot live in Aura."
   },
   "kernel_exceptions": [
     "%csv-parse",
@@ -155,6 +156,7 @@
     "orch:send",
     "orch:spawn",
     "orch:supervise-batch",
+    "secret-read",
     "security:grant-agent!",
     "string-byte-length",
     "string-downcase",
@@ -189,7 +191,7 @@
     "jit:warm"
   ],
   "counts": {
-    "kernel": 475,
+    "kernel": 476,
     "stdlib-candidate": 0,
     "delete": 1
   },
@@ -2065,6 +2067,10 @@
     "write": {
       "tier": "kernel",
       "rule": "K-CTRL"
+    },
+    "secret-read": {
+      "tier": "kernel",
+      "rule": "K-EXC-6249"
     },
     "write-file": {
       "tier": "kernel",

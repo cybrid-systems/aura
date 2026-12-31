@@ -13,6 +13,7 @@ module;
 #include "compiler/ffi_addr.hh"           // #4936 named FFI address conversions
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
+#include <cstdio>
 #include <dlfcn.h>
 #include <sys/epoll.h> // Issue #5702: wait_fd event bits
 #include "compiler/ffi_hot_path.hh"
@@ -21,6 +22,10 @@ module;
 #include "../../lib/rt/ext_loader.h"        // Issue #5699: shared aura_ext loader
 #include "compiler/value_tags.h"            // Issue #4532: ffi closure id namespace
 #include "compiler/typed_mutation_audit.h"
+#include "compiler/scope_policy.hh"
+#include "core/agent_security.hh"
+#include "core/security_event.hh"
+#include "core/security_event_wal.hh"
 #include "core/densify_consistency_report.h"
 #include "core/gc_hooks.h" // Issue #2005: ffi_pin_defer_active + arm/release
 #include "core/moving_densify_health.hh"
@@ -1718,6 +1723,18 @@ extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std:
     return 0;
 }
 
+static void ffi_emit_load_audit(bool allowed, std::string_view path) {
+    using ::aura::core::security_event::SecurityEventKind;
+    using ::aura::core::security_event_wal::emit_security_event_durable;
+    const auto epoch = ::aura::core::current_mutation_epoch();
+    const auto aid = ::aura::core::agent_security::current_agent_id();
+    char reason[64]{};
+    std::snprintf(reason, sizeof(reason), "ffi-native-outside-sandbox agent=%llu lib=%.24s",
+                  static_cast<unsigned long long>(aid), std::string(path).c_str());
+    emit_security_event_durable(
+        allowed ? SecurityEventKind::EffectAllow : SecurityEventKind::EffectDeny, 0, epoch, epoch,
+        0, "ffi:load", reason, !allowed, static_cast<std::int64_t>(aura_fiber_current_id()));
+}
 // Issue #5033: c-load / c-func — library and symbol resolution.
 void FFIRuntime::register_library_primitives(
     RegisterFn add, ::aura::compiler::LockedStringHeap* sh, std::vector<void*>* oh,
@@ -1730,6 +1747,11 @@ void FFIRuntime::register_library_primitives(
         if (a.empty() || !types::is_string(a[0]))
             return make_int(0);
         std::string path = (*sh)[types::as_string_idx(a[0])];
+        if (!aura::compiler::security::lib_in_ffi_scope(path)) {
+            ffi_emit_load_audit(false, path);
+            std::println(std::cerr, "c-load: library not granted: {}", path);
+            return make_int(0);
+        }
         void* lib = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!lib) {
             auto err = ::dlerror();
@@ -1737,6 +1759,7 @@ void FFIRuntime::register_library_primitives(
             std::println(std::cerr, "c-load: {}", msg);
             return make_int(0);
         }
+        ffi_emit_load_audit(true, path);
         std::scoped_lock lock(ffi_table_mu_);
         auto idx = libs_.size();
         libs_.push_back(lib);
@@ -1877,6 +1900,10 @@ void FFIRuntime::register_library_primitives(
         if (a.size() < 2 || !types::is_string(a[0]) || !types::is_string(a[1]))
             return ext_fail("error: ext:load expected (ext:load path package)");
         const auto& path = (*sh)[types::as_string_idx(a[0])];
+        if (!aura::compiler::security::lib_in_ffi_scope(path)) {
+            ffi_emit_load_audit(false, path);
+            return ext_fail("error: extension library not granted");
+        }
         const auto& owner = (*sh)[types::as_string_idx(a[1])];
         char err[256];
         err[0] = '\0';
@@ -1884,6 +1911,7 @@ void FFIRuntime::register_library_primitives(
         if (image <= 0)
             return ext_fail(err[0] != '\0' ? std::string(err)
                                            : std::string("error: extension load failed"));
+        ffi_emit_load_audit(true, path);
         return make_int(image);
     });
 

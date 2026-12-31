@@ -19,6 +19,8 @@ module;
 #include "tenant_exec_fs_jail.hh"  // #4413 landlock + stat emulation
 #include "write_scope.hh"          // #4912 write:out/
 #include "read_scope.hh"           // #6240 read:DIR/
+#include "scope_policy.hh"         // #6248/#6249 exec:/secret boundary
+#include "core/agent_security.hh"  // #6249 agent secret-read gate
 #include "core/ownership.hh"       // #4936 unique_file / immortal<T>
 #include "compiler/chunk_io.hh"    // #4936 std::array read/copy chunks
 
@@ -117,6 +119,11 @@ bool RegSplitParts::file_path_is_denied(std::string_view path) {
 // Issue #6240: path-scoped Read for prod/default Restricted and read:DIR/.
 bool RegSplitParts::file_read_scope_denied(Evaluator& ev, std::string_view resolved) {
     namespace sec = aura::compiler::security;
+    if (aura::core::agent_security::current_agent_id() != 0 &&
+        sec::path_in_secret_store(resolved)) {
+        ev.bump_capability_denial();
+        return true; // Issue #6249: agents cannot read secret plaintext via read-file
+    }
     if (!sec::read_scope_active() || sec::path_in_read_scope(resolved))
         return false;
     if (!ev.sandbox_mode() && ev.effect_sandbox_mode() == 0)
@@ -234,6 +241,58 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
             content.append(buf.data(), n);
         auto id = ev.string_heap_.mint(std::move(content));
         return make_string(id);
+    });
+    // Issue #6249: std/secret reads a value through this named path only;
+    // direct read-file of the secret store is denied for agent layers.
+    add("secret-read", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_string(a[0]))
+            return make_void();
+        const auto sidx = as_string_idx(a[0]);
+        if (sidx >= ev.string_heap_.size())
+            return make_void();
+        const std::string path = ev.string_at(sidx);
+        const auto resolved_path =
+            aura::compiler::security::read_scope_canonical(std::filesystem::path(path));
+        if (resolved_path.empty() ||
+            !aura::compiler::security::path_in_secret_store(resolved_path.string())) {
+            ev.bump_capability_denial();
+            return ev.make_refusal_error("effect-denied: secret-read path not in secret store");
+        }
+        if (ev.sandbox_mode()) {
+            bool allowed = ev.has_capability(aura::compiler::security::kCapIoRead) ||
+                           ev.has_capability(aura::compiler::security::kCapIo) ||
+                           ev.has_capability(aura::compiler::security::kCapWildcard);
+            if (!allowed) {
+                if (auto layer = aura::core::agent_security::current_layer()) {
+                    for (const auto& op : layer->allowed_ops) {
+                        if (op == "secret" || op == "secret-use" || op == "read" ||
+                            op == "io-read" || op == "read-file") {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!allowed) {
+                ev.bump_capability_denial();
+                return ev.make_refusal_error("capability denied: io-read required");
+            }
+        }
+        const auto parent_path = resolved_path.parent_path();
+        struct stat dir_stat{};
+        struct stat file_stat{};
+        if (::stat(parent_path.c_str(), &dir_stat) != 0 || !S_ISDIR(dir_stat.st_mode) ||
+            (dir_stat.st_mode & 0777) != 0700 || dir_stat.st_uid != ::getuid() ||
+            ::lstat(resolved_path.c_str(), &file_stat) != 0 || !S_ISREG(file_stat.st_mode) ||
+            (file_stat.st_mode & 0777) != 0600 || file_stat.st_uid != ::getuid()) {
+            ev.bump_capability_denial();
+            return ev.make_refusal_error("secret-read: secret store is not trusted");
+        }
+        std::ifstream fp(resolved_path, std::ios::binary);
+        if (!fp)
+            return make_void();
+        std::string content((std::istreambuf_iterator<char>(fp)), {});
+        return make_string(ev.string_heap_.mint(std::move(content)));
     });
 }
 
@@ -732,6 +791,10 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
         // principal's stamped string into argv — in-range before the jail.
         if (!ev.inrange_string_tenant_allows(idx, kEffectExec, "shell"))
             return make_int(-1);
+        if (!aura::compiler::security::command_in_exec_scope(ev.string_at(idx))) {
+            ev.bump_capability_denial();
+            return ev.make_refusal_error("effect-denied: exec command not granted op=shell");
+        }
         // Issue #4233: Restricted+MT / Strict tenant FS jail — absolute /
         // ".." / expansion-escape command tokens deny with IsolationDeny
         // tenant-path-escape + zero exec (the #3802 write-file fence on the
@@ -814,6 +877,11 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
         if (!ev.inrange_string_tenant_allows(idx, kEffectExec, "command-output"))
             return make_void();
         auto& cmd = ev.mutable_string_at(idx);
+        if (!aura::compiler::security::command_in_exec_scope(cmd)) {
+            ev.bump_capability_denial();
+            return ev.make_refusal_error(
+                "effect-denied: exec command not granted op=command-output");
+        }
         // Issue #4233: Restricted+MT / Strict tenant FS jail — same
         // fence as shell above (IsolationDeny tenant-path-escape, zero
         // exec). popen gives no pre-exec hook for the child chdir, so

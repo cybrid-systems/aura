@@ -133,6 +133,7 @@ NON_TARGET: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "with-request-arena",
                 "top-ref",
                 "eof-object",
+                "secret-read",
             }
         ),
         ("%", "aot:"),

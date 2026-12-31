@@ -127,6 +127,21 @@ CASES = (
         "sand_presets.Presets.test_shadow_overlay_trials_do_not_touch_live",
     ),
     (
+        6248,
+        "test_network_and_exec_scoped_grants",
+        "sand_presets.Presets.test_network_and_exec_scoped_grants",
+    ),
+    (
+        6248,
+        "test_untrusted_agent_cannot_load_ffi",
+        "sand_presets.Presets.test_untrusted_agent_cannot_load_ffi",
+    ),
+    (
+        6249,
+        "test_secret_agent_cannot_export_plaintext",
+        "sand_presets.Presets.test_secret_agent_cannot_export_plaintext",
+    ),
+    (
         4912,
         "test_grant_write_dir_all_pipelines",
         "sand_write_scope.WriteScope.test_grant_write_dir_all_pipelines",

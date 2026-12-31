@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 458,
+  "count": 459,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 444,
+    "other": 445,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 444,
+    "other": 445,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -23,7 +23,7 @@
   "progress": {
     "by_class": {
       "native": 186,
-      "reject-nontarget": 112,
+      "reject-nontarget": 113,
       "todo": 160
     },
     "by_batch": {
@@ -44,7 +44,7 @@
       "eval": 3,
       "evo": 4,
       "fiber": 12,
-      "internal": 15,
+      "internal": 16,
       "llm": 0,
       "mutate": 5,
       "offload": 5,
@@ -71,7 +71,7 @@
       },
       "other": {
         "native": 186,
-        "reject-nontarget": 108,
+        "reject-nontarget": 109,
         "todo": 150
       },
       "query": {
@@ -2163,6 +2163,11 @@
       "name": "run-tests",
       "class": "todo",
       "batch": "host"
+    },
+    {
+      "name": "secret-read",
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "security:check-effect",
