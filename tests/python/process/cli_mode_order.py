@@ -24,9 +24,9 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 from _aura_harness import AURA_BIN  # noqa: E402
 
 JSON3 = '{"status":"ok","value":"3"}'
-DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)"
+DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write,macro-self-evo (tenant=0, ws=0)"
 GRANT_CAPS = "aura: preset=custom sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)"
-DENY_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read (tenant=0, ws=0)"
+DENY_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,macro-self-evo (tenant=0, ws=0)"
 UNKNOWN = "unknown option"
 EXPR = "(+ 1 2)\n"
 

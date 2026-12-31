@@ -31,7 +31,7 @@ INTERNAL = "internal error"
 FORBIDDEN = "tree-walker fallback forbidden"
 KIND10 = '"kind":"InternalError"'
 WALKER = "this session forbids the tree walker"
-DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)"
+DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write,macro-self-evo (tenant=0, ws=0)"
 
 
 def serve(args: list[str], text: str, *, strict: str | None = None) -> subprocess.CompletedProcess[str]:

@@ -24,6 +24,7 @@ PARTS = (
     "sand_dev_child",
     "sand_stdlib_unbound",
     "sand_frequencies",
+    "macro_grant_preset",
 )
 CASES = (
     (
@@ -445,6 +446,31 @@ CASES = (
         5897,
         "test_local_let_hash_set_ok_and_published_is_data",
         "sand_frequencies.TestFrequenciesRestricted.test_local_let_hash_set_ok_and_published_is_data",
+    ),
+    (
+        4912,
+        "test_dev_and_ci_presets_grant_macros",
+        "macro_grant_preset.MacroGrant.test_dev_and_ci_presets_grant_macros",
+    ),
+    (
+        4912,
+        "test_explicit_macro_grant",
+        "macro_grant_preset.MacroGrant.test_explicit_macro_grant",
+    ),
+    (
+        4912,
+        "test_deny_macro_removes_preset_grant",
+        "macro_grant_preset.MacroGrant.test_deny_macro_removes_preset_grant",
+    ),
+    (
+        4912,
+        "test_default_and_prod_still_deny_macros",
+        "macro_grant_preset.MacroGrant.test_default_and_prod_still_deny_macros",
+    ),
+    (
+        4912,
+        "test_load_with_env_preset_under_ignored_sandbox_off",
+        "macro_grant_preset.MacroGrant.test_load_with_env_preset_under_ignored_sandbox_off",
     ),
 )
 

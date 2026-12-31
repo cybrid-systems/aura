@@ -31,7 +31,7 @@ from _aura_harness import AURA_BIN  # noqa: E402
 from stdlib_unbound import engine_names, unbound_qualified_calls  # noqa: E402
 
 CHECK = ROOT / "scripts" / "coverage" / "modules" / "stdlib_unbound.py"
-DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)"
+DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write,macro-self-evo (tenant=0, ws=0)"
 
 
 def run_aura(program: str, *, preset_dev: bool = False, sandbox_off: bool = False) -> subprocess.CompletedProcess[str]:
