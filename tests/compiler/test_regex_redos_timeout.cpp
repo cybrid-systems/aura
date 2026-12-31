@@ -121,32 +121,60 @@ static void ac6_call_latency() {
     CompilerService cs;
     // Time a COMPILED loop. Re-evaluating the source per call would time
     // the parser instead of the primitive.
-    auto r = cs.eval(R"((let ((t0 (monotonic-ms)))
+    constexpr std::string_view kRegexLoop = R"((let ((t0 (monotonic-ms)))
                           (begin
                             (let loop ((i 0))
                               (if (< i 200)
                                   (begin (regex-match? "a" "a") (loop (+ i 1)))
                                   0))
-                            (- (monotonic-ms) t0))))");
-    CHECK(r.has_value() && is_int(*r), "AC6: compiled loop returns elapsed ms");
-    if (!r.has_value() || !is_int(*r))
-        return;
-    const auto ms = as_int(*r);
+                            (- (monotonic-ms) t0))))";
     // Review 2026-12-10: a bare wall-clock bound (ms < 50) is a loaded-runner
     // flake — issue-farm (2/4) x86_64 failed it while the sibling checks in the
     // same binary passed. Measure the SAME loop shape without the primitive in
     // the same process, and bound the DIFFERENCE: the pre-#5322 fixed 1 ms poll
     // floor costs >= 200 ms of *extra* time over 200 calls, which this still
     // rejects, while a slow/starved runner inflates both sides together.
-    auto base = cs.eval(R"((let ((t0 (monotonic-ms)))
+    constexpr std::string_view kBareLoop = R"((let ((t0 (monotonic-ms)))
                           (begin
                             (let loop ((i 0))
                               (if (< i 200)
                                   (begin (+ 1 1) (loop (+ i 1)))
                                   0))
-                            (- (monotonic-ms) t0))))");
-    const auto base_ms = (base.has_value() && is_int(*base)) ? as_int(*base) : 0;
-    std::println("  regex-match? x200 in {} ms (bare loop {} ms)", ms, base_ms);
+                            (- (monotonic-ms) t0))))";
+    // Review 2026-12-31: a single wall-clock sample per loop still flakes when
+    // the CI runner stalls mid-loop (issue-farm (4/4) on c2dd7f71f took the one
+    // sample past the 150 ms difference bound; the very same binary passed on
+    // an idle box in 1 ms). Take the MINIMUM of kSamples interleaved samples of
+    // each loop: a scheduler/GC stall inflates only the samples it lands in,
+    // while the #2479 fixed 1 ms poll floor costs >= 1 ms per call in EVERY
+    // sample, so its minimum still shows ~200 ms of extra time and is rejected.
+    constexpr int kSamples = 5;
+    std::int64_t ms = 0;
+    std::int64_t base_ms = 0;
+    bool got_regex = false;
+    bool got_base = false;
+    for (int k = 0; k < kSamples; ++k) {
+        auto r = cs.eval(std::string(kRegexLoop));
+        if (k == 0)
+            CHECK(r.has_value() && is_int(*r), "AC6: compiled loop returns elapsed ms");
+        if (r.has_value() && is_int(*r)) {
+            const auto v = as_int(*r);
+            if (!got_regex || v < ms)
+                ms = v;
+            got_regex = true;
+        }
+        auto base = cs.eval(std::string(kBareLoop));
+        if (base.has_value() && is_int(*base)) {
+            const auto v = as_int(*base);
+            if (!got_base || v < base_ms)
+                base_ms = v;
+            got_base = true;
+        }
+    }
+    if (!got_regex || !got_base)
+        return;
+    std::println("  regex-match? x200 in {} ms (bare loop {} ms, min of {} samples)", ms, base_ms,
+                 kSamples);
     // 150 ms sits between the two faces: no-poll-floor costs single-digit ms on
     // an idle box and a few tens under load, while the #2479 floor costs >= 200
     // ms of extra time over 200 calls. Both a starved runner and an armed
