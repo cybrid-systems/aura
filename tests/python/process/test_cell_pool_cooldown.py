@@ -81,6 +81,13 @@ SRCTests = """(define live
 (define m0 (engine:metrics 'gc))
 (define p0 (hash-ref m0 "gc-pause-count" 0))
 (define nd0 (hash-ref m0 "gc-sched-step-not-due" 0))
+; Issue #6071: one park right after the live spine and BEFORE any worker
+; allocation — the scheduler GC step must consult the scaled trigger and
+; skip (not due). Without this guaranteed early park the first sched step
+; could land after the workers already crossed the trigger window on a
+; loaded runner, leaving NOT_DUE at 0 (probe run 52925966988).
+(define warm (fiber:spawn (lambda () (fiber:sleep 1))))
+(fiber:join warm)
 (define (worker-body)
   (let loop ((r 0))
     (if (< r 80)
