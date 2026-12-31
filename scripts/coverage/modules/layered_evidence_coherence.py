@@ -92,7 +92,10 @@ def main() -> int:
     must('"ast-elided-with-evidence"', "AC5", q)
     must('"layered-evidence-diverge-total"', "AC5", q)
     must('"layered-evidence-coherence-wired"', "AC5", q)
-    must("FlatHashTable::create(kTwoHundredFiftySix)", "AC5", q)  # capacity bump
+    # #6151 named the capacity; the gate view normalizes scale names back to
+    # literals, so accept either spelling.
+    if "FlatHashTable::create(256)" not in q:
+        must("FlatHashTable::create(kTwoHundredFiftySix)", "AC5", q)  # capacity bump
 
     # AC6: test file + build.py wired
     must("run_layered_coherence", "AC6", test)

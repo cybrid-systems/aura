@@ -58,7 +58,8 @@ def check() -> list:
 
     # AC2 - IRInstructionView <= 16 B POD + process atomics
     _must(
-        "struct IRInstructionView" in soa and "sizeof(IRInstructionView) <= ::aura::scale::kBits16" in soa,
+        "struct IRInstructionView" in soa
+        and ("sizeof(IRInstructionView) <= ::aura::scale::kBits16" in soa or "sizeof(IRInstructionView) <= 16" in soa),
         "AC2: IRInstructionView <= 16 B POD missing",
         fails,
     )
