@@ -772,7 +772,11 @@ class TestSubsetC(unittest.TestCase):
             + "(display (go rows 0))(newline)\n"
         )
         (self.work / "interp_pid.aura").write_text(driver)
-        ir = sh([str(h.AURA_BIN), "interp_pid.aura"], cwd=self.work, timeout=wait_utils.scaled_timeout(300))
+        ir = sh(
+            [str(h.AURA_BIN), "--grant", "read,mutate", "interp_pid.aura"],
+            cwd=self.work,
+            timeout=wait_utils.scaled_timeout(300),
+        )
         self.assertEqual(ir.returncode, 0, ir.stderr[-800:])
         self.assertEqual(ir.stdout.strip().splitlines()[0], "0", ir.stdout[-400:])
         # speed and size, reproducible method; numbers go to the log

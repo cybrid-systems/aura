@@ -170,7 +170,7 @@ class TestSubsetMmio(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout.split(), EXPECTED)
         (self.work / "drive.aura").write_text(DRIVE_AURA)
-        interp = h.run([str(AURA_BIN), str(self.work / "drive.aura")], cwd=self.work)
+        interp = h.run([str(AURA_BIN), "--grant", "read,mutate", str(self.work / "drive.aura")], cwd=self.work)
         self.assertEqual(interp.returncode, 0, interp.stdout + interp.stderr)
         self.assertEqual(interp.stdout.split(), EXPECTED)
 
@@ -188,7 +188,7 @@ class TestSubsetMmio(unittest.TestCase):
         ):
             drive = self.work / "bad.aura"
             drive.write_text('(require "std/csub" all:)\n(require "./uart")\n(define base 4096)\n' + body + "\n")
-            r = h.run([str(AURA_BIN), str(drive)], cwd=self.work)
+            r = h.run([str(AURA_BIN), "--grant", "read,mutate", str(drive)], cwd=self.work)
             self.assertNotEqual(r.returncode, 0, body)
             self.assertIn(needle, r.stdout + r.stderr, body)
         # a register read hook models a device that changes on its own
@@ -199,7 +199,7 @@ class TestSubsetMmio(unittest.TestCase):
             "(csub-mmio-on-read! 4096 (lambda () (set! polls (+ polls 1)) (if (> polls 4) 128 0)))\n"
             "(display (if (put 4096 65) polls -1))\n(newline)\n(display (mmio-read8 4100))\n"
         )
-        r = h.run([str(AURA_BIN), str(drive)], cwd=self.work)
+        r = h.run([str(AURA_BIN), "--grant", "read,mutate", str(drive)], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.split(), ["5", "65"])
 

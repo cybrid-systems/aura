@@ -56,8 +56,16 @@ def run_aura(args: list[str], cwd: Path, sandbox_off: bool = False) -> subproces
         env["AURA_SANDBOX"] = "off"
     env["AURA_RUNTIME_DIR"] = str(ROOT)
     env["AURA_PATH"] = str(ROOT / "lib")
+    # MacroSelfEvo is host-granted only; the ci preset preserves the original
+    # sandbox-off behavior for this user-macro test.
+    grants = ["--preset", "ci"] if sandbox_off else []
     return subprocess.run(
-        [str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120)
+        [str(AURA_BIN), *grants, *args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 
