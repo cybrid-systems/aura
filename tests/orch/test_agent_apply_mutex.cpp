@@ -394,31 +394,50 @@ int run_test_agent_apply_mutex() {
         CHECK(solo && is_int(*solo) && as_int(*solo) == 1, "3728 AC1: solo agent baseline");
         std::println("  3728 AC1 solo={}ms", solo_ms);
         const auto join_ms = std::max<std::int64_t>(solo_ms * 11 / 5, 3000);
-        const auto t0 = std::chrono::steady_clock::now();
-        auto sp = cs.eval(
-            std::format("(begin"
-                        " (orch:spawn-agent \"a-3728-sp\""
-                        "  (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))"
-                        "  :region-key 31)"
-                        " (orch:spawn-agent \"b-3728-sp\""
-                        "  (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))"
-                        "  :region-key 32)"
-                        " (let ((ja (orch:agent-join \"a-3728-sp\" :timeout-ms {}))"
-                        "       (jb (orch:agent-join \"b-3728-sp\" :timeout-ms {})))"
-                        "   (if (and (hash-ref ja \"ok\") (hash-ref jb \"ok\")) 1 0)))",
-                        join_ms, join_ms));
-        const auto wall_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                 std::chrono::steady_clock::now() - t0)
-                                 .count();
-        CHECK(sp && is_int(*sp) && as_int(*sp) == 1, "3728 AC1: ScopedParallel agents joined");
+        // Issue #3728: a single wall sample cannot separate a parallel pair
+        // from a serialized one on a contended runner — a parallel pair under
+        // CPU contention measured 1.80x solo (run 52904044540) against a
+        // 1.75x gate. Take the BEST of up to 3 pair runs: contention stretches
+        // samples, while a serialized pair (agent_apply_mu_ or another
+        // serializer) can never come in under ~2x solo. Stop at the first run
+        // that clears the gate.
+        const auto wall_gate = std::max<std::int64_t>(solo_ms * 7 / 4, 1500);
+        bool joined_ok = true;
+        std::int64_t wall_ms = -1;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            const auto ka = std::format("a-3728-sp{}", attempt);
+            const auto kb = std::format("b-3728-sp{}", attempt);
+            const auto t0 = std::chrono::steady_clock::now();
+            auto sp = cs.eval(
+                std::format("(begin"
+                            " (orch:spawn-agent \"{}\""
+                            "  (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))"
+                            "  :region-key {})"
+                            " (orch:spawn-agent \"{}\""
+                            "  (lambda () (let loop ((i 0)) (if (< i 4000000) (loop (+ i 1)) i)))"
+                            "  :region-key {})"
+                            " (let ((ja (orch:agent-join \"{}\" :timeout-ms {}))"
+                            "       (jb (orch:agent-join \"{}\" :timeout-ms {})))"
+                            "   (if (and (hash-ref ja \"ok\") (hash-ref jb \"ok\")) 1 0)))",
+                            ka, 31 + attempt * 2, kb, 32 + attempt * 2, ka, join_ms, kb, join_ms));
+            const auto this_wall = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::steady_clock::now() - t0)
+                                       .count();
+            joined_ok = joined_ok && sp && is_int(*sp) && as_int(*sp) == 1;
+            if (wall_ms < 0 || this_wall < wall_ms)
+                wall_ms = this_wall;
+            if (wall_ms < wall_gate)
+                break;
+        }
+        CHECK(joined_ok, "3728 AC1: ScopedParallel agents joined");
         const auto acq_sp1 =
             g_orch_module_stats.agent_apply_lock_acquisitions_total.load(std::memory_order_relaxed);
         CHECK(acq_sp1 == acq_sp0,
               "3728 AC1: ScopedParallel distinct keys did not take agent_apply_mu_");
-        CHECK(wall_ms < std::max<std::int64_t>(solo_ms * 7 / 4, 1500),
+        CHECK(wall_ms < wall_gate,
               "3728 AC1: ScopedParallel wall is not a serialized join timeout");
-        std::println("  3728 AC1 scoped wall={}ms solo={}ms acq {}→{}", wall_ms, solo_ms, acq_sp0,
-                     acq_sp1);
+        std::println("  3728 AC1 scoped wall={}ms (best of <=3) solo={}ms acq {}→{}", wall_ms,
+                     solo_ms, acq_sp0, acq_sp1);
         cs.evaluator().set_concurrent_mutation_policy(
             Ev3728::ConcurrentMutationPolicy::SingleWriter);
         set_prod_a(false);

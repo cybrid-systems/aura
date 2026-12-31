@@ -15,6 +15,7 @@
 #include "test_harness.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <print>
 #include <vector>
@@ -65,7 +66,14 @@ void ac5930_pending_escalates_to_a_burst() {
     std::uint64_t first_delta = 0;
     std::uint64_t burst_delta = 0;
     int calls = 0;
-    while (ev.inc_gc_active_probe() && calls < 12) {
+    // #5930: bound the loop by wall time, not by a fixed call count. Each
+    // slice is a fixed 200us budget, so a slower/loaded runner scans fewer
+    // pairs per slice and needs more slices (and therefore calls) to finish
+    // the same 900k-pair cycle; the old 12-call cap flaked on the CI runner
+    // (idle box: 5 calls / 64 slices).
+    constexpr auto kDeadline = std::chrono::seconds(30);
+    const auto start = std::chrono::steady_clock::now();
+    while (ev.inc_gc_active_probe() && std::chrono::steady_clock::now() - start < kDeadline) {
         aura_gc_note_pending_reclaim();
         const auto before = ev.inc_gc_slices_total();
         ev.maybe_reclaim_tw_unreachable();
