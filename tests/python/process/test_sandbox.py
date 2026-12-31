@@ -157,6 +157,41 @@ CASES = (
         "sand_presets.Presets.test_evo_lineage_provenance_filters",
     ),
     (
+        6249,
+        "test_adversarial_secret_plaintext_bypasses",
+        "sand_presets.Presets.test_adversarial_secret_plaintext_bypasses",
+    ),
+    (
+        6248,
+        "test_adversarial_exec_and_ffi_scope_bypasses",
+        "sand_presets.Presets.test_adversarial_exec_and_ffi_scope_bypasses",
+    ),
+    (
+        0,
+        "test_adversarial_prod_atomic_batch_no_sigsegv",
+        "sand_presets.Presets.test_adversarial_prod_atomic_batch_no_sigsegv",
+    ),
+    (
+        6267,
+        "test_adversarial_change_id_correlation",
+        "sand_presets.Presets.test_adversarial_change_id_correlation",
+    ),
+    (
+        6241,
+        "test_adversarial_sandbox_off_ignored_default_and_load",
+        "sand_presets.Presets.test_adversarial_sandbox_off_ignored_default_and_load",
+    ),
+    (
+        6246,
+        "test_adversarial_approval_single_use_and_coverage",
+        "sand_presets.Presets.test_adversarial_approval_single_use_and_coverage",
+    ),
+    (
+        6244,
+        "test_adversarial_parent_revocation_cascades",
+        "sand_presets.Presets.test_adversarial_parent_revocation_cascades",
+    ),
+    (
         4912,
         "test_grant_write_dir_all_pipelines",
         "sand_write_scope.WriteScope.test_grant_write_dir_all_pipelines",
