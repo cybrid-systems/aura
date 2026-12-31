@@ -37,7 +37,9 @@ read back with `aura_fiber_rt_current_fiber_id_fn()` and
 `aura_fiber_rt_long_mutation_hook()`.
 
 A multi-worker `Scheduler` refuses to run outside a sandbox decision (#3586);
-a host that does not use the Aura sandbox sets `AURA_SANDBOX=off`.
+a host that does not use the Aura sandbox passes `--preset dev` with
+`AURA_SANDBOX=off` (CLI default Restricted mode and `--preset prod` ignore
+`AURA_SANDBOX=off`).
 
 Regression tests: `tests/core/test_aura_core_embed.cpp`,
 `tests/core/test_aura_fiber_rt_embed.cpp`.

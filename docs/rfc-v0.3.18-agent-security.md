@@ -106,10 +106,13 @@ attached to each change.
 
 ### S8. Secrets
 
-`std/secret` values can be used through the existing limited-use path but
-cannot be read as plaintext by an agent. Security audit, provenance and errors
-never contain secret contents. Secret directories are not exposed by default
-read scope. Secret writes/imports still require the original admin grants.
+`std/secret` values cannot be read as plaintext by an agent: `secret-read`
+and `secret:use-raw` are denied under an agent layer, and `secret:use` passes
+a scoped opaque handle (never raw plaintext) consumed by trusted native
+transports (`http-request`, `http-post`) and revoked on return. Security
+audit, provenance and errors never contain secret contents. Secret directories
+are not exposed by default read scope. Secret writes/imports still require the
+original admin grants.
 
 ### S9. Approval
 

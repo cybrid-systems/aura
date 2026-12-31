@@ -30,9 +30,13 @@ callback.
   (lambda (k) (http-post url body k)))  ; the response, not the key
 ```
 
-`secret:use` returns the callback's result, masking a string result with
-`***` so an accidental return cannot print the value. A module that must
-hand the value to a transport uses `secret:use-raw` explicitly. A missing
+For host callers, `secret:use` returns the callback's result, masking a
+string result with `***` so an accidental return cannot print the value, and
+`secret:use-raw` is the explicit transport hatch. Under an agent layer
+(`orch:spawn-agent`), `secret-read` and `secret:use-raw` are denied, and
+`secret:use` passes an opaque handle (never raw plaintext) that trusted
+native transports (`http-request`, `http-post`) substitute in C++ right
+before sending; the handle is revoked when the callback returns. A missing
 value, a sandbox without `io-read` (or without the exec needed for the
 `stat` ownership check), an unreadable file, a directory that is not
 `0700`, or a file that is not `0600` returns

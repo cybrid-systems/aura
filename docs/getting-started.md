@@ -149,9 +149,11 @@ file's directory, and `AURA_TENANT_FS_ROOT`; `--grant read:DIR/` adds an
 explicit root. `read-file`, `load`, `file-exists?`, `directory-list`,
 `file-size`, and `file-copy` (source) refuse `..` and symlink escapes with
 `effect-denied: read-path not granted for PATH (readable: ...) op=...`.
-Secret store files are never readable by an agent through `read-file`; use
-`std/secret` `secret:use`, which never returns plaintext and audits only the
-secret name.
+Secret store files are never readable by an agent through `read-file` or
+`secret-read`; `secret:use-raw` is denied under an agent layer. Under an
+agent, `std/secret` `secret:use` passes a scoped opaque handle (never raw
+plaintext) that trusted native transports (`http-request`, `http-post`)
+resolve on the wire and revokes it when the callback returns.
 
 `mutate:rebind` replaces a live workspace define by name. A name that is
 not in the workspace is **added**: a new top-level define is linked in and
@@ -162,9 +164,12 @@ then returns `no-workspace` rather than a usage error.
 
 `--quiet` drops it. `macro-self-evo`, `tenant-admin` and `syscall` are never
 granted from the command line; they remain host-side grants (#4575).
-`--preset prod` ignores `AURA_SANDBOX=off` and keeps sandbox checks enabled
-(the startup banner says so). `--preset dev` keeps the off hatch for local
-debugging only.
+`--preset prod` and the default Restricted mode (no `--preset`, including
+`--load`) ignore `AURA_SANDBOX=off` and keep sandbox checks enabled (the
+startup banner says so). `--preset dev` keeps the off hatch for local
+debugging only. `--preset prod` rejects wildcard `exec:*` / `shell:*`,
+scoped `exec:CMD` rejects shell metacharacters and matches exact `argv[0]`,
+and `ffi:LIB` matches exact normalized path or basename.
 
 ### Agent security (v0.3.18)
 
@@ -174,8 +179,9 @@ tenant ∩ agent; an agent layer can only narrow (omit it and the existing
 tenant behavior is unchanged). `:grant` narrows the spawned agent, and
 `agent:delegate!` intersects with the parent's current effective grants; it
 also accepts an optional deadline (`ttl-ms`) and `:max-uses`, and
-`agent:revoke!` / `agent:revoke-delegation!` blocks subsequent operations.
-Started atomic batches re-check the delegation before commit.
+`agent:revoke!` / `agent:revoke-delegation!` blocks subsequent operations
+and cascades to all child/descendant delegations. Started atomic batches
+re-check the delegation chain before commit.
 
 Use `--preset dev` for local agent development and `--preset prod` with a
 narrow grant for production (`mutate:rebind` for hot-swap, `network:HOST` /
@@ -183,10 +189,12 @@ narrow grant for production (`mutate:rebind` for hot-swap, `network:HOST` /
 pending operation list without touching the live workspace; `agent:apply`
 (and direct mutation calls) go through the same per-operation authorization
 as a direct call, so a proposal-only agent cannot commit. High-risk production
-changes (`mutate:set-body`, workspace restore) require an approval record
-bound to operation, target, and agent (`approval:grant!`,
-`approval:revoke!`); the proposing agent cannot approve its own change and
-an approval never widens the capability grant. Shadow trials use
+operations (`mutate:set-body`, `mutate:restore` including inside
+`mutate:atomic-batch`, native `c-load`/`ext:load`, and widening an
+existing agent's grant via `agent:grant!`) require a single-use approval
+record (or explicit `max-uses`) bound to operation, target, and agent
+(`approval:grant!`, `approval:revoke!`); the proposing agent cannot
+approve its own change and an approval never widens the capability grant. Shadow trials use
 `mutate :overlay-begin` / `:overlay-set!` / `:overlay-rollback`, which keep
 live values unchanged and isolate concurrent trials. Per-agent mutation
 budgets use `:budget N` on `orch:spawn-agent` and return a structured
