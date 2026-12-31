@@ -53,7 +53,11 @@ def run(force_satb: bool, iters: int = ITERS) -> dict:
     else:
         env.pop("AURA_GC_BARRIER_FORCE_SATB", None)
     proc = subprocess.run(
-        [str(AURA), str(BENCH)], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(600)
+        [str(AURA), "--grant", "mutate", str(BENCH)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=wait_utils.scaled_timeout(600),
     )
     if proc.returncode != 0:
         raise SystemExit(f"bench failed ({proc.returncode})\n{proc.stderr[-2000:]}")

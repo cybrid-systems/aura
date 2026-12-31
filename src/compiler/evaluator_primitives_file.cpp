@@ -215,12 +215,16 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
         // Issue #5212: armed policy opens beneath the tenant-root fd.
         // Inactive policy keeps the path open (the #3835 window).
         std::string resolved;
+        namespace sec = aura::compiler::security;
+        const bool agent_caller = aura::core::agent_security::current_agent_id() != 0;
         if (!ev.check_tenant_host_path(path, resolved, "read-file"))
             return make_void();
-        if (file_read_scope_denied(ev, resolved))
-            return ev.make_refusal_error(
-                aura::compiler::security::read_scope_deny_reason("read-file", path));
-        int fd = !ev.host_path_policy_active()
+        int fd =
+            sec::read_scope_open_scoped(ev.host_path_policy_active() || agent_caller, resolved);
+        if (fd < 0 && file_read_scope_denied(ev, resolved))
+            return ev.make_refusal_error(sec::read_scope_deny_reason("read-file", path));
+        if (fd < 0)
+            fd = !ev.host_path_policy_active()
                      ? ::open(resolved.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
                      : ev.open_tenant_host_fd(resolved, O_RDONLY | O_CLOEXEC, 0, "read-file");
         if (fd < 0)
@@ -591,6 +595,13 @@ void RegSplitParts::register_file_probe_primitives(PrimRegistrar add, Evaluator&
         std::string resolved;
         if (!ev.check_tenant_host_path(path, resolved, "file-exists?"))
             return make_bool(false);
+        struct stat fast_st{};
+        if (!ev.host_path_policy_active() && aura::compiler::security::read_scope_active() &&
+            aura::core::agent_security::current_agent_id() == 0 &&
+            resolved.find('/') == std::string::npos &&
+            aura::compiler::security::read_scope_cwd_root_fd() >= 0 &&
+            ::lstat(resolved.c_str(), &fast_st) == 0 && !S_ISLNK(fast_st.st_mode))
+            return make_bool(true);
         if (file_read_scope_denied(ev, resolved))
             return make_bool(false);
         if (!ev.host_path_policy_active()) {

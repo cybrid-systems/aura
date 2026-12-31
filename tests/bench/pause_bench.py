@@ -93,6 +93,7 @@ def run_aura_measured(
     script: Path,
     *,
     extra_env: dict[str, str] | None = None,
+    extra_args: list[str] | None = None,
     pin_core: int | None = 0,
     sample_rss: bool = False,
     timeout: int = 300,
@@ -106,7 +107,7 @@ def run_aura_measured(
     if extra_env:
         env.update(extra_env)
 
-    cmd = [AURA, "--quiet", str(script)]
+    cmd = [AURA, "--quiet", *(extra_args or []), str(script)]
     if pin_core is not None and shutil.which("taskset"):
         cmd = ["taskset", "-c", str(pin_core), *cmd]
 
@@ -398,6 +399,7 @@ def run_s3_once(iters: int, pin_core: int | None, trace: bool) -> dict[str, Any]
         res = run_aura_measured(
             BENCH / "pause_s3_rebind_evo.aura",
             extra_env=env,
+            extra_args=["--grant", "mutate"],
             pin_core=pin_core,
             sample_rss=True,
         )

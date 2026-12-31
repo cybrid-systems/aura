@@ -153,6 +153,7 @@ def measure_soak(seconds, core, details):
     res = pause.run_aura_measured(
         pause.BENCH / "pause_s3_rebind_evo.aura",
         extra_env={"AURA_S3_SECONDS": str(seconds)},
+        extra_args=["--grant", "mutate"],
         pin_core=core,
         sample_rss=True,
         rss_interval=interval,
@@ -238,7 +239,8 @@ def measure_adaptive():
 def measure_embodied():
     """Issue #6224: embodied commonsense stdlib tick p99 < 1 ms gate."""
     script = Path(__file__).resolve().parent / "embodied_tick.aura"
-    res = pause.run_aura_measured(script, pin_core=None)
+    # Restricted default ignores AURA_SANDBOX=off; embodied tick loads std/ffi.
+    res = pause.run_aura_measured(script, pin_core=None, extra_args=["--grant", "ffi"])
     line = next((ln for ln in res["stdout"].splitlines() if ln.startswith("EMBODIED_TICK ")), None)
     if line is None:
         raise ValueError(f"embodied tick benchmark missing result (rc={res['returncode']}): {res['stderr'][-300:]}")

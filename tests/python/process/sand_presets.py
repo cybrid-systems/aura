@@ -292,6 +292,37 @@ class Presets(unittest.TestCase):
             lines3 = [ln.strip() for ln in r3.stdout.splitlines() if ln.strip()]
             self.assertIn("OK IN", lines3[0])
             self.assertIn("effect-denied: read-path not granted for /etc/hostname", lines3[1])
+
+            # Fast-path read scope must keep the same symlink, .., and nested decisions.
+            (self.cwd / "sub").mkdir(exist_ok=True)
+            (self.cwd / "sub" / "nested.txt").write_text("NEST")
+            os.symlink(outside_path, self.cwd / "dirlink")
+            os.symlink("inside.txt", self.cwd / "inlink.txt")
+            fast = (
+                '(require "std/io" all:)\n'
+                '(define (out v) (if (error? v) (format "ERR ~a" v) (format "OK ~a" v)))\n'
+                '(display (try (out (read-file "sub/nested.txt")) (catch (e) (out e)))) (newline)\n'
+                '(display (try (out (read-file "sub/../inside.txt")) (catch (e) (out e)))) (newline)\n'
+                '(display (try (out (read-file "dirlink/ext.txt")) (catch (e) (out e)))) (newline)\n'
+                '(display (file-exists? "inside.txt")) (newline)\n'
+                '(display (file-exists? "sub/nested.txt")) (newline)\n'
+                '(display (file-exists? "link.txt")) (newline)\n'
+                '(display (file-exists? "dirlink/ext.txt")) (newline)\n'
+                '(display (file-exists? "../outside.txt")) (newline)\n'
+                '(display (file-exists? "missing.txt")) (newline)\n'
+            )
+            r4 = self.run_file("read-fast.aura", fast, "--preset", "prod")
+            self.assertEqual(r4.returncode, 0, r4.stdout + r4.stderr)
+            lines4 = [ln.strip() for ln in r4.stdout.splitlines() if ln.strip()]
+            self.assertIn("OK NEST", lines4[0])
+            self.assertIn("OK IN", lines4[1])
+            self.assertIn("effect-denied: read-path not granted", lines4[2])
+            self.assertEqual(lines4[3], "#t")
+            self.assertEqual(lines4[4], "#t")
+            self.assertEqual(lines4[5], "#f")
+            self.assertEqual(lines4[6], "#f")
+            self.assertEqual(lines4[7], "#f")
+            self.assertEqual(lines4[8], "#f")
         finally:
             outside.cleanup()
 
