@@ -163,8 +163,8 @@ inline void apply_production_security_defaults(bool ignore_sandbox_off) noexcept
     // 1) Sandbox: Restricted by default (#2076).
     apply_aura_sandbox_env(ignore_sandbox_off);
     const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-    const bool dev_off =
-        !ignore_sandbox_off && sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+    const bool sandbox_off = sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+    const bool dev_off = sandbox_e && sandbox_off && !ignore_sandbox_off;
     // 2) Multi-tenant profile when AURA_MULTI_TENANT is set (unless
     //    AURA_SANDBOX=off). Issue #2835: do **not** force Strict — commercial
     //    multi-tenant often stays Restricted for latency while still needing

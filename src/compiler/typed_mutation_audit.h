@@ -1223,7 +1223,7 @@ inline void reset_production_audit_defaults_for_test() noexcept {
     ::aura::core::security_event_wal::g_security_event_wal().disable();
 }
 
-inline void apply_production_audit_defaults(bool ignore_sandbox_off = false) noexcept {
+inline void apply_production_audit_defaults_impl(bool ignore_sandbox_off) noexcept {
     set_strategy(AuditStrategy::Full);
     set_sample_ratio(1);
     // Issue #3490: cache Harden arm so as_int / view_at do not re-enter
@@ -1246,8 +1246,8 @@ inline void apply_production_audit_defaults(bool ignore_sandbox_off = false) noe
         using namespace ::aura::core::capability;
         using namespace ::aura::core::audit_wal;
         const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-        const bool dev_off =
-            !ignore_sandbox_off && sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+        const bool sandbox_off = sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+        const bool dev_off = sandbox_e && sandbox_off && !ignore_sandbox_off;
         if (!dev_off) {
             const char* mt = ::aura::config::raw(::aura::config::Key::AURA_MULTI_TENANT);
             bool multi_tenant = false;
@@ -1327,6 +1327,12 @@ inline void apply_production_audit_defaults(bool ignore_sandbox_off = false) noe
             ::aura::core::wal_slo::disarm_force_wal_enable_fail();
         }
     }
+}
+inline void apply_production_audit_defaults() noexcept {
+    apply_production_audit_defaults_impl(false);
+}
+inline void apply_production_audit_defaults(bool ignore_sandbox_off) noexcept {
+    apply_production_audit_defaults_impl(ignore_sandbox_off);
 }
 
 // Issue #2053: restore fast-iteration Sampled defaults (tests / AURA_SANDBOX=off).

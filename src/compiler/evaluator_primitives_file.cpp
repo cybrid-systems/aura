@@ -205,17 +205,17 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
             return make_void();
         // Issue #3835: Restricted+MT / Strict → resolve under tenant root;
         // cross-tenant / escape → deny + IsolationDeny SE (mirror #3802 write-file).
+        // Issue #5212: armed policy opens beneath the tenant-root fd.
+        // Inactive policy keeps the path open (the #3835 window).
         std::string resolved;
         if (!ev.check_tenant_host_path(path, resolved, "read-file"))
             return make_void();
         if (file_read_scope_denied(ev, resolved))
             return ev.make_refusal_error(
                 aura::compiler::security::read_scope_deny_reason("read-file", path));
-        // Issue #5212: armed policy opens beneath the tenant-root fd.
-        // Inactive policy keeps the path open (the #3835 window).
-        int fd = ev.host_path_policy_active()
-                     ? ev.open_tenant_host_fd(resolved, O_RDONLY | O_CLOEXEC, 0, "read-file")
-                     : ::open(resolved.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        int fd = !ev.host_path_policy_active()
+                     ? ::open(resolved.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+                     : ev.open_tenant_host_fd(resolved, O_RDONLY | O_CLOEXEC, 0, "read-file");
         if (fd < 0)
             return make_void();
         struct stat st{};
