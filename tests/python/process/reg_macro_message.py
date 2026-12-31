@@ -20,7 +20,7 @@ SOURCE = """
 """
 
 
-def _run(sandbox, soft=False, timeout=wait_utils.TIMEOUT_ONE_MIN, load=True):
+def _run(sandbox, soft=False, timeout=wait_utils.TIMEOUT_ONE_MIN, load=True, preset=None):
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(SOURCE)
         path = f.name
@@ -28,6 +28,9 @@ def _run(sandbox, soft=False, timeout=wait_utils.TIMEOUT_ONE_MIN, load=True):
     env.pop("AURA_SANDBOX", None)
     if sandbox is not None:
         env["AURA_SANDBOX"] = sandbox
+    env.pop("AURA_PRESET", None)
+    if preset is not None:
+        env["AURA_PRESET"] = preset
     args = [str(AURA_BIN)]
     if soft:
         args.append("soft")
@@ -45,7 +48,7 @@ class TestMacroDenyMessage(unittest.TestCase):
         p = _run(None)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("effect-denied: macro-self-evo not granted", p.stderr)
-        self.assertIn("AURA_SANDBOX=off", p.stderr)
+        self.assertIn("--grant macro", p.stderr)
         self.assertNotIn("unbound variable", p.stderr)
 
     def test_direct_run_does_not_cascade(self):
@@ -57,7 +60,9 @@ class TestMacroDenyMessage(unittest.TestCase):
         self.assertNotIn("unbound variable", p.stderr)
 
     def test_off_expands(self):
-        p = _run("off")
+        # The default face ignores AURA_SANDBOX=off; the explicit dev preset
+        # host-grants MacroSelfEvo so the macro expands.
+        p = _run("off", preset="dev")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stdout.strip(), "3")
 

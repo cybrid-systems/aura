@@ -2229,8 +2229,10 @@ static std::optional<int> front_door(int& argc, char**& argv) {
     if (i == 1 && argc > 2 && std::string_view(argv[1]) == "--load") {
         const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
         const char* ev = ::aura::config::raw(::aura::config::Key::AURA_PRESET);
-        const bool off = sb && std::string_view(sb) == "off";
-        if (!off && ((ev && *ev) || !read_toml_preset(argv[2]).empty())) {
+        // AURA_SANDBOX=off is ignored on the default face, so it must not
+        // keep an explicit preset (AURA_PRESET) off the file face either.
+        (void)sb;
+        if ((ev && *ev) || !read_toml_preset(argv[2]).empty()) {
             for (int j = 2; j < argc; ++j)
                 args.emplace_back(argv[j]);
             rewrite(std::move(args));
@@ -3087,6 +3089,9 @@ struct OneshotLaunch {
     // is prod's network grant (Read|Network, no Mutate).
     bool rebind_grant = false;
     bool soft_without_mutate = false;
+    // Development presets (dev / ci) and `--grant macro` host-grant
+    // MacroSelfEvo so user macros run without the AURA_SANDBOX=off hatch.
+    bool macro_grant = false;
     // Issue #5943: --strict-types runs the static gate before any form
     // (exit 4 on errors) and enables the runtime boundary contracts.
     bool strict_types = false;
@@ -3125,8 +3130,15 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
                          "aura: preset=custom sandbox=restricted caps=read,mutate:rebind");
         return 0;
     }
-    const auto session =
+    auto session =
         cs.evaluator().enter_soft_session(launch.soft_extra, !launch.soft_without_mutate);
+    if (session.active && launch.macro_grant &&
+        aura::core::capability::g_capability_registry().attach_host_macro_self_evo_to_soft_session(
+            session.tenant)) {
+        session.effects = static_cast<std::uint16_t>(
+            session.effects |
+            static_cast<std::uint16_t>(aura::core::capability::Effect::MacroSelfEvo));
+    }
     if (!session.active) {
         const char* word = "restricted";
         if (cs.evaluator().effect_sandbox_mode() == 2)
@@ -3168,6 +3180,9 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
             }
         if (launch.rebind_grant)
             caps += ",mutate:rebind";
+        if ((session.effects &
+             static_cast<std::uint16_t>(aura::core::capability::Effect::MacroSelfEvo)) != 0)
+            caps += ",macro-self-evo";
         line = std::format("aura: preset={} sandbox=restricted caps={} (tenant={}, ws={})",
                            launch.preset_a.empty() ? "custom" : launch.preset_a, caps,
                            session.tenant, session.workspace_id);
@@ -4258,6 +4273,8 @@ struct EmitArgs {
     std::uint16_t granted = aura::compiler::security::kEffectRender;
     bool enforce = true;
     std::string profile_path; // #5570: optional PGO profile
+    // dev / ci (or `--grant macro`) host-grant MacroSelfEvo for static macros.
+    bool macro_grant = false;
 };
 static bool aot_sandbox_off() {
     using aura::core::capability::EffectSandboxMode;
@@ -4299,6 +4316,8 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     std::string token_bad_tok;
     std::uint16_t extra = 0;
     std::uint16_t deny = 0;
+    bool macro_grant = false;
+    bool deny_macro = false;
     auto take_list = [&](std::string_view list, bool denying) {
         std::size_t p = 0;
         while (p < list.size()) {
@@ -4339,7 +4358,15 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
                 bit = kEffectNetwork;
             else if (!denying && tok == "read")
                 bit = kEffectRead;
-            else {
+            else if (tok == "macro" || tok == "macro-self-evo") {
+                if (denying)
+                    deny_macro = true;
+                else {
+                    macro_grant = true;
+                    broad_grant = true;
+                }
+                continue;
+            } else {
                 token_bad = true;
                 token_bad_tok = std::string(tok);
                 return;
@@ -4429,8 +4456,7 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     }
     if (token_bad) {
         std::println(std::cerr, "error: unknown capability token '{}'", token_bad_tok);
-        if (token_bad_tok == "macro-self-evo" || token_bad_tok == "tenant-admin" ||
-            token_bad_tok == "syscall")
+        if (token_bad_tok == "tenant-admin" || token_bad_tok == "syscall")
             std::println(std::cerr,
                          "hint: {} is never granted from the command line (it stays a "
                          "host-side grant; #4912)",
@@ -4486,6 +4512,8 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
         mask = static_cast<std::uint16_t>(mask | kEffectMutate | kEffectRead | (extra & allow));
     }
     out.granted = mask;
+    out.macro_grant =
+        !deny_macro && preset != "prod" && (macro_grant || preset == "dev" || preset == "ci");
     return 0;
 }
 // Positionals are the sources and the output, after capability flags.
@@ -4893,7 +4921,15 @@ static int emit_c_translation(int argc, char** argv) {
         return 1;
     }
     // Static macros expand in the host, then eval_ir lowers that program
-    // instead of stopping at the tree-walker fallback.
+    // instead of stopping at the tree-walker fallback. User macros need
+    // MacroSelfEvo, which dev / ci host-grant like the interpreter face.
+    if (spec.enforce && (spec.granted & aura::compiler::security::kEffectMutate) != 0 &&
+        aot_soft_session_admitted()) {
+        const auto st = cs.evaluator().enter_soft_session(spec.granted);
+        if (st.active && spec.macro_grant)
+            (void)aura::core::capability::g_capability_registry()
+                .attach_host_macro_self_evo_to_soft_session(st.tenant);
+    }
     ::setenv("AURA_EMIT_C_LOWER", "1", 1);
     auto eval_result = cs.eval_ir(input);
     // eval_ir also runs the module. A program whose result is an error
@@ -5462,8 +5498,7 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
     }
     if (soft_allow_bad) {
         std::println(std::cerr, "error: unknown capability token '{}'", soft_allow_bad_tok);
-        if (soft_allow_bad_tok == "macro-self-evo" || soft_allow_bad_tok == "tenant-admin" ||
-            soft_allow_bad_tok == "syscall")
+        if (soft_allow_bad_tok == "tenant-admin" || soft_allow_bad_tok == "syscall")
             std::println(std::cerr,
                          "hint: {} is never granted from the command line (it stays a "
                          "host-side grant; #4912)",
@@ -5656,6 +5691,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     // any other --grant token (write, network, the bare mutate, …).
     bool rebind_grant = false;
     bool broad_grant_a = false;
+    bool macro_grant_a = false;
+    bool deny_macro_a = false;
     // Issue #4912: `write:<dir>/` grants Write under <dir> only; a bare
     // `write` (or the dev preset) is every path and wins over the scope.
     std::vector<std::string> write_dirs;
@@ -5724,9 +5761,16 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             } else if (tok.starts_with("read:") && tok.size() > 5) {
                 bit = static_cast<std::uint16_t>(Effect::Read);
                 read_dirs.emplace_back(tok.substr(5));
+            } else if (tok == "macro" || tok == "macro-self-evo") {
+                // Host-side MacroSelfEvo grant for user macros. Attached to
+                // the Soft session after it is minted; prod rejects it below
+                // because it is a broad grant.
+                macro_grant_a = true;
+                broad_grant_a = true;
+                continue;
             } else {
                 // mutate is the default, not an opt-in. tenant-admin,
-                // syscall, macro-self-evo, and unknown tokens fail closed.
+                // syscall, and unknown tokens fail closed.
                 soft_allow_bad = true;
                 soft_allow_bad_tok = std::string(tok);
                 return;
@@ -5794,6 +5838,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 deny_bits |= static_cast<std::uint16_t>(Effect::Exec);
             else if (tok == "network" || tok == "net")
                 deny_bits |= static_cast<std::uint16_t>(Effect::Network);
+            else if (tok == "macro" || tok == "macro-self-evo")
+                deny_macro_a = true;
             else {
                 soft_allow_bad = true;
                 soft_allow_bad_tok = std::string(tok);
@@ -6085,6 +6131,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             soft_allow_bad_tok, write_dirs, write_unscoped, read_dirs, read_unscoped, entry_path_a,
             soft_allow_list, rebind_grant, broad_grant_a) != 0)
         return out;
+    // dev / ci (and `--grant macro`) host-grant MacroSelfEvo; prod and the
+    // default Restricted face never do, and `--deny macro` removes it.
+    out.macro_grant = !deny_macro_a && out.preset_a != "prod" &&
+                      (macro_grant_a || out.preset_a == "dev" || out.preset_a == "ci");
     // Issue #6017: service preset (`--preset prod`) defaults to the bounded
     // scheduler M:N backend so `std/webhook` / `std/websocket` connection
     // fibers do not become one OS thread each. Explicit --fiber-backend or
@@ -6680,6 +6730,9 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
         if (g_repl && soft_launch && cs.evaluator().effect_sandbox_mode() != 0) {
             const auto st =
                 cs.evaluator().enter_soft_session(soft_extra, !launch.soft_without_mutate);
+            if (st.active && launch.macro_grant)
+                (void)aura::core::capability::g_capability_registry()
+                    .attach_host_macro_self_evo_to_soft_session(st.tenant);
             if (!quiet_a) {
                 const char* caps = "refused";
                 if (st.active)

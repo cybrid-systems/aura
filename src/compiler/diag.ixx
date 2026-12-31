@@ -291,9 +291,9 @@ export inline std::string effect_denied_hint(std::string_view effect) {
                            "'--preset dev' to write anywhere",
                            file);
     if (effect == "macro-self-evo")
-        return {"hint: MacroSelfEvo is host-granted only (not granted by '--preset dev' or "
-                "'aura soft'); for local development AURA_SANDBOX=off; in production "
-                "grant MacroSelfEvo"};
+        return {"hint: run with '--preset dev', '--preset ci' or '--grant macro' "
+                "(user macros need MacroSelfEvo); 'aura soft' and '--preset prod' do not "
+                "grant it"};
     return std::format("hint: for local development AURA_SANDBOX=off; in production grant the "
                        "{} effect",
                        effect.empty() ? std::string_view("missing") : effect);

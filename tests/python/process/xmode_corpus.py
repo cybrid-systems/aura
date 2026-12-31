@@ -64,7 +64,11 @@ def _allowed(allow, prog: str, face: str, field: str) -> bool:
 
 def _env(strict: str | None) -> dict[str, str]:
     env = dict(os.environ)
-    env["AURA_SANDBOX"] = "off"
+    # The default Restricted face ignores AURA_SANDBOX=off; the corpus is a
+    # development comparison, so select the ci preset explicitly (mutate /
+    # read / write:out) instead of the removed sandbox-off default.
+    env.pop("AURA_SANDBOX", None)
+    env.setdefault("AURA_PRESET", "ci")
     for k in ("AURA_PIPELINE_STRICT", "AURA_KEEP_GOING"):
         env.pop(k, None)
     if strict is not None:
@@ -73,12 +77,13 @@ def _env(strict: str | None) -> dict[str, str]:
 
 
 def _run(path: Path, strict: str | None, mode: str) -> dict[str, str]:
+    # --quiet drops the preset caps banner, which is not program output.
     if mode == "load":
-        argv = [str(AURA_BIN), "--load", str(path)]
+        argv = [str(AURA_BIN), "--quiet", "--load", str(path)]
     elif mode == "ir":
-        argv = [str(AURA_BIN), "--ir", str(path)]
+        argv = [str(AURA_BIN), "--quiet", "--ir", str(path)]
     else:
-        argv = [str(AURA_BIN), str(path)]
+        argv = [str(AURA_BIN), "--quiet", str(path)]
     p = subprocess.run(
         argv,
         capture_output=True,
@@ -852,7 +857,7 @@ class CrossModeConsistency(unittest.TestCase):
         direct = _run(bounds, None, "direct")
         ir = _run(bounds, None, "ir")
         jit = subprocess.run(
-            [str(AURA_BIN), "--jit", str(bounds)],
+            [str(AURA_BIN), "--quiet", "--jit", str(bounds)],
             capture_output=True,
             text=True,
             env=_env(None),
@@ -881,7 +886,7 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertEqual(got["stdout"], "\n", mode)
             self.assertEqual(got["loc"], "-", mode)
         jit_mul = subprocess.run(
-            [str(AURA_BIN), "--jit", str(shown)],
+            [str(AURA_BIN), "--quiet", "--jit", str(shown)],
             capture_output=True,
             text=True,
             env=_env(None),
@@ -1255,7 +1260,7 @@ class CrossModeConsistency(unittest.TestCase):
         env = dict(os.environ)
         for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_EFFECT_PROBE_UNSET"):
             env.pop(key, None)
-        env["AURA_SANDBOX"] = "off"
+        env["AURA_PRESET"] = "ci"
         env["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
         env["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
         env["AURA_PATH"] = str(ROOT / "lib")
@@ -1263,7 +1268,7 @@ class CrossModeConsistency(unittest.TestCase):
 
         def run(src: Path) -> subprocess.CompletedProcess[str]:
             return subprocess.run(
-                [str(AURA_BIN), str(src)],
+                [str(AURA_BIN), "--quiet", "--grant", "ffi", str(src)],
                 capture_output=True,
                 text=True,
                 env=env,

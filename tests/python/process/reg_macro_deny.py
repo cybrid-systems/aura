@@ -29,7 +29,9 @@ from _aura_harness import AURA_BIN  # noqa: E402
 MSG = "effect-denied: macro-self-evo not granted"
 
 
-def _run(source: str, direct: bool, strict: str, sandbox: str | None = None):
+def _run(
+    source: str, direct: bool, strict: str, sandbox: str | None = None, preset: str | None = None
+):
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(source)
         path = f.name
@@ -38,6 +40,9 @@ def _run(source: str, direct: bool, strict: str, sandbox: str | None = None):
     if sandbox is not None:
         env["AURA_SANDBOX"] = sandbox
     env["AURA_PIPELINE_STRICT"] = strict
+    env.pop("AURA_PRESET", None)
+    if preset is not None:
+        env["AURA_PRESET"] = preset
     argv = [str(AURA_BIN)] + ([] if direct else ["--load"]) + [path]
     try:
         return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60))
@@ -67,7 +72,7 @@ class TestMacroDenyActionable(unittest.TestCase):
                 tag = f"{name} direct={direct} strict={strict}: {p.stderr!r}"
                 self.assertNotEqual(p.returncode, 0, tag)
                 self.assertIn(MSG, p.stderr, tag)
-                self.assertIn("AURA_SANDBOX=off", p.stderr, tag)
+                self.assertIn("--grant macro", p.stderr, tag)
                 self.assertNotIn("capability-deny", p.stderr, tag)
                 self.assertNotIn("internal error", p.stderr, tag)
                 self.assertNotIn("unbound variable", p.stderr, tag)
@@ -82,11 +87,13 @@ class TestMacroDenyActionable(unittest.TestCase):
             self.assertNotIn("capability-deny", p.stdout, tag)
 
     def test_sandbox_off_macros_work(self) -> None:
+        # The default face ignores AURA_SANDBOX=off; user macros run under the
+        # explicit dev preset, which host-grants MacroSelfEvo.
         for direct, strict in MODES:
-            p = _run(DEFMACRO, direct, strict, sandbox="off")
+            p = _run(DEFMACRO, direct, strict, sandbox="off", preset="dev")
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(p.stdout.strip(), "3")
-            p = _run(HYG, direct, strict, sandbox="off")
+            p = _run(HYG, direct, strict, sandbox="off", preset="dev")
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(p.stdout.split(), ["(2", "1)", "(1", "2)"])
 

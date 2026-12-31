@@ -135,7 +135,7 @@ inline std::string format_deny_reason(std::uint16_t effect_bits, std::uint64_t t
 // the actionable explanation instead. Every other reason is unchanged.
 inline constexpr std::string_view kMacroSelfEvoDenyMessage =
     "effect-denied: macro-self-evo not granted; user macros need MacroSelfEvo "
-    "(aura soft does not grant it; run with AURA_SANDBOX=off)";
+    "(aura soft does not grant it; run with --preset dev, --preset ci or --grant macro)";
 inline std::string macro_limit_user_reason(const char* why, std::string_view fallback) {
     std::string_view reason_text = fallback;
     if (why != nullptr && *why != '\0')

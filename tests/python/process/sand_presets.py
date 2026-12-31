@@ -236,7 +236,12 @@ class Presets(unittest.TestCase):
         r = self.run_aura("--preset", "bogus")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("dev | ci | prod", r.stderr)
+        # MacroSelfEvo is an explicit host grant now: `--grant macro-self-evo`
+        # is accepted (user macros run under it). tenant-admin stays closed.
         r = self.run_aura("--grant", "macro-self-evo")
+        self.assertNotIn("never granted from the command line", r.stderr)
+        self.assertIn("macro-self-evo", r.stderr)
+        r = self.run_aura("--grant", "tenant-admin")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("never granted from the command line", r.stderr)
 

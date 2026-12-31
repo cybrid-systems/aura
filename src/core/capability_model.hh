@@ -2384,6 +2384,32 @@ struct CapabilityRegistry {
         return true;
     }
 
+    // Host-side MacroSelfEvo for the development presets (dev / ci) and an
+    // explicit `--grant macro`. The CLI is the host, so it may attach the
+    // MacroSelfEvo bit to the live Soft session row of this tenant and store
+    // the default policy. The bit rides the Soft row, so it follows the
+    // session lifetime and its mid re-arm instead of the single-use
+    // production grant_macro_self_evo row. Returns false when no Soft
+    // session is live for the tenant (nothing is granted then).
+    bool attach_host_macro_self_evo_to_soft_session(TenantId tenant,
+                                                    MacroSelfEvoPolicy policy = {}) {
+        std::scoped_lock<std::mutex> lock(mtx);
+        if (!soft_session_active_ || tenant != soft_session_tenant_)
+            return false;
+        auto it = by_tenant.find(tenant);
+        if (it == by_tenant.end())
+            return false;
+        for (auto& g : it->second) {
+            if (g.name == kSoftAutoGrantName && g.soft_session && !g.revoked) {
+                g.effects = g.effects | Effect::MacroSelfEvo;
+                soft_session_effects_ = soft_session_effects_ | Effect::MacroSelfEvo;
+                macro_self_evo_by_tenant[tenant] = policy;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Issue #4575: caller MUST hold mtx. Bind the live Soft row to the
     // check mid so the production join admits it. No-op when the session
     // is inactive, the tenant or workspace differs, or the row is already
