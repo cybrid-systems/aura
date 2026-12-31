@@ -110,7 +110,7 @@ def main() -> int:
 
     # AC1 -- native vector-copy
     must("Issue #4614" in vec, "AC1: the vector primitives file cites Issue #4614")
-    cp = window(vec, '"vector-copy"', "pure_general(255,", "AC1 vector-copy")
+    cp = window(vec, '"vector-copy"', "pure_general(::aura::scale::kMaskFF,", "AC1 vector-copy")
     must(bool(cp), "AC1: vector-copy is registered")
     must("mint_vector" in cp, "AC1: vector-copy mints a fresh vector")
     must("as_int(a[1])" in cp and "as_int(a[2])" in cp, "AC1: vector-copy reads the optional start/end indexes")

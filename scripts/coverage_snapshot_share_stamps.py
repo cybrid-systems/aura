@@ -164,7 +164,7 @@ def main() -> int:
     must('insert_kv("ast-snapshot-share-misses",', "AC6", obs)
     must('insert_kv("ast-restore-stamp-republish",', "AC6", obs)
     must('insert_kv("ast-restore-stamp-unparse",', "AC6", obs)
-    must("query_hash_capacity_for(30)", "AC6", obs)
+    must("query_hash_capacity_for(::aura::scale::kThirty)", "AC6", obs)
 
     # AC7 runtime ACs in the existing hosts
     must("--- #4598 AC11: note_subtree_content_write bumps owning define cell ---", "AC7", sym_test)

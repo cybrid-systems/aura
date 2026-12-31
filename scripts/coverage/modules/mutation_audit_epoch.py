@@ -95,7 +95,7 @@ def main() -> int:
     must("schema-grant-epoch-fiber-bind", "AC3 schema-grant-epoch-fiber-bind retained", prim)
     must("schema-mutation-audit-epoch-unify", "AC3 additive schema", prim)
     must(
-        "kAuditWalRecordV1Size == 8 + 8 + 8 + 4 + 4 + 4 + 48 + 2 + 2 + 8 + 8 + 8 + 1 + 7",
+        "kAuditWalRecordV1Size == 8 + 8 + 8 + 4 + 4 + 4 + ::aura::scale::kFortyEight + 2 + 2 + 8 + 8 + 8 + 1 + 7",
         "AC3 WAL v1 prefix stable",
         wal,
     )

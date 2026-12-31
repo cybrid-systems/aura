@@ -75,9 +75,25 @@ def main() -> int:
     if len(prims) < 40:
         fails.append(f"AC1: parsed {len(prims)} PrimId entries (expected 44)")
     must("Issue #3270: exhaustive", "AC1 cite", jit)
+    # #6151 moved magic literals to ::aura::scale named constants; resolve
+    # those names back to their values before matching so the drift check
+    # still compares the numeric PrimId.
+    scale = _read("src/core/scale_constants.hh")
+    named = {
+        m.group(1): int(m.group(2), 0)
+        for m in re.finditer(
+            r"inline constexpr int (k\w+) = (0x[0-9A-Fa-f]+|\d+);", scale
+        )
+    }
+
+    def resolve(m: re.Match[str]) -> str:
+        cname = m.group(1)
+        return str(named[cname]) if cname in named else m.group(0)
+
+    jit_resolved = re.sub(r"(?:::aura::scale::)?\b(k[A-Z]\w*)\b", resolve, jit)
     for name, val in prims:
         needle = f"static_assert(Prim{name} == {val}"
-        if needle not in jit:
+        if needle not in jit_resolved:
             fails.append(f"AC1: missing {needle}")
     must("case1_exhaustive_primid_asserts", "AC1 test", test)
 
