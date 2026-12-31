@@ -479,6 +479,7 @@ struct RegSplitParts {
     // evaluator_primitives_agent.cpp). Each part is one responsibility group;
     // the capability-gated add wrapper stays with the orchestrator.
     template <typename AddFn> static void register_agent_loop_primitives(Evaluator& ev, AddFn& add);
+    static std::vector<std::string> agent_caps_from_value(Evaluator& ev, const EvalValue& v);
     template <typename AddFn>
     static void register_strategy_controller_primitives(Evaluator& ev, AddFn& add);
     template <typename AddFn>

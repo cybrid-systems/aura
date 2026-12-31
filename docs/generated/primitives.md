@@ -2,11 +2,11 @@
 
 # Primitives (generated)
 
-**464** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
+**470** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
 Both registration channels are covered (Issue #5008): `register_prim` / `add(...)` in `src/**/*.cpp` **and** the evaluator ctor hot table in `src/compiler/evaluator_primitives_builtins.cpp` (`+ - * / = < > <= >= not and or eq?` live only there).
 Runtime canonical list: `(query :api-reference)` (includes `*deprecated*` section).
 Tiers (Issue #5008): one list, `docs/stdlib/primitive-tiers.json`; criterion + gate in [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
-**kernel** 463 · **stdlib-candidate** 0 · **delete** 1
+**kernel** 469 · **stdlib-candidate** 0 · **delete** 1
 Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:metrics)`.
 
 **Authoring (Issue #2915)**: prefer `register_prim` in `src/compiler/prim_registrar_scaffold.hh`; full contract [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md) + [contributing.md](../contributing.md).
@@ -14,7 +14,7 @@ Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:me
 **Classification (Issue #559)**:
 
 - **mutation-safety**: 17 primitives (4%)
-- **core**: 446 primitives (96%)
+- **core**: 452 primitives (96%)
 - **internal-observable**: 0 primitives (0%)
 - **convenience**: 1 primitives (0%)
 
@@ -28,9 +28,14 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `fiber:spawn` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `fiber:yield` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 
-## Agent: (3)
+## Agent: (8)
 
+- `agent:delegate!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:grant!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:principal` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:recover-from-error` *[core]* `kernel` — `src/compiler/evaluator_primitives_diagnostic.cpp`
+- `agent:revoke!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:revoke-delegation!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:running?` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:tick` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 
@@ -519,10 +524,11 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `resource:quota-check` *[core]* `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 - `resource:quota-set` *[core]* `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 
-## Security: (9)
+## Security: (10)
 
 - `security:check-effect` *[core]* `kernel` — `src/compiler/evaluator_primitives_security.cpp`
 - `security:check-tenant-isolation` *[core]* `kernel` — `src/compiler/evaluator_primitives_security.cpp`
+- `security:grant-agent!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `security:grant-capability!` *[core]* `kernel` — `src/compiler/evaluator_primitives_security.cpp`
 - `security:grant-cross-tenant!` *[core]* `kernel` — `src/compiler/evaluator_primitives_security.cpp`
 - `security:grant-effect!` *[core]* `kernel` — `src/compiler/evaluator_primitives_security.cpp`
@@ -596,7 +602,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `panic-safe-source` `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 - `workspace-persist-info` `kernel` — `src/compiler/evaluator_primitives_persist.cpp`
 
-### Core builtins (must remain primitive) (446)
+### Core builtins (must remain primitive) (452)
 
 - `%base64-decode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
@@ -624,7 +630,12 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `ac:pattern-count` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `ac:release!` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `acos` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
+- `agent:delegate!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:grant!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:principal` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:recover-from-error` `kernel` — `src/compiler/evaluator_primitives_diagnostic.cpp`
+- `agent:revoke!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:revoke-delegation!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:running?` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:tick` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `and` `kernel` — `src/compiler/evaluator_primitives_builtins.cpp`
@@ -936,6 +947,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `run-tests` `kernel` — `src/compiler/evaluator_primitives_test.cpp`
 - `security:check-effect` `kernel` — `src/compiler/evaluator_primitives_security.cpp`
 - `security:check-tenant-isolation` `kernel` — `src/compiler/evaluator_primitives_security.cpp`
+- `security:grant-agent!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `security:grant-capability!` `kernel` — `src/compiler/evaluator_primitives_security.cpp`
 - `security:grant-cross-tenant!` `kernel` — `src/compiler/evaluator_primitives_security.cpp`
 - `security:grant-effect!` `kernel` — `src/compiler/evaluator_primitives_security.cpp`
@@ -1053,7 +1065,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 
 Criterion: a name stays **kernel** only when Aura code cannot implement it without losing atomicity or a host effect. **stdlib-candidate** names are pure value->value functions Aura can host; **delete** names duplicate another registered name. See [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
 
-### kernel (463)
+### kernel (469)
 
 - `%base64-decode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
@@ -1081,7 +1093,12 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `ac:pattern-count` *[K-EXC-5723]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `ac:release!` *[K-EXC-5723]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `acos` *[K-NUM]* — `src/compiler/evaluator_primitives_math.cpp`
+- `agent:delegate!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:grant!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:principal` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:recover-from-error` *[K-AGENT]* — `src/compiler/evaluator_primitives_diagnostic.cpp`
+- `agent:revoke!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `agent:revoke-delegation!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:running?` *[K-AGENT]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:tick` *[K-AGENT]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `and` *[K-HOT]* — `src/compiler/evaluator_primitives_builtins.cpp`
@@ -1409,6 +1426,7 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `run-tests` *[K-IO]* — `src/compiler/evaluator_primitives_test.cpp`
 - `security:check-effect` *[K-GOV]* — `src/compiler/evaluator_primitives_security.cpp`
 - `security:check-tenant-isolation` *[K-GOV]* — `src/compiler/evaluator_primitives_security.cpp`
+- `security:grant-agent!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `security:grant-capability!` *[K-GOV]* — `src/compiler/evaluator_primitives_security.cpp`
 - `security:grant-cross-tenant!` *[K-GOV]* — `src/compiler/evaluator_primitives_security.cpp`
 - `security:grant-effect!` *[K-GOV]* — `src/compiler/evaluator_primitives_security.cpp`

@@ -102,6 +102,16 @@ CASES = (
         "sand_presets.Presets.test_prod_ignores_sandbox_off",
     ),
     (
+        6243,
+        "test_agent_principal_narrowing",
+        "sand_presets.Presets.test_agent_principal_narrowing",
+    ),
+    (
+        6244,
+        "test_delegation_attenuation_revoke_and_uses",
+        "sand_presets.Presets.test_delegation_attenuation_revoke_and_uses",
+    ),
+    (
         4912,
         "test_grant_write_dir_all_pipelines",
         "sand_write_scope.WriteScope.test_grant_write_dir_all_pipelines",

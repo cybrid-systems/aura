@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 446,
+  "count": 452,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 432,
+    "other": 438,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 432,
+    "other": 438,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -23,8 +23,8 @@
   "progress": {
     "by_class": {
       "native": 186,
-      "reject-nontarget": 101,
-      "todo": 159
+      "reject-nontarget": 106,
+      "todo": 160
     },
     "by_batch": {
       "B1": 0,
@@ -35,10 +35,10 @@
       "B6": 1,
       "B7": 21,
       "E1": 15,
-      "host": 122
+      "host": 123
     },
     "by_nontarget": {
-      "agent": 5,
+      "agent": 10,
       "bus": 6,
       "channel": 5,
       "eval": 3,
@@ -71,8 +71,8 @@
       },
       "other": {
         "native": 186,
-        "reject-nontarget": 97,
-        "todo": 149
+        "reject-nontarget": 102,
+        "todo": 150
       },
       "query": {
         "native": 0,
@@ -540,7 +540,32 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "agent:delegate!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "agent:grant!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "agent:principal",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
       "name": "agent:recover-from-error",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "agent:revoke!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "agent:revoke-delegation!",
       "class": "reject-nontarget",
       "category": "agent"
     },
@@ -2111,6 +2136,11 @@
     },
     {
       "name": "security:check-tenant-isolation",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:grant-agent!",
       "class": "todo",
       "batch": "host"
     },

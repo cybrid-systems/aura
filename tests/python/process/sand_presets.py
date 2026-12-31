@@ -308,6 +308,104 @@ class Presets(unittest.TestCase):
         self.assertNotIn("ignoring AURA_SANDBOX=off", r_dev.stderr)
         self.assertEqual((self.cwd / "out.txt").read_text(), "hi")
 
+    def test_agent_principal_narrowing(self) -> None:
+        # Issue #6243: same tenant, only one agent layer has mutate:rebind.
+        src = (
+            "(define (a) 1)\n"
+            "(define (b) 1)\n"
+            '(define sa (orch:spawn-agent "agent-a" (lambda () (begin '
+            '(mutate :rebind "a" "(define (a) 2)" "a") (display "A-DONE") (newline))) '
+            ':attach-mailbox #f :grant "mutate:rebind" :region-key 1))\n'
+            '(define sb (orch:spawn-agent "agent-b" (lambda () (begin '
+            '(display "B-RESULT=") (display (mutate :rebind "b" "(define (b) 2)" "b")) '
+            '(newline))) :attach-mailbox #f :grant "read" :region-key 2))\n'
+            '(orch:agent-join "agent-a" :timeout-ms 5000)\n'
+            '(orch:agent-join "agent-b" :timeout-ms 5000)\n'
+        )
+        r = self.run_file("agents.aura", src, "--preset", "prod", "--grant", "mutate:rebind")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("A-DONE", r.stdout)
+        self.assertIn("B-RESULT=", r.stdout)
+        self.assertIn("agent ", r.stdout)
+        self.assertIn("op=mutate:rebind", r.stdout)
+        self.assertIn("denied", r.stdout)
+
+    def test_delegation_attenuation_revoke_and_uses(self) -> None:
+        # Issue #6244: excess capabilities drop, revoke blocks, uses exhaust.
+        atten = (
+            "(define (c) 1)\n"
+            '(agent:grant! "p" "read")\n'
+            '(define did (agent:delegate! "p" "c" "mutate:rebind" 60000 3))\n'
+            '(define sc (orch:spawn-agent "c" (lambda () (begin (display "C-RESULT=") '
+            '(display (mutate :rebind "c" "(define (c) 2)" "c")) (newline))) '
+            ":attach-mailbox #f))\n"
+            '(orch:agent-join "c" :timeout-ms 5000)\n'
+        )
+        r = self.run_file(
+            "atten.aura",
+            atten,
+            "--preset",
+            "dev",
+            "--grant",
+            "mutate:rebind",
+            AURA_SANDBOX="off",
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("C-RESULT=", r.stdout)
+        self.assertIn("op=mutate:rebind", r.stdout)
+        self.assertIn("agent ", r.stdout)
+
+        rev = (
+            "(define (c) 1)\n"
+            '(agent:grant! "p" "mutate:rebind")\n'
+            '(define did (agent:delegate! "p" "c" "mutate:rebind" 60000 3))\n'
+            '(display "revoked=") (display (agent:revoke! "c")) (newline)\n'
+            '(define sc (orch:spawn-agent "c" (lambda () (begin (display "C-RESULT=") '
+            '(display (mutate :rebind "c" "(define (c) 2)" "c")) (newline))) '
+            ":attach-mailbox #f))\n"
+            '(orch:agent-join "c" :timeout-ms 5000)\n'
+        )
+        rr = self.run_file(
+            "rev.aura",
+            rev,
+            "--preset",
+            "dev",
+            "--grant",
+            "mutate:rebind",
+            AURA_SANDBOX="off",
+        )
+        self.assertEqual(rr.returncode, 0, rr.stdout + rr.stderr)
+        self.assertIn("revoked=#t", rr.stdout)
+        self.assertIn("op=mutate:rebind", rr.stdout)
+
+        uses = (
+            "(define (c1) 1)\n"
+            "(define (c2) 1)\n"
+            '(agent:grant! "p" "mutate:rebind")\n'
+            '(define did (agent:delegate! "p" "c1" "mutate:rebind" 60000 1))\n'
+            '(define s1 (orch:spawn-agent "c1" (lambda () (begin (display "C1=") '
+            '(display (mutate :rebind "c1" "(define (c1) 2)" "c1")) (newline))) '
+            ":attach-mailbox #f :delegation did))\n"
+            '(orch:agent-join "c1" :timeout-ms 5000)\n'
+            '(define s2 (orch:spawn-agent "c2" (lambda () (begin (display "C2=") '
+            '(display (mutate :rebind "c2" "(define (c2) 2)" "c2")) (newline))) '
+            ":attach-mailbox #f :delegation did))\n"
+            '(orch:agent-join "c2" :timeout-ms 5000)\n'
+        )
+        ru = self.run_file(
+            "uses.aura",
+            uses,
+            "--preset",
+            "dev",
+            "--grant",
+            "mutate:rebind",
+            AURA_SANDBOX="off",
+        )
+        self.assertEqual(ru.returncode, 0, ru.stdout + ru.stderr)
+        self.assertIn("C1=#t", ru.stdout)
+        self.assertIn("C2=", ru.stdout)
+        self.assertIn("op=mutate:rebind", ru.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

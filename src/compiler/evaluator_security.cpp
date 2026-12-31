@@ -12,6 +12,7 @@ module;
 #include "tenant_exec_fs_jail.hh"   // #4413 landlock + stat emulation
 #include "security_defaults.hh"     // #2076/#2053 production defaults (header-inline)
 #include "typed_mutation_audit.h"
+#include "core/agent_security.hh"
 #include "core/capability_model.hh"
 #include "core/resource_quota.hh" // #2384: host provenance_mutation_id for require_effect
 #include "core/sandbox.hh"
@@ -48,6 +49,20 @@ using security::kCapWildcard;
 // no yield in between; keep it off the shared Evaluator so concurrent
 // HeapSlotShared guards cannot race on the buffer.
 static thread_local char g_package_deny[384]{};
+static void agent_deny_fill(std::string_view op, std::uint16_t bits, std::uint64_t tenant,
+                            const std::string& why) {
+    const auto layer = ::aura::core::agent_security::current_layer();
+    const auto aid = layer ? layer->id : std::uint64_t{0};
+    std::snprintf(g_package_deny, sizeof(g_package_deny),
+                  "effect-denied: agent %llu op=%s denied (%s)",
+                  static_cast<unsigned long long>(aid), std::string(op).c_str(), why.c_str());
+    using ::aura::core::security_event::SecurityEventKind;
+    using ::aura::core::security_event_wal::emit_security_event_durable;
+    const auto epoch = ::aura::core::current_mutation_epoch();
+    const auto fid = static_cast<std::int64_t>(aura_fiber_current_id());
+    emit_security_event_durable(SecurityEventKind::EffectDeny, tenant, epoch, epoch, bits, op, why,
+                                /*denied=*/true, fid);
+}
 // Issue #3801: production deny SE mid — TypedMid-then-epoch / join SSOT;
 // epoch=0 → mid=0 (no phantom 1). Soft Soft-gen / mid=1 observe stays on
 // Soft arms only (#2493). Call sites are Restricted/Strict deny paths.
@@ -101,6 +116,14 @@ bool Evaluator::has_capability(std::string_view needed) const noexcept {
     if (needed.empty())
         return false;
     using namespace ::aura::core::capability;
+    {
+        const auto eff_bits = effect_for_cap_name(needed);
+        if (::aura::core::agent_security::authorize(
+                needed,
+                eff_bits == Effect::None ? std::uint16_t{0} : static_cast<std::uint16_t>(eff_bits),
+                capability_tenant_id_, /*consume_use=*/false))
+            return false;
+    }
     // Issue #3411: compute eff BEFORE the wildcard short-circuit so TA/MSE
     // bits can be routed through effects_for (#3144 strip). Wildcard-only
     // must NOT satisfy has_capability("tenant-admin" / "self-evo" /
@@ -1121,6 +1144,11 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
         }
     } else if (mid == 0) {
         mid = 1; // Soft only: non-zero join stamp (process origin)
+    }
+    if (auto why = ::aura::core::agent_security::authorize(op, req_bits, capability_tenant_id_)) {
+        bump_capability_denial();
+        agent_deny_fill(op, req_bits, capability_tenant_id_, *why);
+        return false;
     }
     return check_and_record_effect(req_bits, req_bits, op, target_node, capability_tenant_id_, mid);
 }

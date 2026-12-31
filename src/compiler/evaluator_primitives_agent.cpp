@@ -36,6 +36,9 @@ module;
 #include "orch/orch.h"
 #include "orch/security_schedule_gate.h" // #2660 make_security_schedule_input_live + admit_security_schedule
 #include "compiler/typed_mutation_audit.h" // #2660 typed_audit::production_defaults_active
+#include "core/agent_security.hh"
+#include "core/security_event.hh"
+#include "core/security_event_wal.hh"
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -248,6 +251,85 @@ namespace {
     }
     double agent_rand_unit() {
         return std::uniform_real_distribution<double>(0.0, 1.0)(agent_prng());
+    }
+    std::shared_ptr<aura::core::agent_security::AgentLayer>
+    agent_intersect_layers(const std::shared_ptr<aura::core::agent_security::AgentLayer>& parent,
+                           std::shared_ptr<aura::core::agent_security::AgentLayer> req) {
+        using aura::core::agent_security::AgentLayer;
+        if (!parent || !req)
+            return req;
+        auto out = std::make_shared<AgentLayer>();
+        out->id = req->id;
+        out->tenant_id = req->tenant_id;
+        out->parent_id = parent->id;
+        out->name = req->name;
+        out->explicit_layer = true;
+        out->max_uses = req->max_uses;
+        out->deadline_ms = req->deadline_ms;
+        if (parent->deadline_ms != 0 &&
+            (out->deadline_ms == 0 || parent->deadline_ms < out->deadline_ms))
+            out->deadline_ms = parent->deadline_ms;
+        if (parent->max_uses != 0) {
+            const auto used = parent->uses.load(std::memory_order_acquire);
+            const auto remaining = used >= parent->max_uses ? 0 : parent->max_uses - used;
+            if (out->max_uses == 0 || out->max_uses > remaining)
+                out->max_uses = remaining;
+        }
+        if (parent->allow_all) {
+            out->allow_all = req->allow_all;
+            out->allowed_effects = req->allowed_effects;
+            out->allowed_ops = req->allowed_ops;
+        } else if (req->allow_all) {
+            out->allowed_effects = parent->allowed_effects;
+            out->allowed_ops = parent->allowed_ops;
+        } else {
+            out->allowed_effects =
+                static_cast<std::uint16_t>(parent->allowed_effects & req->allowed_effects);
+            for (const auto& op : parent->allowed_ops) {
+                if (std::find(req->allowed_ops.begin(), req->allowed_ops.end(), op) !=
+                    req->allowed_ops.end())
+                    out->allowed_ops.push_back(op);
+            }
+        }
+        return out;
+    }
+    std::shared_ptr<aura::core::agent_security::AgentLayer> agent_tenant_layer(Evaluator& ev) {
+        using namespace aura::core::capability;
+        auto layer = std::make_shared<aura::core::agent_security::AgentLayer>();
+        layer->tenant_id = ev.capability_tenant_id();
+        layer->allow_all = false;
+        layer->allowed_effects = static_cast<std::uint16_t>(
+            g_capability_registry().effects_effective_for(ev.capability_tenant_id()));
+        if (rebind_grant_is_armed())
+            layer->allowed_ops.push_back(kRebindGrantOp);
+        return layer;
+    }
+    std::shared_ptr<aura::core::agent_security::AgentLayer>
+    agent_spawn_layer(Evaluator& ev, const std::string& name, std::uint64_t tenant,
+                      const std::vector<std::string>& grant_caps, bool has_grant,
+                      std::uint64_t delegation_id, std::uint64_t ttl_ms, std::uint64_t max_uses) {
+        using namespace aura::core::agent_security;
+        if (delegation_id != 0)
+            return find_by_id(delegation_id);
+        if (has_grant) {
+            auto requested =
+                make_layer(name, tenant, current_agent_id(), grant_caps, ttl_ms, max_uses, true);
+            if (auto parent = current_layer())
+                requested = agent_intersect_layers(parent, requested);
+            store_named(requested);
+            return requested;
+        }
+        return take_for_name(name);
+    }
+    void agent_emit_event(Evaluator& ev, const char* op, const char* reason, bool denied) {
+        using ::aura::core::security_event::SecurityEventKind;
+        using ::aura::core::security_event_wal::emit_security_event_durable;
+        const auto epoch = ::aura::core::current_mutation_epoch();
+        const auto mid = aura::compiler::typed_audit::join_audit_and_se_mid(0);
+        const auto fid = static_cast<std::int64_t>(aura_fiber_current_id());
+        emit_security_event_durable(
+            denied ? SecurityEventKind::EffectDeny : SecurityEventKind::EffectAllow,
+            ev.capability_tenant_id(), mid, epoch, /*effect_bits=*/0, op, reason, denied, fid);
     }
     // Issue #3089 / #3729: tokens live on Evaluator::handoff_tokens_
     // (bounded). Process g_handoff_token_stash is hash→Evaluator* routing
@@ -700,6 +782,49 @@ namespace {
         return heap[idx];
     }
 } // namespace
+std::vector<std::string> RegSplitParts::agent_caps_from_value(Evaluator& ev, const EvalValue& v) {
+    std::vector<std::string> out;
+    auto add_one = [&](const EvalValue& item) {
+        if (!types::is_string(item))
+            return;
+        const auto sidx = types::as_string_idx(item);
+        if (sidx >= ev.string_heap_.size())
+            return;
+        std::string text = ev.string_at(sidx);
+        std::size_t start = 0;
+        while (start <= text.size()) {
+            const auto sep = text.find_first_of(", ", start);
+            const auto part =
+                text.substr(start, sep == std::string::npos ? std::string::npos : sep - start);
+            if (!part.empty())
+                out.push_back(part);
+            if (sep == std::string::npos)
+                break;
+            start = sep + 1;
+        }
+        if (text.empty())
+            out.emplace_back();
+    };
+    if (types::is_string(v)) {
+        add_one(v);
+    } else if (types::is_vector(v)) {
+        auto vidx = types::as_vector_idx(v);
+        if (vidx < ev.vector_heap_.size()) {
+            for (auto& e : ev.vector_slot(VectorSlotId::from_size(vidx)))
+                add_one(e);
+        }
+    } else if (types::is_pair(v)) {
+        EvalValue cur = v;
+        while (types::is_pair(cur)) {
+            auto pidx = types::as_pair_idx(cur);
+            if (pidx >= ev.pairs_.size())
+                break;
+            add_one(ev.pairs_.load_car(PairSlotId::from_size(pidx)));
+            cur = ev.pairs_.load_cdr(PairSlotId::from_size(pidx));
+        }
+    }
+    return out;
+}
 void register_auto_evolve_primitives(PrimRegistrar add_raw, Evaluator& ev) {
     // Issue #1232 Phase 1: gate all auto-evolve primitives with kCapSelfEvo.
     // Local lambda (not free function) so private Evaluator heaps are reachable
@@ -737,6 +862,98 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
         if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
             m->agent_legacy_auto_evolve_hits.fetch_add(1, std::memory_order_relaxed);
         return make_bool(ev.auto_evolve_running_);
+    });
+    auto agent_grant_impl = [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        if (a.size() < 2 || !types::is_string(a[0])) {
+            return make_primitive_error(ev.string_heap_, ev.error_values_,
+                                        "agent:grant!: requires agent name and capability",
+                                        ev.primitive_error_counter_ptr());
+        }
+        const auto name = heap_str_from(ev.string_heap_, a[0]);
+        std::vector<std::string> caps;
+        for (std::size_t i = 1; i < a.size(); ++i) {
+            auto part = agent_caps_from_value(ev, a[i]);
+            caps.insert(caps.end(), part.begin(), part.end());
+        }
+        auto layer =
+            make_layer(name, ev.capability_tenant_id(), current_agent_id(), caps, 0, 0, true);
+        if (auto parent = current_layer())
+            layer = agent_intersect_layers(parent, layer);
+        register_pending(name, layer);
+        agent_emit_event(ev, "agent:grant!", "agent-granted", false);
+        return make_int(static_cast<std::int64_t>(layer->id));
+    };
+    add("agent:grant!", agent_grant_impl);
+    add("security:grant-agent!", agent_grant_impl);
+    auto agent_revoke_impl = [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        if (a.empty()) {
+            return make_primitive_error(ev.string_heap_, ev.error_values_,
+                                        "agent:revoke!: requires agent name or delegation id",
+                                        ev.primitive_error_counter_ptr());
+        }
+        bool found = false;
+        if (types::is_string(a[0])) {
+            found = revoke_name(heap_str_from(ev.string_heap_, a[0]));
+        } else if (types::is_int(a[0]) && types::as_int(a[0]) > 0) {
+            found = revoke_id(static_cast<std::uint64_t>(types::as_int(a[0])));
+        }
+        agent_emit_event(ev, "agent:revoke!", "delegation-revoked", false);
+        return make_bool(found);
+    };
+    add("agent:revoke!", agent_revoke_impl);
+    add("agent:revoke-delegation!", agent_revoke_impl);
+    add("agent:delegate!", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        auto bad = [&](const char* msg) -> EvalValue {
+            return make_primitive_error(ev.string_heap_, ev.error_values_, msg,
+                                        ev.primitive_error_counter_ptr());
+        };
+        if (a.size() < 3 || !types::is_string(a[1]))
+            return bad(
+                "agent:delegate!: usage (agent:delegate! parent child caps [ttl-ms] [max-uses])");
+        std::string child = heap_str_from(ev.string_heap_, a[1]);
+        std::shared_ptr<AgentLayer> parent;
+        if (types::is_string(a[0])) {
+            const std::string parent_name = heap_str_from(ev.string_heap_, a[0]);
+            if (auto cur = current_layer()) {
+                if (cur->name != parent_name)
+                    return bad("agent:delegate!: cannot delegate from another agent");
+                parent = cur;
+            } else {
+                parent = find_named(parent_name);
+            }
+        } else if (types::is_int(a[0]) && types::as_int(a[0]) > 0) {
+            parent = find_by_id(static_cast<std::uint64_t>(types::as_int(a[0])));
+        }
+        if (parent) {
+            if (parent->tenant_id != ev.capability_tenant_id())
+                return bad("agent:delegate!: parent tenant mismatch");
+            if (auto why = layer_invalid_reason(*parent)) {
+                const std::string msg = "agent:delegate!: parent " + *why;
+                return bad(msg.c_str());
+            }
+        }
+        auto parent_eff = parent ? parent : agent_tenant_layer(ev);
+        const auto caps = agent_caps_from_value(ev, a[2]);
+        const std::uint64_t ttl =
+            a.size() >= 4 && types::is_int(a[3])
+                ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[3])))
+                : 0;
+        const std::uint64_t max_uses =
+            a.size() >= 5 && types::is_int(a[4])
+                ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[4])))
+                : 0;
+        auto requested = make_layer(child, ev.capability_tenant_id(), parent ? parent->id : 0, caps,
+                                    ttl, max_uses, true);
+        auto out = agent_intersect_layers(parent_eff, requested);
+        register_pending(child, out);
+        agent_emit_event(ev, "agent:delegate!", "delegation-granted", false);
+        return make_int(static_cast<std::int64_t>(out->id));
+    });
+    add("agent:principal", [](const auto&) -> EvalValue {
+        return make_int(static_cast<std::int64_t>(aura::core::agent_security::current_agent_id()));
     });
     // Issue #2627: one-shot / loop body inlined (was auto-evolve-tick / once).
     add("agent:tick", [&ev](const auto& a) -> EvalValue {
@@ -1956,6 +2173,11 @@ struct SpawnAgentArgs {
     std::uint32_t mailbox_credit = 0;
     std::uint64_t tenant_id = 0;
     std::uint64_t region_key = 0;
+    bool has_grant = false;
+    std::vector<std::string> grant_caps;
+    std::uint64_t delegation_id = 0;
+    std::uint64_t ttl_ms = 0;
+    std::uint64_t max_uses = 0;
     std::shared_ptr<aura::serve::mf_mailbox::MultiFiberMailbox> prev_mailbox;
 };
 // Issue #5033: orch:scope-spawn parsed arguments (shared by the phase parts).
@@ -3922,6 +4144,7 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
             // Evaluator capability tenant (fallback below), then parent
             // fiber assigned_tenant_id / quota TLS inside spawn_agent_with_mailbox.
             std::uint64_t tenant_id = 0;
+            SpawnAgentArgs early_st;
             // Issue #3728: optional :region-key. 0 / omit → Serialized
             // (agent_apply_mu_). Non-zero under production region
             // concurrency skips the mutex (disjoint apply).
@@ -3980,6 +4203,23 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
                     // Issue #3728: disjoint-region apply skip of agent_apply_mu_.
                     region_key =
                         static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(val)));
+                } else if (k == "grant" || k == "grants" || k == "caps" || k == "capabilities") {
+                    // Issue #6243: explicit agent capability layer (only narrows).
+                    early_st.grant_caps = agent_caps_from_value(ev, val);
+                    early_st.has_grant = true;
+                } else if ((k == "delegation" || k == "delegation-id" || k == "delegation_id") &&
+                           types::is_int(val)) {
+                    early_st.delegation_id =
+                        static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(val)));
+                } else if ((k == "ttl-ms" || k == "ttl_ms" || k == "expires-ms" ||
+                            k == "expires_ms") &&
+                           types::is_int(val)) {
+                    early_st.ttl_ms =
+                        static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(val)));
+                } else if ((k == "max-uses" || k == "max_uses" || k == "uses") &&
+                           types::is_int(val)) {
+                    early_st.max_uses =
+                        static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(val)));
                 }
             }
             SpawnAgentArgs st;
@@ -3995,6 +4235,11 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
             st.mailbox_credit = mailbox_credit;
             st.tenant_id = tenant_id;
             st.region_key = region_key;
+            st.has_grant = early_st.has_grant;
+            st.grant_caps = std::move(early_st.grant_caps);
+            st.delegation_id = early_st.delegation_id;
+            st.ttl_ms = early_st.ttl_ms;
+            st.max_uses = early_st.max_uses;
             if (auto err = RegSplitParts::spawn_agent_guards(ev, a, st, build_orch_hash,
                                                              orch_keyword_key, add_deny_class,
                                                              add_reclaimed_pending_lifecycle)) {
@@ -4258,9 +4503,13 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
     // Issue #4842: and the inherited execution-context flag follows
     // the body across a fiber:spawn thread boundary (same helper).
     const bool nested_body = nested_body_context();
-    auto body = [&ev, cid, region_key, body_outcome, nested_body]() {
+    const auto resolved_tenant = st.tenant_id != 0 ? st.tenant_id : ev.capability_tenant_id();
+    auto agent_layer = agent_spawn_layer(ev, name, resolved_tenant, st.grant_caps, st.has_grant,
+                                         st.delegation_id, st.ttl_ms, st.max_uses);
+    auto body = [&ev, cid, region_key, body_outcome, nested_body, agent_layer]() {
         if (!cid)
             return;
+        ::aura::core::agent_security::Scope agent_scope(agent_layer);
         auto note_failure = [&body_outcome](std::string msg) {
             std::scoped_lock<std::mutex> lk(body_outcome->mu);
             body_outcome->failed = true;

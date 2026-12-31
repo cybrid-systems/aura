@@ -23,6 +23,7 @@ module;
 #include "core/security_event.hh"          // Issue #2237: MacroHygieneRollbackOnStrict audit
 #include "core/security_event_wal.hh"      // Issue #3542: macro-mutate-needs-macro-self-evo
 #include "core/allocator_reclaim.hh"       // Issue #6242: prod preset FailOnStale
+#include "core/agent_security.hh"          // Issue #6244: delegation recheck before commit
 #include "core/capability_model.hh"        // Issue #3542: MacroSelfEvo mutate fence
 #include "core/workspace_epoch.hh"         // Issue #2237: current_mutation_epoch
 #include "core/fiber_context.hh"           // Issue #6335: current mutation region key
@@ -6311,9 +6312,9 @@ std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const 
                                                           "(#1566/#2052/#2658/#2942)");
             }
             m->mutate_force_effect_denied_total.fetch_add(1, std::memory_order_relaxed);
-            // Issue #2076: unified Agent-readable deny reason (merr pair).
-            return mev("capability-denied", aura::compiler::security::format_deny_reason(
-                                                kEffectMutate, ev.capability_tenant_id(), op));
+            // Issue #2076 / #6243: unified Agent-readable deny reason (merr pair),
+            // preserving the agent-layer sentence (agent id + op) when present.
+            return mev("capability-denied", ev.take_effect_deny_message(kEffectMutate, op));
         }
         return mev("capability-denied", "mutate capability denied under sandbox");
     }
@@ -8022,6 +8023,13 @@ template <typename Ctx> void RegSplitParts::register_mutate_atomic_batch_primiti
                 }
                 ev.pin_dirty_nodes_for_atomic_batch();
                 ++op_count;
+            }
+            if (ok) {
+                if (auto agent_why = aura::core::agent_security::recheck_batch_commit()) {
+                    batch_gate_blame = *agent_why;
+                    ok = false;
+                    guard_ok = false;
+                }
             }
             if (!ok) {
                 return mutate_atomic_batch_failed(ev, abort_ctx, batch_snap_id, guard_ok,
