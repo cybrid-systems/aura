@@ -29,9 +29,7 @@ from _aura_harness import AURA_BIN  # noqa: E402
 MSG = "effect-denied: macro-self-evo not granted"
 
 
-def _run(
-    source: str, direct: bool, strict: str, sandbox: str | None = None, preset: str | None = None
-):
+def _run(source: str, direct: bool, strict: str, sandbox: str | None = None, preset: str | None = None):
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(source)
         path = f.name

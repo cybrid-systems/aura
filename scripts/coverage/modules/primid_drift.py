@@ -81,9 +81,7 @@ def main() -> int:
     scale = _read("src/core/scale_constants.hh")
     named = {
         m.group(1): int(m.group(2), 0)
-        for m in re.finditer(
-            r"inline constexpr int (k\w+) = (0x[0-9A-Fa-f]+|\d+);", scale
-        )
+        for m in re.finditer(r"inline constexpr int (k\w+) = (0x[0-9A-Fa-f]+|\d+);", scale)
     }
 
     def resolve(m: re.Match[str]) -> str:
