@@ -6715,9 +6715,11 @@ EvalValue RegSplitParts::mutate_wrapped_call(Evaluator& ev, const MakeErrorVal& 
     if (agent_layer && aura::core::agent_security::current_round() == 0)
         aura::core::agent_security::set_current_round(1);
     if (auto* ws = ev.workspace_flat_) {
-        ws->set_mutation_agent_provenance(agent_layer ? agent_layer->id : 0,
-                                          agent_layer ? agent_layer->parent_id : 0,
-                                          aura::core::agent_security::current_round());
+        ws->set_mutation_agent_provenance({
+            .agent_id = agent_layer ? agent_layer->id : 0,
+            .parent_agent_id = agent_layer ? agent_layer->parent_id : 0,
+            .round = aura::core::agent_security::current_round(),
+        });
         if (agent_layer)
             ws->set_mutation_author_fingerprint(agent_layer->id);
     }

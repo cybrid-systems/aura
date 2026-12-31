@@ -283,6 +283,12 @@ class EvoLog(unittest.TestCase):
             legacy = next(x for x in v1 if x["kind"] == "record")
             self.assertEqual(legacy["reason"], "legacy v1")
             self.assertNotIn("algo", legacy)
+            # Issue #6270: outcome fields stay v=2-only; v=1 payload shape
+            # must not grow gated/accepted/outcome keys.
+            self.assertNotIn("gated", legacy)
+            self.assertNotIn("accepted", legacy)
+            self.assertNotIn("outcome", legacy)
+            self.assertIn("outcome", keeps[0])
             # Three reruns, same seed: identical bytes modulo run id + clock.
             for other in runs[1:]:
                 self.assertEqual(

@@ -760,20 +760,23 @@ void RegSplitParts::register_json_evo_primitives(
                     extras += ev.string_at(ei);
                 }
             }
-            const bool gated = gate_name != "" && gate_name != "none";
-            if (!extras.empty())
-                extras += ",";
-            extras += "\"gated\":";
-            extras += gated ? "true" : "false";
-            extras += ",\"accepted\":";
-            extras += (gated && decision == "KEEP") ? "true" : "false";
-            extras += ",\"outcome\":\"";
-            if (gated)
-                extras += decision == "KEEP" ? "gate-keep" : "gate-rollback";
-            else
-                extras += decision == "KEEP" ? "ungated-keep" : "rollback";
-            extras += "\"";
-            version = 2;
+            // Issue #6270: outcome fields belong to the v=2 schema only;
+            // legacy v=1 records keep their exact original shape.
+            if (version == 2) {
+                const bool gated = gate_name != "" && gate_name != "none";
+                if (!extras.empty())
+                    extras += ",";
+                extras += "\"gated\":";
+                extras += gated ? "true" : "false";
+                extras += ",\"accepted\":";
+                extras += (gated && decision == "KEEP") ? "true" : "false";
+                extras += ",\"outcome\":\"";
+                if (gated)
+                    extras += decision == "KEEP" ? "gate-keep" : "gate-rollback";
+                else
+                    extras += decision == "KEEP" ? "ungated-keep" : "rollback";
+                extras += "\"";
+            }
             const std::string id = aura::evo::log_append({.kind = "record",
                                                           .target = target,
                                                           .decision = decision,

@@ -10120,11 +10120,15 @@ public:
     [[nodiscard]] std::uint64_t mutation_parent_mutation_id() const noexcept {
         return mutation_parent_mutation_id_;
     }
-    void set_mutation_agent_provenance(std::uint64_t agent_id, std::uint64_t parent_agent_id,
-                                       std::uint64_t round) noexcept {
-        mutation_agent_id_ = agent_id;
-        mutation_parent_agent_id_ = parent_agent_id;
-        mutation_round_ = round;
+    struct MutationAgentProvenance {
+        std::uint64_t agent_id = 0;
+        std::uint64_t parent_agent_id = 0;
+        std::uint64_t round = 0;
+    };
+    void set_mutation_agent_provenance(const MutationAgentProvenance& provenance) noexcept {
+        mutation_agent_id_ = provenance.agent_id;
+        mutation_parent_agent_id_ = provenance.parent_agent_id;
+        mutation_round_ = provenance.round;
     }
     void set_mutation_composite_transaction_id(std::uint64_t id) noexcept {
         mutation_composite_transaction_id_ = id;

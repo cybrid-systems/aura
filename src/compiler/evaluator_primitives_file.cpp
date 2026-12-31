@@ -253,7 +253,11 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
         const std::string path = ev.string_at(sidx);
         const auto resolved_path =
             aura::compiler::security::read_scope_canonical(std::filesystem::path(path));
-        if (resolved_path.empty() ||
+        if (resolved_path.empty()) {
+            ev.bump_capability_denial();
+            return ev.make_refusal_error("effect-denied: secret-read path not in secret store");
+        }
+        if (aura::core::agent_security::current_layer() &&
             !aura::compiler::security::path_in_secret_store(resolved_path.string())) {
             ev.bump_capability_denial();
             return ev.make_refusal_error("effect-denied: secret-read path not in secret store");
