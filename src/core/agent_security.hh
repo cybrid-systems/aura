@@ -33,6 +33,83 @@ struct AgentLayer {
     std::string name;
 };
 
+inline std::uint64_t steady_ms() noexcept {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now().time_since_epoch())
+                                          .count());
+}
+struct Approval {
+    std::uint64_t id = 0;
+    std::string op;
+    std::string target;
+    std::uint64_t agent_id = 0;
+    std::uint64_t tenant_id = 0;
+    std::uint64_t deadline_ms = 0;
+    bool approved = true;
+    std::atomic<bool> revoked{false};
+};
+struct ApprovalRegistry {
+    std::mutex mu;
+    std::unordered_map<std::uint64_t, std::shared_ptr<Approval>> by_id;
+    std::atomic<std::uint64_t> next_id{1};
+};
+inline ApprovalRegistry& approvals() noexcept {
+    static ApprovalRegistry r;
+    return r;
+}
+inline std::uint64_t create_approval(std::string op, std::string target, std::uint64_t agent_id,
+                                     std::uint64_t tenant_id, std::uint64_t ttl_ms,
+                                     bool approved = true) {
+    auto ap = std::make_shared<Approval>();
+    auto& r = approvals();
+    ap->id = r.next_id.fetch_add(1, std::memory_order_relaxed);
+    ap->op = std::move(op);
+    ap->target = std::move(target);
+    ap->agent_id = agent_id;
+    ap->tenant_id = tenant_id;
+    ap->approved = approved;
+    if (ttl_ms != 0)
+        ap->deadline_ms = steady_ms() + ttl_ms;
+    std::scoped_lock lock(r.mu);
+    r.by_id[ap->id] = ap;
+    return ap->id;
+}
+inline bool approve_id(std::uint64_t id) {
+    auto& r = approvals();
+    std::scoped_lock lock(r.mu);
+    if (auto it = r.by_id.find(id); it != r.by_id.end()) {
+        it->second->approved = true;
+        it->second->revoked.store(false, std::memory_order_release);
+        return true;
+    }
+    return false;
+}
+inline bool revoke_approval(std::uint64_t id) {
+    auto& r = approvals();
+    std::scoped_lock lock(r.mu);
+    if (auto it = r.by_id.find(id); it != r.by_id.end()) {
+        it->second->revoked.store(true, std::memory_order_release);
+        return true;
+    }
+    return false;
+}
+inline bool approval_valid(std::string_view op, std::string_view target, std::uint64_t agent_id,
+                           std::uint64_t tenant_id) {
+    auto& r = approvals();
+    std::scoped_lock lock(r.mu);
+    for (const auto& [id, ap] : r.by_id) {
+        (void)id;
+        if (!ap->approved || ap->revoked.load(std::memory_order_acquire))
+            continue;
+        if (ap->deadline_ms != 0 && steady_ms() > ap->deadline_ms)
+            continue;
+        if (ap->op != op || ap->target != target || ap->agent_id != agent_id ||
+            ap->tenant_id != tenant_id)
+            continue;
+        return true;
+    }
+    return false;
+}
 struct Registry {
     std::mutex mu;
     std::unordered_map<std::string, std::shared_ptr<AgentLayer>> pending;
@@ -47,12 +124,6 @@ inline Registry& registry() noexcept {
 }
 
 inline thread_local std::vector<std::shared_ptr<AgentLayer>> tls_layers;
-
-inline std::uint64_t steady_ms() noexcept {
-    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                          std::chrono::steady_clock::now().time_since_epoch())
-                                          .count());
-}
 
 inline std::shared_ptr<AgentLayer> current_layer() noexcept {
     if (tls_layers.empty())
@@ -266,6 +337,11 @@ inline bool revoke_id(std::uint64_t id) {
 }
 
 inline void reset_for_test() noexcept {
+    {
+        auto& ar = approvals();
+        std::scoped_lock lock(ar.mu);
+        ar.by_id.clear();
+    }
     tls_layers.clear();
     auto& r = registry();
     std::scoped_lock lock(r.mu);

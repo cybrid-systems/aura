@@ -406,6 +406,79 @@ class Presets(unittest.TestCase):
         self.assertIn("C2=", ru.stdout)
         self.assertIn("op=mutate:rebind", ru.stdout)
 
+    def test_proposal_only_agent_keeps_live(self) -> None:
+        # Issue #6245: proposal is pure; commit requires the same per-op auth.
+        src = (
+            '(require "std/agent" all:)\n'
+            "(define (a) 1)\n"
+            '(define sp (orch:spawn-agent "prop" (lambda ()\n'
+            '  (let ((p (agent:propose (quote ()) "a" "(define (a) 2)" "prop")))\n'
+            '    (display "summary=") (display (hash-ref p "summary" "?")) (newline)\n'
+            "    (let ((ap (agent:apply p -1)))\n"
+            '      (display "applied=") (display (hash-ref ap "applied" "#f")) (newline))))\n'
+            '  :attach-mailbox #f :grant "propose"))\n'
+            '(orch:agent-join "prop" :timeout-ms 5000)\n'
+            '(display "live=") (display (a)) (newline)\n'
+        )
+        r = self.run_file("propose.aura", src, "--preset", "dev")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("summary=prop", r.stdout)
+        self.assertIn("live=1", r.stdout)
+
+    def test_approval_binding_and_self_approval_fence(self) -> None:
+        # Issue #6246: approval binds op+target+agent, revocable, proposer
+        # cannot self-approve.
+        src = (
+            "(define (a) 1)\n"
+            '(define id (approval:grant! "mutate:set-body" "a" 0 60000))\n'
+            '(display "match=") (display (approval:check? "mutate:set-body" "a" 0)) '
+            "(newline)\n"
+            '(display "other-target=") (display (approval:check? "mutate:set-body" "b" 0)) '
+            "(newline)\n"
+            '(display "other-agent=") (display (approval:check? "mutate:set-body" "a" 1)) '
+            "(newline)\n"
+            '(display "revoked=") (display (approval:revoke! id)) (newline)\n'
+            '(display "after=") (display (approval:check? "mutate:set-body" "a" 0)) '
+            "(newline)\n"
+            '(define sp (orch:spawn-agent "prop" (lambda () (display (try '
+            '(approval:grant! "mutate:set-body" "a" 0) '
+            '(catch (e) (format "SELF-DENIED ~a" e))))) :attach-mailbox #f '
+            ':grant "propose"))\n'
+            '(orch:agent-join "prop" :timeout-ms 5000) (newline)\n'
+        )
+        r = self.run_file("approval.aura", src, "--preset", "dev", AURA_SANDBOX="off")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("match=#t", r.stdout)
+        self.assertIn("other-target=#f", r.stdout)
+        self.assertIn("other-agent=#f", r.stdout)
+        self.assertIn("revoked=#t", r.stdout)
+        self.assertIn("after=#f", r.stdout)
+        self.assertIn("SELF-DENIED", r.stdout)
+
+    def test_shadow_overlay_trials_do_not_touch_live(self) -> None:
+        # Issue #6247: failed trial overlay discarded; concurrent trials isolated.
+        src = (
+            "(define (f) 1)\n"
+            "(mutate :overlay-begin)\n"
+            '(mutate :overlay-set! "f" (lambda () 2))\n'
+            '(display "inside=") (display (f)) (newline)\n'
+            "(mutate :overlay-rollback)\n"
+            '(display "live=") (display (f)) (newline)\n'
+            "(define fa (fiber:spawn (lambda () (begin (mutate :overlay-begin)\n"
+            '  (mutate :overlay-set! "f" (lambda () 3)) (define va (f)) '
+            "(mutate :overlay-rollback) va))))\n"
+            "(define fb (fiber:spawn (lambda () (begin (mutate :overlay-begin)\n"
+            '  (mutate :overlay-set! "f" (lambda () 4)) (define vb (f)) '
+            "(mutate :overlay-rollback) vb))))\n"
+            '(display "a=") (display (fiber:join fa)) (display " b=") '
+            "(display (fiber:join fb)) (newline)\n"
+            '(display "live2=") (display (f)) (newline)\n'
+        )
+        r = self.run_file("overlay.aura", src, "--preset", "dev", AURA_SANDBOX="off")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for needle in ("inside=2", "live=1", "a=3 b=4", "live2=1"):
+            self.assertIn(needle, r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

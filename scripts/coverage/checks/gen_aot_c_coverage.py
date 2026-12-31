@@ -109,7 +109,7 @@ NON_TARGET: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
         frozenset({"intend", "intend-analytics", "intend-history", "parallel-intend"}),
         ("orch:", "orchestration:"),
     ),
-    ("agent", frozenset(), ("agent:", "_agent:")),
+    ("agent", frozenset(), ("agent:", "_agent:", "approval:")),
     ("bus", frozenset({"send", "recv", "broadcast", "reply", "my-id"}), ("bus:", "bus-")),
     ("evo", frozenset({"evolve-strategy"}), ("evo:", "selfevo:")),
     ("llm", frozenset(), ("llm:", "llm-")),

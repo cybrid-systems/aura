@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 452,
+  "count": 458,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 438,
+    "other": 444,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 438,
+    "other": 444,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -23,7 +23,7 @@
   "progress": {
     "by_class": {
       "native": 186,
-      "reject-nontarget": 106,
+      "reject-nontarget": 112,
       "todo": 160
     },
     "by_batch": {
@@ -38,7 +38,7 @@
       "host": 123
     },
     "by_nontarget": {
-      "agent": 10,
+      "agent": 16,
       "bus": 6,
       "channel": 5,
       "eval": 3,
@@ -71,7 +71,7 @@
       },
       "other": {
         "native": 186,
-        "reject-nontarget": 102,
+        "reject-nontarget": 108,
         "todo": 150
       },
       "query": {
@@ -166,6 +166,11 @@
       "class": "reject-nontarget",
       "category": "agent",
       "prefix": "_agent:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "agent",
+      "prefix": "approval:"
     },
     {
       "class": "reject-nontarget",
@@ -540,6 +545,11 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "agent:approve!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
       "name": "agent:delegate!",
       "class": "reject-nontarget",
       "category": "agent"
@@ -613,6 +623,31 @@
       "name": "apply-fix",
       "class": "todo",
       "batch": "host"
+    },
+    {
+      "name": "approval:approve!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "approval:check?",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "approval:grant!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "approval:request!",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "approval:revoke!",
+      "class": "reject-nontarget",
+      "category": "agent"
     },
     {
       "name": "arithmetic-shift",

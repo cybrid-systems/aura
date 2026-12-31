@@ -112,6 +112,21 @@ CASES = (
         "sand_presets.Presets.test_delegation_attenuation_revoke_and_uses",
     ),
     (
+        6245,
+        "test_proposal_only_agent_keeps_live",
+        "sand_presets.Presets.test_proposal_only_agent_keeps_live",
+    ),
+    (
+        6246,
+        "test_approval_binding_and_self_approval_fence",
+        "sand_presets.Presets.test_approval_binding_and_self_approval_fence",
+    ),
+    (
+        6247,
+        "test_shadow_overlay_trials_do_not_touch_live",
+        "sand_presets.Presets.test_shadow_overlay_trials_do_not_touch_live",
+    ),
+    (
         4912,
         "test_grant_write_dir_all_pipelines",
         "sand_write_scope.WriteScope.test_grant_write_dir_all_pipelines",

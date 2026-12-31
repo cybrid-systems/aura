@@ -904,6 +904,103 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
     };
     add("agent:revoke!", agent_revoke_impl);
     add("agent:revoke-delegation!", agent_revoke_impl);
+    auto approval_grant_impl = [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        if (current_layer()) {
+            agent_emit_event(ev, "approval:grant!", "proposer-cannot-self-approve", true);
+            return make_primitive_error(
+                ev.string_heap_, ev.error_values_,
+                "approval:grant!: the proposing agent cannot approve its own high-risk change",
+                ev.primitive_error_counter_ptr());
+        }
+        if (a.size() == 1 && types::is_int(a[0]) && types::as_int(a[0]) > 0) {
+            const bool ok = approve_id(static_cast<std::uint64_t>(types::as_int(a[0])));
+            agent_emit_event(ev, "approval:approve!", "approval-approved", !ok);
+            return make_bool(ok);
+        }
+        if (a.size() < 2 || !types::is_string(a[0]) ||
+            !(types::is_string(a[1]) || types::is_int(a[1]))) {
+            return make_primitive_error(
+                ev.string_heap_, ev.error_values_,
+                "approval:grant!: usage (approval:grant! op target agent [ttl-ms])",
+                ev.primitive_error_counter_ptr());
+        }
+        const std::string op = heap_str_from(ev.string_heap_, a[0]);
+        std::string target;
+        if (types::is_string(a[1]))
+            target = heap_str_from(ev.string_heap_, a[1]);
+        else
+            target = std::to_string(types::as_int(a[1]));
+        std::uint64_t agent_id = 0;
+        if (a.size() >= 3) {
+            if (types::is_int(a[2])) {
+                agent_id =
+                    static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[2])));
+            } else if (types::is_string(a[2])) {
+                if (auto layer = find_named(heap_str_from(ev.string_heap_, a[2])))
+                    agent_id = layer->id;
+            }
+        }
+        if (agent_id == 0)
+            agent_id = current_agent_id();
+        const std::uint64_t ttl =
+            a.size() >= 4 && types::is_int(a[3])
+                ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[3])))
+                : 0;
+        const auto id = create_approval(op, target, agent_id, ev.capability_tenant_id(), ttl,
+                                        /*approved=*/true);
+        agent_emit_event(ev, "approval:grant!", "approval-granted", false);
+        return make_int(static_cast<std::int64_t>(id));
+    };
+    add("approval:grant!", approval_grant_impl);
+    add("approval:approve!", approval_grant_impl);
+    add("agent:approve!", approval_grant_impl);
+    add("approval:request!", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        if (a.size() < 2 || !types::is_string(a[0]))
+            return make_bool(false);
+        const std::string op = heap_str_from(ev.string_heap_, a[0]);
+        std::string target;
+        if (types::is_string(a[1]))
+            target = heap_str_from(ev.string_heap_, a[1]);
+        else if (types::is_int(a[1]))
+            target = std::to_string(types::as_int(a[1]));
+        const auto id =
+            create_approval(op, target, current_agent_id(), ev.capability_tenant_id(), 0,
+                            /*approved=*/false);
+        agent_emit_event(ev, "approval:request!", "approval-requested", false);
+        return make_int(static_cast<std::int64_t>(id));
+    });
+    add("approval:check?", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        if (a.size() < 2 || !types::is_string(a[0]))
+            return make_bool(false);
+        const std::string op = heap_str_from(ev.string_heap_, a[0]);
+        std::string target;
+        if (types::is_string(a[1]))
+            target = heap_str_from(ev.string_heap_, a[1]);
+        else if (types::is_int(a[1]))
+            target = std::to_string(types::as_int(a[1]));
+        std::uint64_t agent_id = current_agent_id();
+        if (a.size() >= 3) {
+            if (types::is_int(a[2]))
+                agent_id =
+                    static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[2])));
+            else if (types::is_string(a[2])) {
+                if (auto layer = find_named(heap_str_from(ev.string_heap_, a[2])))
+                    agent_id = layer->id;
+            }
+        }
+        return make_bool(approval_valid(op, target, agent_id, ev.capability_tenant_id()));
+    });
+    add("approval:revoke!", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        using namespace aura::core::agent_security;
+        if (a.empty() || !types::is_int(a[0]) || types::as_int(a[0]) <= 0)
+            return make_bool(false);
+        const bool ok = revoke_approval(static_cast<std::uint64_t>(types::as_int(a[0])));
+        agent_emit_event(ev, "approval:revoke!", "approval-revoked", !ok);
+        return make_bool(ok);
+    });
     add("agent:delegate!", [&ev](std::span<const EvalValue> a) -> EvalValue {
         using namespace aura::core::agent_security;
         auto bad = [&](const char* msg) -> EvalValue {

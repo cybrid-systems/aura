@@ -2,11 +2,11 @@
 
 # Primitives (generated)
 
-**470** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
+**476** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
 Both registration channels are covered (Issue #5008): `register_prim` / `add(...)` in `src/**/*.cpp` **and** the evaluator ctor hot table in `src/compiler/evaluator_primitives_builtins.cpp` (`+ - * / = < > <= >= not and or eq?` live only there).
 Runtime canonical list: `(query :api-reference)` (includes `*deprecated*` section).
 Tiers (Issue #5008): one list, `docs/stdlib/primitive-tiers.json`; criterion + gate in [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
-**kernel** 469 · **stdlib-candidate** 0 · **delete** 1
+**kernel** 475 · **stdlib-candidate** 0 · **delete** 1
 Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:metrics)`.
 
 **Authoring (Issue #2915)**: prefer `register_prim` in `src/compiler/prim_registrar_scaffold.hh`; full contract [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md) + [contributing.md](../contributing.md).
@@ -14,7 +14,7 @@ Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:me
 **Classification (Issue #559)**:
 
 - **mutation-safety**: 17 primitives (4%)
-- **core**: 452 primitives (96%)
+- **core**: 458 primitives (96%)
 - **internal-observable**: 0 primitives (0%)
 - **convenience**: 1 primitives (0%)
 
@@ -28,8 +28,9 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `fiber:spawn` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `fiber:yield` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 
-## Agent: (8)
+## Agent: (9)
 
+- `agent:approve!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:delegate!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:grant!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:principal` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
@@ -412,6 +413,14 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `aot:set-module-version` *[core]* `kernel` — `src/compiler/evaluator_primitives_obs_jit.cpp`
 - `aot:set-region-mask` *[core]* `kernel` — `src/compiler/evaluator_primitives_obs_jit.cpp`
 
+## Approval: (5)
+
+- `approval:approve!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:check?` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:grant!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:request!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:revoke!` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+
 ## Atomic: (5)
 
 - `atomic:add!` *[core]* `kernel` — `src/compiler/evaluator_primitives_fiber_cow.cpp`
@@ -602,7 +611,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `panic-safe-source` `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 - `workspace-persist-info` `kernel` — `src/compiler/evaluator_primitives_persist.cpp`
 
-### Core builtins (must remain primitive) (452)
+### Core builtins (must remain primitive) (458)
 
 - `%base64-decode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
@@ -630,6 +639,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `ac:pattern-count` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `ac:release!` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `acos` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
+- `agent:approve!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:delegate!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:grant!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:principal` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
@@ -646,6 +656,11 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `append` `kernel` — `src/compiler/evaluator_primitives_list.cpp`
 - `apply` `kernel` — `src/compiler/evaluator_primitives_runtime.cpp`
 - `apply-fix` `kernel` — `src/compiler/evaluator_primitives_diagnostic.cpp`
+- `approval:approve!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:check?` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:grant!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:request!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:revoke!` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `arithmetic-shift` `kernel` — `src/compiler/evaluator_primitives_core.cpp`
 - `asin` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
 - `assert` `kernel` — `src/compiler/evaluator_primitives_runtime.cpp`
@@ -1065,7 +1080,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 
 Criterion: a name stays **kernel** only when Aura code cannot implement it without losing atomicity or a host effect. **stdlib-candidate** names are pure value->value functions Aura can host; **delete** names duplicate another registered name. See [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
 
-### kernel (469)
+### kernel (475)
 
 - `%base64-decode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
@@ -1093,6 +1108,7 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `ac:pattern-count` *[K-EXC-5723]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `ac:release!` *[K-EXC-5723]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `acos` *[K-NUM]* — `src/compiler/evaluator_primitives_math.cpp`
+- `agent:approve!` *[K-EXC-6246]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:delegate!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:grant!` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `agent:principal` *[K-EXC-6243]* — `src/compiler/evaluator_primitives_agent.cpp`
@@ -1109,6 +1125,11 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `append` *[K-PAIR-TABLE]* — `src/compiler/evaluator_primitives_list.cpp`
 - `apply` *[K-CTRL]* — `src/compiler/evaluator_primitives_runtime.cpp`
 - `apply-fix` *[K-AGENT]* — `src/compiler/evaluator_primitives_diagnostic.cpp`
+- `approval:approve!` *[K-EXC-6246]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:check?` *[K-EXC-6246]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:grant!` *[K-EXC-6246]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:request!` *[K-EXC-6246]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `approval:revoke!` *[K-EXC-6246]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `arithmetic-shift` *[K-NUM]* — `src/compiler/evaluator_primitives_core.cpp`
 - `asin` *[K-NUM]* — `src/compiler/evaluator_primitives_math.cpp`
 - `assert` *[K-ERR]* — `src/compiler/evaluator_primitives_runtime.cpp`

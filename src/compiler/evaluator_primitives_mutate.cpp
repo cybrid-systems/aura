@@ -6346,6 +6346,29 @@ std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const 
             return mev("stale-ref", std::string(op) + ": stable-ref is stale");
         }
     }
+    // Issue #6246: high-risk production mutations need a host/gate approval
+    // bound to op, target and agent; approval never widens the capability grant.
+    if (aura::memory::is_prod_preset_active() &&
+        (std::string_view(op) == "mutate:set-body" || std::string_view(op) == "mutate:restore")) {
+        std::string approval_target;
+        if (a.size() > 1 && is_string(a[1])) {
+            const auto sidx = as_string_idx(a[1]);
+            if (sidx < ev.string_heap_.size())
+                approval_target = ev.string_at(sidx);
+        } else if (a.size() > 1 && is_int(a[1])) {
+            approval_target = std::to_string(as_int(a[1]));
+        } else if (target_node != 0) {
+            approval_target = std::to_string(target_node);
+        }
+        if (!aura::core::agent_security::approval_valid(
+                op, approval_target, aura::core::agent_security::current_agent_id(),
+                ev.capability_tenant_id())) {
+            return mev("approval-required",
+                       std::format("approval required for {} target={} agent={}", op,
+                                   approval_target,
+                                   aura::core::agent_security::current_agent_id()));
+        }
+    }
     return std::nullopt;
 }
 template <typename GuardPtr>
