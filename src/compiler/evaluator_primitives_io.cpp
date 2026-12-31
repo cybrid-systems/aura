@@ -14,6 +14,7 @@
 // docs/tcp.md.
 module;
 #include "core/scale_constants.hh"
+#include "core/agent_security.hh"
 #include "scope_policy.hh" // #6248 network:host scope
 #include <unistd.h>
 #include <sys/socket.h>
@@ -459,7 +460,10 @@ namespace {
                 return out;
             }
             const std::string name(ev.string_at(kidx));
-            const std::string value(ev.string_at(vidx));
+            const std::string value =
+                aura::core::agent_security::resolve_opaque_secrets_for_transport(
+                    ev.string_at(vidx), aura::core::agent_security::current_agent_id(),
+                    ev.capability_tenant_id());
             if (!http_header_name_ok(name) || !http_header_value_ok(value)) {
                 out.fields.clear();
                 out.error = std::string(op) + ": invalid header";
@@ -1303,7 +1307,10 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             if (!http_headers_have(extra.fields, "content-type"))
                 headers = get_curl().slist_append(headers, "Content-Type: application/json");
             if (a.size() >= 3 && types::is_string(a[2])) {
-                auto& auth = ev.mutable_string_at(types::as_string_idx(a[2]));
+                const std::string auth =
+                    aura::core::agent_security::resolve_opaque_secrets_for_transport(
+                        ev.string_at(types::as_string_idx(a[2])),
+                        aura::core::agent_security::current_agent_id(), ev.capability_tenant_id());
                 headers = get_curl().slist_append(
                     headers, (std::string("Authorization: Bearer ") + auth).c_str());
             }
@@ -1371,7 +1378,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             if (a.size() >= 3 && types::is_string(a[2])) {
                 const auto aidx = types::as_string_idx(a[2]);
                 if (aidx < ev.string_heap_.size())
-                    auth_line = std::string("Authorization: Bearer ") + ev.string_at(aidx) + "\n";
+                    auth_line =
+                        std::string("Authorization: Bearer ") +
+                        aura::core::agent_security::resolve_opaque_secrets_for_transport(
+                            ev.string_at(aidx), aura::core::agent_security::current_agent_id(),
+                            ev.capability_tenant_id()) +
+                        "\n";
             }
             const bool want_auth = !auth_line.empty();
             std::array<int, 2> in_pipe{-1, -1};

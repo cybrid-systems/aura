@@ -24,6 +24,8 @@ module;
 #include "compiler/typed_mutation_audit.h"
 #include "compiler/scope_policy.hh"
 #include "core/agent_security.hh"
+#include "core/allocator_reclaim.hh"
+#include <format>
 #include "core/security_event.hh"
 #include "core/security_event_wal.hh"
 #include "core/densify_consistency_report.h"
@@ -1728,12 +1730,12 @@ static void ffi_emit_load_audit(bool allowed, std::string_view path) {
     using ::aura::core::security_event_wal::emit_security_event_durable;
     const auto epoch = ::aura::core::current_mutation_epoch();
     const auto aid = ::aura::core::agent_security::current_agent_id();
-    char reason[64]{};
-    std::snprintf(reason, sizeof(reason), "ffi-native-outside-sandbox agent=%llu lib=%.24s",
-                  static_cast<unsigned long long>(aid), std::string(path).c_str());
-    emit_security_event_durable(
-        allowed ? SecurityEventKind::EffectAllow : SecurityEventKind::EffectDeny, 0, epoch, epoch,
-        0, "ffi:load", reason, !allowed, static_cast<std::int64_t>(aura_fiber_current_id()));
+    const std::string reason = std::format("ffi-native-outside-sandbox agent={} lib={}",
+                                           static_cast<unsigned long long>(aid), path);
+    emit_security_event_durable(allowed ? SecurityEventKind::EffectAllow
+                                        : SecurityEventKind::EffectDeny,
+                                0, epoch, epoch, 0, "ffi:load", reason.c_str(), !allowed,
+                                static_cast<std::int64_t>(aura_fiber_current_id()));
 }
 // Issue #5033: c-load / c-func — library and symbol resolution.
 void FFIRuntime::register_library_primitives(
@@ -1751,6 +1753,18 @@ void FFIRuntime::register_library_primitives(
             ffi_emit_load_audit(false, path);
             std::println(std::cerr, "c-load: library not granted: {}", path);
             return make_int(0);
+        }
+        if (aura::memory::is_prod_preset_active()) {
+            const auto aid = aura::core::agent_security::current_agent_id();
+            const bool approved =
+                aura::core::agent_security::consume_approval("ffi:load", path, aid, 0) ||
+                aura::core::agent_security::consume_approval("c-load", path, aid, 0);
+            if (!approved) {
+                ffi_emit_load_audit(false, path);
+                std::println(std::cerr, "c-load: approval-required for ffi:load target={} agent={}",
+                             path, aid);
+                return make_int(0);
+            }
         }
         void* lib = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!lib) {
@@ -1903,6 +1917,17 @@ void FFIRuntime::register_library_primitives(
         if (!aura::compiler::security::lib_in_ffi_scope(path)) {
             ffi_emit_load_audit(false, path);
             return ext_fail("error: extension library not granted");
+        }
+        if (aura::memory::is_prod_preset_active()) {
+            const auto aid = aura::core::agent_security::current_agent_id();
+            const bool approved =
+                aura::core::agent_security::consume_approval("ffi:load", path, aid, 0) ||
+                aura::core::agent_security::consume_approval("ext:load", path, aid, 0);
+            if (!approved) {
+                ffi_emit_load_audit(false, path);
+                return ext_fail("error: approval-required for ffi:load target=" +
+                                std::string(path));
+            }
         }
         const auto& owner = (*sh)[types::as_string_idx(a[1])];
         char err[256];

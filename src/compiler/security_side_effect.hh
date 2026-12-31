@@ -87,6 +87,8 @@ infer_required_effects_from_name(std::string_view name) noexcept {
     // mutate grant run agent:/synthesize:/strategy: prims with no MSE gate at
     // dispatch (expand sites were already closed by #3378; dispatch name-infer
     // was the residual). Soft / Off: dispatch require_effect stays a no-op.
+    if (name == "agent:principal")
+        return 0;
     if (name.starts_with("agent:") || name.starts_with("synthesize:") ||
         name.starts_with("strategy:"))
         return static_cast<std::uint16_t>(kEffectMutate | kEffectMacroSelfEvo);

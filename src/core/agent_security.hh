@@ -7,10 +7,12 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -32,6 +34,7 @@ struct AgentLayer {
     std::uint64_t max_mutations = 0; // Issue #6251: 0 = unlimited
     std::atomic<std::uint64_t> mutations{0};
     std::atomic<bool> revoked{false};
+    std::shared_ptr<AgentLayer> parent;
     std::string name;
 };
 
@@ -47,6 +50,8 @@ struct Approval {
     std::uint64_t agent_id = 0;
     std::uint64_t tenant_id = 0;
     std::uint64_t deadline_ms = 0;
+    std::uint64_t max_uses = 1; // #6246: single-use by default; 0 = explicit unlimited
+    std::atomic<std::uint64_t> uses{0};
     bool approved = true;
     std::atomic<bool> revoked{false};
 };
@@ -61,7 +66,7 @@ inline ApprovalRegistry& approvals() noexcept {
 }
 inline std::uint64_t create_approval(std::string op, std::string target, std::uint64_t agent_id,
                                      std::uint64_t tenant_id, std::uint64_t ttl_ms,
-                                     bool approved = true) {
+                                     bool approved = true, std::uint64_t max_uses = 1) {
     auto ap = std::make_shared<Approval>();
     auto& r = approvals();
     ap->id = r.next_id.fetch_add(1, std::memory_order_relaxed);
@@ -70,6 +75,7 @@ inline std::uint64_t create_approval(std::string op, std::string target, std::ui
     ap->agent_id = agent_id;
     ap->tenant_id = tenant_id;
     ap->approved = approved;
+    ap->max_uses = max_uses;
     if (ttl_ms != 0)
         ap->deadline_ms = steady_ms() + ttl_ms;
     std::scoped_lock lock(r.mu);
@@ -95,22 +101,70 @@ inline bool revoke_approval(std::uint64_t id) {
     }
     return false;
 }
+inline bool approval_matches_locked(const Approval& ap, std::string_view op,
+                                    std::string_view target, std::uint64_t agent_id,
+                                    std::uint64_t tenant_id) {
+    if (!ap.approved || ap.revoked.load(std::memory_order_acquire))
+        return false;
+    if (ap.deadline_ms != 0 && steady_ms() > ap.deadline_ms)
+        return false;
+    if (ap.max_uses != 0 && ap.uses.load(std::memory_order_acquire) >= ap.max_uses)
+        return false;
+    return ap.op == op && ap.target == target && ap.agent_id == agent_id &&
+           ap.tenant_id == tenant_id;
+}
 inline bool approval_valid(std::string_view op, std::string_view target, std::uint64_t agent_id,
                            std::uint64_t tenant_id) {
     auto& r = approvals();
     std::scoped_lock lock(r.mu);
     for (const auto& [id, ap] : r.by_id) {
         (void)id;
-        if (!ap->approved || ap->revoked.load(std::memory_order_acquire))
+        if (approval_matches_locked(*ap, op, target, agent_id, tenant_id))
+            return true;
+    }
+    return false;
+}
+inline bool consume_approval(std::string_view op, std::string_view target, std::uint64_t agent_id,
+                             std::uint64_t tenant_id) {
+    auto& r = approvals();
+    std::scoped_lock lock(r.mu);
+    for (const auto& [id, ap] : r.by_id) {
+        (void)id;
+        if (!approval_matches_locked(*ap, op, target, agent_id, tenant_id))
             continue;
-        if (ap->deadline_ms != 0 && steady_ms() > ap->deadline_ms)
-            continue;
-        if (ap->op != op || ap->target != target || ap->agent_id != agent_id ||
-            ap->tenant_id != tenant_id)
-            continue;
+        ap->uses.fetch_add(1, std::memory_order_acq_rel);
         return true;
     }
     return false;
+}
+
+// Issue #6267: correlate workspace mutation_id with the entry change_id
+// recorded by worldline and security-audit.
+struct ChangeIdRegistry {
+    std::mutex mu;
+    std::unordered_map<std::uint64_t, std::uint64_t> by_mutation_id;
+};
+inline ChangeIdRegistry& change_ids() noexcept {
+    static ChangeIdRegistry r;
+    return r;
+}
+inline void record_mutation_change_id(std::uint64_t mutation_id, std::uint64_t change_id) {
+    if (mutation_id == 0 || change_id == 0)
+        return;
+    auto& r = change_ids();
+    std::scoped_lock lock(r.mu);
+    if (r.by_mutation_id.size() > 65536)
+        r.by_mutation_id.clear();
+    r.by_mutation_id[mutation_id] = change_id;
+}
+inline std::uint64_t lookup_mutation_change_id(std::uint64_t mutation_id) {
+    if (mutation_id == 0)
+        return 0;
+    auto& r = change_ids();
+    std::scoped_lock lock(r.mu);
+    if (auto it = r.by_mutation_id.find(mutation_id); it != r.by_mutation_id.end())
+        return it->second;
+    return 0;
 }
 struct Registry {
     std::mutex mu;
@@ -119,6 +173,89 @@ struct Registry {
     std::unordered_map<std::uint64_t, std::shared_ptr<AgentLayer>> by_id;
     std::atomic<std::uint64_t> next_id{1};
 };
+
+struct OpaqueSecretEntry {
+    std::string plaintext;
+    std::uint64_t agent_id = 0;
+    std::uint64_t tenant_id = 0;
+};
+
+struct OpaqueSecretRegistry {
+    std::mutex mu;
+    std::unordered_map<std::string, OpaqueSecretEntry> by_token;
+    std::atomic<std::uint64_t> next_seq{1};
+};
+
+inline OpaqueSecretRegistry& opaque_secrets() noexcept {
+    static OpaqueSecretRegistry r;
+    return r;
+}
+
+inline std::string mint_opaque_secret(std::string plaintext, std::uint64_t agent_id,
+                                      std::uint64_t tenant_id) {
+    auto& r = opaque_secrets();
+    const auto seq = r.next_seq.fetch_add(1, std::memory_order_relaxed);
+    std::uint64_t rnd = 0;
+    {
+        std::random_device rd;
+        rnd = (static_cast<std::uint64_t>(rd()) << 32u) ^ static_cast<std::uint64_t>(rd());
+    }
+    char buf[64]{};
+    std::snprintf(buf, sizeof(buf), "<aura-secret:%llx-%llx>", static_cast<unsigned long long>(seq),
+                  static_cast<unsigned long long>(rnd));
+    std::string token(buf);
+    std::scoped_lock lock(r.mu);
+    r.by_token.insert_or_assign(token,
+                                OpaqueSecretEntry{std::move(plaintext), agent_id, tenant_id});
+    return token;
+}
+
+inline bool revoke_opaque_secret(std::string_view token) {
+    auto& r = opaque_secrets();
+    std::scoped_lock lock(r.mu);
+    auto it = r.by_token.find(std::string(token));
+    if (it == r.by_token.end())
+        return false;
+    std::fill(it->second.plaintext.begin(), it->second.plaintext.end(), '\0');
+    r.by_token.erase(it);
+    return true;
+}
+
+inline std::string resolve_opaque_secrets_for_transport(std::string_view text,
+                                                        std::uint64_t agent_id,
+                                                        std::uint64_t tenant_id) {
+    constexpr std::string_view kPrefix = "<aura-secret:";
+    if (text.find(kPrefix) == std::string_view::npos)
+        return std::string(text);
+    auto& r = opaque_secrets();
+    std::scoped_lock lock(r.mu);
+    std::string out;
+    out.reserve(text.size());
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        const auto start = text.find(kPrefix, pos);
+        if (start == std::string_view::npos) {
+            out.append(text.substr(pos));
+            break;
+        }
+        out.append(text.substr(pos, start - pos));
+        const auto end = text.find('>', start + kPrefix.size());
+        if (end == std::string_view::npos) {
+            out.append(text.substr(start));
+            break;
+        }
+        const auto tok = text.substr(start, end - start + 1);
+        auto it = r.by_token.find(std::string(tok));
+        if (it != r.by_token.end() && it->second.agent_id == agent_id &&
+            (it->second.tenant_id == tenant_id || tenant_id == 0)) {
+            out.append(it->second.plaintext);
+        } else {
+            out.append(tok);
+        }
+        pos = end + 1;
+    }
+    return out;
+}
 
 inline Registry& registry() noexcept {
     static Registry r;
@@ -200,13 +337,16 @@ inline void parse_caps(const std::vector<std::string>& caps, AgentLayer& layer) 
 }
 
 inline std::optional<std::string> layer_invalid_reason(const AgentLayer& layer) {
-    if (layer.revoked.load(std::memory_order_acquire))
-        return std::string("delegation-revoked");
-    if (layer.deadline_ms != 0 && steady_ms() > layer.deadline_ms)
-        return std::string("delegation-expired");
-    const auto max_uses = layer.max_uses;
-    if (max_uses != 0 && layer.uses.load(std::memory_order_acquire) >= max_uses)
-        return std::string("delegation-exhausted");
+    const AgentLayer* cur = &layer;
+    for (int depth = 0; cur != nullptr && depth < 64; ++depth, cur = cur->parent.get()) {
+        if (cur->revoked.load(std::memory_order_acquire))
+            return std::string("delegation-revoked");
+        if (cur->deadline_ms != 0 && steady_ms() > cur->deadline_ms)
+            return std::string("delegation-expired");
+        const auto max_uses = cur->max_uses;
+        if (max_uses != 0 && cur->uses.load(std::memory_order_acquire) >= max_uses)
+            return std::string("delegation-exhausted");
+    }
     return std::nullopt;
 }
 

@@ -21388,6 +21388,19 @@ std::int64_t Evaluator::capture_workspace_snapshot_under_lock(std::string_view n
 void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
     if (!workspace_flat_ || !workspace_pool_)
         return;
+    thread_local bool in_rollback_rebind = false;
+    if (in_rollback_rebind)
+        return;
+    struct RebindGuard {
+        bool& flag;
+        explicit RebindGuard(bool& f)
+            : flag(f) {
+            flag = true;
+        }
+        RebindGuard(const RebindGuard&) = delete;
+        RebindGuard& operator=(const RebindGuard&) = delete;
+        ~RebindGuard() { flag = false; }
+    } rebind_guard(in_rollback_rebind);
     auto* flat = workspace_flat_;
     auto* pool = workspace_pool_;
     const auto root = flat->root;
@@ -21425,15 +21438,34 @@ void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
                     top.set_pool(saved);
             }
         } restore_top_pool(top_env());
-        auto result = eval_flat(*flat, *pool, root, top_);
-        if (result && sync_workspace_value_cells_fn_)
+        // Re-evaluate only top-level Define forms; re-evaluating arbitrary
+        // top-level expressions (such as a failing mutate:atomic-batch in a
+        // script) would re-enter rollback recursively and overflow the stack.
+        bool any_ok = false;
+        auto rebind_defines = [&](auto&& self, aura::ast::NodeId id, int depth) -> void {
+            if (depth > 16 || id == aura::ast::NULL_NODE || !flat->is_live_node(id))
+                return;
+            const auto v = flat->get(id);
+            if (v.tag == aura::ast::NodeTag::Define) {
+                auto r = eval_flat(*flat, *pool, id, top_);
+                if (r)
+                    any_ok = true;
+                return;
+            }
+            if (v.tag == aura::ast::NodeTag::Begin) {
+                for (std::uint32_t i = 0; i < v.children.size(); ++i)
+                    self(self, v.child(i), depth + 1);
+            }
+        };
+        rebind_defines(rebind_defines, root, 0);
+        restamp_top_workspace_closures_current_epoch();
+        if (any_ok && sync_workspace_value_cells_fn_)
             sync_workspace_value_cells_fn_();
         // Do not specialize from function_sources_. A rolled-back rebind
         // updates that table and does not roll it back, so an IR bind
         // would install the mutation-era body while query:code still
         // shows the restored tree. The tree-walker closures above eval
         // the restored bodies.
-        (void)result;
     } catch (...) {
         // [SILENCE-PRIM-#615] noexcept: a throw here would terminate the
         // failed batch's destructor. Leave the cells unchanged.

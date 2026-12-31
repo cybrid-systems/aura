@@ -10,6 +10,7 @@
 // (std/synthesize list-templates is empty without the host prim).
 // See docs/synthesize.md.
 module;
+#include "core/allocator_reclaim.hh"
 #include "core/scale_constants.hh"
 #include "compiler/json_escape.hh"  // #5234: shared RFC 8259 escaper
 #include "compiler/tw_plain_park.h" // #5274: certify the host join wait
@@ -262,6 +263,7 @@ namespace {
         out->id = req->id;
         out->tenant_id = req->tenant_id;
         out->parent_id = parent->id;
+        out->parent = parent;
         out->name = req->name;
         out->explicit_layer = true;
         out->max_uses = req->max_uses;
@@ -877,6 +879,17 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
             auto part = agent_caps_from_value(ev, a[i]);
             caps.insert(caps.end(), part.begin(), part.end());
         }
+        if (aura::memory::is_prod_preset_active()) {
+            const bool existing = find_named(name) != nullptr;
+            if (existing && !consume_approval("agent:grant!", name, current_agent_id(),
+                                              ev.capability_tenant_id())) {
+                agent_emit_event(ev, "agent:grant!", "approval-required", true);
+                return make_primitive_error(
+                    ev.string_heap_, ev.error_values_,
+                    "approval-required: widening agent grant requires approval for target=" + name,
+                    ev.primitive_error_counter_ptr());
+            }
+        }
         auto layer =
             make_layer(name, ev.capability_tenant_id(), current_agent_id(), caps, 0, 0, true);
         if (auto parent = current_layer())
@@ -948,8 +961,12 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
             a.size() >= 4 && types::is_int(a[3])
                 ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[3])))
                 : 0;
+        const std::uint64_t max_uses =
+            a.size() >= 5 && types::is_int(a[4])
+                ? static_cast<std::uint64_t>(std::max<std::int64_t>(0, types::as_int(a[4])))
+                : 1;
         const auto id = create_approval(op, target, agent_id, ev.capability_tenant_id(), ttl,
-                                        /*approved=*/true);
+                                        /*approved=*/true, max_uses);
         agent_emit_event(ev, "approval:grant!", "approval-granted", false);
         return make_int(static_cast<std::int64_t>(id));
     };

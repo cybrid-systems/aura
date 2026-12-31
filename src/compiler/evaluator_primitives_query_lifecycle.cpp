@@ -2,6 +2,7 @@
 // Issue #2914 peel of query primitives.
 
 module;
+#include "core/agent_security.hh"
 #include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
@@ -4005,16 +4006,20 @@ void register_query_lifecycle_mutation_log_parts(PrimRegistrar add, PairHeap& pa
             for (std::size_t i = log.size(); i-- > start;) {
                 const auto& rec = log[i];
                 // Format: "id=… target=… op=… sum=… author=… parent=… composite=…"
-                const std::string s = "id=" + std::to_string(rec.mutation_id) +
-                                      " target=" + std::to_string(rec.target_node) +
-                                      " op=" + rec.operator_name + " sum=" + rec.summary +
-                                      " author=" + std::to_string(rec.author_fingerprint) +
-                                      " parent=" + std::to_string(rec.parent_mutation_id) +
-                                      " composite=" + std::to_string(rec.composite_transaction_id) +
-                                      " agent=" + std::to_string(rec.agent_id) +
-                                      " parent-agent=" + std::to_string(rec.parent_agent_id) +
-                                      " round=" + std::to_string(rec.round) +
-                                      " change_id=" + std::to_string(rec.mutation_id);
+                const std::string s =
+                    "id=" + std::to_string(rec.mutation_id) +
+                    " target=" + std::to_string(rec.target_node) + " op=" + rec.operator_name +
+                    " sum=" + rec.summary + " author=" + std::to_string(rec.author_fingerprint) +
+                    " parent=" + std::to_string(rec.parent_mutation_id) +
+                    " composite=" + std::to_string(rec.composite_transaction_id) +
+                    " agent=" + std::to_string(rec.agent_id) +
+                    " parent-agent=" + std::to_string(rec.parent_agent_id) +
+                    " round=" + std::to_string(rec.round) +
+                    " change_id=" + std::to_string([&]() -> std::uint64_t {
+                        const auto cid =
+                            aura::core::agent_security::lookup_mutation_change_id(rec.mutation_id);
+                        return cid != 0 ? cid : rec.mutation_id;
+                    }());
                 const auto sidx = ev->push_string_heap(std::move(s));
                 const auto p_idx = ev->push_pair(make_string(sidx), list);
                 list = make_pair(p_idx);

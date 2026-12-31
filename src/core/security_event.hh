@@ -83,8 +83,8 @@ struct SecurityEvent {
     std::int64_t fiber_id = 0;     // #2054: multi-fiber filter
     std::uint16_t effect_bits = 0;
     bool denied = true;
-    char op[40]{};     // NUL-terminated op name (e.g. "mutate")
-    char reason[64]{}; // NUL-terminated reason / error class
+    char op[40]{};      // NUL-terminated op name (e.g. "mutate")
+    char reason[256]{}; // NUL-terminated reason / error class
 };
 
 // Issue #2075: ring size for the unified trail. Same as the existing

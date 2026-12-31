@@ -5500,7 +5500,7 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
     {
         const char* sandbox_env = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
         const bool env_off = sandbox_env && *sandbox_env && std::string_view(sandbox_env) == "off";
-        if (env_off && preset_a == "prod") {
+        if (env_off && (preset_a.empty() || preset_a == "prod")) {
             if (!quiet_a)
                 std::println(std::cerr,
                              "aura: ignoring AURA_SANDBOX=off; sandbox checks remain enabled "
@@ -5738,8 +5738,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 !(tok.starts_with("read:") && tok.size() > 5) &&
                 !(tok.starts_with("network:") && tok.size() > 8) &&
                 !(tok.starts_with("net:") && tok.size() > 4) &&
-                !(tok.starts_with("exec:") && tok.size() > 5) &&
-                !(tok.starts_with("shell:") && tok.size() > 6) &&
+                !(tok.starts_with("exec:") && tok.size() > 5 &&
+                  tok.substr(5).find('*') == std::string_view::npos) &&
+                !(tok.starts_with("shell:") && tok.size() > 6 &&
+                  tok.substr(6).find('*') == std::string_view::npos) &&
                 !(tok.starts_with("ffi:") && tok.size() > 4))
                 broad_grant_a = true;
             soft_extra = static_cast<std::uint16_t>(soft_extra | bit);
@@ -8409,11 +8411,18 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     }
     std::string content((std::istreambuf_iterator<char>(f)), {});
     register_entry_file(argv[2], content);
-    // Issue #6240: the plain --load snapshot face is still the default
-    // Restricted face; keep host reads inside the project/entry/tenant root
-    // when AURA_SANDBOX is not the dev off hatch.
-    if (const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-        !(sb && *sb && std::string_view(sb) == "off")) {
+    // Issue #6240 / #6241: the plain --load snapshot face is the default
+    // Restricted face; ignore AURA_SANDBOX=off and keep host reads inside
+    // the project/entry/tenant root.
+    {
+        if (const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
+            sb && *sb && std::string_view(sb) == "off") {
+            std::println(std::cerr,
+                         "aura: ignoring AURA_SANDBOX=off; sandbox checks remain enabled "
+                         "(preset=default, sandbox=restricted)");
+            aura::compiler::security::apply_production_security_defaults(
+                /*ignore_sandbox_off=*/true);
+        }
         std::vector<std::string> roots{"."};
         if (const auto parent = std::filesystem::path(argv[2]).parent_path(); !parent.empty())
             roots.push_back(parent.string());

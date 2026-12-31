@@ -6357,7 +6357,7 @@ std::optional<EvalValue> RegSplitParts::mutate_effect_gate(Evaluator& ev, const 
         } else if (target_node != 0) {
             approval_target = std::to_string(target_node);
         }
-        if (!aura::core::agent_security::approval_valid(
+        if (!aura::core::agent_security::consume_approval(
                 op, approval_target, aura::core::agent_security::current_agent_id(),
                 ev.capability_tenant_id())) {
             return mev("approval-required",
@@ -7527,6 +7527,25 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_resolve_writes(
                     mev("capability-denied",
                         aura::compiler::security::format_deny_reason(
                             kEffectMutate, ev.capability_tenant_id(), entry->name)));
+            }
+            if (aura::memory::is_prod_preset_active() &&
+                (op_name == "mutate:set-body" || op_name == "mutate:restore")) {
+                const auto op_args =
+                    mutate_atomic_batch_list_to_vec(ev, mutate_atomic_batch_pair_cdr(ev, op));
+                std::string approval_target;
+                if (!op_args.empty() && is_string(op_args[0]))
+                    approval_target = mutate_atomic_batch_safe_str(ev, op_args[0]);
+                else if (!op_args.empty() && is_int(op_args[0]))
+                    approval_target = std::to_string(as_int(op_args[0]));
+                if (!aura::core::agent_security::consume_approval(
+                        op_name, approval_target, aura::core::agent_security::current_agent_id(),
+                        ev.capability_tenant_id())) {
+                    return fail_before_write(
+                        mev("approval-required",
+                            std::format("approval required for {} target={} agent={}", op_name,
+                                        approval_target,
+                                        aura::core::agent_security::current_agent_id())));
+                }
             }
         }
     }
@@ -11493,10 +11512,14 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
                 WorkspaceRead workspace_read(ev); // Issue #5473
                 return ev.workspace_flat_ ? ev.workspace_flat_->next_mutation_id() : 0;
             };
+            const auto change_epoch = ::aura::core::current_mutation_epoch();
             const std::uint64_t mut_before = mutation_counter();
             EvalValue r = call();
             const std::uint64_t mut_after = mutation_counter();
-            const auto change_epoch = ::aura::core::current_mutation_epoch();
+            if (mut_before != 0 && mut_after > mut_before) {
+                for (std::uint64_t mid = mut_before; mid < mut_after; ++mid)
+                    aura::core::agent_security::record_mutation_change_id(mid, change_epoch);
+            }
             const std::string budget_evidence = std::move(g_rebind_budget_evidence);
             g_rebind_budget_evidence.clear();
             const double ms =

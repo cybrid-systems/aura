@@ -242,23 +242,23 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
         auto id = ev.string_heap_.mint(std::move(content));
         return make_string(id);
     });
-    // Issue #6249: std/secret reads a value through this named path only;
-    // direct read-file of the secret store is denied for agent layers.
-    add("secret-read", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty() || !is_string(a[0]))
-            return make_void();
-        const auto sidx = as_string_idx(a[0]);
-        if (sidx >= ev.string_heap_.size())
-            return make_void();
-        const std::string path = ev.string_at(sidx);
-        const auto resolved_path =
-            aura::compiler::security::read_scope_canonical(std::filesystem::path(path));
-        if (resolved_path.empty()) {
+    // Issue #6249 / #6240: std/secret host-only read path. Agents must never
+    // call secret-read directly (they use opaque handles via secret:use).
+    // Even for host callers, secret-read requires a .secret file inside the
+    // configured secret store or active read_scope, plus 0700/0600 ownership.
+    auto secret_read_checked = [&ev](std::string_view path, bool for_agent_handle,
+                                     std::string& out_raw) -> std::optional<EvalValue> {
+        const auto resolved_path = aura::compiler::security::read_scope_canonical(
+            std::filesystem::path(std::string(path)));
+        if (resolved_path.empty() || resolved_path.extension() != ".secret") {
             ev.bump_capability_denial();
             return ev.make_refusal_error("effect-denied: secret-read path not in secret store");
         }
-        if (aura::core::agent_security::current_layer() &&
-            !aura::compiler::security::path_in_secret_store(resolved_path.string())) {
+        const std::string resolved_str = resolved_path.string();
+        const bool in_store = aura::compiler::security::path_in_secret_store(resolved_str);
+        const bool in_read_scope = !aura::compiler::security::read_scope_active() ||
+                                   aura::compiler::security::path_in_read_scope(resolved_str);
+        if (for_agent_handle ? !in_store : (!in_store && !in_read_scope)) {
             ev.bump_capability_denial();
             return ev.make_refusal_error("effect-denied: secret-read path not in secret store");
         }
@@ -266,8 +266,13 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
             bool allowed = ev.has_capability(aura::compiler::security::kCapIoRead) ||
                            ev.has_capability(aura::compiler::security::kCapIo) ||
                            ev.has_capability(aura::compiler::security::kCapWildcard);
-            if (!allowed) {
+            if (!allowed && for_agent_handle) {
                 if (auto layer = aura::core::agent_security::current_layer()) {
+                    if ((layer->allowed_effects &
+                         static_cast<std::uint16_t>(aura::core::capability::Effect::Read)) != 0 ||
+                        layer->allow_all) {
+                        allowed = true;
+                    }
                     for (const auto& op : layer->allowed_ops) {
                         if (op == "secret" || op == "secret-use" || op == "read" ||
                             op == "io-read" || op == "read-file") {
@@ -295,9 +300,93 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
         std::ifstream fp(resolved_path, std::ios::binary);
         if (!fp)
             return make_void();
-        std::string content((std::istreambuf_iterator<char>(fp)), {});
-        return make_string(ev.string_heap_.mint(std::move(content)));
-    });
+        out_raw.assign((std::istreambuf_iterator<char>(fp)), {});
+        return std::nullopt;
+    };
+    auto decode_secret_b64 = [](std::string_view input, std::string& out) -> bool {
+        out.clear();
+        std::uint32_t acc = 0;
+        int bits = 0;
+        for (const unsigned char ch : input) {
+            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')
+                continue;
+            if (ch == '=')
+                break;
+            int val = -1;
+            if (ch >= 'A' && ch <= 'Z')
+                val = ch - 'A';
+            else if (ch >= 'a' && ch <= 'z')
+                val = ch - 'a' + 26;
+            else if (ch >= '0' && ch <= '9')
+                val = ch - '0' + 52;
+            else if (ch == '+')
+                val = 62;
+            else if (ch == '/')
+                val = 63;
+            else
+                return false;
+            acc = (acc << 6u) | static_cast<std::uint32_t>(val);
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                out.push_back(static_cast<char>((acc >> static_cast<unsigned>(bits)) & 0xFFu));
+            }
+        }
+        return true;
+    };
+    add("secret-read",
+        [&ev, secret_read_checked, decode_secret_b64](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() >= 2 && (is_keyword(a[0]) || is_string(a[0])) && is_string(a[1])) {
+                std::string kw;
+                if (is_keyword(a[0])) {
+                    const auto kidx = as_keyword_idx(a[0]);
+                    std::scoped_lock lock(ev.keyword_table_mtx_);
+                    if (kidx < ev.keyword_table_.size())
+                        kw = ev.keyword_table_[kidx];
+                } else {
+                    const auto midx = as_string_idx(a[0]);
+                    if (midx < ev.string_heap_.size())
+                        kw = ev.string_at(midx);
+                }
+                const auto sidx = as_string_idx(a[1]);
+                if (sidx >= ev.string_heap_.size())
+                    return make_void();
+                if (kw == ":open" || kw == "open") {
+                    const bool is_agent = aura::core::agent_security::current_layer() != nullptr;
+                    std::string raw;
+                    if (auto err = secret_read_checked(ev.string_at(sidx), is_agent, raw))
+                        return *err;
+                    std::string decoded;
+                    if (!decode_secret_b64(raw, decoded))
+                        return ev.make_refusal_error("secret-read: invalid secret encoding");
+                    std::string token = aura::core::agent_security::mint_opaque_secret(
+                        std::move(decoded), aura::core::agent_security::current_agent_id(),
+                        ev.capability_tenant_id());
+                    return make_string(ev.string_heap_.mint(std::move(token)));
+                }
+                if (kw == ":close" || kw == "close") {
+                    return make_bool(
+                        aura::core::agent_security::revoke_opaque_secret(ev.string_at(sidx)));
+                }
+                if (kw == ":in-agent" || kw == "in-agent") {
+                    return make_bool(aura::core::agent_security::current_layer() != nullptr);
+                }
+            }
+            if (aura::core::agent_security::current_layer() != nullptr) {
+                ev.bump_capability_denial();
+                return ev.make_refusal_error("effect-denied: secret-read not allowed for agent");
+            }
+            if (a.empty() || !is_string(a[0]))
+                return make_void();
+            const auto sidx = as_string_idx(a[0]);
+            if (sidx >= ev.string_heap_.size())
+                return make_void();
+            std::string content;
+            if (auto err =
+                    secret_read_checked(ev.string_at(sidx), /*for_agent_handle=*/false, content))
+                return *err;
+            return make_string(ev.string_heap_.mint(std::move(content)));
+        });
 }
 
 // Issue #5033: write-file / make-directory — Write-gated host output.

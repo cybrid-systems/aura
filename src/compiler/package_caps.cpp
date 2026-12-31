@@ -558,12 +558,22 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                     continue;
                 }
                 if (token.starts_with("exec:") && token.size() > 5) {
-                    security::add_exec_scope(token.substr(5));
+                    const auto pat = token.substr(5);
+                    if (pat == "*" || pat.find('*') != std::string_view::npos) {
+                        broad = true;
+                        break;
+                    }
+                    security::add_exec_scope(pat);
                     exec_allowed = true;
                     continue;
                 }
                 if (token.starts_with("shell:") && token.size() > 6) {
-                    security::add_exec_scope(token.substr(6));
+                    const auto pat = token.substr(6);
+                    if (pat == "*" || pat.find('*') != std::string_view::npos) {
+                        broad = true;
+                        break;
+                    }
+                    security::add_exec_scope(pat);
                     exec_allowed = true;
                     continue;
                 }

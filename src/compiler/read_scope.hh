@@ -11,6 +11,9 @@
 #ifndef AURA_COMPILER_READ_SCOPE_HH
 #define AURA_COMPILER_READ_SCOPE_HH
 
+#include <array>
+#include <climits>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <string>
@@ -22,7 +25,8 @@ namespace aura::compiler::security {
 
 struct ReadScope {
     std::vector<std::filesystem::path> roots; // weakly_canonical, absolute
-    std::string label;                        // as the user/config named them
+    std::vector<std::string> root_strings;
+    std::string label; // as the user/config named them
 };
 
 inline ReadScope& read_scope_storage() noexcept {
@@ -53,6 +57,7 @@ read_scope_canonical(const std::filesystem::path& input_path) {
 inline void set_read_scope(const std::vector<std::string>& specs) {
     auto& scope = read_scope_storage();
     scope.roots.clear();
+    scope.root_strings.clear();
     scope.label.clear();
     for (const auto& spec : specs) {
         if (spec.empty())
@@ -60,6 +65,10 @@ inline void set_read_scope(const std::vector<std::string>& specs) {
         auto root = read_scope_canonical(spec);
         if (root.empty())
             continue;
+        std::string root_str = root.string();
+        while (root_str.size() > 1 && root_str.back() == '/')
+            root_str.pop_back();
+        scope.root_strings.push_back(std::move(root_str));
         scope.roots.push_back(std::move(root));
         if (!scope.label.empty())
             scope.label += ", ";
@@ -70,30 +79,40 @@ inline void set_read_scope(const std::vector<std::string>& specs) {
 inline void clear_read_scope() noexcept {
     auto& scope = read_scope_storage();
     scope.roots.clear();
+    scope.root_strings.clear();
     scope.label.clear();
+}
+
+[[nodiscard]] inline bool canonical_str_in_roots(std::string_view target,
+                                                 const std::vector<std::string>& roots) noexcept {
+    for (const auto& root : roots) {
+        if (target == root)
+            return true;
+        if (root == "/")
+            return !target.empty() && target.front() == '/';
+        if (target.size() > root.size() && target.starts_with(root) && target[root.size()] == '/')
+            return true;
+    }
+    return false;
 }
 
 [[nodiscard]] inline bool path_in_read_scope(std::string_view path) noexcept {
     const auto& scope = read_scope_storage();
-    if (scope.roots.empty())
+    if (scope.root_strings.empty())
         return true;
     try {
-        const auto target = read_scope_canonical(std::filesystem::path(std::string(path)));
+        std::string path_str(path);
+        std::array<char, PATH_MAX> resolved_buf{};
+        if (::realpath(path_str.c_str(), resolved_buf.data()) != nullptr) {
+            return canonical_str_in_roots(resolved_buf.data(), scope.root_strings);
+        }
+        const auto target = read_scope_canonical(std::filesystem::path(std::move(path_str)));
         if (target.empty())
             return false;
-        for (const auto& root : scope.roots) {
-            const auto relative = target.lexically_relative(root);
-            if (relative.empty())
-                continue;
-            const auto first = *relative.begin();
-            if (first == ".." || relative.is_absolute())
-                continue;
-            return true;
-        }
+        return canonical_str_in_roots(target.string(), scope.root_strings);
     } catch (...) {
         return false;
     }
-    return false;
 }
 
 [[nodiscard]] inline std::string read_scope_deny_reason(std::string_view operation,

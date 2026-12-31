@@ -174,15 +174,47 @@ inline std::string_view first_command_word(std::string_view command) {
     return command.substr(0, end);
 }
 
+inline bool command_has_shell_meta(std::string_view command) noexcept {
+    for (const char chr : command) {
+        switch (chr) {
+            case ';':
+            case '&':
+            case '|':
+            case '$':
+            case '`':
+            case '(':
+            case ')':
+            case '<':
+            case '>':
+            case '\n':
+            case '\r':
+            case '\\':
+            case '\0':
+                return true;
+            default:
+                break;
+        }
+    }
+    return false;
+}
+
 inline bool command_in_exec_scope(std::string_view command) {
     const auto& policy = scope_policy_storage();
     if (!policy.exec_scoped || policy.exec_cmds.empty())
         return true;
+    if (command_has_shell_meta(command))
+        return false;
     const auto word = first_command_word(command);
+    if (word.empty())
+        return false;
     const auto slash = word.find_last_of('/');
     const auto base = word.substr(slash == std::string_view::npos ? 0 : slash + 1);
     for (const auto& pattern : policy.exec_cmds) {
-        if (pattern == word || pattern == base || command.starts_with(pattern))
+        if (pattern.empty())
+            continue;
+        if (pattern == word)
+            return true;
+        if (pattern.find('/') == std::string::npos && pattern == base)
             return true;
     }
     return false;
@@ -192,9 +224,30 @@ inline bool lib_in_ffi_scope(std::string_view library) {
     const auto& policy = scope_policy_storage();
     if (!policy.ffi_scoped || policy.ffi_libs.empty())
         return true;
+    if (library.empty())
+        return false;
+    const auto lib_slash = library.find_last_of('/');
+    const auto lib_base = library.substr(lib_slash == std::string_view::npos ? 0 : lib_slash + 1);
+    const auto lib_norm = std::filesystem::path(std::string(library)).lexically_normal();
+    const auto lib_canon = read_scope_canonical(std::filesystem::path(std::string(library)));
     for (const auto& pattern : policy.ffi_libs) {
-        if (pattern == library || library.ends_with(pattern))
+        if (pattern.empty())
+            continue;
+        if (pattern == library)
             return true;
+        if (pattern.find('/') == std::string::npos) {
+            if (pattern == lib_base)
+                return true;
+            continue;
+        }
+        const auto pat_norm = std::filesystem::path(pattern).lexically_normal();
+        if (!pat_norm.empty() && pat_norm == lib_norm)
+            return true;
+        if (!lib_canon.empty()) {
+            const auto pat_canon = read_scope_canonical(std::filesystem::path(pattern));
+            if (!pat_canon.empty() && pat_canon == lib_canon)
+                return true;
+        }
     }
     return false;
 }
