@@ -7404,6 +7404,55 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_resolve_writes(
     const AtomicBatchAbortCtx& aborts, std::vector<std::vector<EvalValue>>& rewritten_args) {
     auto abort_batch_workspace = [&]() { mutate_atomic_batch_abort_workspace(aborts); };
     const std::span<const AtomicBatchOpEntry> ops = mutate_atomic_batch_ops();
+    using aura::compiler::security::kEffectMutate;
+    // Pre-write failure: roll the batch back, but leave the boundary
+    // successful. #3697 replaces the body value with persist-reject
+    // when the outermost guard fails, which would hide stale-ref and
+    // tenant-isolation-denied. No sub-op has written.
+    auto fail_before_write = [&](EvalValue err) -> EvalValue {
+        abort_batch_workspace();
+        ev.atomic_batch_domain_.rollbacks++;
+        ev.bump_edsl_nested_atomic_rollback();
+        if (batch_snap_id >= 0 &&
+            ev.restore_workspace_snapshot_under_lock(static_cast<std::size_t>(batch_snap_id)))
+            ev.bump_atomic_batch_snapshot_rollback();
+        ev.rollback_atomic_batch_pinning();
+        return err;
+    };
+    // Issue #6238: name-based sub-ops (rebind / set-body / …) have no node
+    // spine, so the per-spine gate below never sees them. Authorize every
+    // sub-op by its own operation name in every sandbox mode; a narrow
+    // mutate:rebind grant must not admit mutate:set-body in a batch.
+    {
+        EvalValue auth_scan = op_list;
+        while (is_pair(auth_scan)) {
+            EvalValue op = mutate_atomic_batch_pair_car(ev, auth_scan);
+            auth_scan = mutate_atomic_batch_pair_cdr(ev, auth_scan);
+            if (!is_pair(op))
+                break;
+            EvalValue op_name_ev = mutate_atomic_batch_pair_car(ev, op);
+            if (!is_string(op_name_ev))
+                break;
+            const std::string op_name = mutate_atomic_batch_safe_str(ev, op_name_ev);
+            const AtomicBatchOpEntry* entry = nullptr;
+            for (const auto& e : ops) {
+                if (op_name == e.name) {
+                    entry = &e;
+                    break;
+                }
+            }
+            if (entry == nullptr || entry->target_arg >= 0 || entry->parent_arg >= 0)
+                continue;
+            if (!ev.require_effect(static_cast<std::uint16_t>(kEffectMutate), entry->name)) {
+                if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
+                    m->mutate_force_effect_denied_total.fetch_add(1, std::memory_order_relaxed);
+                return fail_before_write(
+                    mev("capability-denied",
+                        aura::compiler::security::format_deny_reason(
+                            kEffectMutate, ev.capability_tenant_id(), entry->name)));
+            }
+        }
+    }
     // Issue #4392: lockless helpers write whatever occupant is at a
     // bare int. Under production defaults, resolve every spine through
     // resolve_mutate_node_arg before any sub-op write. A bare int is
@@ -7411,21 +7460,6 @@ std::optional<EvalValue> RegSplitParts::mutate_atomic_batch_resolve_writes(
     // generation and go through require_effect_on_ref. Soft/Off stays
     // on the historical int path (this walk does not run).
     if (aura::compiler::typed_audit::production_defaults_active()) {
-        using aura::compiler::security::kEffectMutate;
-        // Pre-write: roll the batch back, but leave the boundary
-        // successful. #3697 replaces the body value with persist-reject
-        // when the outermost guard fails, which would hide stale-ref
-        // and tenant-isolation-denied. No sub-op has written.
-        auto fail_before_write = [&](EvalValue err) -> EvalValue {
-            abort_batch_workspace();
-            ev.atomic_batch_domain_.rollbacks++;
-            ev.bump_edsl_nested_atomic_rollback();
-            if (batch_snap_id >= 0 &&
-                ev.restore_workspace_snapshot_under_lock(static_cast<std::size_t>(batch_snap_id)))
-                ev.bump_atomic_batch_snapshot_rollback();
-            ev.rollback_atomic_batch_pinning();
-            return err;
-        };
         EvalValue scan = op_list;
         while (is_pair(scan)) {
             EvalValue op = mutate_atomic_batch_pair_car(ev, scan);

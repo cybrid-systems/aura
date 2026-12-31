@@ -285,6 +285,39 @@ void test_rebind_add_path() {
     }
 }
 
+// Issue #6238: a narrow mutate:rebind grant must authorize every atomic-batch
+// sub-op by its own operation name. mutate:set-body inside the batch is denied
+// and leaves the live definition unchanged; a batch of rebinds still succeeds.
+void test_batch_narrow_rebind() {
+    std::println("\n--- #6238: atomic-batch authorizes each sub-op name ---");
+    g_capability_registry().clear_for_test();
+    CompilerService cs;
+    prod_face(cs, /*with_mutate=*/false);
+    const char* src = "(define (b6238 x) (+ x 1))\n";
+    CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "6238: source workspace installed");
+    auto defined = cs.eval(src);
+    CHECK(defined.has_value() && !is_error(*defined), "6238: source evaluates");
+    auto before = cs.eval("(b6238 0)");
+    CHECK(before.has_value() && is_int(*before) && as_int(*before) == 1, "6238: initial value 1");
+
+    auto bad = cs.eval("(mutate :atomic-batch (list (list \"mutate:set-body\" \"b6238\" "
+                       "\"(lambda (x) (+ x 9))\" \"evil\")))");
+    const bool bad_ok = bad.has_value() && !is_error(*bad) && is_bool(*bad) && as_bool(*bad);
+    CHECK(!bad_ok, "6238: set-body sub-op is denied under mutate:rebind grant");
+    auto unchanged = cs.eval("(b6238 0)");
+    CHECK(unchanged.has_value() && is_int(*unchanged) && as_int(*unchanged) == 1,
+          "6238: denied batch leaves live definition value unchanged");
+
+    auto good = cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"b6238\" "
+                        "\"(lambda (x) (+ x 2))\" \"good\")))");
+    CHECK(good.has_value() && is_bool(*good) && as_bool(*good),
+          std::format("6238: all-rebind batch succeeds: {}", failure_text(cs, good)));
+    auto after = cs.eval("(b6238 0)");
+    CHECK(after.has_value() && is_int(*after) && as_int(*after) == 2,
+          std::format("6238: rebind batch value is 2: {}", failure_text(cs, after)));
+    g_capability_registry().clear_for_test();
+}
+
 } // namespace
 
 int main() {
@@ -292,6 +325,7 @@ int main() {
     test_nested_literal();
     test_hash_data();
     test_rebind_add_path();
+    test_batch_narrow_rebind();
     std::println("\n=== prod rebind/hash: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);
     return aura::test::g_failed == 0 ? 0 : 1;
