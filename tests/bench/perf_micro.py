@@ -87,8 +87,8 @@ def measure_micro(pin_core, details):
         )
         interp = timings([*prefix, AURA, "--quiet", prim], {"prim": n}, env)
         jit = timings([*prefix, AURA, "--jit", "--quiet", prim], {"prim": n}, env)
-        ffi_interp = timings([*prefix, AURA, "--quiet", ffi], {"prim": n, "foreign": n}, env)
-        ffi_jit = timings([*prefix, AURA, "--jit", "--quiet", ffi], {"prim": n, "foreign": n}, env)
+        ffi_interp = timings([*prefix, AURA, "--quiet", "--grant", "ffi", ffi], {"prim": n, "foreign": n}, env)
+        ffi_jit = timings([*prefix, AURA, "--jit", "--quiet", "--grant", "ffi", ffi], {"prim": n, "foreign": n}, env)
         ext_jit = timings(
             [*prefix, AURA, "--jit", "--quiet", "--preset", "dev", "--grant", "ffi", ext],
             {"prim": n, "foreign": n},
