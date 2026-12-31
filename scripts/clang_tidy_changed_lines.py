@@ -98,8 +98,9 @@ def pick_base(explicit: str | None) -> str:
     return "HEAD~1"
 
 
-def changed_lines(base: str) -> dict[str, list[list[int]]]:
-    diff = git("diff", "-U0", "--no-color", f"{base}..HEAD", "--", "src")
+def changed_lines(base: str, include_tests: bool = False) -> dict[str, list[list[int]]]:
+    roots = ["src", "tests"] if include_tests else ["src"]
+    diff = git("diff", "-U0", "--no-color", f"{base}..HEAD", "--", *roots)
     out: dict[str, list[list[int]]] = {}
     cur: str | None = None
     for line in diff.splitlines():
@@ -173,16 +174,22 @@ def main() -> int:
         action="store_true",
         help="best-effort build of every aura module BMI (repl/parser/serve too) so .cpp TUs parse",
     )
+    ap.add_argument(
+        "--include-tests",
+        action="store_true",
+        help="also check changed C++ lines under tests/",
+    )
     args = ap.parse_args()
 
     base = pick_base(args.base)
     try:
-        changes = changed_lines(base)
+        changes = changed_lines(base, include_tests=args.include_tests)
     except subprocess.CalledProcessError as exc:
         print(f"clang-tidy changed-lines: cannot diff against {base} ({exc.stderr.strip()}); skipped")
         return 0
     if not changes:
-        print(f"clang-tidy changed-lines: no C++ changes under src/ since {base}")
+        scope = "src/ or tests/" if args.include_tests else "src/"
+        print(f"clang-tidy changed-lines: no C++ changes under {scope} since {base}")
         return 0
     db = Path(args.db)
     if not db.is_absolute():
@@ -210,6 +217,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="aura-tidy-diff-") as tmp:
         tmp_db = Path(tmp) / "compile_commands.json"
         tmp_db.write_text(json.dumps([entries[t] for t in tus]))
+        header_filter = "--header-filter=.*/(src|tests)/.*" if args.include_tests else "--header-filter=.*/src/.*"
 
         def run(rel: str) -> tuple[str, str]:
             cmd = [
@@ -219,7 +227,7 @@ def main() -> int:
                 "--quiet",
                 f"--checks={checks}",
                 f"--line-filter={line_filter}",
-                "--header-filter=.*/src/.*",
+                header_filter,
                 str(ROOT / rel),
             ]
             try:
