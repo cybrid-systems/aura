@@ -27,6 +27,7 @@
 
 #include "serve/scheduler.h"
 #include "serve/worker.h"
+#include "core/allocator_reclaim.hh"
 
 import std;
 import aura.compiler.evaluator;

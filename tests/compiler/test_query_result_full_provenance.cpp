@@ -693,7 +693,8 @@ void test_ac3_soft_unchanged() {
     apply_dev_audit_defaults();
     set_strategy(AuditStrategy::Full);
     CompilerService cs;
-    (void)apply_production_audit_defaults; // suppress unused-warning under soft-only path
+    (void)static_cast<void (*)() noexcept>(
+        apply_production_audit_defaults); // suppress unused-warning under soft-only path
     expect_true("3395 AC3: set-code",
                 cs.eval("(set-code \"(define s3395 (lambda (x) 1))\")").has_value());
     expect_true("3395 AC3: eval", cs.eval("(eval-current)").has_value());
