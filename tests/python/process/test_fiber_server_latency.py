@@ -131,7 +131,9 @@ def _run(
         if trace:
             env["AURA_GC_TRACE"] = "1"
         with open(err, "w") as ef:
-            proc = subprocess.Popen([str(AURA_BIN), str(src)], env=env, stdout=subprocess.DEVNULL, stderr=ef)
+            proc = subprocess.Popen(
+                [str(AURA_BIN), "--grant", "network", str(src)], env=env, stdout=subprocess.DEVNULL, stderr=ef
+            )
             try:
                 deadline = time.time() + 30
                 while True:
@@ -181,7 +183,7 @@ def _start_webhook() -> tuple[subprocess.Popen[str], int, Path]:
     env = dict(os.environ, AURA_SANDBOX="off", AURA_PIPELINE_STRICT="0", PORT=str(port))
     with open(err, "w") as ef:
         proc = subprocess.Popen(
-            [str(AURA_BIN), str(src)],
+            [str(AURA_BIN), "--grant", "network", str(src)],
             env=env,
             stdout=subprocess.PIPE,
             stderr=ef,

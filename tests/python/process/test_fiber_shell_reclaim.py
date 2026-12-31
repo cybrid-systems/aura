@@ -110,7 +110,7 @@ def _run(src: str, timeout: float) -> dict[str, object]:
         started = time.perf_counter()
         with out_path.open("wb") as out_file, err_path.open("wb") as err_file:
             proc = subprocess.Popen(
-                [str(AURA_BIN), str(path)],
+                [str(AURA_BIN), "--grant", "exec", str(path)],
                 env=env,
                 stdout=out_file,
                 stderr=err_file,
