@@ -243,6 +243,71 @@ class Presets(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("sandbox=off", r.stderr)
 
+    def test_prod_read_scope(self) -> None:
+        # Issue #6240: prod/default Restricted reads stay inside project root;
+        # read:DIR/ narrows/expands to the listed directory.
+        (self.cwd / "inside.txt").write_text("IN")
+        outside = tempfile.TemporaryDirectory()
+        try:
+            outside_path = Path(outside.name)
+            (outside_path / "ext.txt").write_text("OUT")
+            os.symlink(outside_path / "ext.txt", self.cwd / "link.txt")
+            probe = (
+                '(define (out v) (if (error? v) (format "ERR ~a" v) (format "OK ~a" v)))\n'
+                '(display (try (out (read-file "inside.txt")) (catch (e) (out e)))) (newline)\n'
+                '(display (try (out (read-file "/etc/hostname")) (catch (e) (out e)))) (newline)\n'
+                '(display (try (out (read-file "../outside.txt")) (catch (e) (out e)))) (newline)\n'
+                '(display (try (out (read-file "link.txt")) (catch (e) (out e)))) (newline)\n'
+            )
+            r = self.run_file("read.aura", probe, "--preset", "prod")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+            self.assertIn("OK IN", lines[0])
+            self.assertIn("effect-denied: read-path not granted for /etc/hostname", lines[1])
+            self.assertIn("readable:", lines[1])
+            self.assertIn("effect-denied: read-path not granted", lines[2])
+            self.assertIn("effect-denied: read-path not granted", lines[3])
+
+            granted = (
+                '(display (try (read-file "'
+                + str(outside_path / "ext.txt")
+                + '") (catch (e) (format "ERR ~a" e)))) (newline)\n'
+            )
+            r2 = self.run_file(
+                "read2.aura",
+                granted,
+                "--preset",
+                "prod",
+                "--grant",
+                f"read:{outside_path}/",
+            )
+            self.assertEqual(r2.returncode, 0, r2.stdout + r2.stderr)
+            self.assertIn("OUT", r2.stdout)
+
+            # Default Restricted (no preset) has the same project-root read scope.
+            r3 = self.run_file("read3.aura", probe)
+            self.assertEqual(r3.returncode, 0, r3.stdout + r3.stderr)
+            lines3 = [ln.strip() for ln in r3.stdout.splitlines() if ln.strip()]
+            self.assertIn("OK IN", lines3[0])
+            self.assertIn("effect-denied: read-path not granted for /etc/hostname", lines3[1])
+        finally:
+            outside.cleanup()
+
+    def test_prod_ignores_sandbox_off(self) -> None:
+        # Issue #6241: prod ignores the dev-only AURA_SANDBOX=off hatch.
+        r = self.run_aura("--preset", "prod", AURA_SANDBOX="off")
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ignoring AURA_SANDBOX=off", r.stderr)
+        self.assertIn("sandbox checks remain enabled", r.stderr)
+        self.assertIn("mutate not granted", r.stdout + r.stderr)
+        self.assertFalse((self.cwd / "out.txt").exists())
+
+        r_dev = self.run_aura("--preset", "dev", AURA_SANDBOX="off")
+        self.assertEqual(r_dev.returncode, 0, r_dev.stdout + r_dev.stderr)
+        self.assertIn("sandbox=off", r_dev.stderr)
+        self.assertNotIn("ignoring AURA_SANDBOX=off", r_dev.stderr)
+        self.assertEqual((self.cwd / "out.txt").read_text(), "hi")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,6 +22,7 @@ module;
 #include "core/arena_auto_policy_stats.h"  // Issue #1919: mutation pressure → auto-compact
 #include "core/security_event.hh"          // Issue #2237: MacroHygieneRollbackOnStrict audit
 #include "core/security_event_wal.hh"      // Issue #3542: macro-mutate-needs-macro-self-evo
+#include "core/allocator_reclaim.hh"       // Issue #6242: prod preset FailOnStale
 #include "core/capability_model.hh"        // Issue #3542: MacroSelfEvo mutate fence
 #include "core/workspace_epoch.hh"         // Issue #2237: current_mutation_epoch
 #include "core/fiber_context.hh"           // Issue #6335: current mutation region key
@@ -790,17 +791,26 @@ namespace {
             // already note_boundary_macro_allow_latch()'d on Restricted success
             // (Soft/Off early-out stays zero-cost). enforce inherits that latch.
         }
-        // Allowed path: FailOnStale under Strict sandbox.
-        const bool strict = (ev.effect_sandbox_mode() == 2) || aura::core::sandbox::is_strict();
+        // Allowed path: FailOnStale under Strict sandbox or prod preset.
+        const bool strict = (ev.effect_sandbox_mode() == 2) || aura::core::sandbox::is_strict() ||
+                            ::aura::memory::is_prod_preset_active();
         if (ref) {
             if (ref->is_valid_in(flat)) {
                 (void)ref->validate_with_provenance(flat);
             } else if (strict) {
-                // FailOnStale: no silent restamp under Strict.
+                // FailOnStale: no silent restamp under Strict/prod preset.
                 aura::core::provenance::record_hygiene_mutate_fail_on_stale();
                 if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
                     m->hygiene_mutate_fail_on_stale_total.fetch_add(1, std::memory_order_relaxed);
                 ev.bump_macro_hygiene_provenance_violation();
+                using aura::core::security_event::SecurityEventKind;
+                using aura::core::security_event_wal::emit_security_event_durable;
+                emit_security_event_durable(
+                    SecurityEventKind::MacroHygiene, ev.capability_tenant_id(),
+                    aura::compiler::typed_audit::join_audit_and_se_mid(0),
+                    aura::core::current_mutation_epoch(), aura::compiler::security::kEffectMutate,
+                    "mutate:macro-hygiene", "hygiene-stale", /*denied=*/true,
+                    static_cast<std::int64_t>(aura_fiber_current_id()));
                 return mev("hygiene-stale",
                            "MacroIntroduced StableNodeRef is stale under Strict FailOnStale "
                            "(#2037); refuse silent restamp — re-query or pass fresh capture");

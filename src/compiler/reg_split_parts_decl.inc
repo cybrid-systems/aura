@@ -318,6 +318,7 @@ struct RegSplitParts {
     static std::string file_errno_reason(int e);
     static EvalValue file_deny_write_scope(Evaluator& ev, std::string_view op,
                                            std::string_view path, std::string_view resolved);
+    static bool file_read_scope_denied(Evaluator& ev, std::string_view resolved);
     static void register_file_read_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_file_write_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_file_probe_primitives(PrimRegistrar add, Evaluator& ev);

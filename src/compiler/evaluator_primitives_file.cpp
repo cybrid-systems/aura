@@ -18,6 +18,7 @@ module;
 #include "tenant_host_path.hh"     // #3802 tenant FS path-prefix
 #include "tenant_exec_fs_jail.hh"  // #4413 landlock + stat emulation
 #include "write_scope.hh"          // #4912 write:out/
+#include "read_scope.hh"           // #6240 read:DIR/
 #include "core/ownership.hh"       // #4936 unique_file / immortal<T>
 #include "compiler/chunk_io.hh"    // #4936 std::array read/copy chunks
 
@@ -113,6 +114,17 @@ bool RegSplitParts::file_path_is_denied(std::string_view path) {
     return aura::compiler::security::path_is_denied(path);
 }
 
+// Issue #6240: path-scoped Read for prod/default Restricted and read:DIR/.
+bool RegSplitParts::file_read_scope_denied(Evaluator& ev, std::string_view resolved) {
+    namespace sec = aura::compiler::security;
+    if (!sec::read_scope_active() || sec::path_in_read_scope(resolved))
+        return false;
+    if (!ev.sandbox_mode() && ev.effect_sandbox_mode() == 0)
+        return false; // dev sandbox-off hatch keeps local reads
+    ev.bump_capability_denial();
+    return true;
+}
+
 // Issue #4917: every write-file failure is an error value naming the
 // path and the reason ("io error: write-file /x/y: ENOENT: directory
 // does not exist"). It used to be (), indistinguishable from success.
@@ -196,6 +208,9 @@ void RegSplitParts::register_file_read_primitives(PrimRegistrar add, Evaluator& 
         std::string resolved;
         if (!ev.check_tenant_host_path(path, resolved, "read-file"))
             return make_void();
+        if (file_read_scope_denied(ev, resolved))
+            return ev.make_refusal_error(
+                aura::compiler::security::read_scope_deny_reason("read-file", path));
         // Issue #5212: armed policy opens beneath the tenant-root fd.
         // Inactive policy keeps the path open (the #3835 window).
         int fd = ev.host_path_policy_active()
@@ -424,6 +439,8 @@ void RegSplitParts::register_file_probe_primitives(PrimRegistrar add, Evaluator&
         std::string resolved;
         if (!ev.check_tenant_host_path(path, resolved, "file-exists?"))
             return make_bool(false);
+        if (file_read_scope_denied(ev, resolved))
+            return make_bool(false);
         if (!ev.host_path_policy_active()) {
             struct stat st;
             // Issue #4919: a predicate — #t / #f, as std/fs documents.
@@ -504,6 +521,9 @@ void RegSplitParts::register_file_entry_primitives(PrimRegistrar add, Evaluator&
         if (!ev.check_tenant_host_path(src_path, src_resolved, "file-copy") ||
             !ev.check_tenant_host_path(dst_path, dst_resolved, "file-copy"))
             return make_void();
+        if (file_read_scope_denied(ev, src_resolved))
+            return ev.make_refusal_error(
+                aura::compiler::security::read_scope_deny_reason("file-copy", src_path));
         if (auto denied = file_deny_write_scope(ev, "file-copy", dst_path, dst_resolved);
             is_error(denied))
             return denied;
@@ -663,6 +683,8 @@ void RegSplitParts::register_file_entry_primitives(PrimRegistrar add, Evaluator&
         // Issue #3835: Restricted+MT / Strict tenant root (mirror write-file).
         std::string resolved;
         if (!ev.check_tenant_host_path(path, resolved, "file-size"))
+            return make_int(0);
+        if (file_read_scope_denied(ev, resolved))
             return make_int(0);
         if (!ev.host_path_policy_active()) {
             if (!file_is_regular(resolved))
@@ -889,6 +911,9 @@ void RegSplitParts::register_directory_list_primitive(PrimRegistrar add, Evaluat
         std::string resolved;
         if (!ev.check_tenant_host_path(dir_path, resolved, "directory-list"))
             return make_void();
+        if (file_read_scope_denied(ev, resolved))
+            return ev.make_refusal_error(
+                aura::compiler::security::read_scope_deny_reason("directory-list", dir_path));
         EvalValue result = make_void();
         DIR* dir = nullptr;
         if (!ev.host_path_policy_active())

@@ -47,6 +47,7 @@ module;
 #include "hash_meta.h"       // FNV constants (#901)
 #include "core/ownership.hh" // #4936 immortal<T>
 #include "core/runtime_config.hh"
+#include "core/allocator_reclaim.hh" // Issue #6242: prod preset FailOnStale
 module aura.compiler.evaluator;
 import std;
 import aura.core.lifetime_pin;     // Issue #2888: unified proof pin axis
@@ -903,8 +904,9 @@ aura::compiler::Evaluator::ensure_valid_or_refresh(aura::ast::FlatAST::StableNod
             return std::nullopt;
         }
     }
-    const bool policy_on =
-        auto_refresh && stable_ref_auto_refresh_policy_.load(std::memory_order_relaxed);
+    const bool policy_on = auto_refresh &&
+                           stable_ref_auto_refresh_policy_.load(std::memory_order_relaxed) &&
+                           !::aura::memory::is_prod_preset_active();
     if (!policy_on) {
         // FailOnStale: validate only.
         if (!ref.is_valid_in(*ws)) {

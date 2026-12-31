@@ -92,6 +92,16 @@ CASES = (
         "sand_presets.Presets.test_preset_under_sandbox_off",
     ),
     (
+        6240,
+        "test_prod_read_scope",
+        "sand_presets.Presets.test_prod_read_scope",
+    ),
+    (
+        6241,
+        "test_prod_ignores_sandbox_off",
+        "sand_presets.Presets.test_prod_ignores_sandbox_off",
+    ),
+    (
         4912,
         "test_grant_write_dir_all_pipelines",
         "sand_write_scope.WriteScope.test_grant_write_dir_all_pipelines",

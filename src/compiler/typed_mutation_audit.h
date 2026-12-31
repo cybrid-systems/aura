@@ -1223,7 +1223,7 @@ inline void reset_production_audit_defaults_for_test() noexcept {
     ::aura::core::security_event_wal::g_security_event_wal().disable();
 }
 
-inline void apply_production_audit_defaults() noexcept {
+inline void apply_production_audit_defaults(bool ignore_sandbox_off = false) noexcept {
     set_strategy(AuditStrategy::Full);
     set_sample_ratio(1);
     // Issue #3490: cache Harden arm so as_int / view_at do not re-enter
@@ -1246,7 +1246,8 @@ inline void apply_production_audit_defaults() noexcept {
         using namespace ::aura::core::capability;
         using namespace ::aura::core::audit_wal;
         const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-        const bool dev_off = sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+        const bool dev_off =
+            !ignore_sandbox_off && sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
         if (!dev_off) {
             const char* mt = ::aura::config::raw(::aura::config::Key::AURA_MULTI_TENANT);
             bool multi_tenant = false;

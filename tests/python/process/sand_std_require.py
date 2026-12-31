@@ -59,7 +59,7 @@ class TestStdRequireNoEffect(unittest.TestCase):
             with self.subTest(face=name):
                 p = _run(src, argv, env)
                 self.assertEqual(p.returncode, 0, p.stderr)
-                self.assertEqual(p.stdout.split(), ["#t", "#f", "#t"])
+                self.assertEqual(p.stdout.split(), ["#f", "#f", "#t"])
                 self.assertNotIn("effect-denied", p.stderr)
 
     def test_write_call_denied_with_hint(self) -> None:

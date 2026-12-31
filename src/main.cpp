@@ -74,6 +74,7 @@
 #include "compiler/security_side_effect.hh" // #5560: one effect table for AOT grants
 #include "compiler/jit_assumptions.hh"      // #4569 --jit-session stats
 #include "compiler/write_scope.hh"          // #4912 write:out/
+#include "compiler/read_scope.hh"           // #6240 read:DIR/
 import std;
 import aura.core;
 import aura.compiler.service;
@@ -2033,9 +2034,10 @@ static std::optional<int> front_door(int& argc, char**& argv) {
                     preset = aura::compiler::pkgcap::project_preset(pkg_root->string());
             }
             bool sandbox_off = false;
-            if (const char* sandbox = std::getenv("AURA_SANDBOX");
-                sandbox != nullptr && std::string_view(sandbox) == "off")
-                sandbox_off = true;
+            if (preset == "dev")
+                if (const char* sandbox = std::getenv("AURA_SANDBOX");
+                    sandbox != nullptr && std::string_view(sandbox) == "off")
+                    sandbox_off = true;
             const auto decided =
                 aura::compiler::pkgcap::grant_from_preset(preset, grants, sandbox_off);
             if (!decided.ok) {
@@ -5447,6 +5449,7 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
                                      std::uint16_t deny_bits, bool deny_mutate_a, bool preset_bad_a,
                                      bool soft_allow_bad, const std::string& soft_allow_bad_tok,
                                      std::vector<std::string>& write_dirs, bool& write_unscoped,
+                                     std::vector<std::string>& read_dirs, bool& read_unscoped,
                                      std::string& entry_path_a, std::string& soft_allow_list,
                                      bool rebind_grant, bool broad_grant_a) {
     const bool stop_first = from_file_a && !keep_going;
@@ -5491,10 +5494,29 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
             return 1;
         }
     }
+    // Issue #6241: AURA_SANDBOX=off is a dev-only hatch. Production and the
+    // default Restricted face ignore it and re-arm production checks.
+    {
+        const char* sandbox_env = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
+        const bool env_off = sandbox_env && *sandbox_env && std::string_view(sandbox_env) == "off";
+        if (env_off && preset_a == "prod") {
+            if (!quiet_a)
+                std::println(std::cerr,
+                             "aura: ignoring AURA_SANDBOX=off; sandbox checks remain enabled "
+                             "(preset={}, sandbox=restricted)",
+                             preset_a.empty() ? "default" : preset_a);
+            aura::compiler::security::apply_production_security_defaults(
+                /*ignore_sandbox_off=*/true);
+        }
+    }
     // Issue #5885 / #5904: prod rejects write / mutate / exec. mutate:rebind,
     // network|net, and ffi are the grants that stay closed around them.
-    if (preset_a == "prod")
+    if (preset_a == "prod") {
         ::aura::memory::set_prod_preset_active(true);
+        // Issue #6242: prod uses FailOnStale for macro-introduced stable refs.
+        aura::core::provenance::g_provenance_tracker().set_policy(
+            aura::core::provenance::AutoRefreshPolicy::FailOnStale);
+    }
     if (preset_a == "prod" && broad_grant_a) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");
@@ -5529,6 +5551,31 @@ static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
         write_unscoped = true;
     if (!write_unscoped && !write_dirs.empty())
         aura::compiler::security::set_write_scope(write_dirs);
+    // Issue #6240: production/default Restricted reads stay under the
+    // project root (cwd + entry dir) or AURA_TENANT_FS_ROOT. dev/ci keep
+    // local development readability unless an explicit read:DIR/ narrows it.
+    {
+        const bool prod_like = preset_a != "dev" && preset_a != "ci";
+        std::vector<std::string> read_roots = read_dirs;
+        if (prod_like && !read_unscoped) {
+            read_roots.push_back(".");
+            if (!entry_path_a.empty()) {
+                const auto parent = std::filesystem::path(entry_path_a).parent_path();
+                if (!parent.empty())
+                    read_roots.push_back(parent.string());
+            }
+            if (const char* tenant_root =
+                    ::aura::config::raw(::aura::config::Key::AURA_TENANT_FS_ROOT);
+                tenant_root && *tenant_root)
+                read_roots.push_back(tenant_root);
+        }
+        if (read_unscoped)
+            aura::compiler::security::clear_read_scope();
+        else if (!read_roots.empty())
+            aura::compiler::security::set_read_scope(read_roots);
+        else
+            aura::compiler::security::clear_read_scope();
+    }
     const std::uint16_t network_ffi_bits = static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
         static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
@@ -5610,6 +5657,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     // `write` (or the dev preset) is every path and wins over the scope.
     std::vector<std::string> write_dirs;
     bool write_unscoped = false;
+    std::vector<std::string> read_dirs;
+    bool read_unscoped = false;
     auto take_allow = [&](std::string_view list) {
         using aura::core::capability::Effect;
         std::size_t p = 0;
@@ -5648,9 +5697,13 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 bit = static_cast<std::uint16_t>(Effect::Exec);
             else if (tok == "network" || tok == "net")
                 bit = static_cast<std::uint16_t>(Effect::Network);
-            else if (tok == "read")
+            else if (tok == "read") {
                 bit = static_cast<std::uint16_t>(Effect::Read);
-            else {
+                read_unscoped = true;
+            } else if (tok.starts_with("read:") && tok.size() > 5) {
+                bit = static_cast<std::uint16_t>(Effect::Read);
+                read_dirs.emplace_back(tok.substr(5));
+            } else {
                 // mutate is the default, not an opt-in. tenant-admin,
                 // syscall, macro-self-evo, and unknown tokens fail closed.
                 soft_allow_bad = true;
@@ -5660,7 +5713,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             // Issue #5885 / #5904: network|net and ffi are prod grants.
             // Every other extra (write, exec, read) stays broad and prod
             // rejects it.
-            if (tok != "network" && tok != "net" && tok != "ffi")
+            if (tok != "network" && tok != "net" && tok != "ffi" &&
+                !(tok.starts_with("read:") && tok.size() > 5))
                 broad_grant_a = true;
             soft_extra = static_cast<std::uint16_t>(soft_extra | bit);
             if (!soft_allow_list.empty())
@@ -5997,11 +6051,11 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             }
         }
     }
-    if (fold_oneshot_capabilities(out, all_input, source_from_argv, from_file_a, keep_going,
-                                  soft_launch, soft_extra, preset_a, quiet_a, grant_seen_a,
-                                  deny_bits, deny_mutate_a, preset_bad_a, soft_allow_bad,
-                                  soft_allow_bad_tok, write_dirs, write_unscoped, entry_path_a,
-                                  soft_allow_list, rebind_grant, broad_grant_a) != 0)
+    if (fold_oneshot_capabilities(
+            out, all_input, source_from_argv, from_file_a, keep_going, soft_launch, soft_extra,
+            preset_a, quiet_a, grant_seen_a, deny_bits, deny_mutate_a, preset_bad_a, soft_allow_bad,
+            soft_allow_bad_tok, write_dirs, write_unscoped, read_dirs, read_unscoped, entry_path_a,
+            soft_allow_list, rebind_grant, broad_grant_a) != 0)
         return out;
     // Issue #6017: service preset (`--preset prod`) defaults to the bounded
     // scheduler M:N backend so `std/webhook` / `std/websocket` connection
@@ -8329,6 +8383,19 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     }
     std::string content((std::istreambuf_iterator<char>(f)), {});
     register_entry_file(argv[2], content);
+    // Issue #6240: the plain --load snapshot face is still the default
+    // Restricted face; keep host reads inside the project/entry/tenant root
+    // when AURA_SANDBOX is not the dev off hatch.
+    if (const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
+        !(sb && *sb && std::string_view(sb) == "off")) {
+        std::vector<std::string> roots{"."};
+        if (const auto parent = std::filesystem::path(argv[2]).parent_path(); !parent.empty())
+            roots.push_back(parent.string());
+        if (const char* tenant_root = ::aura::config::raw(::aura::config::Key::AURA_TENANT_FS_ROOT);
+            tenant_root && *tenant_root)
+            roots.push_back(tenant_root);
+        aura::compiler::security::set_read_scope(roots);
+    }
     aura::compiler::CompilerService cs;
     // Issue #4848: --load is the script/denseness face, not the
     // production serve pipeline. The pack default (Forbidden) vetoed

@@ -18,6 +18,7 @@
 #include "compiler/security_capabilities.h"
 #include "compiler/typed_mutation_audit.h"
 #include "core/capability_model.hh"
+#include "core/allocator_reclaim.hh"
 #include "core/provenance_tracker.hh"
 #include "core/sandbox.hh"
 #include "core/security_event.hh"
@@ -27,6 +28,7 @@
 #include <string_view>
 
 import std;
+import aura.core.ast;
 import aura.compiler.service;
 import aura.compiler.value;
 
@@ -357,6 +359,45 @@ void test_failed_batch_restores_value() {
     aura::compiler::typed_audit::reset_production_audit_defaults_for_test();
 }
 
+// Issue #6242: prod preset rejects stale stable refs (FailOnStale) instead of
+// auto-refreshing them; non-prod Restricted keeps auto-refresh.
+void test_prod_fail_on_stale() {
+    std::println("\n--- #6242: prod preset rejects stale stable refs ---");
+    aura::memory::set_prod_preset_active(true);
+    g_capability_registry().clear_for_test();
+    CompilerService cs;
+    prod_face(cs, /*with_mutate=*/false);
+    const char* src = "(define (b6242 x) (+ x 1))\n";
+    CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "6242: source workspace installed");
+    auto defined = cs.eval(src);
+    CHECK(defined.has_value() && !is_error(*defined), "6242: source evaluates");
+    auto* ws = cs.evaluator().workspace_flat();
+    CHECK(ws != nullptr, "6242: workspace exists");
+    if (ws != nullptr) {
+        aura::ast::NodeId node = aura::ast::NULL_NODE;
+        for (aura::ast::NodeId id = 1; id < ws->size(); ++id) {
+            if (!ws->is_free_slot(id) && ws->is_live_node(id)) {
+                node = id;
+                break;
+            }
+        }
+        CHECK(node != aura::ast::NULL_NODE, "6242: live node found");
+        if (node != aura::ast::NULL_NODE) {
+            auto ref = cs.evaluator().make_stamped_ref(node);
+            ref.gen = static_cast<std::uint16_t>(ref.gen + 1);
+            CHECK(!cs.evaluator().ensure_valid_or_refresh(ref, /*auto_refresh=*/true).has_value(),
+                  "6242: prod rejects stale ref instead of refreshing");
+            aura::memory::set_prod_preset_active(false);
+            auto ref2 = cs.evaluator().make_stamped_ref(node);
+            ref2.gen = static_cast<std::uint16_t>(ref2.gen + 1);
+            CHECK(cs.evaluator().ensure_valid_or_refresh(ref2, /*auto_refresh=*/true).has_value(),
+                  "6242: non-prod Restricted keeps auto-refresh");
+        }
+    }
+    aura::memory::set_prod_preset_active(false);
+    g_capability_registry().clear_for_test();
+}
+
 } // namespace
 
 int main() {
@@ -366,6 +407,7 @@ int main() {
     test_rebind_add_path();
     test_batch_narrow_rebind();
     test_failed_batch_restores_value();
+    test_prod_fail_on_stale();
     std::println("\n=== prod rebind/hash: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);
     return aura::test::g_failed == 0 ? 0 : 1;

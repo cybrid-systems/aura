@@ -150,8 +150,8 @@ inline std::string macro_limit_user_reason(const char* why, std::string_view fal
 // header at call sites: main, tests, evaluator_security). Keeping
 // definitions out of this light header avoids pulling WAL/audit into
 // every security_capabilities consumer.
-void apply_aura_sandbox_env() noexcept;
-void apply_production_security_defaults() noexcept;
+void apply_aura_sandbox_env(bool ignore_sandbox_off = false) noexcept;
+void apply_production_security_defaults(bool ignore_sandbox_off = false) noexcept;
 
 // Issue #2053 stamp for query surfaces / Agent discovery.
 inline constexpr int kProductionSecurityDefaultsIssue = 2053;

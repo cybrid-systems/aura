@@ -13,6 +13,7 @@ module;
 #include "messaging_bridge.h"
 #include "prim_names.h"            // #904
 #include "security_capabilities.h" // Issue #2485: kCapIoRead for load
+#include "read_scope.hh"           // Issue #6240 read:DIR/
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "core/ownership.hh"                // #4936 unique_file / immortal<T>
 #include "core/workspace_epoch.hh"          // Issue #3691: bump_mutation_epoch on set-code
@@ -1578,6 +1579,12 @@ void RegSplitParts::register_load_primitive(PrimRegistrar add, Evaluator& ev, Ma
         std::string resolved_path;
         if (!ev.check_tenant_host_path(path, resolved_path, "load"))
             return make_void();
+        if (ev.sandbox_mode() && aura::compiler::security::read_scope_active() &&
+            !aura::compiler::security::path_in_read_scope(resolved_path)) {
+            ev.bump_capability_denial();
+            return ev.make_refusal_error(
+                aura::compiler::security::read_scope_deny_reason("load", path));
+        }
         const std::string_view load_mutate_op = "load";
         if (!ev.require_effect(aura::compiler::security::kEffectMutate, load_mutate_op, 0,
                                ev.capability_tenant_id())) {

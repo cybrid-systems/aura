@@ -63,13 +63,13 @@ inline void reset_commercial_tenant_profile_for_test(bool v = false) noexcept {
     commercial_tenant_profile_flag().store(v, std::memory_order_release);
 }
 // Issue #2076: free-function sandbox env apply for main() before Evaluator.
-inline void apply_aura_sandbox_env() noexcept {
+inline void apply_aura_sandbox_env(bool ignore_sandbox_off) noexcept {
     const char* e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
     auto mode = static_cast<std::uint8_t>(1); // default Restricted
     if (e && *e) {
         std::string_view v(e);
         if (v == "off")
-            mode = 0;
+            mode = ignore_sandbox_off ? 1 : 0;
         else if (v == "strict")
             mode = 2;
         else
@@ -148,7 +148,7 @@ inline void grant_render_kernel_principal() noexcept {
 // fiber + Soft linear process mode (boundary still forces effective Strict
 // when force-on-boundary is on, #2222) + soft coercion apply + observe-only
 // blame commit + tree-walker Allow + Soft mutate type gate + lock-order OFF.
-inline void apply_production_security_defaults() noexcept {
+inline void apply_production_security_defaults(bool ignore_sandbox_off) noexcept {
     // Issue #2688 / #2835: production-default hard_fiber_isolation + grant
     // epoch retain window. Arming contract:
     //   multi-tenant → hard=true + K=64 (sandbox may stay Restricted #2835)
@@ -161,9 +161,10 @@ inline void apply_production_security_defaults() noexcept {
     using namespace ::aura::core::audit_wal;
     using namespace ::aura::compiler::typed_audit;
     // 1) Sandbox: Restricted by default (#2076).
-    apply_aura_sandbox_env();
+    apply_aura_sandbox_env(ignore_sandbox_off);
     const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-    const bool dev_off = sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+    const bool dev_off =
+        !ignore_sandbox_off && sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
     // 2) Multi-tenant profile when AURA_MULTI_TENANT is set (unless
     //    AURA_SANDBOX=off). Issue #2835: do **not** force Strict — commercial
     //    multi-tenant often stays Restricted for latency while still needing
@@ -223,10 +224,10 @@ inline void apply_production_security_defaults() noexcept {
                 // (dev_off takes the apply_dev_audit_defaults path which arms 0).
                 aura_pcv_set_stale_span_exclusive(1);
             } else {
-                apply_production_audit_defaults(); // full
+                apply_production_audit_defaults(ignore_sandbox_off); // full
             }
         } else {
-            apply_production_audit_defaults(); // Full
+            apply_production_audit_defaults(ignore_sandbox_off); // Full
         }
     }
     // 4) Mutation audit WAL (#2150).

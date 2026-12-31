@@ -312,7 +312,7 @@ namespace {
             return kEffectExec;
         if (token == "network" || token == "net")
             return kEffectNetwork;
-        if (token == "read")
+        if (token == "read" || (token.starts_with("read:") && token.size() > 5))
             return kEffectRead;
         bad = true;
         return 0;
@@ -514,6 +514,8 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                     ffi = true;
                     continue;
                 }
+                if (token.starts_with("read:") && token.size() > 5)
+                    continue;
                 broad = true;
                 break;
             }
