@@ -235,11 +235,14 @@ struct ReadScopeLookup {
     return false;
 }
 
-// libc openat2 is not a vararg.
+static_assert(sizeof(ReadScopeOpenHow) == 24, "openat2 how must match the kernel ABI");
+
+// Call the kernel directly: older libc sysroots (e.g. conda) declare neither
+// the openat2 wrapper nor struct open_how, and the syscall number is already
+// resolved above (SYS_openat2 or the asm-generic 437).
 [[nodiscard]] inline long read_scope_call_openat2(int dirfd, const char* rel,
                                                   const ReadScopeOpenHow* how) noexcept {
-    return ::openat2(dirfd, rel, reinterpret_cast<const struct open_how*>(how),
-                     sizeof(ReadScopeOpenHow));
+    return ::syscall(kReadScopeSysOpenat2, dirfd, rel, how, sizeof(ReadScopeOpenHow));
 }
 
 [[nodiscard]] inline int read_scope_open_directory(const char* path) noexcept {
