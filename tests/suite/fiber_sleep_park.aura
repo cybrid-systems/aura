@@ -44,19 +44,19 @@
   ; spawned fiber's first sleep, a sleep after a yield, and the main
   ; fiber's sleep right after a join all answered after about 1000 ms.
   (define (sleeper) (fiber:sleep 40) 'slept)
-  (define (within-700 t0)
+  (define (check-sleep-wakeup-window t0)
     (let ((ms (- (monotonic-ms) t0)))
       (check (>= ms 35))
       (check (< ms 700))))
   (let ((t0 (monotonic-ms)))
     (check= 'slept (fiber:join (fiber:spawn sleeper)))
-    (within-700 t0))
+    (check-sleep-wakeup-window t0))
   (let ((t0 (monotonic-ms)))
     (check= 'slept (fiber:join (fiber:spawn (lambda () (fiber:yield) (sleeper)))))
-    (within-700 t0))
+    (check-sleep-wakeup-window t0))
   (let ((t0 (monotonic-ms)))
     (check= #t (fiber:sleep 40))
-    (within-700 t0)))
+    (check-sleep-wakeup-window t0)))
 
 (test-case "a mass timed-park wake loses no sleeper" (hash "issue" 5449)
   ; #5449: the IO loop no longer scans owned_fibers_ per turn; every

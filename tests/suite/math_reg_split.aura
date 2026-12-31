@@ -18,13 +18,13 @@
 ;; parked worker wakes on completion, so 200 short calls cost a few ms.
 ;; The pre-fix shape was ~230 ms; 50 ms keeps ~10x headroom for a loaded
 ;; box while still failing any return of the sleep floor.
-(define (time-200 th)
+(define (time-short-calls th)
   (th)
   (let ((t0 (monotonic-ms)))
     (let loop ((i 0)) (if (< i 200) (begin (th) (loop (+ i 1))) #f))
     (- (monotonic-ms) t0)))
-(define match-ms (time-200 (lambda () (regex-match? "a" "a"))))
-(define split-ms (time-200 (lambda () (regex-split "," "a,b,c,d"))))
+(define match-ms (time-short-calls (lambda () (regex-match? "a" "a"))))
+(define split-ms (time-short-calls (lambda () (regex-split "," "a,b,c,d"))))
 (display (list "regex-match? x200 ms" match-ms "regex-split x200 ms" split-ms))
 (newline)
 (check (< match-ms 50) "regex-match? 200 short calls stay off the 1 ms poll floor")

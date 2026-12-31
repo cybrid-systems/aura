@@ -16,9 +16,9 @@ Coverage:
     paths; ``(hash "issue" N)`` metadata is never touched.
 
 Enforcement:
-  * ``src/``, ``lib/``, ``scripts/``, ``tools/``, and ``build.py`` are scanned
+  * ``src/``, ``lib/``, ``scripts/``, ``tools/``, ``tests/``, and ``build.py`` are scanned
     in full (zero-backlog hard gate) in gate mode.
-  * Other scoped trees (``tests/``, ``cmake/``, ``.github/``) check lines
+  * Other scoped trees (``cmake/``, ``.github/``) check lines
     added/modified versus origin/main (plus staged, unstaged, and untracked
     files in gate mode; staged only with --cached).
 
@@ -62,6 +62,8 @@ IDENTIFIER_WHITELIST: dict[str, str] = {
     "pow2523": "Ed25519 field arithmetic exponent (2^252 - 3), not an issue id",
     "rfc822": "RFC 822 datetime format name",
     "rfc4180": "RFC 4180 CSV standard name",
+    "b1999": "generated module export index (prefix b, export 1999), not an issue id",
+    "p4599x3999": "generated filler definition index (p4599x + filler number 3999), not an issue id",
 }
 
 # Standard powers of two, round limits, and calendar years that may
@@ -106,7 +108,7 @@ AURA_EXTS = {".aura"}
 CMAKE_NAMES = {"CMakeLists.txt"}
 SCAN_PREFIXES = ("src/", "lib/", "tests/", "scripts/", "cmake/", "tools/", ".github/")
 SCAN_EXACT_FILES = {"build.py"}
-ZERO_BACKLOG_PREFIXES = ("src/", "lib/", "scripts/", "tools/")
+ZERO_BACKLOG_PREFIXES = ("src/", "lib/", "scripts/", "tools/", "tests/")
 ZERO_BACKLOG_FILES = {"build.py"}
 
 # Require a non-alphanumeric boundary before C/C++ identifiers so 0x5066 hex
