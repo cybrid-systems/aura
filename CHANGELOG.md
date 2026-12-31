@@ -2,7 +2,7 @@
 
 ## 0.3.17
 
-v0.3.17 是具身常识层标准库与并发安全收口版本：在零新增内核公开原语的前提下，以纯 Aura + `.aura-type` 交付六个 System 2 常识模块、无硬件端到端试点、亚毫秒 tick 性能门禁与 RFC/用法/索引文档；同时完成多 Fiber 并发 × Mutation 安全生产化、弱内存序/seqlock/原子操作审计、GC 增量停顿收口与 CI/测试治理。API 仍未稳定。
+v0.3.17 是具身常识层标准库版本：在零新增内核公开原语的前提下，以纯 Aura + `.aura-type` 交付六个 System 2 常识模块、无硬件端到端试点、亚毫秒 tick 性能门禁与 RFC/用法/索引文档。API 仍未稳定；`kStdProductVersion` 保持 0.3.16，本次不发版/不建 tag。
 
 - RFC 与边界(#6216)：新增 `docs/rfc-v0.3.17-embodied-commonsense-stdlib.md`，对标 BehaviorTree.CPP/py_trees/Nav2、Hydra/ConceptGraphs/PDDL/PDDLStream、tf2/Safety Monitor/STL、Code-as-Policies/SayCan/Voyager，明确 SlimSurface 零新增原语、六个纯 Aura 模块依赖图、命名/错误模型、`std/reasoner` 与 `std/rule` 职责分离，以及中间件/仿真器桥接留待未来 `std/ffi` 包。
 - 世界状态与推导(#6217/#6218)：`std/world-state` 提供带时间戳/置信度/TTL 的三元组事实、场景图、delta 日志、订阅通知与快照恢复；`std/reasoner` 提供多前提前向链、否定/guard/优先级、有界不动点、真值维护、不变量冲突与解释链，并在无 delta/规则未变时跳过重推。
@@ -10,13 +10,7 @@ v0.3.17 是具身常识层标准库与并发安全收口版本：在零新增内
 - 编排与动作契约(#6221/#6222)：`std/behavior-tree` 提供标准组合/装饰器、作用域黑板与快照、Fiber 异步 tick/halt、world-state 桥接与 JSON/Mermaid 导出；`std/action-contract` 提供 PDDL 风格预置/不变量/效果/回退/资源锁、结构化拒绝解释、安全网关，以及经重放与 `std/evo-lifecycle` 有界写入的 `ac:learn!` 经验固化与回滚。
 - 端到端试点与测试(#6223)：`examples/embodied-commonsense/pilot.aura` 在无网络/真机/固定虚拟时钟下覆盖世界建模、tf、规则导出、过期与防抖、危险动作拦截、行为树回退、常识规则热更新后再拦截；L1 套件分别 7/6/5/5/6/4 用例通过，进度门禁/静态审计与 process 试点通过。
 - 性能与文档(#6224)：`tests/bench/embodied_tick.aura` 测量 200 基础事实 + 30 规则 + 20 节点行为树 + tf-tree 空间校验，5 轮×200 次 tick 的轮 p99 中位数 0.55 ms（各轮 0.56–0.62 ms）、p50 0.29 ms（上限 <1 ms），以 `embodied.tick_p99_ms` 接入 `tests/bench/perf_gate.py` 硬门禁并登记 `docs/performance-gates.md`；未使用场景无内核钩子/运行时开销。新增 `docs/stdlib/embodied-commonsense.md`、`lib/std/INDEX.aura`/`INDEX.aura-type` 条目、`docs/stdlib/layering.md` 104 模块分类、`tests/HOMES.md`/`tests/python/homes.py` 归位与生成索引。
-- 验收汇总(#6225)：六模块纯 Aura 零内核变更、全部类型签名/用例/试点/文档/性能门禁与本地 `build.py gate`、clang-tidy gate 通过后提交 main。
-- 并发安全收口(#6337/#6330-#6336)：JIT 旧代码页延迟回收并新增多 worker 并发回归；统一 JIT 与解释器哈希表分片锁域（hash registry+shard 单 `scoped_lock`）；FlatAST 标量列迁移至 `cow::AtomicPagedColumn` 消除并发读/回滚竞争；真实 `MutationBoundary` 内 `fiber:join` fail-closed 释放并拒绝死锁/饿死；重新启用 `test_chaos_fiber_mutation_gc_mailbox` 并把核心并发 TSAN 矩阵纳入 PR 门禁，修复 TierWorker 条件变量销毁竞争、TierSlot `adaptive_key` 并发与 Env 绑定计数竞争；mutation-log 回滚按 region key 过滤保留兄弟 region 已提交日志；澄清 eventfd 唤醒语义并补 holder 交错回归。
-- 弱内存序审计(#6354/#6344/#6346-#6353)：closure cache seqlock 载荷原子化并补齐 acquire/release fences；FlatAST `SoaSeqlock` 读写屏障排序；JIT FFI 快速槽原子发布；scheduler park/wake seq_cst 交接并恢复提前 break 的 Running；provenance occupancy ring 写者串行与读屏障；bus 共享内存映像 seqlock 原子化；occurrence persist 序号写者串行；service/type registry 指针原子 pin 屏障；统一经 `aura::util::thread_fence` 并加 lint 门禁。
-- GC/性能/运行时修复(#6355)：收紧增量 STW mark/sweep 切片与 minor sweep 提速、折叠 Mark→Remark 与微小 Remark→Sweep 切片以控制 S2 窗口预算；空闲阻塞等待者持续推进增量周期；skip-clean-roots 与整周期晋升对齐并跟踪 Idle root 完整性；复用 `TwMetaSlot` 反馈热态；epoch must-deopt 回调加外部 C linkage；恢复 `ws:notifications`/`ws:clear-notifications`/`ws:schema`/`ws:help`。
-- 仓库治理：生产/脚本/测试的 issue 编号标识符与测试文件名改为领域命名，加固 issue 标识符 gate（含 CamelCase 与零积压检查）。
-- CI：修复 `src/core/ast.ixx` 新增 `bugprone-easily-swappable-parameters` 诊断导致的 module clang-tidy gate 失败（NOLINT 注明参数契约，不更新 baseline）。
-- 发布兼容：保留 0.3.9 的 std 转发/迁出表并延后至 v0.3.18，现有 `tests/suite`、templates 与 contrib package 迁移路径保持不变；`aura --migrate-std` 与 `AURA_STD_LEAVING=deny` 继续可用，`AURA_STD_AS_OF=0.3.18` 可验证到期行为。
+- 验收汇总(#6225)：六模块纯 Aura 零内核变更、全部类型签名/用例/试点/文档/性能门禁与本地 `build.py gate`、clang-tidy gate 通过后提交 main；不修改 v0.3.16 已发布提交。
 
 ## 0.3.16
 
