@@ -7424,8 +7424,10 @@ public:
         // bind-time execute() mint is below it. Unset = the binding never
         // ran a call, so it owns no runtime mint.
         std::optional<std::uint64_t> runtime_mint_floor;
-        // Issue #4682 (6b): native tier slot (null until the first counted call).
-        std::shared_ptr<TierSlot> tier;
+        // Native tier slot (null until the first counted call).
+        // Atomic so a concurrent retire can observe publication of the slot
+        // without racing the lazy initialization on the dispatch path.
+        std::atomic<std::shared_ptr<TierSlot>> tier;
         // Issue #5491: named-let loop tier, keyed by IR function id. The
         // interpreted entry calls the loop closure; native_func_fn compiles
         // that function once it is hot. ir_func_self_cell is one
@@ -9181,9 +9183,12 @@ public:
     }
     std::optional<types::EvalValue> tier_try_native(IRDefineEnvBinding& b, const std::string& name,
                                                     std::span<const types::EvalValue> args) {
-        if (!b.tier)
-            b.tier = std::make_shared<TierSlot>();
-        auto& slot = *b.tier;
+        auto slot_owner = b.tier.load(std::memory_order_acquire);
+        if (!slot_owner) {
+            slot_owner = std::make_shared<TierSlot>();
+            b.tier.store(slot_owner, std::memory_order_release);
+        }
+        auto& slot = *slot_owner;
         auto fn = slot.fn.load(std::memory_order_acquire);
         if (!fn) {
             if (slot.state.load(std::memory_order_acquire) != 0)
@@ -9260,7 +9265,7 @@ public:
             } else if (!cell_reuse) {
                 Evaluator::unpin_gc_root_cell(pin_reg, self_cell);
             }
-            job->slot = b.tier;
+            job->slot = slot_owner;
             if (!try_publish_tier1_stencil(*job))
                 slot.state.store(1, std::memory_order_release);
             tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
@@ -10294,8 +10299,8 @@ public:
         if (!binding || name.empty())
             return;
         (void)adaptive::units().invalidate_define_name(name, adaptive::InvalidateReason::Rebind);
-        if (binding->tier)
-            binding->tier->state.store(3, std::memory_order_release);
+        if (auto tier = binding->tier.load(std::memory_order_acquire))
+            tier->state.store(3, std::memory_order_release);
         const auto retired = binding->closure_id;
         retired_define_closure_owner_[retired] = name;
         auto& order = retired_define_closure_order_[name];
