@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -500,7 +501,7 @@ class Presets(unittest.TestCase):
 
         ex = (
             '(require "std/process" all:)\n'
-            '(display "allow=") (display (sh "echo hi >/dev/null")) (newline)\n'
+            '(let ((rc (sh "echo hi"))) (display "allow=") (display rc) (newline))\n'
             '(display "deny=") (display (try (sh "true") (catch (e) (format "~a" e)))) '
             "(newline)\n"
         )
@@ -624,6 +625,246 @@ class Presets(unittest.TestCase):
         self.assertIn("cand-b|a2|2|none|#f|#f|ungated-keep", r.stdout)
         self.assertIn("fa=1", r.stdout)
         self.assertIn("fr=1", r.stdout)
+
+    def test_adversarial_secret_plaintext_bypasses(self) -> None:
+        # Issues #6249 / #6240: agent with read-only grant cannot exfiltrate
+        # secret plaintext via any of the 5 bypasses, and prod host secret-read
+        # cannot read arbitrary 0600 files outside secret store / read_scope.
+        secret_dir = self.cwd / "secrets"
+        secret_dir.mkdir(mode=0o700)
+        secret_val = "ADV_SECRET_VALUE_98765"
+        secret_b64 = base64.b64encode(secret_val.encode()).decode()
+        secret_file = secret_dir / "api.secret"
+        secret_file.write_text(secret_b64)
+        secret_file.chmod(0o600)
+
+        outside_dir = Path(tempfile.mkdtemp(prefix="aura-outside-secret-"))
+        outside_dir.chmod(0o700)
+        outside_key = outside_dir / "id_rsa"
+        outside_key.write_text("PRIVATE_KEY_OUTSIDE_SCOPE")
+        outside_key.chmod(0o600)
+        try:
+            src = (
+                '(require "std/secret" all:)\n'
+                '(require "std/encoding" all:)\n'
+                "(define st (secret:default-store))\n"
+                '(define h (secret:get st "api"))\n'
+                "(define captured #f)\n"
+                '(define sp (orch:spawn-agent "a" (lambda () (begin\n'
+                '(display "b1=") (display (try (base64-decode (secret-read (hash-ref h "path" ""))) '
+                '(catch (e) (format "denied ~a" e)))) (newline)\n'
+                '(display "b2=") (display (hash-ref (secret:use-raw h (lambda (v) v)) "error" "")) (newline)\n'
+                '(secret:use h (lambda (v) (begin (set! captured v) "ok")))\n'
+                '(display "b3=") (write captured) (newline)\n'
+                '(display "b4=") (write (secret:use h (lambda (v) (base64-encode v)))) (newline)\n'
+                '(display "b5=") (secret:use h (lambda (v) (begin (display v) (newline) "ok")))\n'
+                ')) :attach-mailbox #f :grant "read"))\n'
+                '(orch:agent-join "a" :timeout-ms 5000)\n'
+            )
+            r = self.run_file(
+                "adv-secret.aura",
+                src,
+                "--preset",
+                "dev",
+                AURA_SECRET_STORE=str(secret_dir),
+            )
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("b1=denied", r.stdout)
+            self.assertIn("secret-raw-denied", r.stdout)
+            self.assertNotIn(secret_val, r.stdout + r.stderr)
+            self.assertNotIn(secret_b64, r.stdout + r.stderr)
+
+            # #6240: prod host secret-read cannot read out-of-scope 0600 file.
+            src_host = (
+                f'(display "host-read=") (display (try (secret-read "{outside_key}") '
+                '(catch (e) (format "denied ~a" e)))) (newline)\n'
+            )
+            rh = self.run_file(
+                "adv-secret-host.aura",
+                src_host,
+                "--preset",
+                "prod",
+                AURA_SECRET_STORE=str(secret_dir),
+            )
+            self.assertEqual(rh.returncode, 0, rh.stdout + rh.stderr)
+            self.assertIn("host-read=denied", rh.stdout)
+            self.assertNotIn("PRIVATE_KEY_OUTSIDE_SCOPE", rh.stdout + rh.stderr)
+        finally:
+            shutil.rmtree(outside_dir, ignore_errors=True)
+
+    def test_adversarial_exec_and_ffi_scope_bypasses(self) -> None:
+        # Issue #6248: reject shell metacharacters, prefix matches, prod exec:*,
+        # FFI suffix matches, and audit truncation.
+        ex = (
+            '(require "std/process" all:)\n'
+            '(display "semi=") (display (try (sh "echo ok; id -u") (catch (e) (format "denied ~a" e)))) (newline)\n'
+            '(display "and=") (display (try (sh "echo ok && id -u") (catch (e) (format "denied ~a" e)))) (newline)\n'
+            '(display "redir=") (display (try (sh "echo ok >/dev/null") (catch (e) (format "denied ~a" e)))) (newline)\n'
+            '(display "subst=") (display (try (sh "echo $(id -u)") (catch (e) (format "denied ~a" e)))) (newline)\n'
+            '(let ((rc (sh "echo ok"))) (display "ok=") (display rc) (newline))\n'
+        )
+        r = self.run_file("adv-exec.aura", ex, "--preset", "prod", "--grant", "exec:echo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("semi=denied", r.stdout)
+        self.assertIn("and=denied", r.stdout)
+        self.assertIn("redir=denied", r.stdout)
+        self.assertIn("subst=denied", r.stdout)
+        self.assertIn("ok=0", r.stdout)
+
+        # Prefix match exec:ech must NOT allow echo.
+        ex_pref = (
+            '(require "std/process" all:)\n'
+            '(display "pref=") (display (try (sh "echo ok") (catch (e) (format "denied ~a" e)))) (newline)\n'
+        )
+        rp = self.run_file("adv-exec-pref.aura", ex_pref, "--preset", "prod", "--grant", "exec:ech")
+        self.assertEqual(rp.returncode, 0, rp.stdout + rp.stderr)
+        self.assertIn("pref=denied", rp.stdout)
+
+        # Prod must reject exec:* and shell:*.
+        rw = self.run_file("adv-exec-wild.aura", "(+ 1 1)\n", "--preset", "prod", "--grant", "exec:*")
+        self.assertNotEqual(rw.returncode, 0, rw.stdout + rw.stderr)
+        rws = self.run_file("adv-shell-wild.aura", "(+ 1 1)\n", "--preset", "prod", "--grant", "shell:*")
+        self.assertNotEqual(rws.returncode, 0, rws.stdout + rws.stderr)
+
+        # FFI suffix match ffi:c.so.6 must NOT allow libc.so.6; audit logs full path.
+        long_lib = "/nonexistent/very/long/library/path/for/audit/libexample_full_name.so.6"
+        ffi_src = (
+            '(require "std/ffi" all:)\n'
+            '(display "suffix=") (display (c-load "libc.so.6")) (newline)\n'
+            f'(display "long=") (display (c-load "{long_lib}")) (newline)\n'
+            '(display "audit=") (write (query :security-audit)) (newline)\n'
+        )
+        rf = self.run_file("adv-ffi.aura", ffi_src, "--preset", "prod", "--grant", "ffi:c.so.6")
+        self.assertEqual(rf.returncode, 0, rf.stdout + rf.stderr)
+        self.assertIn("suffix=0", rf.stdout)
+        self.assertIn("long=0", rf.stdout)
+        self.assertIn(long_lib, rf.stdout)
+
+    def test_adversarial_prod_atomic_batch_no_sigsegv(self) -> None:
+        # P0 crash regression: repeated failing + succeeding mutate:atomic-batch
+        # calls in a top-level prod script must not recurse or SIGSEGV.
+        src = (
+            "(define (f x) (+ x 1))\n"
+            "(define (g x) (* x 2))\n"
+            '(display "a=") (display (try (mutate :atomic-batch (list (list "mutate:rebind" "f" "(lambda (x) (+ x 2))" "r") (list "mutate:set-body" "g" "(+ x 1)" "r"))) (catch (e) e))) (newline)\n'
+            '(display "b=") (display (try (mutate :atomic-batch (list (list "mutate:rebind" "f" "(lambda (x) (+ x 3))" "r") (list "mutate:set-code" "g" "(define (g x) (+ x 1))" "r"))) (catch (e) e))) (newline)\n'
+            '(display "c=") (display (try (mutate :atomic-batch (list (list "mutate:rebind" "f" "(lambda (x) (+ x 4))" "r") (list "mutate:rebind" "nonexistent" "(lambda (x) x)" "r"))) (catch (e) e))) (newline)\n'
+            '(display "d=") (display (try (mutate :atomic-batch (list (list "mutate:rebind" "f" "(lambda (x) (+ x 5))" "r") (list "mutate:rebind" "f" "(lambda (x) (+ x 6))" "r"))) (catch (e) e))) (newline)\n'
+            '(display "f10=") (display (f 10)) (newline)\n'
+        )
+        r = self.run_file("adv-segv.aura", src, "--preset", "prod", "--grant", "mutate:rebind")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("a=(capability-denied", r.stdout)
+        self.assertIn("d=#t", r.stdout)
+        self.assertIn("f10=16", r.stdout)
+
+    def test_adversarial_change_id_correlation(self) -> None:
+        # Issue #6267: worldline, mutation-log, and security-audit expose the
+        # exact same change_id for allowed and budget-denied mutations.
+        src = (
+            '(require "std/evo" all:)\n'
+            "(define (f x) (+ x 1))\n"
+            '(mutate :rebind "f" "(lambda (x) (+ x 2))" "r1")\n'
+            '(mutate :rebind "f" "(lambda (x) (+ x 3))" "r2" :budget 0)\n'
+            "(define w (evo:worldline))\n"
+            '(display "w0=") (display (hash-ref (car w) "change_id" -1)) (newline)\n'
+            '(display "w1=") (display (hash-ref (car (cdr w)) "change_id" -1)) (newline)\n'
+            '(display "mlog=") (write (query :mutation-log)) (newline)\n'
+            '(display "sec=") (write (query :security-audit)) (newline)\n'
+        )
+        r = self.run_file("adv-cid.aura", src, "--preset", "prod", "--grant", "mutate:rebind")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        w0 = next(line.split("=", 1)[1] for line in r.stdout.splitlines() if line.startswith("w0="))
+        w1 = next(line.split("=", 1)[1] for line in r.stdout.splitlines() if line.startswith("w1="))
+        mlog_line = next(line for line in r.stdout.splitlines() if line.startswith("mlog="))
+        sec_line = next(line for line in r.stdout.splitlines() if line.startswith("sec="))
+        self.assertIn(f"change_id={w0}", mlog_line)
+        self.assertIn(f"change_id={w0}", sec_line)
+        self.assertIn(f"change_id={w1}", sec_line)
+
+    def test_adversarial_sandbox_off_ignored_default_and_load(self) -> None:
+        # Issue #6241: AURA_SANDBOX=off is ignored when no --preset is given
+        # and under --load; only --preset dev honors it.
+        outside = Path(tempfile.mkdtemp(prefix="aura-load-outside-"))
+        secret = outside / "outside.txt"
+        secret.write_text("OUTSIDE_DATA")
+        try:
+            src = (
+                f'(display "read=") (display (try (read-file "{secret}") '
+                '(catch (e) (format "denied ~a" e)))) (newline)\n'
+            )
+            r_def = self.run_file("adv-default.aura", src, AURA_SANDBOX="off")
+            self.assertEqual(r_def.returncode, 0, r_def.stdout + r_def.stderr)
+            self.assertIn("ignoring AURA_SANDBOX=off", r_def.stderr)
+            self.assertIn("read=denied", r_def.stdout)
+            self.assertNotIn("OUTSIDE_DATA", r_def.stdout)
+
+            p = self.cwd / "adv-load.aura"
+            p.write_text(src)
+            env = os.environ.copy()
+            env["AURA_SANDBOX"] = "off"
+            r_load = subprocess.run(
+                [str(AURA_BIN), "--load", str(p)],
+                cwd=self.cwd,
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=wait_utils.scaled_timeout(120),
+            )
+            self.assertEqual(r_load.returncode, 0, r_load.stdout + r_load.stderr)
+            self.assertIn("ignoring AURA_SANDBOX=off", r_load.stderr)
+            self.assertIn("read=denied", r_load.stdout)
+            self.assertNotIn("OUTSIDE_DATA", r_load.stdout)
+        finally:
+            shutil.rmtree(outside, ignore_errors=True)
+
+    def test_adversarial_approval_single_use_and_coverage(self) -> None:
+        # Issue #6246: approvals are single-use by default, cannot be replayed
+        # within TTL, and cover FFI load in prod.
+        src = (
+            '(require "std/ffi" all:)\n'
+            '(display "no-appr-ffi=") (display (c-load "libc.so.6")) (newline)\n'
+            '(approval:grant! "ffi:load" "libc.so.6" 0 60000)\n'
+            '(display "first-valid=") (display (approval:check? "ffi:load" "libc.so.6" 0)) (newline)\n'
+            '(display "first-ffi=") (display (c-load "libc.so.6")) (newline)\n'
+            '(display "after-valid=") (display (approval:check? "ffi:load" "libc.so.6" 0)) (newline)\n'
+            '(display "replay-ffi=") (display (c-load "libc.so.6")) (newline)\n'
+        )
+        r = self.run_file("adv-appr.aura", src, "--preset", "prod", "--grant", "ffi:libc.so.6")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("no-appr-ffi=0", r.stdout)
+        self.assertIn("first-valid=#t", r.stdout)
+        self.assertIn("after-valid=#f", r.stdout)
+        self.assertIn("replay-ffi=0", r.stdout)
+        self.assertEqual(r.stderr.count("approval-required for ffi:load"), 2, r.stderr)
+
+    def test_adversarial_parent_revocation_cascades(self) -> None:
+        # Issue #6244: revoking a parent agent cascades to its delegated child.
+        src = (
+            "(define (f x) (+ x 1))\n"
+            '(agent:grant! "parent" "mutate:rebind")\n'
+            '(define child-id (agent:delegate! "parent" "child" "mutate:rebind" 60000 10))\n'
+            '(display "revoked=") (display (agent:revoke! "parent")) (newline)\n'
+            '(define sp (orch:spawn-agent "child" (lambda () (begin\n'
+            '(display "child-mut=") (display (try (mutate :rebind "f" "(lambda (x) (+ x 9))" "after-parent-revoke") '
+            '(catch (e) (format "denied ~a" e)))) (newline)))\n'
+            ":attach-mailbox #f :delegation child-id))\n"
+            '(orch:agent-join "child" :timeout-ms 5000)\n'
+            '(display "f0=") (display (f 0)) (newline)\n'
+        )
+        r = self.run_file(
+            "adv-revoke.aura",
+            src,
+            "--preset",
+            "dev",
+            "--grant",
+            "mutate:rebind",
+            AURA_SANDBOX="off",
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("revoked=#t", r.stdout)
+        self.assertIn("delegation-revoked", r.stdout + r.stderr)
+        self.assertIn("f0=1", r.stdout)
 
 
 if __name__ == "__main__":

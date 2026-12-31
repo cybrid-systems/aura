@@ -295,26 +295,28 @@ void test_batch_narrow_rebind() {
     g_capability_registry().clear_for_test();
     CompilerService cs;
     prod_face(cs, /*with_mutate=*/false);
-    const char* src = "(define (b6238 x) (+ x 1))\n";
+    const char* src = "(define (batch_subop_target x) (+ x 1))\n";
     CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "6238: source workspace installed");
     auto defined = cs.eval(src);
     CHECK(defined.has_value() && !is_error(*defined), "6238: source evaluates");
-    auto before = cs.eval("(b6238 0)");
+    auto before = cs.eval("(batch_subop_target 0)");
     CHECK(before.has_value() && is_int(*before) && as_int(*before) == 1, "6238: initial value 1");
 
-    auto bad = cs.eval("(mutate :atomic-batch (list (list \"mutate:set-body\" \"b6238\" "
-                       "\"(lambda (x) (+ x 9))\" \"evil\")))");
+    auto bad =
+        cs.eval("(mutate :atomic-batch (list (list \"mutate:set-body\" \"batch_subop_target\" "
+                "\"(lambda (x) (+ x 9))\" \"evil\")))");
     const bool bad_ok = bad.has_value() && !is_error(*bad) && is_bool(*bad) && as_bool(*bad);
     CHECK(!bad_ok, "6238: set-body sub-op is denied under mutate:rebind grant");
-    auto unchanged = cs.eval("(b6238 0)");
+    auto unchanged = cs.eval("(batch_subop_target 0)");
     CHECK(unchanged.has_value() && is_int(*unchanged) && as_int(*unchanged) == 1,
           "6238: denied batch leaves live definition value unchanged");
 
-    auto good = cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"b6238\" "
-                        "\"(lambda (x) (+ x 2))\" \"good\")))");
+    auto good =
+        cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"batch_subop_target\" "
+                "\"(lambda (x) (+ x 2))\" \"good\")))");
     CHECK(good.has_value() && is_bool(*good) && as_bool(*good),
           std::format("6238: all-rebind batch succeeds: {}", failure_text(cs, good)));
-    auto after = cs.eval("(b6238 0)");
+    auto after = cs.eval("(batch_subop_target 0)");
     CHECK(after.has_value() && is_int(*after) && as_int(*after) == 2,
           std::format("6238: rebind batch value is 2: {}", failure_text(cs, after)));
     g_capability_registry().clear_for_test();
@@ -331,27 +333,29 @@ void test_failed_batch_restores_value() {
     g_capability_registry().clear_for_test();
     CompilerService cs;
     prod_face(cs, /*with_mutate=*/false);
-    const char* src = "(define (b6239 x) (+ x 1))\n";
+    const char* src = "(define (batch_rollback_target x) (+ x 1))\n";
     CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "6239: source workspace installed");
     auto defined = cs.eval(src);
     CHECK(defined.has_value() && !is_error(*defined), "6239: source evaluates");
 
-    auto bad_set_body = cs.eval("(mutate :atomic-batch (list (list \"mutate:set-body\" \"b6239\" "
-                                "\"(lambda (x) (+ x badvar))\")))");
+    auto bad_set_body =
+        cs.eval("(mutate :atomic-batch (list (list \"mutate:set-body\" \"batch_rollback_target\" "
+                "\"(lambda (x) (+ x badvar))\")))");
     const bool set_body_ok = bad_set_body.has_value() && !is_error(*bad_set_body) &&
                              is_bool(*bad_set_body) && as_bool(*bad_set_body);
     CHECK(!set_body_ok, "6239: failing set-body batch does not report success");
-    auto after_set_body = cs.eval("(b6239 0)");
+    auto after_set_body = cs.eval("(batch_rollback_target 0)");
     CHECK(after_set_body.has_value() && is_int(*after_set_body) && as_int(*after_set_body) == 1,
           std::format("6239: set-body failure restores value to 1: {}",
                       failure_text(cs, after_set_body)));
 
-    auto bad_rebind = cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"b6239\" "
-                              "\"(lambda (x) (+ x badvar))\")))");
+    auto bad_rebind =
+        cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"batch_rollback_target\" "
+                "\"(lambda (x) (+ x badvar))\")))");
     const bool rebind_ok = bad_rebind.has_value() && !is_error(*bad_rebind) &&
                            is_bool(*bad_rebind) && as_bool(*bad_rebind);
     CHECK(!rebind_ok, "6239: failing rebind batch without summary does not report success");
-    auto after_rebind = cs.eval("(b6239 0)");
+    auto after_rebind = cs.eval("(batch_rollback_target 0)");
     CHECK(after_rebind.has_value() && is_int(*after_rebind) && as_int(*after_rebind) == 1,
           std::format("6239: rebind failure restores value to 1: {}",
                       failure_text(cs, after_rebind)));
@@ -367,7 +371,7 @@ void test_prod_fail_on_stale() {
     g_capability_registry().clear_for_test();
     CompilerService cs;
     prod_face(cs, /*with_mutate=*/false);
-    const char* src = "(define (b6242 x) (+ x 1))\n";
+    const char* src = "(define (stale_ref_target x) (+ x 1))\n";
     CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "6242: source workspace installed");
     auto defined = cs.eval(src);
     CHECK(defined.has_value() && !is_error(*defined), "6242: source evaluates");
