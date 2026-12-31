@@ -318,6 +318,45 @@ void test_batch_narrow_rebind() {
     g_capability_registry().clear_for_test();
 }
 
+// Issue #6239: a failed mutate:atomic-batch must restore the live definition
+// value, not only claim topology was restored. The set-body lockless helper
+// used to log the wrong parent/index, so rollback force-marked the record and
+// left the new body live; rebind failures must restore too, with or without a
+// sub-op summary.
+void test_failed_batch_restores_value() {
+    std::println("\n--- #6239: failed atomic-batch restores definition value ---");
+    aura::compiler::typed_audit::apply_production_audit_defaults();
+    g_capability_registry().clear_for_test();
+    CompilerService cs;
+    prod_face(cs, /*with_mutate=*/false);
+    const char* src = "(define (b6239 x) (+ x 1))\n";
+    CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "6239: source workspace installed");
+    auto defined = cs.eval(src);
+    CHECK(defined.has_value() && !is_error(*defined), "6239: source evaluates");
+
+    auto bad_set_body = cs.eval("(mutate :atomic-batch (list (list \"mutate:set-body\" \"b6239\" "
+                                "\"(lambda (x) (+ x badvar))\")))");
+    const bool set_body_ok = bad_set_body.has_value() && !is_error(*bad_set_body) &&
+                             is_bool(*bad_set_body) && as_bool(*bad_set_body);
+    CHECK(!set_body_ok, "6239: failing set-body batch does not report success");
+    auto after_set_body = cs.eval("(b6239 0)");
+    CHECK(after_set_body.has_value() && is_int(*after_set_body) && as_int(*after_set_body) == 1,
+          std::format("6239: set-body failure restores value to 1: {}",
+                      failure_text(cs, after_set_body)));
+
+    auto bad_rebind = cs.eval("(mutate :atomic-batch (list (list \"mutate:rebind\" \"b6239\" "
+                              "\"(lambda (x) (+ x badvar))\")))");
+    const bool rebind_ok = bad_rebind.has_value() && !is_error(*bad_rebind) &&
+                           is_bool(*bad_rebind) && as_bool(*bad_rebind);
+    CHECK(!rebind_ok, "6239: failing rebind batch without summary does not report success");
+    auto after_rebind = cs.eval("(b6239 0)");
+    CHECK(after_rebind.has_value() && is_int(*after_rebind) && as_int(*after_rebind) == 1,
+          std::format("6239: rebind failure restores value to 1: {}",
+                      failure_text(cs, after_rebind)));
+    g_capability_registry().clear_for_test();
+    aura::compiler::typed_audit::reset_production_audit_defaults_for_test();
+}
+
 } // namespace
 
 int main() {
@@ -326,6 +365,7 @@ int main() {
     test_hash_data();
     test_rebind_add_path();
     test_batch_narrow_rebind();
+    test_failed_batch_restores_value();
     std::println("\n=== prod rebind/hash: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);
     return aura::test::g_failed == 0 ? 0 : 1;

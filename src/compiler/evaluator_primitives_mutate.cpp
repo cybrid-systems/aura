@@ -4465,14 +4465,6 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
             return mev("hygiene-protected", "hygiene-macro-introduced");
         }
     }
-    // Record mutation
-    // Issue #369: capture old body id for structural
-    // rollback (children_ column restore). The set-body
-    // op replaces child_idx=1 (the body slot of a
-    // Define) with pr.root.
-    aura::ast::NodeId old_body =
-        (flat.children(id).size() > 1) ? flat.children(id)[1] : aura::ast::NULL_NODE;
-    flat.add_structural_mutation_log_entry(id, 1, old_body, pr.root, "set-body");
     // Issue #230 / #166 semantics: branch on the
     // shape of the new code.
     //
@@ -4536,6 +4528,18 @@ std::optional<EvalValue> RegSplitParts::set_body_rewrite_define(
                 }
             }
         }
+        // Issue #369 / #6239: log the actual child slot replaced (Define
+        // child 0 for a full Lambda, the existing Lambda's child 0 for a
+        // body expression) so a failed batch restores the old body.
+        aura::ast::NodeId log_parent = id;
+        aura::ast::NodeId old_body = lambda_id;
+        if (pr_root_v.tag != aura::ast::NodeTag::Lambda && lambda_id < flat.size() &&
+            !flat.is_free_slot(lambda_id)) {
+            log_parent = lambda_id;
+            auto lv = flat.get(lambda_id);
+            old_body = lv.children.empty() ? aura::ast::NULL_NODE : lv.child(0);
+        }
+        flat.add_structural_mutation_log_entry(log_parent, 0, old_body, body_to_set, "set-body");
         if (pr_root_v.tag == aura::ast::NodeTag::Lambda) {
             flat.set_child(id, 0, body_to_set);
         } else if (lambda_id < flat.size() && !flat.is_free_slot(lambda_id)) {
@@ -6534,7 +6538,15 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
     // reject had no equivalent. Soft/Off: dtor observe-only,
     // wrapper_ok stays true, return unchanged.
     if (!guard_exempt) {
+        // Issue #6239: a torn rollback record means the boundary could not
+        // restore every value; never report "topology restored" in that case.
+        const auto torn_before = ev.workspace_flat_
+                                     ? ev.workspace_flat_->mutation_log_status_torn_total()
+                                     : std::uint64_t{0};
         wrapper_guard.reset();
+        const bool rollback_incomplete =
+            ev.workspace_flat_ &&
+            ev.workspace_flat_->mutation_log_status_torn_total() > torn_before;
         if (!std::atomic_ref<bool>(wrapper_ok).load(std::memory_order_acquire)) {
             // Issue #4914: the body already said why it refused
             // (rebind-non-procedure, typecheck, invariant, …).
@@ -6581,6 +6593,19 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
             // rebinds looked like the same structural refusal.
             if (const char* why = aura::compiler::mutation_hold_take_fail_reason())
                 return mev("persist-reject", std::string(op) + " aborted; " + why);
+            if (rollback_incomplete) {
+                using aura::core::security_event::SecurityEventKind;
+                using aura::core::security_event_wal::emit_security_event_durable;
+                const auto epoch = aura::core::current_mutation_epoch();
+                const auto mid = aura::compiler::typed_audit::join_audit_and_se_mid(0);
+                emit_security_event_durable(
+                    SecurityEventKind::InvariantFail, ev.capability_tenant_id(), mid, epoch,
+                    aura::compiler::security::kEffectMutate, op, "rollback-incomplete",
+                    /*denied=*/true, static_cast<std::int64_t>(aura_fiber_current_id()));
+                return mev("persist-reject", std::string(op) +
+                                                 " aborted; rollback incomplete: value restore "
+                                                 "failed");
+            }
             // Issue #5275: name the engine gate that refused this boundary.
             // The dtor consumed the #4403 token already, so read the copy it
             // published. "rollback" means the refusal was unnamed; keep the

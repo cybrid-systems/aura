@@ -7818,6 +7818,18 @@ EvalResult Evaluator::eval_flat_apply_mutate_set_body(std::span<const types::Eva
             }
         }
     }
+    // Issue #6239: log the actual child slot replaced (Define child 0 for a
+    // full Lambda, the existing Lambda's child 0 for a body expression) so
+    // a failed batch rolls the body back instead of force-marking the record.
+    aura::ast::NodeId log_parent = target;
+    aura::ast::NodeId old_body = lambda_id;
+    if (new_root_v.tag != aura::ast::NodeTag::Lambda && lambda_id < flat.size() &&
+        !flat.is_free_slot(lambda_id)) {
+        log_parent = lambda_id;
+        auto lv = flat.get(lambda_id);
+        old_body = lv.children.empty() ? aura::ast::NULL_NODE : lv.child(0);
+    }
+    flat.add_structural_mutation_log_entry(log_parent, 0, old_body, body_to_set, "set-body");
     if (new_root_v.tag == aura::ast::NodeTag::Lambda) {
         flat.set_child(target, 0, body_to_set);
     } else {
@@ -7828,9 +7840,6 @@ EvalResult Evaluator::eval_flat_apply_mutate_set_body(std::span<const types::Eva
     // restamp — no :no-auto-restamp? on this prim).
     if (target_was_macro || body_hit_macro)
         primitives_detail::propagate_macro_introduced_marker(*this, flat, body_to_set);
-    aura::ast::NodeId old_body =
-        (flat.children(target).size() > 1) ? flat.children(target)[1] : aura::ast::NULL_NODE;
-    flat.add_structural_mutation_log_entry(target, 1, old_body, body_to_set, "set-body");
     flat.mark_dirty_upward_fast(target, aura::ast::FlatAST::kGeneralDirty |
                                             aura::ast::FlatAST::kConstraintDirty);
     return make_bool(true);
