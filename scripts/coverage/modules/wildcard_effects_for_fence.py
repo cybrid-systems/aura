@@ -90,10 +90,10 @@ def main() -> int:
     must("wildcard_strip_tenant_admin_effect_total_v_read", "AC4 accessor export in sec_cap", sec_cap)
 
     # ── AC5: source-cite + extend test + no docs/issues ─────────────
-    must("ac3144_1_production_wildcard_only_strip", "AC5 AC1 test function", test)
-    must("ac3144_2_explicit_tenant_admin_no_strip", "AC5 AC2 test function", test)
-    must("ac3144_3_soft_off_no_strip", "AC5 AC3 test function", test)
-    must("ac3144_4_additive_counter_and_source_cite", "AC5 AC4 test function", test)
+    must("case1_production_wildcard_only_strip", "AC5 AC1 test function", test)
+    must("case2_explicit_tenant_admin_no_strip", "AC5 AC2 test function", test)
+    must("case3_soft_off_no_strip", "AC5 AC3 test function", test)
+    must("case4_additive_counter_and_source_cite", "AC5 AC4 test function", test)
     must("Issue #3144", "AC5 #3144 cite in test", test)
 
     # AC5: run_checks.py gates linter

@@ -176,10 +176,12 @@ static void ac4_source_cite_extensions() {
           "AC4: Issue #2515 source-cite in evaluator_fiber_mutation.cpp");
 
     // Existing #2115 / #2118 tests still present (not removed by #2515).
-    const auto t2115 = read_file("tests/serve/test_depth_safe_mutation_boundary_steal.cpp");
-    const auto t2118 = read_file("tests/serve/test_orch_agent_mutation_boundary.cpp");
-    CHECK(!t2115.empty(), "AC4: #2115 test file preserved (not removed)");
-    CHECK(!t2118.empty(), "AC4: #2118 test file preserved (not removed)");
+    const auto depth_safe_boundary_source =
+        read_file("tests/serve/test_depth_safe_mutation_boundary_steal.cpp");
+    const auto orch_agent_boundary_source =
+        read_file("tests/serve/test_orch_agent_mutation_boundary.cpp");
+    CHECK(!depth_safe_boundary_source.empty(), "AC4: #2115 test file preserved (not removed)");
+    CHECK(!orch_agent_boundary_source.empty(), "AC4: #2118 test file preserved (not removed)");
 }
 
 // ── AC5: Zero extra cost pure-reasoning path ──

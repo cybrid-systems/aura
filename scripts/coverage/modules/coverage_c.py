@@ -71,10 +71,10 @@ def main() -> int:
     must("Soft / dev_off / unset (pref <= 0)", "AC3", lp)
 
     # AC4 — test file extension
-    must("ac2665_1_production_required_enforcement", "AC4", test)
-    must("ac2665_2_query_keys_added", "AC4", test)
-    must("ac2665_3_soft_zero_cost", "AC4", test)
-    must("ac2665_4_existing_ac4_unchanged", "AC4", test)
+    must("case1_production_required_enforcement", "AC4", test)
+    must("case2_query_keys_added", "AC4", test)
+    must("production_required_case3_soft_zero_cost", "AC4", test)
+    must("case4_existing_ac4_unchanged", "AC4", test)
     must("Issue #2665", "AC4", test)
 
     # AC5 — run_checks.py gates the linter

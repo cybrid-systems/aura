@@ -95,12 +95,12 @@ def main() -> int:
     must("#2630/#2660 security-schedule", "AC4", emb)
 
     # AC5 — test extension per #81967
-    must("ac2701_1_budget_reject_production", "AC5", t)
-    must("ac2701_2_soft_path_metric_only", "AC5", t)
+    must("case1_budget_reject_production", "AC5", t)
+    must("case2_soft_path_metric_only", "AC5", t)
     must("ac2701_3_order_with_security_schedule", "AC5", t)
-    must("ac2701_4_query_keys_added", "AC5", t)
-    must("ac2701_5_source_and_linter", "AC5", t)
-    must("ac2701_6_no_docs_design", "AC5", t)
+    must("case4_query_keys_added", "AC5", t)
+    must("budget_reject_case5_source_and_linter", "AC5", t)
+    must("budget_reject_case6_no_docs_design", "AC5", t)
     must("check_domain_compiler", "AC5", wired_text)
 
     # AC6 — no docs/design/2701-* on disk

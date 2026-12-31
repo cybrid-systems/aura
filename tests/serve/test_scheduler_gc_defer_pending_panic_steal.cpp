@@ -943,7 +943,7 @@ static void ac12_query_gc_defer_reason_stats() {
 // gc_defer_overflow_policy() at first call (env-empty branch), so the
 // getter returning true here does NOT retroactively change the cache —
 // but the setter+getter contract itself is verified by the round-trip.
-static void ac2338_1_production_lock_roundtrip() {
+static void case1_production_lock_roundtrip() {
     std::println("\n--- AC_2338_1: production lock setter/getter round-trip ---");
     // Save current state for restoration.
     const auto saved = aura::gc_hooks::gc_defer_production_locked();
@@ -961,7 +961,7 @@ static void ac2338_1_production_lock_roundtrip() {
 // sentinels reachable via query:gc-defer-reason-stats. Verifies the query surface exposes the
 // production lock state + lineage sentinels so Agents can confirm the
 // gate is engaged end-to-end.
-static void ac2338_2_query_schema() {
+static void case2_query_schema() {
     std::println("\n--- AC_2338_2: schema/issue/production-locked sentinels ---");
     CompilerService cs;
     (void)cs.eval("(let ((y 7)) y)");
@@ -979,7 +979,7 @@ static void ac2338_2_query_schema() {
 // Verifies the production lock is set from apply_production_security_defaults
 // (the call site). The wire-up closes the "production keeps ProcessWide
 // silent fallback" gap by forcing HardFail when sandbox != off.
-static void ac2338_3_source_cite() {
+static void case3_source_cite() {
     std::println("\n--- AC_2338_3: security_defaults.hh wire-up source-cite ---");
     const auto p = std::filesystem::path(AURA_SOURCE_DIR) / "src/compiler/security_defaults.hh";
     if (!std::filesystem::exists(p)) {
@@ -1011,7 +1011,7 @@ static void ac2338_3_source_cite() {
           "AC_2338_3.6: g_production_locked atomic in gc_hooks.h");
 }
 // Issue #2710 AC1: production-hard panic clear on Ok path.
-static void ac2710_1_production_hard_clear_on_ok_path() {
+static void case1_production_hard_clear_on_ok_path() {
     std::println("\n--- #2710 AC1: production-hard panic clear on Ok path ---");
     const auto lp = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto gh = read_file("src/core/gc_hooks.h");
@@ -1036,7 +1036,7 @@ static void ac2710_1_production_hard_clear_on_ok_path() {
 }
 
 // Issue #2710 AC2: Soft / dev_off / unset stays metric-only.
-static void ac2710_2_soft_metric_only() {
+static void case2_soft_metric_only() {
     std::println("\n--- #2710 AC2: Soft / dev_off / unset metric-only ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto lp = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1053,7 +1053,7 @@ static void ac2710_2_soft_metric_only() {
 }
 
 // Issue #2710 AC3: RejectHard path never stamps resume ticket + no orphan panic defer.
-static void ac2710_3_reject_hard_no_orphan_panic_defer() {
+static void case3_reject_hard_no_orphan_panic_defer() {
     std::println("\n--- #2710 AC3: RejectHard path no orphan panic defer ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     const auto sh = read_file("src/serve/steal_safety.h");
@@ -1073,7 +1073,7 @@ static void ac2710_3_reject_hard_no_orphan_panic_defer() {
 }
 
 // Issue #2710 AC4: align with #2598 densify panic defer audit.
-static void ac2710_4_align_with_densify_audit() {
+static void case4_align_with_densify_audit() {
     std::println("\n--- #2710 AC4: align with #2598 densify panic defer audit ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(efm.find("production_defaults_active()") != std::string::npos,
@@ -1085,7 +1085,7 @@ static void ac2710_4_align_with_densify_audit() {
 }
 
 // Issue #2710 AC5: additive query keys.
-static void ac2710_5_query_keys_added() {
+static void case5_query_keys_added() {
     std::println("\n--- #2710 AC5: additive query keys ---");
     const auto ob = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(ob.find("panic-checkpoint-cleared-on-steal-ok-total") != std::string::npos,
@@ -1105,7 +1105,7 @@ static void ac2710_5_query_keys_added() {
 }
 
 // Issue #2710 AC6: source-cite + linter + no docs/design/.
-static void ac2710_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2710 AC6: source-cite + linter + no docs/design/ ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1122,15 +1122,14 @@ static void ac2710_6_source_and_linter() {
           "AC6: evaluator_primitives_obs_jit.cpp cites #2710");
     CHECK(ss.find("#2710") != std::string::npos,
           "AC6: steal_safety.cpp cites #2710 (extending step 4)");
-    CHECK(t.find("ac2710_1_production_hard_clear_on_ok_path") != std::string::npos,
+    CHECK(t.find("case1_production_hard_clear_on_ok_path") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2710_2_soft_metric_only") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2710_3_reject_hard_no_orphan_panic_defer") != std::string::npos,
+    CHECK(t.find("case2_soft_metric_only") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_reject_hard_no_orphan_panic_defer") != std::string::npos,
           "AC6: AC3 test present");
-    CHECK(t.find("ac2710_4_align_with_densify_audit") != std::string::npos,
-          "AC6: AC4 test present");
-    CHECK(t.find("ac2710_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2710_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case4_align_with_densify_audit") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("case5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2710") != std::string::npos,
           "AC6: coverage linter present and cites #2710");
     CHECK(build.find("check_domain_compiler") != std::string::npos ||
@@ -1158,15 +1157,15 @@ int main() {
     ac_o2_hardfail_arm_rejected();
     ac_o3_steal_clear_under_overflow();
     ac_o4_capacity_clamp_and_env();
-    ac2338_1_production_lock_roundtrip();
-    ac2338_2_query_schema();
-    ac2338_3_source_cite();
-    ac2710_1_production_hard_clear_on_ok_path();
-    ac2710_2_soft_metric_only();
-    ac2710_3_reject_hard_no_orphan_panic_defer();
-    ac2710_4_align_with_densify_audit();
-    ac2710_5_query_keys_added();
-    ac2710_6_source_and_linter();
+    case1_production_lock_roundtrip();
+    case2_query_schema();
+    case3_source_cite();
+    case1_production_hard_clear_on_ok_path();
+    case2_soft_metric_only();
+    case3_reject_hard_no_orphan_panic_defer();
+    case4_align_with_densify_audit();
+    case5_query_keys_added();
+    case6_source_and_linter();
     std::println("\n=== {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

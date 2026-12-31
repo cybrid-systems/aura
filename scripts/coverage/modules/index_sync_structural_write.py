@@ -155,9 +155,9 @@ def main() -> int:
     lint_self = _read("scripts/coverage/modules/index_sync_structural_write.py")
     must("Issue #3589", "AC3589", lint_self)
     must("classify_structural_writes", "AC3589", lint_self)
-    must("ac3589_1_head_scan_green", "AC3589", test)
-    must("ac3589_2_linter_rejects_unsynced_write", "AC3589", test)
-    must("ac3589_3_static_no_runtime", "AC3589", test)
+    must("case1_head_scan_green", "AC3589", test)
+    must("case2_linter_rejects_unsynced_write", "AC3589", test)
+    must("case3_static_no_runtime", "AC3589", test)
 
     if (ROOT / "tests" / "core" / "test_issue_3589.cpp").is_file():
         fails.append("AC3: tests/core/test_issue_3589.cpp present (forbidden invent)")

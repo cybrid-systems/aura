@@ -48,9 +48,9 @@ STAMP = "set_resume_safety_ticket("
 REJECT = "return StealSafetyDecision::RejectHard;"
 
 AC_FN = (
-    "ac3621_1_depth_victim_storage_identity",
-    "ac3621_2_ticket_stamp_ok_only",
-    "ac3621_3_identity_and_soft_lifetime_cite",
+    "case1_depth_victim_storage_identity",
+    "case2_ticket_stamp_ok_only",
+    "case3_identity_and_soft_lifetime_cite",
 )
 
 

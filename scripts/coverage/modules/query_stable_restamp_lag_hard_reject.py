@@ -63,7 +63,7 @@ def main() -> int:
     must("kQueryStableRestampLagHardRejectIssue = 3230", "AC1 stamp", restamp)
     must("restamp_over_budget_torn", "AC1 helper", restamp)
     must("ac3230_1_production_stamp_before_layout", "AC1 test", t)
-    must("ac3259_1_hot_cone_export", "3259 hot-cone residual", cap)
+    must("case1_hot_cone_export", "3259 hot-cone residual", cap)
     must("kRestampHotConeBudgetIssue = 3259", "3259 helper", restamp)
 
     must("ac3230_2_soft_and_quiet", "AC2 test", t)

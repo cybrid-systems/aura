@@ -124,10 +124,10 @@ def _rows(jit: str, arena: str, apply: str, test: str, build: str, allow: str) -
     must_not("arm_observe(cl_copy.flat)", "AC4 no raw fallback note", apply)
 
     # AC5 — test wiring after the #4066 block + adversarial window test.
-    must("ac4124_bind_any_blocks_then_remapped();", "AC5 runner wired", test)
-    must("ac4124_bind_any_before_window_soft_gates();", "AC5 pre-window soft-gate wired", test)
-    must("ac4124_arm_observe_soft_only();", "AC5 arm_observe AC wired", test)
-    must("ac4124_soft_and_source();", "AC5 source-cite AC wired", test)
+    must("bind_any_blocks_then_remapped();", "AC5 runner wired", test)
+    must("bind_any_before_window_soft_gates();", "AC5 pre-window soft-gate wired", test)
+    must("arm_observe_soft_only();", "AC5 arm_observe AC wired", test)
+    must("bind_any_recycle_soft_and_source();", "AC5 source-cite AC wired", test)
     must(
         "=== Issue #4124: temp canary must bind (remap+note under mutex) ===",
         "AC5 runner header",

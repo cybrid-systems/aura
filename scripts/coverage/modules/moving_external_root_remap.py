@@ -76,8 +76,8 @@ def main() -> int:
     must("sticky-densify-off", "AC6", obs)
     must("external-root-slot-remap-total", "AC6", obs)
     must("external-root-remap-wired", "AC6", obs)
-    must("ac2837_1_slot_remapped", "AC6", test)
-    must("ac2837_3_sticky_densify_off_under_hard", "AC6", test)
+    must("case1_slot_remapped", "AC6", test)
+    must("case3_sticky_densify_off_under_hard", "AC6", test)
     must("check_domain_gc", "AC6", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_2837.cpp").is_file():
         fails.append("AC6: test_issue_2837.cpp present (forbidden per #81967)")

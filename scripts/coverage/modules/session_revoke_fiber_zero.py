@@ -74,10 +74,10 @@ def main() -> int:
     must("capability_session_revoke_steal_total", "AC4 reuse steal counter", cap)
     must("session_bound_orphan_detected_total", "AC4 reuse orphan counter", cap)
 
-    must("ac3799_1_dual_fiber_real_fid_no_peer_collateral", "AC4 AC1 test", test)
-    must("ac3799_2_fiber_zero_fail_closed_under_mt", "AC4 AC2 test", test)
-    must("ac3799_3_soft_zero_cost_retained", "AC4 AC3 test", test)
-    must("ac3799_4_source_cite_and_linter", "AC4 AC4 test", test)
+    must("case1_dual_fiber_real_fid_no_peer_collateral", "AC4 AC1 test", test)
+    must("case2_fiber_zero_fail_closed_under_mt", "AC4 AC2 test", test)
+    must("case3_soft_zero_cost_retained", "AC4 AC3 test", test)
+    must("dual_fiber_fid_case4_source_cite_and_linter", "AC4 AC4 test", test)
     must("check_domain_serve", "AC4 wiring", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_3799.cpp").is_file():
         fails.append("AC4: tests/core/test_issue_3799.cpp present (forbidden #81967)")

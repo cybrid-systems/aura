@@ -138,7 +138,7 @@ void reset_all() {
 // capability_model.hh + evaluator_security.cpp + evaluator_fiber_mutation.cpp;
 // no docs/design/, no tests/issues/test_issue_3142.cpp (AC5).
 
-static void ac3142_1_nested_abort_cascade_revoke() {
+static void case1_nested_abort_cascade_revoke() {
     std::println("\n--- #3142 AC1: nested TenantScope abort cascade-revoke SessionBound ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Strict);
@@ -167,7 +167,7 @@ static void ac3142_1_nested_abort_cascade_revoke() {
           "AC1: counter bumped on cascade revoke");
 }
 
-static void ac3142_2_steal_marks_no_double_consume() {
+static void case2_steal_marks_no_double_consume() {
     std::println(
         "\n--- #3142 AC2: fiber steal marks stolen → caller check fails (no double-consume) ---");
     reset_all();
@@ -215,7 +215,7 @@ static void ac3142_2_steal_marks_no_double_consume() {
           "AC2: counter bumped on steal mark");
 }
 
-static void ac3142_3_long_run_no_leak() {
+static void case3_long_run_no_leak() {
     std::println("\n--- #3142 AC3: 1000 nested aborts → session_bound_entries_alive == 0 ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Strict);
@@ -240,7 +240,7 @@ static void ac3142_3_long_run_no_leak() {
     CHECK(remaining == 0, "AC3: 1000 nested aborts → no leak (session_bound_entries_alive == 0)");
 }
 
-static void ac3142_4_additive_metrics_and_source_cite() {
+static void case4_additive_metrics_and_source_cite() {
     std::println("\n--- #3142 AC4/AC5: additive counter + source-cite + linter ---");
     // Source-cite in capability_model.hh
     const auto cap = read_file("src/core/capability_model.hh");
@@ -295,7 +295,7 @@ static void ac3142_4_additive_metrics_and_source_cite() {
 // registry (no per-Evaluator shard). Restricted + multi-tenant. Soft/Off
 // zero-cost. Existing counters only.
 
-static void ac3207_1_sequential_cascade_then_require_effect_deny() {
+static void case1_sequential_cascade_then_require_effect_deny() {
     std::println("\n--- #3207 AC1: EvA grant_session → EvB TenantScope cascade → EvA "
                  "require_effect fully denies ---");
     reset_all();
@@ -338,7 +338,7 @@ static void ac3207_1_sequential_cascade_then_require_effect_deny() {
           "AC1: EvA require_effect fully denies after EvB cascade (no half-consume)");
 }
 
-static void ac3207_2_dual_evaluator_concurrent_chaos() {
+static void case2_dual_evaluator_concurrent_chaos() {
     std::println("\n--- #3207 AC1 chaos: dual-Evaluator concurrent grant_session × "
                  "TenantScope cascade × require_effect ---");
     reset_all();
@@ -408,7 +408,7 @@ static void ac3207_2_dual_evaluator_concurrent_chaos() {
     (void)denies_n;
 }
 
-static void ac3207_3_soft_off_zero_cost() {
+static void case3_soft_off_zero_cost() {
     std::println("\n--- #3207 AC2: Soft/Off TenantScope cascade is zero-cost ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -430,7 +430,7 @@ static void ac3207_3_soft_off_zero_cost() {
           "AC2: Soft/Off require_effect still allows (no extra deny)");
 }
 
-static void ac3207_4_source_cite_and_linter() {
+static void sequential_cascade_deny_case4_source_cite_and_linter() {
     std::println("\n--- #3207 AC5: source-cite + linter + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto eval_sec = read_file("src/compiler/evaluator_security.cpp");
@@ -469,7 +469,7 @@ static void ac3207_4_source_cite_and_linter() {
 // sticky past scope exit and risked collateral revoke of the previous
 // principal's unrelated grants at the live Mutation epoch.
 
-static void ac3458_1_scope_tenant_revoked_prev_untouched() {
+static void case1_scope_tenant_revoked_prev_untouched() {
     std::println(
         "\n--- #3458 AC1: enter TenantScope(B) from A → release revokes B, A untouched ---");
     reset_all();
@@ -514,7 +514,7 @@ static void ac3458_1_scope_tenant_revoked_prev_untouched() {
     ev.set_capability_tenant_id(tenant_a);
 }
 
-static void ac3458_2_epoch_bump_keys_enter_mid() {
+static void case2_epoch_bump_keys_enter_mid() {
     std::println(
         "\n--- #3458 AC2: epoch bumps inside scope → release keys M_enter, not M_live ---");
     reset_all();
@@ -545,7 +545,7 @@ static void ac3458_2_epoch_bump_keys_enter_mid() {
           "AC2: grant bound at M_enter revoked by scope release");
 }
 
-static void ac3458_3_source_cite_ssot_callers_intact() {
+static void case3_source_cite_ssot_callers_intact() {
     std::println("\n--- #3458 AC3/AC4/AC5/AC6: source-cite, SSOT callers intact, no new key ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3458") != std::string::npos, "AC5: evaluator_security.cpp cites #3458");
@@ -575,7 +575,7 @@ static void ac3458_3_source_cite_ssot_callers_intact() {
 
 // ── Issue #3209: nested abort × steal × resume session-grant quiesce ──
 
-static void ac3209_grant(std::uint64_t tenant, std::uint64_t mid, bool single_use) {
+static void nested_abort_revoke_grant(std::uint64_t tenant, std::uint64_t mid, bool single_use) {
     EffectProvenance prov{};
     prov.epoch = mid;
     prov.mutation_id = mid;
@@ -583,7 +583,7 @@ static void ac3209_grant(std::uint64_t tenant, std::uint64_t mid, bool single_us
     g_capability_registry().grant_session(tenant, "mut-3209", Effect::Mutate, prov, single_use);
 }
 
-static bool ac3209_consume(std::uint64_t tenant, std::uint64_t mid) {
+static bool nested_abort_revoke_consume(std::uint64_t tenant, std::uint64_t mid) {
     EffectProvenance prov{};
     prov.epoch = mid;
     prov.mutation_id = mid;
@@ -591,30 +591,30 @@ static bool ac3209_consume(std::uint64_t tenant, std::uint64_t mid) {
                                    false, true);
 }
 
-static void ac3209_1_outermost_exit_success_and_fail() {
+static void case1_outermost_exit_success_and_fail() {
     std::println("\n--- #3209 AC1: outermost success/fail → session_bound_entries_alive==0 ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 9;
-    ac3209_grant(tenant, mid, /*single_use=*/false);
+    nested_abort_revoke_grant(tenant, mid, /*single_use=*/false);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 1, "AC1 pre: live");
     (void)g_capability_registry().revoke_session_grants_for_mid(mid);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
           "AC1: outermost-success-shape revoke clears live");
-    CHECK(!ac3209_consume(tenant, mid), "AC1: consume denies after exit revoke");
+    CHECK(!nested_abort_revoke_consume(tenant, mid), "AC1: consume denies after exit revoke");
 
-    ac3209_grant(tenant, mid, false);
+    nested_abort_revoke_grant(tenant, mid, false);
     const auto n =
         aura::core::capability::revoke_session_grants_on_steal_or_abort(mid, /*steal=*/false);
     CHECK(n >= 1, "AC1: outermost-fail-shape abort revokes");
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
           "AC1: abort path live==0");
-    CHECK(!ac3209_consume(tenant, mid), "AC1: consume denies after abort");
+    CHECK(!nested_abort_revoke_consume(tenant, mid), "AC1: consume denies after abort");
 }
 
-static void ac3209_2_nested_abort_then_outermost() {
+static void case2_nested_abort_then_outermost() {
     std::println("\n--- #3209 AC1: nested abort + outermost exit ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -625,7 +625,7 @@ static void ac3209_2_nested_abort_then_outermost() {
     ev.set_effect_sandbox_mode(1);
     constexpr std::uint64_t tenant = 9;
     ev.set_capability_tenant_id(tenant);
-    ac3209_grant(tenant, mid, false);
+    nested_abort_revoke_grant(tenant, mid, false);
     {
         Evaluator::TenantScope inner(ev, tenant);
         (void)inner; // nested abort cascade
@@ -633,24 +633,25 @@ static void ac3209_2_nested_abort_then_outermost() {
     (void)g_capability_registry().revoke_session_grants_for_mid(mid);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
           "AC1 nested: live==0 after cascade + outermost revoke");
-    CHECK(!ac3209_consume(tenant, mid), "AC1 nested: consume denies");
+    CHECK(!nested_abort_revoke_consume(tenant, mid), "AC1 nested: consume denies");
 }
 
-static void ac3209_3_steal_no_double_consume() {
+static void case3_steal_no_double_consume() {
     std::println("\n--- #3209 AC2: steal then resume consume denies without single-use ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 11;
-    ac3209_grant(tenant, mid, /*single_use=*/true);
+    nested_abort_revoke_grant(tenant, mid, /*single_use=*/true);
     const auto consumed0 =
         g_capability_effect_metrics().capability_single_use_consumed_total.load();
     const auto n =
         aura::core::capability::revoke_session_grants_on_steal_or_abort(mid, /*steal=*/true);
     CHECK(n >= 1, "AC2: steal revokes");
-    CHECK(!ac3209_consume(tenant, mid), "AC2: first resume consume denies");
-    CHECK(!ac3209_consume(tenant, mid), "AC2: second resume consume denies (no double-consume)");
+    CHECK(!nested_abort_revoke_consume(tenant, mid), "AC2: first resume consume denies");
+    CHECK(!nested_abort_revoke_consume(tenant, mid),
+          "AC2: second resume consume denies (no double-consume)");
     CHECK(g_capability_effect_metrics().capability_single_use_consumed_total.load() == consumed0,
           "AC2: single-use-consumed not bumped on stolen/revoked");
     CHECK(ring_lookup_reason("single-use-consumed") == nullptr,
@@ -658,7 +659,7 @@ static void ac3209_3_steal_no_double_consume() {
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0, "AC2: live==0");
 }
 
-static void ac3209_4_composed_chaos() {
+static void case4_composed_chaos() {
     std::println("\n--- #3209 AC1 chaos: nested abort × steal × outermost ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -669,7 +670,7 @@ static void ac3209_4_composed_chaos() {
     ev.set_effect_sandbox_mode(1);
     constexpr std::uint64_t tenant = 13;
     ev.set_capability_tenant_id(tenant);
-    ac3209_grant(tenant, mid, /*single_use=*/true);
+    nested_abort_revoke_grant(tenant, mid, /*single_use=*/true);
     const auto consumed0 =
         g_capability_effect_metrics().capability_single_use_consumed_total.load();
     std::thread t_cascade([&] {
@@ -684,12 +685,12 @@ static void ac3209_4_composed_chaos() {
     (void)g_capability_registry().revoke_session_grants_for_mid(mid);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
           "AC1 chaos: live==0 after composed quiesce");
-    CHECK(!ac3209_consume(tenant, mid), "AC1 chaos: resume consume denies");
+    CHECK(!nested_abort_revoke_consume(tenant, mid), "AC1 chaos: resume consume denies");
     CHECK(g_capability_effect_metrics().capability_single_use_consumed_total.load() == consumed0,
           "AC2 chaos: no single-use consume on stolen/revoked");
 }
 
-static void ac3209_5_soft_zero_cost_and_source() {
+static void case5_soft_zero_cost_and_source() {
     std::println("\n--- #3209 AC3/AC4/AC5: Soft zero-cost + source-cite ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -715,15 +716,15 @@ static void ac3209_5_soft_zero_cost_and_source() {
 // over-revoke a peer fiber's session_bound grants. Same revoke policy
 // as TenantScope (fiber filter); fiber=0 remains legacy mid-only.
 
-static bool ac3241_grant_live(std::uint64_t tenant, std::string_view name) {
+static bool grant_live(std::uint64_t tenant, std::string_view name) {
     CapabilityGrant g;
     if (!g_capability_registry().find_grant(tenant, name, g))
         return false;
     return !g.revoked && g.session_bound;
 }
 
-static void ac3241_grant(std::uint64_t tenant, std::string_view name, std::uint64_t mid,
-                         std::uint32_t fiber) {
+static void peer_fiber_revoke_grant(std::uint64_t tenant, std::string_view name, std::uint64_t mid,
+                                    std::uint32_t fiber) {
     EffectProvenance prov{};
     prov.epoch = mid;
     prov.mutation_id = mid;
@@ -731,7 +732,8 @@ static void ac3241_grant(std::uint64_t tenant, std::string_view name, std::uint6
     g_capability_registry().grant_session(tenant, name, Effect::Mutate, prov, /*single_use=*/false);
 }
 
-static bool ac3241_consume(std::uint64_t tenant, std::uint64_t mid, std::uint32_t fiber) {
+static bool peer_fiber_revoke_consume(std::uint64_t tenant, std::uint64_t mid,
+                                      std::uint32_t fiber) {
     EffectProvenance prov{};
     prov.epoch = mid;
     prov.mutation_id = mid;
@@ -744,61 +746,63 @@ static bool ac3241_consume(std::uint64_t tenant, std::uint64_t mid, std::uint32_
 // Do not call apply_production_security_defaults here: AURA_SANDBOX=off in
 // unit tests would force Soft. Consume-before-revoke is omitted because
 // provenance_ok walks every live grant and a peer fiber mismatches.
-static void ac3241_arm_restricted_multi_tenant() {
+static void arm_restricted_multi_tenant() {
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
     g_capability_registry().set_hard_fiber_isolation(true);
 }
 
-static void ac3241_1_peer_fiber_not_over_revoked() {
+static void case1_peer_fiber_not_over_revoked() {
     std::println("\n--- #3241 AC1: Fiber A exit does not revoke Fiber B session grant ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 41;
     constexpr std::uint32_t fiber_a = 101;
     constexpr std::uint32_t fiber_b = 202;
-    ac3241_grant(tenant, "mut-A", mid, fiber_a);
-    ac3241_grant(tenant, "mut-B", mid, fiber_b);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, fiber_a);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, fiber_b);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 2, "AC1: both live");
     const auto n =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_a);
     CHECK(n >= 1, "AC1: Fiber A mid-exit revokes >=1");
-    CHECK(!ac3241_grant_live(tenant, "mut-A"), "AC1: mut-A revoked");
-    CHECK(ac3241_grant_live(tenant, "mut-B"), "AC1: mut-B still live session_bound");
+    CHECK(!grant_live(tenant, "mut-A"), "AC1: mut-A revoked");
+    CHECK(grant_live(tenant, "mut-B"), "AC1: mut-B still live session_bound");
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 1, "AC1: B residual 1");
-    CHECK(ac3241_consume(tenant, mid, fiber_b), "AC1: Fiber B require_effect still allowed");
-    CHECK(!ac3241_consume(tenant, mid, fiber_a), "AC1: Fiber A consume denies after exit");
+    CHECK(peer_fiber_revoke_consume(tenant, mid, fiber_b),
+          "AC1: Fiber B require_effect still allowed");
+    CHECK(!peer_fiber_revoke_consume(tenant, mid, fiber_a),
+          "AC1: Fiber A consume denies after exit");
     (void)g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_b);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0, "AC1: B exit clears");
 }
 
-static void ac3241_2_steal_a_does_not_touch_b() {
+static void case2_steal_a_does_not_touch_b() {
     std::println("\n--- #3241 AC2: steal/abort of A clears A only; B unaffected ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 42;
     constexpr std::uint32_t fiber_a = 111;
     constexpr std::uint32_t fiber_b = 222;
-    ac3241_grant(tenant, "mut-A", mid, fiber_a);
-    ac3241_grant(tenant, "mut-B", mid, fiber_b);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, fiber_a);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, fiber_b);
     const auto n = aura::core::capability::revoke_session_grants_on_steal_or_abort(
         mid, /*steal=*/true, fiber_a);
     CHECK(n >= 1, "AC2: steal A revokes A");
-    CHECK(!ac3241_grant_live(tenant, "mut-A"), "AC2: A session grant gone (no sticky residual)");
-    CHECK(ac3241_grant_live(tenant, "mut-B"), "AC2: B unaffected by A steal");
-    CHECK(ac3241_consume(tenant, mid, fiber_b), "AC2: B consume still allowed");
-    CHECK(!ac3241_consume(tenant, mid, fiber_a), "AC2: A resume consume denies");
+    CHECK(!grant_live(tenant, "mut-A"), "AC2: A session grant gone (no sticky residual)");
+    CHECK(grant_live(tenant, "mut-B"), "AC2: B unaffected by A steal");
+    CHECK(peer_fiber_revoke_consume(tenant, mid, fiber_b), "AC2: B consume still allowed");
+    CHECK(!peer_fiber_revoke_consume(tenant, mid, fiber_a), "AC2: A resume consume denies");
     const auto n2 = aura::core::capability::revoke_session_grants_on_steal_or_abort(
         mid, /*steal=*/false, fiber_b);
     CHECK(n2 >= 1, "AC2: abort B clears B");
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0, "AC2: both cleared");
 }
 
-static void ac3241_3_soft_zero_and_legacy_mid_only() {
+static void case3_soft_zero_and_legacy_mid_only() {
     std::println("\n--- #3241 AC3/AC4: Soft zero-cost; fiber=0 still mid-only ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -811,8 +815,8 @@ static void ac3241_3_soft_zero_and_legacy_mid_only() {
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 43;
-    ac3241_grant(tenant, "mut-A", mid, 101);
-    ac3241_grant(tenant, "mut-B", mid, 202);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, 101);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, 202);
     const auto n = g_capability_registry().revoke_session_grants_for_mid(mid); // fiber=0 legacy
     CHECK(n >= 2, "AC3: fiber=0 still mid-only (both revoked)");
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
@@ -822,22 +826,22 @@ static void ac3241_3_soft_zero_and_legacy_mid_only() {
 // Issue #3854: fiber-scoped session revoke must stamp the caller fiber on
 // SE/audit evidence — #3241/#3799 filter grants by (mid, fiber); the
 // evidence face must join the same tuple or revoke blame reads fiber 0.
-static void ac3854_1_revoke_se_carries_caller_fiber() {
+static void case1_revoke_se_carries_caller_fiber() {
     std::println("\n--- #3854 AC1: revoke SE rows carry caller fiber (not 0) ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 44;
     constexpr std::uint32_t fiber_a = 301;
     constexpr std::uint32_t fiber_b = 302;
-    ac3241_grant(tenant, "mut-A", mid, fiber_a);
-    ac3241_grant(tenant, "mut-B", mid, fiber_b);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, fiber_a);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, fiber_b);
     const auto n =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_a);
     CHECK(n >= 1, "AC1: Fiber A mid-exit revokes >=1");
-    CHECK(!ac3241_grant_live(tenant, "mut-A"), "AC1: mut-A revoked");
-    CHECK(ac3241_grant_live(tenant, "mut-B"), "AC1: peer B grant still live");
+    CHECK(!grant_live(tenant, "mut-A"), "AC1: mut-A revoked");
+    CHECK(grant_live(tenant, "mut-B"), "AC1: peer B grant still live");
     const auto* se = ring_lookup_reason("session-mid-exit");
     CHECK(se != nullptr, "AC1: revoke SE row present");
     if (se != nullptr) {
@@ -857,7 +861,7 @@ static void ac3854_1_revoke_se_carries_caller_fiber() {
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0, "AC1: both cleared");
 }
 
-static void ac3854_2_legacy_zero_fiber_rows_unchanged() {
+static void case2_legacy_zero_fiber_rows_unchanged() {
     std::println("\n--- #3854 AC2: legacy fiber=0 mid-only keeps SE fiber 0 ---");
     reset_all();
     // Restricted WITHOUT hard_fiber_isolation: the #3799 fail-closed
@@ -868,7 +872,7 @@ static void ac3854_2_legacy_zero_fiber_rows_unchanged() {
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 45;
-    ac3241_grant(tenant, "mut-L", mid, 101);
+    peer_fiber_revoke_grant(tenant, "mut-L", mid, 101);
     const auto n = g_capability_registry().revoke_session_grants_for_mid(mid); // fiber=0 legacy
     CHECK(n >= 1, "AC2: legacy mid-only revokes");
     const auto* se = ring_lookup_reason("session-mid-exit");
@@ -878,7 +882,7 @@ static void ac3854_2_legacy_zero_fiber_rows_unchanged() {
     }
 }
 
-static void ac3854_3_source_cite() {
+static void revoke_caller_fiber_case3_source_cite() {
     std::println("\n--- #3854 AC3: source-cite fiber stamp + hard-face epoch ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #3854") != std::string::npos, "AC3: registry cites #3854");
@@ -888,7 +892,7 @@ static void ac3854_3_source_cite() {
           "AC3: hard face helper gates revoke epoch");
 }
 
-static void ac3241_4_source_cite_and_linter() {
+static void peer_fiber_revoke_case4_source_cite_and_linter() {
     std::println("\n--- #3241 AC5/AC6: source-cite + linter + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -917,45 +921,45 @@ static void ac3241_4_source_cite_and_linter() {
 // (fiber_id=0). Peer outermosts sharing WorkspaceEpoch::Mutation mid
 // must not become collateral; true off-fiber fail-closes (orphan observe).
 
-static void ac3799_1_dual_fiber_real_fid_no_peer_collateral() {
+static void case1_dual_fiber_real_fid_no_peer_collateral() {
     std::println("\n--- #3799 AC1: dual-fiber real fid exit does not revoke peer ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 37991;
     constexpr std::uint32_t fiber_a = 301;
     constexpr std::uint32_t fiber_b = 302;
-    ac3241_grant(tenant, "mut-A", mid, fiber_a);
-    ac3241_grant(tenant, "mut-B", mid, fiber_b);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, fiber_a);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, fiber_b);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 2, "AC1: both live");
     const auto n =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_a);
     CHECK(n >= 1, "AC1: Fiber A with real fid revokes A");
-    CHECK(!ac3241_grant_live(tenant, "mut-A"), "AC1: mut-A revoked");
-    CHECK(ac3241_grant_live(tenant, "mut-B"), "AC1: mut-B still live (no collateral)");
-    CHECK(ac3241_consume(tenant, mid, fiber_b), "AC1: Fiber B consume still allowed");
+    CHECK(!grant_live(tenant, "mut-A"), "AC1: mut-A revoked");
+    CHECK(grant_live(tenant, "mut-B"), "AC1: mut-B still live (no collateral)");
+    CHECK(peer_fiber_revoke_consume(tenant, mid, fiber_b), "AC1: Fiber B consume still allowed");
     (void)g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_b);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0, "AC1: B exit clears");
 }
 
-static void ac3799_2_fiber_zero_fail_closed_under_mt() {
+static void case2_fiber_zero_fail_closed_under_mt() {
     std::println("\n--- #3799 AC2: Restricted+MT fiber_id=0 fail-closed (no mid-only) ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 37992;
-    ac3241_grant(tenant, "mut-A", mid, 401);
-    ac3241_grant(tenant, "mut-B", mid, 402);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, 401);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, 402);
     const auto orphan_before =
         g_capability_effect_metrics().session_bound_orphan_detected_total.load(
             std::memory_order_relaxed);
     // True off-fiber / unknown fiber under MT — must NOT silent mid-only.
     const auto n = g_capability_registry().revoke_session_grants_for_mid(mid); // fiber=0
     CHECK(n == 0, "AC2: fiber_id=0 under MT revokes nothing (fail-closed)");
-    CHECK(ac3241_grant_live(tenant, "mut-A"), "AC2: mut-A untouched");
-    CHECK(ac3241_grant_live(tenant, "mut-B"), "AC2: mut-B untouched");
+    CHECK(grant_live(tenant, "mut-A"), "AC2: mut-A untouched");
+    CHECK(grant_live(tenant, "mut-B"), "AC2: mut-B untouched");
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 2,
           "AC2: both still live session_bound");
     const auto orphan_after =
@@ -967,14 +971,14 @@ static void ac3799_2_fiber_zero_fail_closed_under_mt() {
     const auto steal_n = aura::core::capability::revoke_session_grants_on_steal_or_abort(
         mid, /*steal=*/true, /*fiber_id=*/0);
     CHECK(steal_n == 0, "AC2: steal fiber=0 under MT revokes nothing");
-    CHECK(ac3241_grant_live(tenant, "mut-A") && ac3241_grant_live(tenant, "mut-B"),
+    CHECK(grant_live(tenant, "mut-A") && grant_live(tenant, "mut-B"),
           "AC2: steal fiber=0 left peers live");
     // Cleanup with real fids.
     (void)g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", 401);
     (void)g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", 402);
 }
 
-static void ac3799_3_soft_zero_cost_retained() {
+static void case3_soft_zero_cost_retained() {
     std::println("\n--- #3799 AC3: Soft/Off zero-cost retained ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -989,15 +993,15 @@ static void ac3799_3_soft_zero_cost_retained() {
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 37993;
-    ac3241_grant(tenant, "mut-A", mid, 501);
-    ac3241_grant(tenant, "mut-B", mid, 502);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, 501);
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, 502);
     const auto n = g_capability_registry().revoke_session_grants_for_mid(mid); // fiber=0
     CHECK(n >= 2, "AC3: soft-share Restricted fiber=0 still mid-only");
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
           "AC3: soft-share mid-only clears both");
 }
 
-static void ac3799_4_source_cite_and_linter() {
+static void dual_fiber_fid_case4_source_cite_and_linter() {
     std::println("\n--- #3799 AC4: cite-first linter on outermost/steal/join ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1027,7 +1031,7 @@ static void ac3799_4_source_cite_and_linter() {
           "AC4: no docs/design/");
 }
 
-static void ac3144_1_production_wildcard_only_strip_tenant_admin() {
+static void case1_production_wildcard_only_strip_tenant_admin() {
     std::println(
         "\n--- #3144 AC1: production + kCapWildcard (no explicit TenantAdmin) → strip ---");
     reset_all();
@@ -1059,7 +1063,7 @@ static void ac3144_1_production_wildcard_only_strip_tenant_admin() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3144_2_explicit_tenant_admin_no_strip() {
+static void case2_explicit_tenant_admin_no_strip() {
     std::println("\n--- #3144 AC2: production + explicit TenantAdmin → no strip ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Strict);
@@ -1088,7 +1092,7 @@ static void ac3144_2_explicit_tenant_admin_no_strip() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static void ac3144_3_soft_off_no_strip() {
+static void case3_soft_off_no_strip() {
     std::println("\n--- #3144 AC3: Soft / sandbox=off → zero-cost (no strip) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1113,7 +1117,7 @@ static void ac3144_3_soft_off_no_strip() {
     CHECK(after == before, "AC3: Soft/Off → counter NOT bumped (zero-cost, no strip)");
 }
 
-static void ac3144_4_additive_counter_and_source_cite() {
+static void case4_additive_counter_and_source_cite() {
     std::println("\n--- #3144 AC4/AC5: additive counter + source-cite + linter ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #3144") != std::string::npos, "AC4: capability_model.hh cites #3144");
@@ -1152,7 +1156,7 @@ static void ac3144_4_additive_counter_and_source_cite() {
           "AC5: no tests/compiler/test_issue_3144.cpp");
 }
 
-static void ac3876_1_effective_matches_require_after_retain() {
+static void case1_effective_matches_require_after_retain() {
     std::println("\n--- #3876 AC1: Restricted+MT retain → effective bits match deny ---");
     CHECK(kEffectsEffectiveRetainIssue == 3876, "3876: issue stamp");
     reset_all();
@@ -1183,7 +1187,7 @@ static void ac3876_1_effective_matches_require_after_retain() {
           "3876 AC1: locked effective matches deny");
 }
 
-static void ac3876_2_soft_no_retain_filter() {
+static void case2_soft_no_retain_filter() {
     std::println("\n--- #3876 AC2: Soft/Off effective == effects_for (no retain filter) ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -1196,7 +1200,7 @@ static void ac3876_2_soft_no_retain_filter() {
           "3876 AC2: Soft effective does not filter retain (zero-cost)");
 }
 
-static void ac3876_3_source_cite() {
+static void effective_require_retain_case3_source_cite() {
     std::println("\n--- #3876 AC3: source-cite + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -1216,7 +1220,7 @@ static void ac3876_3_source_cite() {
 // list after registry refuse (mid-refuse / TA deny). Production mutate
 // body is still require_effect / bits — this is list/has_capability
 // hygiene for the string-only / Soft effect-Off backstop.
-static void ac3878_1_mid_refuse_no_orphan_string() {
+static void case1_mid_refuse_no_orphan_string() {
     std::println("\n--- #3878 AC1: mid-refuse does not orphan granted_capabilities_ ---");
     reset_all();
     CompilerService cs;
@@ -1238,7 +1242,7 @@ static void ac3878_1_mid_refuse_no_orphan_string() {
           "3878 AC1: require_effect still denies");
 }
 
-static void ac3878_2_wildcard_refuse_no_orphan() {
+static void case2_wildcard_refuse_no_orphan() {
     std::println("\n--- #3878 AC2: wildcard mid-refuse does not orphan '*' ---");
     reset_all();
     CompilerService cs;
@@ -1256,7 +1260,7 @@ static void ac3878_2_wildcard_refuse_no_orphan() {
     CHECK(!ev.has_capability("render"), "3878 AC2: no wildcard short-circuit after refused '*'");
 }
 
-static void ac3878_3_soft_string_path_and_cite() {
+static void case3_soft_string_path_and_cite() {
     std::println("\n--- #3878 AC3: Soft string path + source-cite ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -1278,7 +1282,7 @@ static void ac3878_3_soft_string_path_and_cite() {
 // in place; re-grant must consult live by_tenant (not string presence)
 // so security:grant-capability! can land a fresh session row.
 
-static void ac3997_1_session_revoke_regrant_lands() {
+static void case1_session_revoke_regrant_lands() {
     std::println("\n--- #3997 AC1: session revoke then re-grant lands ---");
     reset_all();
     CompilerService cs;
@@ -1308,7 +1312,7 @@ static void ac3997_1_session_revoke_regrant_lands() {
     reset_all();
 }
 
-static void ac3997_2_regrant_loop_no_wedge() {
+static void case2_regrant_loop_no_wedge() {
     std::println("\n--- #3997 AC2: re-grant after session revoke loop does not wedge ---");
     reset_all();
     CompilerService cs;
@@ -1337,7 +1341,7 @@ static void ac3997_2_regrant_loop_no_wedge() {
     reset_all();
 }
 
-static void ac3997_3_soft_string_dedup_unchanged() {
+static void case3_soft_string_dedup_unchanged() {
     std::println("\n--- #3997 AC3: Soft/Off string dedup (zero extra) ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -1351,7 +1355,7 @@ static void ac3997_3_soft_string_dedup_unchanged() {
     reset_all();
 }
 
-static void ac3997_4_source_cite() {
+static void session_regrant_case4_source_cite() {
     std::println("\n--- #3997 AC4: source-cite live-registry dedup; no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3997") != std::string::npos, "3997 AC4: grant_capability cites");
@@ -1382,7 +1386,7 @@ static void arm_restricted(Evaluator& ev) {
     ev.set_effect_sandbox_mode(1);
 }
 
-static void ac4277_1_session_revoke_closes_wildcard_gates() {
+static void case1_session_revoke_closes_wildcard_gates() {
     std::println("\n--- #4277 AC1: session revoke closes stranded-* gates ---");
     reset_all();
     CompilerService cs;
@@ -1422,7 +1426,7 @@ static void ac4277_1_session_revoke_closes_wildcard_gates() {
     reset_all();
 }
 
-static void ac4277_2_stolen_wildcard_does_not_authorize() {
+static void case2_stolen_wildcard_does_not_authorize() {
     std::println("\n--- #4277 AC2: stolen * does not authorize ---");
     reset_all();
     CompilerService cs;
@@ -1447,7 +1451,7 @@ static void ac4277_2_stolen_wildcard_does_not_authorize() {
     reset_all();
 }
 
-static void ac4277_3_dual_eval_and_steal() {
+static void case3_dual_eval_and_steal() {
     std::println("\n--- #4277 AC3: dual Evaluator strand + steal revoke ---");
     reset_all();
     CompilerService cs_a;
@@ -1479,7 +1483,7 @@ static void ac4277_3_dual_eval_and_steal() {
     reset_all();
 }
 
-static void ac4277_4_retain_and_soft() {
+static void case4_retain_and_soft() {
     std::println("\n--- #4277 AC4: retain-expired * denies; Soft/Off stays open ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -1510,7 +1514,7 @@ static void ac4277_4_retain_and_soft() {
     reset_all();
 }
 
-static void ac4277_5_source_cite() {
+static void wildcard_gate_revoke_case5_source_cite() {
     std::println("\n--- #4277 AC5: source-cite live wildcard; no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto cap = read_file("src/core/capability_model.hh");
@@ -1536,21 +1540,21 @@ static void ac4277_5_source_cite() {
 // published fiber session mid and are erased on outermost exit.
 // compile-stats stays sticky (read-only observability).
 
-static void ac4278_drop_shared_pin() {
+static void write_side_retire_drop_shared_pin() {
     while (Evaluator::eval_current_holds_shared_pin())
         Evaluator::note_eval_current_shared_exit();
 }
 
-static void ac4278_arm_restricted(Evaluator& ev) {
+static void write_side_retire_arm_restricted(Evaluator& ev) {
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(SandboxMode::Restricted);
     ev.set_effect_sandbox_mode(1);
 }
 
-static void ac4278_1_outermost_exit_retires_write_side() {
+static void case1_outermost_exit_retires_write_side() {
     std::println("\n--- #4278 AC1: outermost exit retires compile-dirty ---");
     reset_all();
-    ac4278_drop_shared_pin();
+    write_side_retire_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     aura::serve::clear_current_fiber_session_mid();
     reset_mutation_epoch_for_test();
@@ -1558,7 +1562,7 @@ static void ac4278_1_outermost_exit_retires_write_side() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(4278);
-    ac4278_arm_restricted(ev);
+    write_side_retire_arm_restricted(ev);
     ev.clear_boundary_audit_mid_for_test();
     const auto base = ev.granted_capability_count();
     CHECK(!ev.has_capability("compile-dirty"), "4278 AC1: no compile-dirty before grant");
@@ -1600,10 +1604,10 @@ static void ac4278_1_outermost_exit_retires_write_side() {
     reset_all();
 }
 
-static void ac4278_2_no_session_refuses_write_side() {
+static void case2_no_session_refuses_write_side() {
     std::println("\n--- #4278 AC2: no session mid refuses write-side strings ---");
     reset_all();
-    ac4278_drop_shared_pin();
+    write_side_retire_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     aura::serve::clear_current_fiber_session_mid();
     reset_mutation_epoch_for_test();
@@ -1611,7 +1615,7 @@ static void ac4278_2_no_session_refuses_write_side() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(42782);
-    ac4278_arm_restricted(ev);
+    write_side_retire_arm_restricted(ev);
     ev.clear_boundary_audit_mid_for_test();
     CHECK(aura::serve::current_fiber_session_mid() == 0, "4278 AC2: no live session mid");
     const auto n = ev.granted_capability_count();
@@ -1629,10 +1633,10 @@ static void ac4278_2_no_session_refuses_write_side() {
     reset_all();
 }
 
-static void ac4278_3_soft_off_stays_sticky() {
+static void case3_soft_off_stays_sticky() {
     std::println("\n--- #4278 AC3: Soft/Off does not record or erase ---");
     reset_all();
-    ac4278_drop_shared_pin();
+    write_side_retire_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     aura::serve::clear_current_fiber_session_mid();
     reset_mutation_epoch_for_test();
@@ -1652,13 +1656,13 @@ static void ac4278_3_soft_off_stays_sticky() {
         CHECK(ev.granted_capability_count() == before + 1, "4278 AC3: Off grant landed");
     }
     CHECK(ev.granted_capability_count() == before + 1, "4278 AC3: Off exit does not erase");
-    ac4278_arm_restricted(ev);
+    write_side_retire_arm_restricted(ev);
     CHECK(ev.has_capability("compile-dirty"),
           "4278 AC3: Off compile-dirty still authorizes after Restricted");
     reset_all();
 }
 
-static void ac4278_4_source_cite() {
+static void write_side_retire_case4_source_cite() {
     std::println("\n--- #4278 AC4: source-cite session string retire; no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -1689,7 +1693,7 @@ static void ac4278_4_source_cite() {
 // Per-tenant ResourceQuota keys off current_quota_tenant(). Changing
 // the capability principal without that TLS charges the previous bucket.
 
-static void ac4279_cleanup_quota() {
+static void cleanup_quota() {
     using aura::core::resource_quota::clear_quota_per_tenant_test_override;
     using aura::core::resource_quota::reset_process_resource_quota_for_test;
     using aura::core::resource_quota::set_current_quota_tenant;
@@ -1698,7 +1702,7 @@ static void ac4279_cleanup_quota() {
     set_current_quota_tenant(0);
 }
 
-static void ac4279_1_scope_binds_and_restores() {
+static void case1_scope_binds_and_restores() {
     std::println("\n--- #4279 AC1: TenantScope binds quota TLS and restores ---");
     reset_all();
     using aura::core::resource_quota::current_quota_tenant;
@@ -1711,8 +1715,8 @@ static void ac4279_1_scope_binds_and_restores() {
     auto& b = cs_b.evaluator();
     a.set_capability_tenant_id(11);
     b.set_capability_tenant_id(22);
-    ac4278_arm_restricted(a);
-    ac4278_arm_restricted(b);
+    write_side_retire_arm_restricted(a);
+    write_side_retire_arm_restricted(b);
     set_current_quota_tenant(11);
     a.set_tenant_principal(11);
     CHECK(current_quota_tenant() == 11, "4279 AC1: principal 11 binds quota TLS");
@@ -1733,11 +1737,11 @@ static void ac4279_1_scope_binds_and_restores() {
     CHECK(current_quota_tenant() == 11, "4279 AC1: outer exit restores quota TLS 11");
     CHECK(a.capability_tenant_id() == 11, "4279 AC1: outer exit restores principal 11");
     CHECK(b.capability_tenant_id() == 22, "4279 AC1: B principal unchanged after A's scopes");
-    ac4279_cleanup_quota();
+    cleanup_quota();
     reset_all();
 }
 
-static void ac4279_2_stale_tls_cannot_charge_other_tenant() {
+static void case2_stale_tls_cannot_charge_other_tenant() {
     std::println("\n--- #4279 AC2: scope tenant cannot exhaust the previous bucket ---");
     reset_all();
     using aura::core::resource_quota::current_quota_tenant;
@@ -1753,7 +1757,7 @@ static void ac4279_2_stale_tls_cannot_charge_other_tenant() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_capability_tenant_id(11);
-    ac4278_arm_restricted(ev);
+    write_side_retire_arm_restricted(ev);
     set_current_quota_tenant(11);
     {
         Evaluator::TenantScope scope(ev, 22);
@@ -1769,11 +1773,11 @@ static void ac4279_2_stale_tls_cannot_charge_other_tenant() {
     auto denied = pq.check_and_consume(Dimension::Fibers, 1, current_quota_tenant());
     CHECK(denied.has_value(), "4279 AC2: tenant 11 saturates on its own limit");
     CHECK(pq.tenant_used(22, Dimension::Fibers) == 5, "4279 AC2: 22 stays at the in-scope consume");
-    ac4279_cleanup_quota();
+    cleanup_quota();
     reset_all();
 }
 
-static void ac4279_3_soft_and_map_off_skip() {
+static void case3_soft_and_map_off_skip() {
     std::println("\n--- #4279 AC3: Soft/Off and a dark map do not touch quota TLS ---");
     reset_all();
     using aura::core::resource_quota::current_quota_tenant;
@@ -1794,15 +1798,15 @@ static void ac4279_3_soft_and_map_off_skip() {
     }
     CHECK(current_quota_tenant() == 3, "4279 AC3: Off scope exit leaves quota TLS");
     set_quota_per_tenant_enabled_for_test(false);
-    ac4278_arm_restricted(ev);
+    write_side_retire_arm_restricted(ev);
     set_current_quota_tenant(3);
     ev.set_tenant_principal(9);
     CHECK(current_quota_tenant() == 3, "4279 AC3: Restricted with the map off leaves quota TLS");
-    ac4279_cleanup_quota();
+    cleanup_quota();
     reset_all();
 }
 
-static void ac4279_4_source_cite() {
+static void tenant_scope_bind_case4_source_cite() {
     std::println("\n--- #4279 AC4: source-cite quota TLS sync; no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1836,14 +1840,14 @@ static void ac4279_4_source_cite() {
 // due to the sweep.
 
 // AC1: SSOT detection + Soft observe-only (counter bumps, no revoke).
-static void ac3279_1_soft_observe_only() {
+static void case1_soft_observe_only() {
     std::println("\n--- #3279 AC1: orphan detection SSOT + Soft observe-only ---");
     reset_all();
     set_mode(SandboxMode::Off);
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 91;
-    ac3241_grant(tenant, "mut-3279-orphan", mid, 0);
+    peer_fiber_revoke_grant(tenant, "mut-3279-orphan", mid, 0);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 1,
           "AC1: orphan grant live pre-sweep");
     const auto before = g_capability_effect_metrics().session_bound_orphan_detected_total.load(
@@ -1858,13 +1862,13 @@ static void ac3279_1_soft_observe_only() {
     // Soft/Off: observe-only — grant NOT revoked by the sweep.
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 1,
           "AC1: Soft observe-only — grant stays live");
-    CHECK(ac3241_grant_live(tenant, "mut-3279-orphan"),
+    CHECK(grant_live(tenant, "mut-3279-orphan"),
           "AC1: grant still live (never revoke solely due to sweep)");
     (void)g_capability_registry().revoke_session_grants_for_mid(mid);
 }
 
 // AC2: production (Restricted) sweep revokes orphan + clears live counter.
-static void ac3279_2_production_revoke() {
+static void case2_production_revoke() {
     std::println("\n--- #3279 AC2: Restricted sweep revokes orphan (fail-closed) ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -1872,7 +1876,7 @@ static void ac3279_2_production_revoke() {
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 92;
-    ac3241_grant(tenant, "mut-3279-revoke", mid, 0);
+    peer_fiber_revoke_grant(tenant, "mut-3279-revoke", mid, 0);
     CHECK(g_capability_effect_metrics().capability_live_session_grants.load() >= 1,
           "AC2: live_session_grants > 0 pre-sweep");
     const auto revoked =
@@ -1882,7 +1886,7 @@ static void ac3279_2_production_revoke() {
           "AC2: orphan cleared after sweep");
     CHECK(g_capability_effect_metrics().capability_live_session_grants.load() == 0,
           "AC2: live_session_grants cleared");
-    CHECK(!ac3241_grant_live(tenant, "mut-3279-revoke"), "AC2: grant revoked (not consumable)");
+    CHECK(!grant_live(tenant, "mut-3279-revoke"), "AC2: grant revoked (not consumable)");
     const auto* se = ring_lookup_reason("session-orphan-sweep");
     CHECK(se != nullptr, "AC2: SE reason 'session-orphan-sweep' emitted");
     if (se != nullptr)
@@ -1891,7 +1895,7 @@ static void ac3279_2_production_revoke() {
 }
 
 // AC3: live grant (mid in live set) is NOT swept.
-static void ac3279_3_live_grant_not_swept() {
+static void case3_live_grant_not_swept() {
     std::println("\n--- #3279 AC3: live mid in set → no orphan / no revoke ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -1899,7 +1903,7 @@ static void ac3279_3_live_grant_not_swept() {
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 93;
-    ac3241_grant(tenant, "mut-3279-live", mid, 0);
+    peer_fiber_revoke_grant(tenant, "mut-3279-live", mid, 0);
     const auto before = g_capability_effect_metrics().session_bound_orphan_detected_total.load(
         std::memory_order_relaxed);
     const auto orphans = g_capability_registry().sweep_session_bound_orphans({mid}, /*fiber_id=*/0);
@@ -1913,7 +1917,7 @@ static void ac3279_3_live_grant_not_swept() {
 }
 
 // AC4: peer-fiber grant skipped when sweeping with a current fiber id (#3241).
-static void ac3279_4_peer_fiber_skip() {
+static void case4_peer_fiber_skip() {
     std::println("\n--- #3279 AC4: peer-fiber grant skipped (#3241) ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -1922,7 +1926,7 @@ static void ac3279_4_peer_fiber_skip() {
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 94;
     constexpr std::uint32_t fiber_peer = 777;
-    ac3241_grant(tenant, "mut-3279-peer", mid, fiber_peer);
+    peer_fiber_revoke_grant(tenant, "mut-3279-peer", mid, fiber_peer);
     // Sweep from a DIFFERENT fiber (fiber_id=1) with a live set that does
     // not contain mid: peer-fiber grant stays (live on the peer).
     const auto orphans =
@@ -1939,7 +1943,7 @@ static void ac3279_4_peer_fiber_skip() {
 }
 
 // AC5: source-cite + linter + no invent.
-static void ac3279_5_source_cite_and_linter() {
+static void case5_source_cite_and_linter() {
     std::println("\n--- #3279 AC5: source-cite + linter + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #3279") != std::string::npos, "AC5: capability_model.hh cites #3279");
@@ -1971,7 +1975,7 @@ static void ac3279_5_source_cite_and_linter() {
 }
 
 // ── Issue #3333: provenance_ok mid join is per contributing grant ──
-static void ac3333_1_unrelated_grant_does_not_poison() {
+static void case1_unrelated_grant_does_not_poison() {
     std::println("\n--- #3333 AC1: Render@mid=5 does not poison Mutate@mid=9 ---");
     reset_all();
     set_mode(SandboxMode::Strict);
@@ -1993,7 +1997,7 @@ static void ac3333_1_unrelated_grant_does_not_poison() {
           "3333 AC1: check Mutate@9 allows despite live Render@5");
 }
 
-static void ac3333_2_true_mismatch_still_denies() {
+static void case2_true_mismatch_still_denies() {
     std::println("\n--- #3333 AC2: Mutate bound_mid=5 vs check mid=9 denies ---");
     reset_all();
     set_mode(SandboxMode::Strict);
@@ -2030,7 +2034,7 @@ static void ac3333_2_true_mismatch_still_denies() {
     CHECK(g.bound_mutation_id == 5, "3333 AC2: grant.bound_mid remains 5 (explainable vs SE)");
 }
 
-static void ac3333_3_zero_mid_fail_closed() {
+static void case3_zero_mid_fail_closed() {
     std::println("\n--- #3333 AC3: Restricted/Strict prov.mid=0 still denies (#2707) ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -2049,7 +2053,7 @@ static void ac3333_3_zero_mid_fail_closed() {
           "3333 AC3: mid_join_zero_deny bumps");
 }
 
-static void ac3333_4_soft_zero_skip() {
+static void case4_soft_zero_skip() {
     std::println("\n--- #3333 AC4: Soft/Off zero mid still skips join ---");
     reset_all();
     constexpr std::uint64_t tenant = 84;
@@ -2066,7 +2070,7 @@ static void ac3333_4_soft_zero_skip() {
           "3333 AC4: no mid_join_zero_deny under Off");
 }
 
-static void ac3333_5_stolen_skip_and_source() {
+static void case5_stolen_skip_and_source() {
     std::println("\n--- #3333 AC5: stolen skip + session/steal lineage ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("g.revoked || g.stolen") != std::string::npos,
@@ -2076,11 +2080,11 @@ static void ac3333_5_stolen_skip_and_source() {
           "3333 AC5: issue stamp");
 }
 
-static void ac3333_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3333 AC6: source-cite + linter + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto test_self = read_file("tests/core/test_capability_single_use_consume.cpp");
-    const auto lint2707 = read_file("scripts/coverage/modules/mid_join_fail_closed.py");
+    const auto mid_join_linter = read_file("scripts/coverage/modules/mid_join_fail_closed.py");
     const auto lint = read_file("scripts/coverage/modules/provenance_contributing_mid.py");
     const auto build = read_file("build.py");
     CHECK(cap.find("Issue #3333") != std::string::npos, "3333 AC6: capability_model cites #3333");
@@ -2090,11 +2094,11 @@ static void ac3333_6_source_and_linter() {
     CHECK(cap.find("provenance_ok_locked(tenant, prov, required)") != std::string::npos,
           "3333 AC6: check_and_record_effect passes required");
     CHECK(cap.find("fail_closed_mid") != std::string::npos, "3333 AC6: #2707 fail_closed_mid kept");
-    CHECK(!lint2707.empty() && lint2707.find("#2707") != std::string::npos,
+    CHECK(!mid_join_linter.empty() && mid_join_linter.find("#2707") != std::string::npos,
           "3333 AC6: #2707 linter retained");
     CHECK(!lint.empty() && lint.find("Issue #3333") != std::string::npos, "3333 AC6: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3333 AC6: build.py after #2707");
-    CHECK(test_self.find("ac3333_1_unrelated_grant_does_not_poison") != std::string::npos,
+    CHECK(test_self.find("case1_unrelated_grant_does_not_poison") != std::string::npos,
           "3333 AC6: AC1 in suite");
     CHECK(!std::filesystem::exists("tests/core/test_issue_3333.cpp"),
           "3333 AC6: no invent test_issue_3333");
@@ -2119,7 +2123,7 @@ static void ac3333_6_source_and_linter() {
 //        check_domain_core.py); no test_issue_3436.cpp;
 //        no docs/design/3436-*.
 
-static void ac3436_1_string_path_forced_single_use() {
+static void case1_string_path_forced_single_use() {
     std::println("\n--- #3436 AC1+AC2: string-path high-risk forced single_use ---");
     reset_all(); // mode Off
     CompilerService cs;
@@ -2170,7 +2174,7 @@ static void ac3436_1_string_path_forced_single_use() {
           "AC2: live_session_grants unchanged after consume");
 }
 
-static void ac3436_2_durable_named_no_deadlock() {
+static void case2_durable_named_no_deadlock() {
     std::println("\n--- #3436 AC4: named durable 'mutate' completes + session_bound forced ---");
     reset_all(); // mode Off
     CompilerService cs;
@@ -2210,7 +2214,7 @@ static void ac3436_2_durable_named_no_deadlock() {
           "AC4: mid exit cleared the durable session residual");
 }
 
-static void ac3436_3_caller_principal_ssot() {
+static void case3_caller_principal_ssot() {
     std::println("\n--- #3436 AC3: grant_effect_* pass caller_principal into grant_locked ---");
     reset_all(); // mode Off
     CompilerService cs;
@@ -2243,7 +2247,7 @@ static void ac3436_3_caller_principal_ssot() {
     // SSOT fence on the same principal (source-cited in the linter).
 }
 
-static void ac3436_4_soft_off_and_source_cite() {
+static void case4_soft_off_and_source_cite() {
     std::println("\n--- #3436 AC5+AC6: Soft/Off zero-force + source-cite ---");
     reset_all(); // Off
 
@@ -2286,7 +2290,7 @@ static void seed_tenant_admin(std::uint64_t tenant, std::uint64_t mid) {
     g_capability_registry().grant_session(tenant, "tenant-admin", Effect::TenantAdmin, prov);
 }
 
-static void ac3561_1_unused_session_revoked() {
+static void case1_unused_session_revoked() {
     std::println("\n--- #3561 AC1: unused high-risk grant_effect_capability is session_bound ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -2316,7 +2320,7 @@ static void ac3561_1_unused_session_revoked() {
           "3561 AC1: require/check deny after session revoke");
 }
 
-static void ac3561_2_single_use_consume() {
+static void case2_single_use_consume() {
     std::println("\n--- #3561 AC2: first allow still consumes single_use ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -2338,7 +2342,7 @@ static void ac3561_2_single_use_consume() {
           "3561 AC2: 2nd deny (single_use consumed)");
 }
 
-static void ac3561_3_soft_and_durable_unchanged() {
+static void case3_soft_and_durable_unchanged() {
     std::println("\n--- #3561 AC3: Soft/Off no session force; durable sticky unchanged ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -2352,7 +2356,7 @@ static void ac3561_3_soft_and_durable_unchanged() {
     CHECK(!g.session_bound, "3561 AC3: Off does not force session_bound");
 }
 
-static void ac3561_4_string_mirror_keeps_session() {
+static void case4_string_mirror_keeps_session() {
     std::println("\n--- #3561 AC4: string mirror does not clear session_bound ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -2369,7 +2373,7 @@ static void ac3561_4_string_mirror_keeps_session() {
     CHECK(g.single_use, "3561 AC4: named row stays single_use");
 }
 
-static void ac3561_5_source_cite() {
+static void unused_session_revoked_case5_source_cite() {
     std::println("\n--- #3561 AC5: source-cite; no test_issue / docs/design ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3561") != std::string::npos, "3561 AC5: evaluator_security.cpp cites");
@@ -2390,7 +2394,7 @@ static void ac3561_5_source_cite() {
 // (grant_session / caller_principal==0), not shape-based session_bound.
 // Soft/Off still short-circuits.
 
-static void ac3996_1_unprivileged_session_mutate_denied() {
+static void case1_unprivileged_session_mutate_denied() {
     std::println("\n--- #3996 AC1: unprivileged session Mutate deny + SE ---");
     reset_all();
     CHECK(kSessionHighBitsGrantFenceIssue == 3996, "3996 AC1: issue stamp");
@@ -2418,7 +2422,7 @@ static void ac3996_1_unprivileged_session_mutate_denied() {
     reset_all();
 }
 
-static void ac3996_2_ta_holder_session_mutate_lands() {
+static void case2_ta_holder_session_mutate_lands() {
     std::println("\n--- #3996 AC2: TA holder session Mutate lands ---");
     reset_all();
     CompilerService cs;
@@ -2441,7 +2445,7 @@ static void ac3996_2_ta_holder_session_mutate_lands() {
     reset_all();
 }
 
-static void ac3996_3_soft_unchanged() {
+static void case3_soft_unchanged() {
     std::println("\n--- #3996 AC3: Soft/Off session Mutate still lands without TA ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -2455,7 +2459,7 @@ static void ac3996_3_soft_unchanged() {
     reset_all();
 }
 
-static void ac3996_4_source_cite() {
+static void session_mutate_auth_case4_source_cite() {
     std::println("\n--- #3996 AC4: source-cite locked session fence; no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -2486,7 +2490,7 @@ static void ac3996_4_source_cite() {
 // Align string path with grant_effect_capability (#3561). Soft/Off: no force.
 // String "self-evo" aligns with grant_macro_self_evo (#3721) session_bound.
 
-static void ac3839_1_string_high_risk_session_revoked() {
+static void case1_string_high_risk_session_revoked() {
     std::println("\n--- #3839 AC1: unused high-risk string grant is session_bound ---");
     reset_all();
     CompilerService cs;
@@ -2522,7 +2526,7 @@ static void ac3839_1_string_high_risk_session_revoked() {
           "3839 AC1: require/check deny after session revoke");
 }
 
-static void ac3839_2_capability_and_self_evo_align() {
+static void case2_capability_and_self_evo_align() {
     std::println("\n--- #3839 AC2: string capability + self-evo session-bind ---");
     reset_all();
     CompilerService cs;
@@ -2550,7 +2554,7 @@ static void ac3839_2_capability_and_self_evo_align() {
     CHECK(g_se.single_use, "3839 AC2: self-evo single_use");
 }
 
-static void ac3839_3_soft_no_force() {
+static void case3_soft_no_force() {
     std::println("\n--- #3839 AC3: Soft/Off no session_bound force ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -2564,7 +2568,7 @@ static void ac3839_3_soft_no_force() {
     CHECK(!g.single_use, "3839 AC3: Off does not force single_use");
 }
 
-static void ac3839_4_source_cite() {
+static void string_high_risk_revoke_case4_source_cite() {
     std::println("\n--- #3839 AC4: source-cite; no test_issue / docs/design ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("Issue #3839") != std::string::npos, "3839 AC4: evaluator_security.cpp cites");
@@ -2589,15 +2593,15 @@ static void ac3839_4_source_cite() {
 // #3279 orphan sweep. Fix: inert before publish; belt-revoke if a mid
 // was already published.
 
-static void ac3723_drop_shared_pin() {
+static void inert_ctor_mid_drop_shared_pin() {
     while (Evaluator::eval_current_holds_shared_pin())
         Evaluator::note_eval_current_shared_exit();
 }
 
-static void ac3723_1_inert_ctor_does_not_publish_mid() {
+static void case1_inert_ctor_does_not_publish_mid() {
     std::println("\n--- #3723 AC1: shared-pin inert ctor does not publish session mid ---");
     reset_all();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2631,21 +2635,21 @@ static void ac3723_1_inert_ctor_does_not_publish_mid() {
     CHECK(aura::compiler::g_mutation_hold_live_session_mid.load(std::memory_order_acquire) == 0,
           "3723 AC1: Evaluator-2 does not observe Evaluator-1 inert hold mid");
     Evaluator::note_eval_current_shared_exit();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
 }
 
-static void ac3723_2_prior_session_untouched_inert_mid_unusable() {
+static void case2_prior_session_untouched_inert_mid_unusable() {
     std::println("\n--- #3723 AC2: prior live session grant unchanged; inert mid unusable ---");
     reset_all();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
     aura::core::bump_mutation_epoch(1);
     const auto prior_mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 3723;
-    ac3241_grant(tenant, "mut-3723-prior", prior_mid, 0);
-    CHECK(ac3241_grant_live(tenant, "mut-3723-prior"), "3723 AC2 pre: prior grant live");
+    peer_fiber_revoke_grant(tenant, "mut-3723-prior", prior_mid, 0);
+    CHECK(grant_live(tenant, "mut-3723-prior"), "3723 AC2 pre: prior grant live");
     aura::core::bump_mutation_epoch(3);
     CompilerService cs;
     auto& ev = cs.evaluator();
@@ -2661,28 +2665,29 @@ static void ac3723_2_prior_session_untouched_inert_mid_unusable() {
             aura::compiler::g_mutation_hold_live_session_mid.load(std::memory_order_acquire);
         CHECK(leaked == 0, "3723 AC2: no inert mid published to grant against");
         if (leaked != 0) {
-            ac3241_grant(tenant, "mut-3723-inert", leaked, 0);
+            peer_fiber_revoke_grant(tenant, "mut-3723-inert", leaked, 0);
         }
     }
     Evaluator::note_eval_current_shared_exit();
-    ac3723_drop_shared_pin();
-    CHECK(ac3241_grant_live(tenant, "mut-3723-prior"),
+    inert_ctor_mid_drop_shared_pin();
+    CHECK(grant_live(tenant, "mut-3723-prior"),
           "3723 AC2: prior live session Mutate still live after inert dtor");
-    CHECK(ac3241_consume(tenant, prior_mid, 0),
+    CHECK(peer_fiber_revoke_consume(tenant, prior_mid, 0),
           "3723 AC2: prior grant still consumable after inert dtor");
     const auto after_hold =
         aura::compiler::g_mutation_hold_live_session_mid.load(std::memory_order_acquire);
     CHECK(after_hold == 0, "3723 AC2: no published inert mid after dtor");
-    CHECK(!ac3241_consume(tenant, 0, 0), "3723 AC2: consume against mid 0 denies (no inert mid)");
-    CHECK(!ac3241_grant_live(tenant, "mut-3723-inert"),
+    CHECK(!peer_fiber_revoke_consume(tenant, 0, 0),
+          "3723 AC2: consume against mid 0 denies (no inert mid)");
+    CHECK(!grant_live(tenant, "mut-3723-inert"),
           "3723 AC2: grant issued against a leaked inert mid cannot stay live after dtor");
     (void)g_capability_registry().revoke_session_grants_for_mid(prior_mid);
 }
 
-static void ac3723_3_next_live_enter_sweeps_inert_orphan() {
+static void case3_next_live_enter_sweeps_inert_orphan() {
     std::println("\n--- #3723 AC3: next live outermost enter sweeps aborted inert mid ---");
     reset_all();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -2703,9 +2708,9 @@ static void ac3723_3_next_live_enter_sweeps_inert_orphan() {
               "3723 AC3: inert mid not listed as live");
     }
     Evaluator::note_eval_current_shared_exit();
-    ac3723_drop_shared_pin();
-    ac3241_grant(tenant, "mut-3723-orphan", aborted_mid, 0);
-    CHECK(ac3241_grant_live(tenant, "mut-3723-orphan"), "3723 AC3 pre: orphan row live");
+    inert_ctor_mid_drop_shared_pin();
+    peer_fiber_revoke_grant(tenant, "mut-3723-orphan", aborted_mid, 0);
+    CHECK(grant_live(tenant, "mut-3723-orphan"), "3723 AC3 pre: orphan row live");
     aura::core::bump_mutation_epoch(9);
     ev.clear_boundary_audit_mid_for_test();
     bool live_ok = true;
@@ -2713,27 +2718,27 @@ static void ac3723_3_next_live_enter_sweeps_inert_orphan() {
         Evaluator::MutationBoundaryGuard live(ev, &live_ok);
         CHECK(!live.is_inert(), "3723 AC3: next outermost Guard is live");
         CHECK(live.is_outermost(), "3723 AC3: next Guard is outermost (depth not leaked)");
-        CHECK(!ac3241_grant_live(tenant, "mut-3723-orphan"),
+        CHECK(!grant_live(tenant, "mut-3723-orphan"),
               "3723 AC3: #3279 sweep on live enter revokes aborted inert mid");
-        CHECK(!ac3241_consume(tenant, aborted_mid, 0),
+        CHECK(!peer_fiber_revoke_consume(tenant, aborted_mid, 0),
               "3723 AC3: orphan bound to aborted inert mid is not consumable");
     }
-    CHECK(!ac3241_grant_live(tenant, "mut-3723-orphan"),
+    CHECK(!grant_live(tenant, "mut-3723-orphan"),
           "3723 AC3: orphan stays revoked after live Guard dtor");
     (void)g_capability_registry().revoke_session_grants_for_mid(aborted_mid);
 }
 
-static void ac3723_4_steal_resume_no_false_allow() {
+static void case4_steal_resume_no_false_allow() {
     std::println("\n--- #3723 AC4: inert Guard does not false-allow on steal × resume ---");
     reset_all();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     set_mode(SandboxMode::Restricted);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
     aura::core::bump_mutation_epoch(1);
     const auto prior_mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 37232;
-    ac3241_grant(tenant, "mut-3723-resume", prior_mid, 0);
+    peer_fiber_revoke_grant(tenant, "mut-3723-resume", prior_mid, 0);
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.set_effect_sandbox_mode(1);
@@ -2746,13 +2751,13 @@ static void ac3723_4_steal_resume_no_false_allow() {
         CHECK(g.is_inert(), "3723 AC4: Guard inert");
     }
     Evaluator::note_eval_current_shared_exit();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
     // Steal/abort against mid 0 (nothing published) is a no-op; must not
     // create a resume path that false-allows an ungranted effect.
     const auto n =
         aura::core::capability::revoke_session_grants_on_steal_or_abort(0, /*steal=*/true);
     CHECK(n == 0, "3723 AC4: steal against unpublished inert mid revokes 0");
-    CHECK(ac3241_consume(tenant, prior_mid, 0),
+    CHECK(peer_fiber_revoke_consume(tenant, prior_mid, 0),
           "3723 AC4: prior grant still allowed (over-deny would also be OK; false-allow is not)");
     (void)g_capability_registry().revoke_session_grants_for_mid(prior_mid);
     CHECK(!ev.require_effect(kEffectMutate, "3723-ac4-no-grant"),
@@ -2770,16 +2775,16 @@ static void ac3723_4_steal_resume_no_false_allow() {
     (void)g_capability_registry().revoke_session_grants_for_mid(prior_mid);
 }
 
-static void ac3723_5_soft_source_and_no_invent() {
+static void case5_soft_source_and_no_invent() {
     std::println("\n--- #3723 AC5: Soft/Off unchanged; no new query key; no test_issue_N ---");
     reset_all();
-    ac3723_drop_shared_pin();
+    inert_ctor_mid_drop_shared_pin();
     aura::compiler::mutation_hold_live_reset_for_test();
     set_mode(SandboxMode::Off);
     aura::core::bump_mutation_epoch(1);
     const auto prior_mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 37233;
-    ac3241_grant(tenant, "mut-3723-soft", prior_mid, 0);
+    peer_fiber_revoke_grant(tenant, "mut-3723-soft", prior_mid, 0);
     CompilerService cs;
     auto& ev = cs.evaluator();
     ev.clear_boundary_audit_mid_for_test();
@@ -2792,8 +2797,8 @@ static void ac3723_5_soft_source_and_no_invent() {
               "3723 AC5: Soft inert does not publish hold mid");
     }
     Evaluator::note_eval_current_shared_exit();
-    ac3723_drop_shared_pin();
-    CHECK(ac3241_grant_live(tenant, "mut-3723-soft"),
+    inert_ctor_mid_drop_shared_pin();
+    CHECK(grant_live(tenant, "mut-3723-soft"),
           "3723 AC5: Soft/Off inert dtor does not revoke prior session grant");
     const auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(bound.find("Issue #2686 / #3723") != std::string::npos, "3723 AC5: ctor cites #3723");
@@ -2812,7 +2817,7 @@ static void ac3723_5_soft_source_and_no_invent() {
     (void)g_capability_registry().revoke_session_grants_for_mid(prior_mid);
 }
 
-static void ac3964_1_dual_eval_distinct_session_mids() {
+static void case1_dual_eval_distinct_session_mids() {
     std::println("\n--- #3964 AC: dual-Evaluator session mids are not the process epoch ---");
     reset_all();
     aura::compiler::typed_audit::reset_for_test();
@@ -2861,7 +2866,7 @@ static void ac3964_1_dual_eval_distinct_session_mids() {
         while (grant_go.load(std::memory_order_acquire) == 0)
             std::this_thread::yield();
         if (m != 0)
-            ac3241_grant(tenant_a, "mut-3964-a", m, 0);
+            peer_fiber_revoke_grant(tenant_a, "mut-3964-a", m, 0);
         granted.fetch_add(1, std::memory_order_acq_rel);
         while (phase.load(std::memory_order_acquire) < 1)
             std::this_thread::yield();
@@ -2875,7 +2880,7 @@ static void ac3964_1_dual_eval_distinct_session_mids() {
         while (grant_go.load(std::memory_order_acquire) == 0)
             std::this_thread::yield();
         if (m != 0)
-            ac3241_grant(tenant_b, "mut-3964-b", m, 0);
+            peer_fiber_revoke_grant(tenant_b, "mut-3964-b", m, 0);
         granted.fetch_add(1, std::memory_order_acq_rel);
         while (phase.load(std::memory_order_acquire) < 1)
             std::this_thread::yield();
@@ -2883,7 +2888,8 @@ static void ac3964_1_dual_eval_distinct_session_mids() {
             std::this_thread::yield();
         // require_effect join order vs leftover TypedMid is #3966; this
         // issue is session uniqueness + revoke isolation.
-        b_after_a.store(ac3241_consume(tenant_b, m, 0) ? 1 : -1, std::memory_order_release);
+        b_after_a.store(peer_fiber_revoke_consume(tenant_b, m, 0) ? 1 : -1,
+                        std::memory_order_release);
     });
     for (int i = 0; i < 100000 && (mid_a.load() == 0 || mid_b.load() == 0); ++i)
         std::this_thread::yield();
@@ -2910,7 +2916,7 @@ static void ac3964_1_dual_eval_distinct_session_mids() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3964_2_source_cite() {
+static void case2_source_cite() {
     std::println("\n--- #3964 AC: source-cite ---");
     const auto bound = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto audit = read_file("src/compiler/typed_mutation_audit.h");
@@ -2925,7 +2931,7 @@ static void ac3964_2_source_cite() {
 }
 
 // ── Issue #3902: grant-row revoke stamps honest under Soft / epoch=0 ──
-static void ac3902_1_soft_epoch0_consume_honest_unset() {
+static void case1_soft_epoch0_consume_honest_unset() {
     std::println("\n--- #3902 AC1: Soft + epoch=0 single-use consume keeps revoke_epoch 0 ---");
     reset_all(); // Off face = Soft; registry reset
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2973,7 +2979,7 @@ static void ac3902_1_soft_epoch0_consume_honest_unset() {
     reset_all();
 }
 
-static void ac3902_2_hard_face_invent_1() {
+static void case2_hard_face_invent_1() {
     std::println("\n--- #3902 AC2: hard face + epoch=0 consume invents 1 (#3875 vocabulary) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Strict);
@@ -3018,7 +3024,7 @@ static void ac3902_2_hard_face_invent_1() {
     reset_all();
 }
 
-static void ac3902_3_real_epoch_passthrough() {
+static void case3_real_epoch_passthrough() {
     std::println("\n--- #3902 AC3: real epoch passes through untouched ---");
     reset_all();
     reset_mutation_epoch_for_test();
@@ -3060,7 +3066,7 @@ static void ac3902_3_real_epoch_passthrough() {
     reset_all();
 }
 
-static void ac3902_4_soft_session_cascade_honest() {
+static void case4_soft_session_cascade_honest() {
     std::println(
         "\n--- #3902 AC4: Soft epoch=0 session cascade keeps revoke_epoch 0, bits clear ---");
     reset_all();
@@ -3110,7 +3116,7 @@ static void ac3902_4_soft_session_cascade_honest() {
     reset_all();
 }
 
-static void ac3902_5_source_cite() {
+static void soft_epoch_consume_case5_source_cite() {
     std::println("\n--- #3902 AC5: source-cite + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #3902") != std::string::npos,
@@ -3123,7 +3129,7 @@ static void ac3902_5_source_cite() {
           "3902 AC5: no tests/core invent");
 }
 
-static void ac3992_1_soft_mid_revoke_honest_unset() {
+static void case1_soft_mid_revoke_honest_unset() {
     std::println(
         "\n--- #3992 AC1: Soft + epoch=0 mid-revoke keeps revoke_epoch 0, grant revoked ---");
     reset_all();
@@ -3174,7 +3180,7 @@ static void ac3992_1_soft_mid_revoke_honest_unset() {
     reset_all();
 }
 
-static void ac3992_2_hard_face_mid_revoke_invent_1() {
+static void case2_hard_face_mid_revoke_invent_1() {
     std::println("\n--- #3992 AC2: production + epoch=0 mid-revoke invents 1 ---");
     reset_all();
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -3218,7 +3224,7 @@ static void ac3992_2_hard_face_mid_revoke_invent_1() {
     reset_all();
 }
 
-static void ac3992_3_source_cite() {
+static void soft_mid_revoke_case3_source_cite() {
     std::println("\n--- #3992 AC3: source-cite mid-locked honest stamp; no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("kCapabilityMidRevokeEpochHonestIssue = 3992") != std::string::npos,
@@ -3970,10 +3976,10 @@ int run_test_capability_single_use_consume() {
 
             // No docs/design/2967-* (per #1655).
             const std::filesystem::path docs_design_a = "docs/design";
-            std::error_code ec2967;
-            if (std::filesystem::is_directory(docs_design_a, ec2967)) {
+            std::error_code replay_error;
+            if (std::filesystem::is_directory(docs_design_a, replay_error)) {
                 for (const auto& entry :
-                     std::filesystem::directory_iterator(docs_design_a, ec2967)) {
+                     std::filesystem::directory_iterator(docs_design_a, replay_error)) {
                     const auto name = entry.path().filename().string();
                     CHECK(name.find("2967-") == std::string::npos,
                           std::string("AC5: no docs/design/") + name + " (forbidden per #1655)");
@@ -4108,88 +4114,88 @@ int run_test_capability_single_use_consume() {
             }
         }
 
-        ac3142_1_nested_abort_cascade_revoke();
-        ac3142_2_steal_marks_no_double_consume();
-        ac3142_3_long_run_no_leak();
-        ac3142_4_additive_metrics_and_source_cite();
-        ac3207_1_sequential_cascade_then_require_effect_deny();
-        ac3207_2_dual_evaluator_concurrent_chaos();
-        ac3207_3_soft_off_zero_cost();
-        ac3207_4_source_cite_and_linter();
-        ac3458_1_scope_tenant_revoked_prev_untouched();
-        ac3458_2_epoch_bump_keys_enter_mid();
-        ac3458_3_source_cite_ssot_callers_intact();
-        ac3209_1_outermost_exit_success_and_fail();
-        ac3209_2_nested_abort_then_outermost();
-        ac3209_3_steal_no_double_consume();
-        ac3209_4_composed_chaos();
-        ac3209_5_soft_zero_cost_and_source();
-        ac3241_1_peer_fiber_not_over_revoked();
-        ac3241_2_steal_a_does_not_touch_b();
-        ac3241_3_soft_zero_and_legacy_mid_only();
-        ac3241_4_source_cite_and_linter();
-        ac3799_1_dual_fiber_real_fid_no_peer_collateral();
-        ac3799_2_fiber_zero_fail_closed_under_mt();
-        ac3799_3_soft_zero_cost_retained();
-        ac3799_4_source_cite_and_linter();
-        ac3144_1_production_wildcard_only_strip_tenant_admin();
-        ac3144_2_explicit_tenant_admin_no_strip();
-        ac3144_3_soft_off_no_strip();
-        ac3144_4_additive_counter_and_source_cite();
-        ac3876_1_effective_matches_require_after_retain();
-        ac3876_2_soft_no_retain_filter();
-        ac3876_3_source_cite();
-        ac3878_1_mid_refuse_no_orphan_string();
-        ac3878_2_wildcard_refuse_no_orphan();
-        ac3878_3_soft_string_path_and_cite();
-        ac3997_1_session_revoke_regrant_lands();
-        ac3997_2_regrant_loop_no_wedge();
-        ac3997_3_soft_string_dedup_unchanged();
-        ac3997_4_source_cite();
-        ac4277_1_session_revoke_closes_wildcard_gates();
-        ac4277_2_stolen_wildcard_does_not_authorize();
-        ac4277_3_dual_eval_and_steal();
-        ac4277_4_retain_and_soft();
-        ac4277_5_source_cite();
-        ac4278_1_outermost_exit_retires_write_side();
-        ac4278_2_no_session_refuses_write_side();
-        ac4278_3_soft_off_stays_sticky();
-        ac4278_4_source_cite();
-        ac4279_1_scope_binds_and_restores();
-        ac4279_2_stale_tls_cannot_charge_other_tenant();
-        ac4279_3_soft_and_map_off_skip();
-        ac4279_4_source_cite();
+        case1_nested_abort_cascade_revoke();
+        case2_steal_marks_no_double_consume();
+        case3_long_run_no_leak();
+        case4_additive_metrics_and_source_cite();
+        case1_sequential_cascade_then_require_effect_deny();
+        case2_dual_evaluator_concurrent_chaos();
+        case3_soft_off_zero_cost();
+        sequential_cascade_deny_case4_source_cite_and_linter();
+        case1_scope_tenant_revoked_prev_untouched();
+        case2_epoch_bump_keys_enter_mid();
+        case3_source_cite_ssot_callers_intact();
+        case1_outermost_exit_success_and_fail();
+        case2_nested_abort_then_outermost();
+        case3_steal_no_double_consume();
+        case4_composed_chaos();
+        case5_soft_zero_cost_and_source();
+        case1_peer_fiber_not_over_revoked();
+        case2_steal_a_does_not_touch_b();
+        case3_soft_zero_and_legacy_mid_only();
+        peer_fiber_revoke_case4_source_cite_and_linter();
+        case1_dual_fiber_real_fid_no_peer_collateral();
+        case2_fiber_zero_fail_closed_under_mt();
+        case3_soft_zero_cost_retained();
+        dual_fiber_fid_case4_source_cite_and_linter();
+        case1_production_wildcard_only_strip_tenant_admin();
+        case2_explicit_tenant_admin_no_strip();
+        case3_soft_off_no_strip();
+        case4_additive_counter_and_source_cite();
+        case1_effective_matches_require_after_retain();
+        case2_soft_no_retain_filter();
+        effective_require_retain_case3_source_cite();
+        case1_mid_refuse_no_orphan_string();
+        case2_wildcard_refuse_no_orphan();
+        case3_soft_string_path_and_cite();
+        case1_session_revoke_regrant_lands();
+        case2_regrant_loop_no_wedge();
+        case3_soft_string_dedup_unchanged();
+        session_regrant_case4_source_cite();
+        case1_session_revoke_closes_wildcard_gates();
+        case2_stolen_wildcard_does_not_authorize();
+        case3_dual_eval_and_steal();
+        case4_retain_and_soft();
+        wildcard_gate_revoke_case5_source_cite();
+        case1_outermost_exit_retires_write_side();
+        case2_no_session_refuses_write_side();
+        case3_soft_off_stays_sticky();
+        write_side_retire_case4_source_cite();
+        case1_scope_binds_and_restores();
+        case2_stale_tls_cannot_charge_other_tenant();
+        case3_soft_and_map_off_skip();
+        tenant_scope_bind_case4_source_cite();
         // Issue #3279: session_bound orphan fail-closed sweep.
-        ac3279_1_soft_observe_only();
-        ac3279_2_production_revoke();
-        ac3279_3_live_grant_not_swept();
-        ac3279_4_peer_fiber_skip();
-        ac3279_5_source_cite_and_linter();
-        ac3333_1_unrelated_grant_does_not_poison();
-        ac3333_2_true_mismatch_still_denies();
-        ac3333_3_zero_mid_fail_closed();
-        ac3333_4_soft_zero_skip();
-        ac3333_5_stolen_skip_and_source();
-        ac3333_6_source_and_linter();
+        case1_soft_observe_only();
+        case2_production_revoke();
+        case3_live_grant_not_swept();
+        case4_peer_fiber_skip();
+        case5_source_cite_and_linter();
+        case1_unrelated_grant_does_not_poison();
+        case2_true_mismatch_still_denies();
+        case3_zero_mid_fail_closed();
+        case4_soft_zero_skip();
+        case5_stolen_skip_and_source();
+        case6_source_and_linter();
         // Issue #3436: grant lifetime alignment + caller principal + mirror
         // deadlock close.
-        ac3436_1_string_path_forced_single_use();
-        ac3436_2_durable_named_no_deadlock();
-        ac3436_3_caller_principal_ssot();
-        ac3436_4_soft_off_and_source_cite();
+        case1_string_path_forced_single_use();
+        case2_durable_named_no_deadlock();
+        case3_caller_principal_ssot();
+        case4_soft_off_and_source_cite();
         // Issue #3839: string grant_capability production high-risk session_bound.
-        ac3839_1_string_high_risk_session_revoked();
-        ac3839_2_capability_and_self_evo_align();
-        ac3839_3_soft_no_force();
-        ac3839_4_source_cite();
+        case1_string_high_risk_session_revoked();
+        case2_capability_and_self_evo_align();
+        case3_soft_no_force();
+        string_high_risk_revoke_case4_source_cite();
         // Issue #3723: inert Guard must not publish a session mid.
-        ac3723_1_inert_ctor_does_not_publish_mid();
-        ac3723_2_prior_session_untouched_inert_mid_unusable();
-        ac3723_3_next_live_enter_sweeps_inert_orphan();
-        ac3723_4_steal_resume_no_false_allow();
-        ac3723_5_soft_source_and_no_invent();
-        ac3964_1_dual_eval_distinct_session_mids();
-        ac3964_2_source_cite();
+        case1_inert_ctor_does_not_publish_mid();
+        case2_prior_session_untouched_inert_mid_unusable();
+        case3_next_live_enter_sweeps_inert_orphan();
+        case4_steal_resume_no_false_allow();
+        case5_soft_source_and_no_invent();
+        case1_dual_eval_distinct_session_mids();
+        case2_source_cite();
 
         std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
         return g_failed == 0 ? 0 : 1;
@@ -4198,15 +4204,15 @@ int run_test_capability_single_use_consume() {
 
 int run_test_grant_effect_capability_session() {
     std::println("=== Issue #3561: grant_effect_capability production high-risk session_bound ===");
-    ac3561_1_unused_session_revoked();
-    ac3561_2_single_use_consume();
-    ac3561_3_soft_and_durable_unchanged();
-    ac3561_4_string_mirror_keeps_session();
-    ac3561_5_source_cite();
-    ac3996_1_unprivileged_session_mutate_denied();
-    ac3996_2_ta_holder_session_mutate_lands();
-    ac3996_3_soft_unchanged();
-    ac3996_4_source_cite();
+    case1_unused_session_revoked();
+    case2_single_use_consume();
+    case3_soft_and_durable_unchanged();
+    case4_string_mirror_keeps_session();
+    unused_session_revoked_case5_source_cite();
+    case1_unprivileged_session_mutate_denied();
+    case2_ta_holder_session_mutate_lands();
+    case3_soft_unchanged();
+    session_mutate_auth_case4_source_cite();
     std::println("\n=== #3561 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
@@ -4214,10 +4220,10 @@ int run_test_grant_effect_capability_session() {
 int run_test_string_grant_session_bound() {
     std::println(
         "=== Issue #3839: plain grant_capability(string) production high-risk session_bound ===");
-    ac3839_1_string_high_risk_session_revoked();
-    ac3839_2_capability_and_self_evo_align();
-    ac3839_3_soft_no_force();
-    ac3839_4_source_cite();
+    case1_string_high_risk_session_revoked();
+    case2_capability_and_self_evo_align();
+    case3_soft_no_force();
+    string_high_risk_revoke_case4_source_cite();
     std::println("\n=== #3839 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }
@@ -4228,18 +4234,18 @@ int run_test_string_grant_session_bound() {
 // AC1: fiber-0 exit under production+hard_fiber revokes the HOST cohort
 // (grant_fiber_id==0 rows) and orphan-observes only peer rows; the #3799
 // dual-real-fiber oracle is preserved.
-static void ac4038_1_host_cohort_revoke_peer_preserved() {
+static void case1_host_cohort_revoke_peer_preserved() {
     std::println("\n--- #4038 AC1: fiber-0 exit revokes host cohort, peers orphan-only ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 40381;
     constexpr std::uint32_t fiber_a = 601;
     constexpr std::uint32_t fiber_b = 602;
-    ac3241_grant(tenant, "host-mut", mid, /*fiber=*/0); // host cohort row
-    ac3241_grant(tenant, "mut-A", mid, fiber_a);        // peer rows
-    ac3241_grant(tenant, "mut-B", mid, fiber_b);
+    peer_fiber_revoke_grant(tenant, "host-mut", mid, /*fiber=*/0); // host cohort row
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, fiber_a);        // peer rows
+    peer_fiber_revoke_grant(tenant, "mut-B", mid, fiber_b);
     const auto live_before = g_capability_effect_metrics().capability_live_session_grants.load(
         std::memory_order_relaxed);
     const auto orphan_before =
@@ -4248,8 +4254,8 @@ static void ac4038_1_host_cohort_revoke_peer_preserved() {
     const auto n =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", 0);
     CHECK(n == 1, "AC1: fiber-0 exit revokes exactly the host-cohort row");
-    CHECK(!ac3241_grant_live(tenant, "host-mut"), "AC1: host row revoked");
-    CHECK(ac3241_grant_live(tenant, "mut-A") && ac3241_grant_live(tenant, "mut-B"),
+    CHECK(!grant_live(tenant, "host-mut"), "AC1: host row revoked");
+    CHECK(grant_live(tenant, "mut-A") && grant_live(tenant, "mut-B"),
           "AC1: peer rows untouched (no collateral)");
     const auto live_after = g_capability_effect_metrics().capability_live_session_grants.load(
         std::memory_order_relaxed);
@@ -4263,7 +4269,7 @@ static void ac4038_1_host_cohort_revoke_peer_preserved() {
     const auto n_a =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_a);
     CHECK(n_a == 1, "AC1: fiber A exit revokes its own row");
-    CHECK(ac3241_grant_live(tenant, "mut-B"), "AC1: #3799 oracle — fiber B survives A exit");
+    CHECK(grant_live(tenant, "mut-B"), "AC1: #3799 oracle — fiber B survives A exit");
     (void)g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", fiber_b);
     CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0, "AC1: cleanup clears");
 }
@@ -4271,14 +4277,14 @@ static void ac4038_1_host_cohort_revoke_peer_preserved() {
 // AC2: no-fiber Guard exit revokes the session Mutate row (live counter
 // drops); the NEXT Guard with a fresh same-tenant session grant allows
 // exactly one Mutate (single-use consume retires it).
-static void ac4038_2_host_guard_exit_then_fresh_grant_allows() {
+static void case2_host_guard_exit_then_fresh_grant_allows() {
     std::println("\n--- #4038 AC2: host Guard exit revokes; fresh grant allows one Mutate ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 40382;
-    ac3241_grant(tenant, "host-mut", mid, /*fiber=*/0);
+    peer_fiber_revoke_grant(tenant, "host-mut", mid, /*fiber=*/0);
     const auto n =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", 0);
     CHECK(n == 1, "AC2: exit revokes the host row");
@@ -4293,37 +4299,37 @@ static void ac4038_2_host_guard_exit_then_fresh_grant_allows() {
     mint.fiber_id = 0;
     g_capability_registry().grant_session(tenant, "fresh-mut", Effect::Mutate, mint,
                                           /*single_use=*/true);
-    CHECK(ac3241_consume(tenant, mid, 0), "AC2: fresh session grant allows the Mutate");
-    CHECK(!ac3241_consume(tenant, mid, 0), "AC2: second Mutate denied (single-use consumed)");
+    CHECK(peer_fiber_revoke_consume(tenant, mid, 0), "AC2: fresh session grant allows the Mutate");
+    CHECK(!peer_fiber_revoke_consume(tenant, mid, 0),
+          "AC2: second Mutate denied (single-use consumed)");
     CHECK(g_capability_effect_metrics().capability_live_session_grants.load(
               std::memory_order_relaxed) == 0,
           "AC2: consume retires the grant from the live counter");
-    CHECK(!ac3241_grant_live(tenant, "fresh-mut"), "AC2: fresh-mut consumed");
+    CHECK(!grant_live(tenant, "fresh-mut"), "AC2: fresh-mut consumed");
 }
 
 // AC3: stale session row beside a fresh different-name grant — the fresh
 // grant allows the check whose mid it matches; the stale row neither
 // authorizes a different-mid check nor gets consumed on deny.
-static void ac4038_3_stale_row_beside_fresh_grant() {
+static void case3_stale_row_beside_fresh_grant() {
     std::println("\n--- #4038 AC3: stale row beside fresh grant — fresh allows, stale cannot ---");
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     aura::core::bump_mutation_epoch(1);
     const auto mid1 = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 40383;
     constexpr std::uint64_t tenant_b = 40384;
     // Stale host rows (bound mid1) left live — models the pre-fix leak.
-    ac3241_grant(tenant, "stale-mut", mid1, 0);
-    ac3241_grant(tenant_b, "stale-mut-b", mid1, 0);
+    peer_fiber_revoke_grant(tenant, "stale-mut", mid1, 0);
+    peer_fiber_revoke_grant(tenant_b, "stale-mut-b", mid1, 0);
     aura::core::bump_mutation_epoch(1);
     const auto mid2 = aura::core::current_mutation_epoch();
-    ac3241_grant(tenant, "fresh-mut", mid2, 0);
-    CHECK(ac3241_consume(tenant, mid2, 0),
+    peer_fiber_revoke_grant(tenant, "fresh-mut", mid2, 0);
+    CHECK(peer_fiber_revoke_consume(tenant, mid2, 0),
           "AC3: fresh grant allows the check whose mid it matches");
-    CHECK(!ac3241_consume(tenant_b, mid2, 0),
+    CHECK(!peer_fiber_revoke_consume(tenant_b, mid2, 0),
           "AC3: stale row cannot authorize a check whose mid differs");
-    CHECK(ac3241_grant_live(tenant_b, "stale-mut-b"),
-          "AC3: stale row survives (consume only on allow)");
+    CHECK(grant_live(tenant_b, "stale-mut-b"), "AC3: stale row survives (consume only on allow)");
     (void)g_capability_registry().revoke_session_grants_for_mid(mid1, "session-mid-exit", 0);
 }
 
@@ -4331,11 +4337,11 @@ static void ac4038_3_stale_row_beside_fresh_grant() {
 // non-session grant no longer satisfies require_effect (retain fence);
 // a grant stamped at the current epoch still does. #3844 honest stamp
 // stands (no epoch invention on the row).
-static void ac4038_4_epoch0_retain_fence_hard_face() {
+static void case4_epoch0_retain_fence_hard_face() {
     std::println("\n--- #4038 AC4: epoch-0 grant expires at min_valid>0; current-epoch allows ---");
     // Half 1: epoch-0 row minted at Mutation epoch 0 (hard face keeps 0).
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     constexpr std::uint64_t tenant = 0; // default tenant — no foreign fence
     EffectProvenance prov0{};
     prov0.mutation_id = 777;
@@ -4366,7 +4372,7 @@ static void ac4038_4_epoch0_retain_fence_hard_face() {
     // Half 2 (fresh registry): a grant stamped at the CURRENT epoch still
     // satisfies require_effect once min_valid > 0.
     reset_all();
-    ac3241_arm_restricted_multi_tenant();
+    arm_restricted_multi_tenant();
     g_capability_registry().set_grant_epoch_retain_window(2);
     aura::core::bump_mutation_epoch(4);
     CHECK(g_capability_registry().grant_min_valid_epoch() > 0,
@@ -4385,7 +4391,7 @@ static void ac4038_4_epoch0_retain_fence_hard_face() {
 // AC5: Soft/Off unchanged — soft-share Restricted (hard_fiber=false) keeps
 // legacy fiber-0 mid-only revoke, and epoch 0 remains a skip for the
 // retain fence on both soft-share and Off (min_valid set manually).
-static void ac4038_5_soft_off_unchanged() {
+static void case5_soft_off_unchanged() {
     std::println("\n--- #4038 AC5: Soft/Off — fiber-0 mid-only kept; epoch-0 skip kept ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -4394,8 +4400,8 @@ static void ac4038_5_soft_off_unchanged() {
     aura::core::bump_mutation_epoch(1);
     const auto mid = aura::core::current_mutation_epoch();
     constexpr std::uint64_t tenant = 40387;
-    ac3241_grant(tenant, "mut-A", mid, 701);
-    ac3241_grant(tenant, "host-mut", mid, 0);
+    peer_fiber_revoke_grant(tenant, "mut-A", mid, 701);
+    peer_fiber_revoke_grant(tenant, "host-mut", mid, 0);
     const auto n =
         g_capability_registry().revoke_session_grants_for_mid(mid, "session-mid-exit", 0);
     CHECK(n >= 2, "AC5: soft-share fiber-0 still mid-only (peers revoked too)");
@@ -4433,7 +4439,7 @@ static void ac4038_5_soft_off_unchanged() {
 }
 
 // AC6: source-cite + linter wiring + no invent.
-static void ac4038_6_source_cite() {
+static void host_cohort_revoke_case6_source_cite() {
     std::println("\n--- #4038 AC6: source-cite + linter wiring + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     const auto build = read_file("build.py");
@@ -4458,7 +4464,7 @@ static void ac4038_6_source_cite() {
 
 // AC1: under a real MutationBoundary + NodeId-gate allow, the session grant
 // row joins mid+node (bound_node_id == the gated mutate target).
-static void ac4135_1_session_grant_node_under_gate_boundary() {
+static void case1_session_grant_node_under_gate_boundary() {
     std::println("\n--- #4135 AC1: NodeId-gate allow joins node on the session grant row ---");
     reset_all();
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -4505,7 +4511,7 @@ static void ac4135_1_session_grant_node_under_gate_boundary() {
 
 // AC2: a grant minted with no NodeId-gate context keeps node_id=0 (honest
 // unset — no context, no stamp; the TLS shares the boundary lifecycle).
-static void ac4135_2_grant_without_node_context_stamps_zero() {
+static void case2_grant_without_node_context_stamps_zero() {
     std::println("\n--- #4135 AC2: no NodeId context joins node_id=0 ---");
     reset_all();
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -4544,7 +4550,7 @@ static void ac4135_2_grant_without_node_context_stamps_zero() {
 
 // AC3: the MSE policy seed inside security:grant-effect! joins the
 // NodeId-gate node (the prim TU reads the same noted-node context).
-static void ac4135_3_mse_seed_stamps_gate_node() {
+static void case3_mse_seed_stamps_gate_node() {
     std::println("\n--- #4135 AC3: MSE policy seed joins NodeId-gate node ---");
     reset_all();
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -4569,7 +4575,7 @@ static void ac4135_3_mse_seed_stamps_gate_node() {
 // AC4: Soft/Off unchanged — the Soft mid-invent arm (prov.mutation_id==0 ->
 // epoch observe stamp) must NOT spill into the node axis (no compulsory
 // node invent; node stays honest-0 without a gate).
-static void ac4135_4_soft_off_no_node_invent() {
+static void case4_soft_off_no_node_invent() {
     std::println("\n--- #4135 AC4: Soft mid-invent arm does not invent node ---");
     reset_all();
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -4606,7 +4612,7 @@ static void ac4135_4_soft_off_no_node_invent() {
 
 // AC5: source-cite — gate-allow note present, all six mint faces read the
 // boundary node TLS, clear lifecycle covers it; no new test file per #81934.
-static void ac4135_5_source_cite() {
+static void session_grant_node_case5_source_cite() {
     std::println("\n--- #4135 AC5: source-cite ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     CHECK(sec.find("typed_audit::note_boundary_target_node(static_cast<std::uint32_t>(node_id))") !=
@@ -4641,7 +4647,7 @@ static void ac4135_5_source_cite() {
 //   session-bound (#3177 family; sticky escape unchanged). AC5: source-cite
 //   + linter; no test_issue_4234.cpp; no docs/design/4234-*.
 
-static void ac4234_1_effect_path_exec_forced() {
+static void case1_effect_path_exec_forced() {
     std::println("\n--- #4234 AC1: effect-path Exec forced single_use + session_bound ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -4676,7 +4682,7 @@ static void ac4234_1_effect_path_exec_forced() {
         "4234 AC1: require_effect(Exec) denies after session revoke");
 }
 
-static void ac4234_2_string_path_exec_forced() {
+static void case2_string_path_exec_forced() {
     std::println("\n--- #4234 AC2: string-path 'exec' forced single_use + session_bound ---");
     reset_all(); // mode Off
     CompilerService cs;
@@ -4696,7 +4702,7 @@ static void ac4234_2_string_path_exec_forced() {
     CHECK(g.session_bound, "4234 AC2: string 'exec' session_bound forced (#4234)");
 }
 
-static void ac4234_3_soft_off_exec_sticky() {
+static void case3_soft_off_exec_sticky() {
     std::println("\n--- #4234 AC3: Soft/Off keeps the sticky Exec contract ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -4710,7 +4716,7 @@ static void ac4234_3_soft_off_exec_sticky() {
     CHECK(!g.session_bound, "4234 AC3: Off keeps Exec sticky (zero-cost contract)");
 }
 
-static void ac4234_4_durable_exec_session_bound() {
+static void case4_durable_exec_session_bound() {
     std::println("\n--- #4234 AC4: durable Exec session-bound (#3177 family) ---");
     reset_all(); // mode Off
     CompilerService cs;
@@ -4735,7 +4741,7 @@ static void ac4234_4_durable_exec_session_bound() {
     CHECK(!g.single_use, "4234 AC4: durable grants stay non-single_use (session-revoke shape)");
 }
 
-static void ac4234_5_source_cite() {
+static void exec_forced_path_case5_source_cite() {
     std::println("\n--- #4234 AC5: source-cite ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
     std::size_t pos = 0, mask_hits = 0, wrapped_hits = 0;
@@ -4772,23 +4778,23 @@ static void ac4234_5_source_cite() {
 // that contributed the required bits. A session row bound to another mid
 // stays for outermost exit. Soft/Off + `*` does not grow a consume fence.
 
-static EffectProvenance prov4297(std::uint64_t mid) {
+static EffectProvenance effect_provenance(std::uint64_t mid) {
     EffectProvenance p{};
     p.mutation_id = mid;
     p.epoch = mid;
     return p;
 }
 
-static void ac4297_arm_restricted() {
+static void wildcard_consume_arm_restricted() {
     reset_all();
     set_mode(SandboxMode::Restricted);
 }
 
-static void ac4297_1_wildcard_consumes_star_and_sibling() {
+static void case1_wildcard_consumes_star_and_sibling() {
     std::println("\n--- #4297 AC1: * does not suppress single-use consume ---");
-    ac4297_arm_restricted();
+    wildcard_consume_arm_restricted();
     constexpr std::uint64_t tenant = 429701;
-    const auto prov = prov4297(91);
+    const auto prov = effect_provenance(91);
     const auto star = aura::core::capability::effect_for_cap_name("*");
     auto& reg = g_capability_registry();
     CHECK(reg.grant(tenant, "*", star, prov, /*single_use=*/true, /*session_bound=*/true),
@@ -4819,11 +4825,11 @@ static void ac4297_1_wildcard_consumes_star_and_sibling() {
     CHECK(!ok2, "4297 AC1: second Mutate denies");
 }
 
-static void ac4297_2_deny_does_not_consume() {
+static void case2_deny_does_not_consume() {
     std::println("\n--- #4297 AC2: deny does not consume under wildcard_ok ---");
-    ac4297_arm_restricted();
+    wildcard_consume_arm_restricted();
     constexpr std::uint64_t tenant = 429702;
-    const auto prov = prov4297(92);
+    const auto prov = effect_provenance(92);
     auto& reg = g_capability_registry();
     CHECK(reg.grant(tenant, "mut-only", Effect::Mutate, prov, /*single_use=*/true,
                     /*session_bound=*/true),
@@ -4847,12 +4853,12 @@ static void ac4297_2_deny_does_not_consume() {
           "4297 AC2: the allow consumes");
 }
 
-static void ac4297_3_other_session_mid_stays() {
+static void case3_other_session_mid_stays() {
     std::println("\n--- #4297 AC3: other-mid session row stays for outermost exit ---");
-    ac4297_arm_restricted();
+    wildcard_consume_arm_restricted();
     constexpr std::uint64_t tenant = 429703;
-    const auto stale = prov4297(7);
-    const auto fresh = prov4297(9);
+    const auto stale = effect_provenance(7);
+    const auto fresh = effect_provenance(9);
     auto& reg = g_capability_registry();
     CHECK(reg.grant(tenant, "stale-sess", Effect::Mutate, stale, /*single_use=*/true,
                     /*session_bound=*/true),
@@ -4882,11 +4888,11 @@ static void ac4297_3_other_session_mid_stays() {
     CHECK(reg.session_bound_entries_alive(tenant) == 0, "4297 AC3: live session rows cleared");
 }
 
-static void ac4297_4_steal_resume_no_double_consume() {
+static void case4_steal_resume_no_double_consume() {
     std::println("\n--- #4297 AC4: steal then resume does not double-consume ---");
-    ac4297_arm_restricted();
+    wildcard_consume_arm_restricted();
     constexpr std::uint64_t tenant = 429704;
-    const auto prov = prov4297(94);
+    const auto prov = effect_provenance(94);
     auto& reg = g_capability_registry();
     CHECK(reg.grant(tenant, "steal-su", Effect::Mutate, prov, /*single_use=*/true,
                     /*session_bound=*/true),
@@ -4909,12 +4915,12 @@ static void ac4297_4_steal_resume_no_double_consume() {
           "4297 AC4: no single-use-consumed on the deny path");
 }
 
-static void ac4297_5_soft_off_no_consume_fence() {
+static void case5_soft_off_no_consume_fence() {
     std::println("\n--- #4297 AC5: Soft/Off + * does not consume ---");
     reset_all();
     set_mode(SandboxMode::Off);
     constexpr std::uint64_t tenant = 429705;
-    const auto prov = prov4297(95);
+    const auto prov = effect_provenance(95);
     auto& reg = g_capability_registry();
     CHECK(reg.grant(tenant, "mut-off", Effect::Mutate, prov, /*single_use=*/true,
                     /*session_bound=*/false),
@@ -4934,7 +4940,7 @@ static void ac4297_5_soft_off_no_consume_fence() {
     CHECK(reg.find_grant(tenant, "mut-off", row) && !row.revoked, "4297 AC5: row stays live");
 }
 
-static void ac4297_6_source_cite() {
+static void wildcard_consume_case6_source_cite() {
     std::println("\n--- #4297 AC6: source-cite ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #4297") != std::string::npos, "4297 AC6: consume cites #4297");
@@ -4954,77 +4960,77 @@ int run_test_inert_session_mid() {
     std::println("=== Issue #3723: inert MutationBoundaryGuard does not publish session mid ===");
     // Issue #4038: host-cohort revoke + provenance stale-row skip + epoch-0
     // retain fence + soft/off parity.
-    ac4038_1_host_cohort_revoke_peer_preserved();
-    ac4038_2_host_guard_exit_then_fresh_grant_allows();
-    ac4038_3_stale_row_beside_fresh_grant();
-    ac4038_4_epoch0_retain_fence_hard_face();
-    ac4038_5_soft_off_unchanged();
-    ac4038_6_source_cite();
-    ac3723_1_inert_ctor_does_not_publish_mid();
-    ac3723_2_prior_session_untouched_inert_mid_unusable();
-    ac3723_3_next_live_enter_sweeps_inert_orphan();
-    ac3723_4_steal_resume_no_false_allow();
-    ac3723_5_soft_source_and_no_invent();
+    case1_host_cohort_revoke_peer_preserved();
+    case2_host_guard_exit_then_fresh_grant_allows();
+    case3_stale_row_beside_fresh_grant();
+    case4_epoch0_retain_fence_hard_face();
+    case5_soft_off_unchanged();
+    host_cohort_revoke_case6_source_cite();
+    case1_inert_ctor_does_not_publish_mid();
+    case2_prior_session_untouched_inert_mid_unusable();
+    case3_next_live_enter_sweeps_inert_orphan();
+    case4_steal_resume_no_false_allow();
+    case5_soft_source_and_no_invent();
     // Issue #3854: the batch dispatches this runner for the member — the
     // base run_test_capability_single_use_consume() is standalone-main
     // only (#ifndef AURA_ISSUE_BATCH_MEMBER), so the #3854 ACs live here.
-    ac3854_1_revoke_se_carries_caller_fiber();
-    ac3854_2_legacy_zero_fiber_rows_unchanged();
-    ac3854_3_source_cite();
+    case1_revoke_se_carries_caller_fiber();
+    case2_legacy_zero_fiber_rows_unchanged();
+    revoke_caller_fiber_case3_source_cite();
     // Issue #3876: batch dispatches this runner (standalone main is
     // run_test_capability_single_use_consume only).
-    ac3876_1_effective_matches_require_after_retain();
-    ac3876_2_soft_no_retain_filter();
-    ac3876_3_source_cite();
-    ac3878_1_mid_refuse_no_orphan_string();
-    ac3878_2_wildcard_refuse_no_orphan();
-    ac3878_3_soft_string_path_and_cite();
-    ac3997_1_session_revoke_regrant_lands();
-    ac3997_2_regrant_loop_no_wedge();
-    ac3997_3_soft_string_dedup_unchanged();
-    ac3997_4_source_cite();
-    ac4277_1_session_revoke_closes_wildcard_gates();
-    ac4277_2_stolen_wildcard_does_not_authorize();
-    ac4277_3_dual_eval_and_steal();
-    ac4277_4_retain_and_soft();
-    ac4277_5_source_cite();
-    ac4278_1_outermost_exit_retires_write_side();
-    ac4278_2_no_session_refuses_write_side();
-    ac4278_3_soft_off_stays_sticky();
-    ac4278_4_source_cite();
-    ac4279_1_scope_binds_and_restores();
-    ac4279_2_stale_tls_cannot_charge_other_tenant();
-    ac4279_3_soft_and_map_off_skip();
-    ac4279_4_source_cite();
-    ac3902_1_soft_epoch0_consume_honest_unset();
-    ac3902_2_hard_face_invent_1();
-    ac3902_3_real_epoch_passthrough();
-    ac3902_4_soft_session_cascade_honest();
-    ac3902_5_source_cite();
-    ac3992_1_soft_mid_revoke_honest_unset();
-    ac3992_2_hard_face_mid_revoke_invent_1();
-    ac3992_3_source_cite();
-    ac3964_1_dual_eval_distinct_session_mids();
-    ac3964_2_source_cite();
+    case1_effective_matches_require_after_retain();
+    case2_soft_no_retain_filter();
+    effective_require_retain_case3_source_cite();
+    case1_mid_refuse_no_orphan_string();
+    case2_wildcard_refuse_no_orphan();
+    case3_soft_string_path_and_cite();
+    case1_session_revoke_regrant_lands();
+    case2_regrant_loop_no_wedge();
+    case3_soft_string_dedup_unchanged();
+    session_regrant_case4_source_cite();
+    case1_session_revoke_closes_wildcard_gates();
+    case2_stolen_wildcard_does_not_authorize();
+    case3_dual_eval_and_steal();
+    case4_retain_and_soft();
+    wildcard_gate_revoke_case5_source_cite();
+    case1_outermost_exit_retires_write_side();
+    case2_no_session_refuses_write_side();
+    case3_soft_off_stays_sticky();
+    write_side_retire_case4_source_cite();
+    case1_scope_binds_and_restores();
+    case2_stale_tls_cannot_charge_other_tenant();
+    case3_soft_and_map_off_skip();
+    tenant_scope_bind_case4_source_cite();
+    case1_soft_epoch0_consume_honest_unset();
+    case2_hard_face_invent_1();
+    case3_real_epoch_passthrough();
+    case4_soft_session_cascade_honest();
+    soft_epoch_consume_case5_source_cite();
+    case1_soft_mid_revoke_honest_unset();
+    case2_hard_face_mid_revoke_invent_1();
+    soft_mid_revoke_case3_source_cite();
+    case1_dual_eval_distinct_session_mids();
+    case2_source_cite();
     // Issue #4135: NodeId-gated grant faces stamp EffectProvenance.node_id.
-    ac4135_1_session_grant_node_under_gate_boundary();
-    ac4135_2_grant_without_node_context_stamps_zero();
-    ac4135_3_mse_seed_stamps_gate_node();
-    ac4135_4_soft_off_no_node_invent();
-    ac4135_5_source_cite();
+    case1_session_grant_node_under_gate_boundary();
+    case2_grant_without_node_context_stamps_zero();
+    case3_mse_seed_stamps_gate_node();
+    case4_soft_off_no_node_invent();
+    session_grant_node_case5_source_cite();
     // Issue #4234: batch dispatches this runner (standalone main is
     // run_test_capability_single_use_consume only) — sticky Exec ACs here.
-    ac4234_1_effect_path_exec_forced();
-    ac4234_2_string_path_exec_forced();
-    ac4234_3_soft_off_exec_sticky();
-    ac4234_4_durable_exec_session_bound();
-    ac4234_5_source_cite();
-    ac4297_1_wildcard_consumes_star_and_sibling();
-    ac4297_2_deny_does_not_consume();
-    ac4297_3_other_session_mid_stays();
-    ac4297_4_steal_resume_no_double_consume();
-    ac4297_5_soft_off_no_consume_fence();
-    ac4297_6_source_cite();
+    case1_effect_path_exec_forced();
+    case2_string_path_exec_forced();
+    case3_soft_off_exec_sticky();
+    case4_durable_exec_session_bound();
+    exec_forced_path_case5_source_cite();
+    case1_wildcard_consumes_star_and_sibling();
+    case2_deny_does_not_consume();
+    case3_other_session_mid_stays();
+    case4_steal_resume_no_double_consume();
+    case5_soft_off_no_consume_fence();
+    wildcard_consume_case6_source_cite();
     std::println("\n=== #3723 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

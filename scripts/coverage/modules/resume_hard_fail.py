@@ -92,12 +92,12 @@ def main() -> int:
     must("resume-hard-fail-wired", "AC5", q)
     must("schema-resume-hard-fail-wired-compat", "AC5", q)
     must("signature-resume-hard-fail-wired-compat", "AC5", q)
-    must("ac2702_1_resume_invariant_exists", "AC5", t)
-    must("ac2702_2_soft_path_metric_only", "AC5", t)
-    must("ac2702_3_ticket_one_shot", "AC5", t)
-    must("ac2702_4_steal_safety_ticket_interaction", "AC5", t)
-    must("ac2702_5_query_keys_and_source_cite", "AC5", t)
-    must("ac2702_6_no_docs_design", "AC5", t)
+    must("case1_resume_invariant_exists", "AC5", t)
+    must("case2_soft_path_metric_only", "AC5", t)
+    must("case3_ticket_one_shot", "AC5", t)
+    must("case4_steal_safety_ticket_interaction", "AC5", t)
+    must("case5_query_keys_and_source_cite", "AC5", t)
+    must("case6_no_docs_design", "AC5", t)
     must("check_domain_misc", "AC5", wired_text)
 
     # AC6 — no docs/design/2702-* on disk

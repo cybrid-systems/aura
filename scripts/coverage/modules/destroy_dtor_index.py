@@ -67,7 +67,7 @@ def main() -> int:
     must("kFactoryRefuseUncoveredIssue = 3420", "AC3 #3420 stamp", arena)
     must("check_domain_misc", "AC3 #3420 linter", linter_src)
 
-    must("ac3456_destroy_dtor_index", "AC1 test", t)
+    must("destroy_dtor_index", "AC1 test", t)
     must("check_domain_misc", "AC5 wiring", wired_text)
     if "schema-3456" in arena:
         fails.append("AC4: new schema-3456 query key")

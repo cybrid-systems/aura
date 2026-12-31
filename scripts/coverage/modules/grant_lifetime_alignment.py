@@ -134,7 +134,7 @@ def main() -> int:
     at_least(7, CALLER, sec, "AC3-total")
 
     # ---- AC6: fixture + declarations + wiring ----
-    must("ac3436_1_string_path_forced_single_use", "AC6", fixture)
+    must("case1_string_path_forced_single_use", "AC6", fixture)
     must("Issue #3436", "AC6", fixture)
     must("void grant_capability(std::string cap, bool single_use, bool session_bound,", "AC6-ixx", ixx)
     must("check_domain_core.py", "AC6-build", wired_text)

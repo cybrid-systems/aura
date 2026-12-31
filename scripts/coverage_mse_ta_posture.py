@@ -44,9 +44,9 @@ def ac1_superseded_posture() -> bool:
 def ac2_test_wired() -> bool:
     text = TEST.read_text()
     ok = (
-        "ac4133_1_target_ta_non_ta_caller_denied" in text
-        and "ac3904_2_caller_with_ta_allow_unchanged" in text
-        and "ac3904_3_neither_ta_denied" in text
+        "case1_target_ta_non_ta_caller_denied" in text
+        and "case2_caller_with_ta_allow_unchanged" in text
+        and "case3_neither_ta_denied" in text
     )
     print("AC(test-wired): " + ("PASS" if ok else "FAIL"))
     return ok

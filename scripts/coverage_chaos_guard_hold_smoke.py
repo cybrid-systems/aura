@@ -2,7 +2,7 @@
 # module: scripts/coverage_chaos_guard_hold_smoke.py
 # scripts/coverage_chaos_guard_hold_smoke.py -- Issue #3620 source-cite gate.
 #
-# AC1: One fixed-seed case (ac3620_1_guard_held_mailbox_no_edge_hold_windows)
+# AC1: One fixed-seed case (case1_guard_held_mailbox_no_edge_hold_windows)
 #      lives in the existing chaos binary and runs on the DEFAULT invocation
 #      (no FULL=1 / gate env required).
 # AC2: Hard-fail doors — push Ok while the shared Evaluator boundary is live,
@@ -38,8 +38,8 @@ SOAK = "scripts/coverage/modules/chaos_soak.py"
 BUILD = "build.py"
 ALLOW = "scripts/coverage/root_check_allowlist.txt"
 
-CASE = "ac3620_1_guard_held_mailbox_no_edge_hold_windows"
-CITE = "ac3620_2_windows_source_cite"
+CASE = "case1_guard_held_mailbox_no_edge_hold_windows"
+CITE = "case2_windows_source_cite"
 LINTER = "check_domain_misc"
 NOTE_PATH = "note_mailbox_deferred_under_boundary"
 PROBE_PATH = "aura_mutation_hold_no_edge_still_held"

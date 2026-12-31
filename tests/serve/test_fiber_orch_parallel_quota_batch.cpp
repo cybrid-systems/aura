@@ -676,9 +676,11 @@ namespace {
             CompilerService cs;
             auto h = cs.eval("(engine:metrics \"query:parallel-orch-stats\")");
             CHECK(h && is_hash(*h), "parallel-orch-stats hash");
-            auto schema2007 = cs.eval("(hash-ref (engine:metrics \"query:parallel-orch-stats\") "
-                                      "\"schema-schema-compat-d\")");
-            CHECK(schema2007 && is_int(*schema2007) && as_int(*schema2007) == 2007,
+            auto parallel_orch_schema =
+                cs.eval("(hash-ref (engine:metrics \"query:parallel-orch-stats\") "
+                        "\"schema-schema-compat-d\")");
+            CHECK(parallel_orch_schema && is_int(*parallel_orch_schema) &&
+                      as_int(*parallel_orch_schema) == 2007,
                   "schema-schema-compat-d present");
             auto retries = cs.eval(
                 "(hash-ref (engine:metrics \"query:parallel-orch-stats\") \"retries-performed\")");

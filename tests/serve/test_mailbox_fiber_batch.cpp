@@ -88,7 +88,7 @@ extern int run_test_mailbox_bp_admit_default();
 extern int run_test_chaos_mutate_steal_gc_mailbox();
 extern int run_test_fiber_migration_refresh();
 extern int run_test_fiber_reclaim_orphan_release();
-extern int run_test_ac4069_reclaimed_linear_keep();
+extern int run_test_reclaimed_linear_keep();
 extern int run_test_is_stealable_snapshot_gate();
 extern int run_test_join_drain_timeout();
 extern int run_test_mailbox_hold_exit_drain();
@@ -175,7 +175,7 @@ int main() {
     reset_member_face();
     g_passed = 0;
     g_failed = 0;
-    if (run_test_ac4069_reclaimed_linear_keep() != 0 || g_failed != 0) {
+    if (run_test_reclaimed_linear_keep() != 0 || g_failed != 0) {
         ++members_failed;
         std::println("FAIL member test_ac4069_reclaimed_linear_keep ({}/{})", g_passed, g_failed);
     } else {

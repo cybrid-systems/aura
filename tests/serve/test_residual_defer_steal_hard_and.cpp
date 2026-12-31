@@ -330,7 +330,7 @@ static void ac5_soak_lineage() {
 //      #2546 / #2314 / #2203 surfaces — additive, no break).
 // AC5: source-cite production lock in aura_evaluator_on_steal_complete +
 //      gc_hooks.h counter + getter + build.py linter wiring.
-static void ac2667_1_production_panic_checkpoint_clear() {
+static void case1_production_panic_checkpoint_clear() {
     std::println("\n--- #2667 AC3: production + live PanicCheckpoint at steal → cleared ---");
     const auto rt = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(rt.find("Issue #2667") != std::string::npos,
@@ -348,7 +348,7 @@ static void ac2667_1_production_panic_checkpoint_clear() {
           "2667 AC3: getter for counter in gc_hooks.h");
 }
 
-static void ac2667_2_query_sentinel_source_cite() {
+static void case2_query_sentinel_source_cite() {
     std::println("\n--- #2667 AC4: additive query sentinel + source-cite ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(obs.find("panic-checkpoint-cleared-on-steal-total") != std::string::npos,
@@ -375,7 +375,7 @@ static void ac2667_2_query_sentinel_source_cite() {
           "2667 AC4: #2203 surface preserved (regression check)");
 }
 
-static void ac2667_3_coverage_linter_wired() {
+static void case3_coverage_linter_wired() {
     std::println("\n--- #2667 AC5: build.py wires check_domain_tests ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_tests") != std::string::npos,
@@ -424,7 +424,7 @@ struct ProdLockGuard {
     }
 };
 
-static void ac2853_1_production_lock_state() {
+static void case1_production_lock_state() {
     std::println("\n--- #2853 AC1: production lock state (defaults_active + sandbox) ---");
     // Clear any pre-existing state.
     ::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -452,7 +452,7 @@ static void ac2853_1_production_lock_state() {
     ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac2853_2_test_override_bypasses_lock() {
+static void case2_test_override_bypasses_lock() {
     std::println("\n--- #2853 AC2: test override bypasses production lock ---");
     ProdLockGuard prod(/*active=*/true);
     ::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -474,7 +474,7 @@ static void ac2853_2_test_override_bypasses_lock() {
     CHECK(!aura::serve::is_hold_slo_soft_for_test(), "AC2: hold-SLO test override reset → off");
 }
 
-static void ac2853_3_hold_slo_soft_env_ignored_under_lock() {
+static void case3_hold_slo_soft_env_ignored_under_lock() {
     std::println(
         "\n--- #2853 AC3: AURA_MUTATION_HOLD_SLO_SOFT=1 IGNORED under production lock ---");
     // Soft path is OFF under production lock.
@@ -497,7 +497,7 @@ static void ac2853_3_hold_slo_soft_env_ignored_under_lock() {
     }
 }
 
-static void ac2853_4_sandbox_off_always_soft() {
+static void case4_sandbox_off_always_soft() {
     std::println("\n--- #2853 AC4: AURA_SANDBOX=off always Soft regardless of prod state ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     {
@@ -514,7 +514,7 @@ static void ac2853_4_sandbox_off_always_soft() {
     ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
+static void case5_phase5_dtor_gauge_and_query_surface() {
     std::println("\n--- #2853 AC5/AC6: Phase-5 gauge + query surface "
                  "(schema-production-residual-policy-lock-wired-compat additive) ---");
     CompilerService cs;
@@ -604,7 +604,7 @@ static void ac2853_5_phase5_dtor_gauge_and_query_surface() {
     cs.evaluator().set_compiler_metrics(nullptr);
 }
 
-static void ac2853_6_phase5_dtor_force_fail_hold_slo() {
+static void case6_phase5_dtor_force_fail_hold_slo() {
     std::println(
         "\n--- #2853 AC5b: hold SLO + production lock → force-fail (regression #2349) ---");
     CompilerService cs;
@@ -653,7 +653,7 @@ static void ac2853_6_phase5_dtor_force_fail_hold_slo() {
 //   #2846/#2667/#2710
 //        surfaces preserved.
 //   AC5: source-cite + linter + no docs/design/ per #1655.
-static void ac2890_1_prev_host_clear() {
+static void case1_prev_host_clear() {
     std::println("\n--- #2890 AC1: prev-host PanicCheckpoint force-clear on steal ---");
     const auto rt = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto gc = read_file("src/core/gc_hooks.h");
@@ -675,7 +675,7 @@ static void ac2890_1_prev_host_clear() {
           "2890 AC1: issue stamp 2890");
 }
 
-static void ac2890_2_soft_zero_extra_work() {
+static void case2_soft_zero_extra_work() {
     std::println("\n--- #2890 AC2: Soft / no checkpoint → zero extra work ---");
     const auto rt = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     // The #2890 block is gated on production_force AND a live prev-host
@@ -688,7 +688,7 @@ static void ac2890_2_soft_zero_extra_work() {
           "2890 AC2: observe-only documented");
 }
 
-static void ac2890_3_no_double_clear() {
+static void case3_no_double_clear() {
     std::println("\n--- #2890 AC3: same-eval continuity → transfer, no double-clear ---");
     const auto rt = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(rt.find("g_residual_defer_steal_checkpoint_transfer_total") != std::string::npos,
@@ -702,7 +702,7 @@ static void ac2890_3_no_double_clear() {
           "2890 AC3: transfer counter declared in gc_hooks.h");
 }
 
-static void ac2890_4_query_and_surface() {
+static void case4_query_and_surface() {
     std::println("\n--- #2890 AC4: additive query keys + schema ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto obs_eval = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -731,16 +731,16 @@ static void ac2890_4_query_and_surface() {
           "2890 AC4: schema-panic-contract-hard-wired-compat preserved");
 }
 
-static void ac2890_5_linter_and_no_design() {
+static void case5_linter_and_no_design() {
     std::println("\n--- #2890 AC5: linter + no docs/design/ ---");
     const auto t = read_file("tests/serve/test_residual_defer_steal_hard_and.cpp");
     const auto lint = read_file("scripts/coverage/modules/steal_checkpoint_residual.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2890_1_prev_host_clear") != std::string::npos, "2890 AC5: AC1 test");
-    CHECK(t.find("ac2890_2_soft_zero_extra_work") != std::string::npos, "2890 AC5: AC2 test");
-    CHECK(t.find("ac2890_3_no_double_clear") != std::string::npos, "2890 AC5: AC3 test");
-    CHECK(t.find("ac2890_4_query_and_surface") != std::string::npos, "2890 AC5: AC4 test");
-    CHECK(t.find("ac2890_5_linter_and_no_design") != std::string::npos, "2890 AC5: AC5 self-test");
+    CHECK(t.find("case1_prev_host_clear") != std::string::npos, "2890 AC5: AC1 test");
+    CHECK(t.find("case2_soft_zero_extra_work") != std::string::npos, "2890 AC5: AC2 test");
+    CHECK(t.find("case3_no_double_clear") != std::string::npos, "2890 AC5: AC3 test");
+    CHECK(t.find("case4_query_and_surface") != std::string::npos, "2890 AC5: AC4 test");
+    CHECK(t.find("case5_linter_and_no_design") != std::string::npos, "2890 AC5: AC5 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2890") != std::string::npos,
           "2890 AC5: coverage linter present and cites #2890");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
@@ -765,23 +765,23 @@ int run_test_residual_defer_steal_hard_and() {
     ac3_soft_leftover_no_cancel();
     ac4_source_and_schema();
     ac5_soak_lineage();
-    ac2667_1_production_panic_checkpoint_clear();
-    ac2667_2_query_sentinel_source_cite();
-    ac2667_3_coverage_linter_wired();
-    ac2853_1_production_lock_state();
-    ac2853_2_test_override_bypasses_lock();
-    ac2853_3_hold_slo_soft_env_ignored_under_lock();
-    ac2853_4_sandbox_off_always_soft();
-    ac2853_5_phase5_dtor_gauge_and_query_surface();
-    ac2853_6_phase5_dtor_force_fail_hold_slo();
+    case1_production_panic_checkpoint_clear();
+    case2_query_sentinel_source_cite();
+    case3_coverage_linter_wired();
+    case1_production_lock_state();
+    case2_test_override_bypasses_lock();
+    case3_hold_slo_soft_env_ignored_under_lock();
+    case4_sandbox_off_always_soft();
+    case5_phase5_dtor_gauge_and_query_surface();
+    case6_phase5_dtor_force_fail_hold_slo();
     // Issue #2890: cross-fiber steal residual for PanicCheckpoint + GC
     // defer (transfer or force-clear on steal-complete). Extends #2546 /
     // #2667 / #2853 test file per #81967.
-    ac2890_1_prev_host_clear();
-    ac2890_2_soft_zero_extra_work();
-    ac2890_3_no_double_clear();
-    ac2890_4_query_and_surface();
-    ac2890_5_linter_and_no_design();
+    case1_prev_host_clear();
+    case2_soft_zero_extra_work();
+    case3_no_double_clear();
+    case4_query_and_surface();
+    case5_linter_and_no_design();
     modes_off();
     if (g_failed)
         return 1;

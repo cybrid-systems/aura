@@ -65,7 +65,7 @@ static void run_on_fiber(std::function<void()> body) {
 // steal_safety_transaction + mutation_safety_snapshot; reuses the
 // #2721/#2901/#2929 residual hard-AND names. No new invariant enum —
 // identity is the gap (#3617 closed it code-side; this pins it).
-static void ac3621_1_depth_victim_storage_identity() {
+static void case1_depth_victim_storage_identity() {
     std::println("\n--- #3621 AC1/AC6: snapshot depth resolves via victim storage, never thief "
                  "TLS ---");
     const auto fh = read_file("src/serve/fiber.h");
@@ -89,7 +89,7 @@ static void ac3621_1_depth_victim_storage_identity() {
           "3621 AC6: steal_safety_transaction samples the victim snapshot");
 }
 
-static void ac3621_2_ticket_stamp_ok_only() {
+static void case2_ticket_stamp_ok_only() {
     std::println("\n--- #3621 AC2: set_resume_safety_ticket reachable only on the Ok path ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     // Enumerative: exactly one stamp site in the whole file, and it sits
@@ -117,7 +117,7 @@ static void ac3621_2_ticket_stamp_ok_only() {
           "3621 AC2: enqueue ticket equals the decision-window snapshot ticket");
 }
 
-static void ac3621_3_identity_and_soft_lifetime_cite() {
+static void case3_identity_and_soft_lifetime_cite() {
     std::println("\n--- #3621 AC3/AC4: victim-eval identity arms + Lifetime soft skip cited ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     // All three evaluator-identity arms consult the victim's own identity
@@ -255,9 +255,9 @@ int run_test_steal_snapshot_hard_invariant() {
     // Issue #3621: enumerative machine proof — sample→enqueue cannot read
     // thief TLS (depth via victim storage; ticket stamps Ok-only; residual
     // arms key on victim evaluator id). Source-cite over #3072 style.
-    ac3621_1_depth_victim_storage_identity();
-    ac3621_2_ticket_stamp_ok_only();
-    ac3621_3_identity_and_soft_lifetime_cite();
+    case1_depth_victim_storage_identity();
+    case2_ticket_stamp_ok_only();
+    case3_identity_and_soft_lifetime_cite();
 
     std::println("\n=== #2346 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

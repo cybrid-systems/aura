@@ -214,11 +214,11 @@ def main() -> int:
     must("check_domain_observability.py", "AC7 root allowlist carries the linter", allow)
     must("#4106: query:macro-introduced never a bare int list", "AC7 epoch-suite AC present", epoch_test)
     for fn in (
-        "ac4106_1_prod_mint_bare_int_refuses",
-        "ac4106_2_prod_packed_and_hash_still_resolve",
-        "ac4106_3_recycled_slot_never_rebound",
-        "ac4106_4_soft_stable_ref_still_mints",
-        "ac4106_5_no_docs_linter_wired",
+        "case1_prod_mint_bare_int_refuses",
+        "case2_prod_packed_and_hash_still_resolve",
+        "case3_recycled_slot_never_rebound",
+        "case4_soft_stable_ref_still_mints",
+        "bare_int_refuse_case5_no_docs_linter_wired",
     ):
         must(f"{fn}();", f"AC7 {fn} dispatched", cow_test)
     must("ac4106_read_trio();", "AC7 hygiene AC dispatched", hyg_test)

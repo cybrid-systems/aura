@@ -143,11 +143,11 @@ def main() -> int:
 
     # ── AC4: runtime ACs dispatched; no invented test / docs ─────────────
     for fn in (
-        "ac4235_1_per_agent_distinct_mints_one_evaluator",
-        "ac4235_2_cross_agent_held_result_deny_same_evaluator",
-        "ac4235_3_unidentified_agent_keeps_per_evaluator_mint",
-        "ac4235_4_override_beats_agent_mint",
-        "ac4235_5_source_cite",
+        "case1_per_agent_distinct_mints_one_evaluator",
+        "case2_cross_agent_held_result_deny_same_evaluator",
+        "case3_unidentified_agent_keeps_per_evaluator_mint",
+        "case4_override_beats_agent_mint",
+        "case5_source_cite",
     ):
         must(fn, "AC4 fiber_cow AC defined", cow_test)
         must(fn + "();", "AC4 fiber_cow AC dispatched", cow_test)

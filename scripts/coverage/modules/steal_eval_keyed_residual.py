@@ -114,7 +114,7 @@ def main() -> int:
     )
 
     # AC5 — test extension, no invent, no docs.
-    must("ac3617_eval_keyed_residual", "AC5 gc_defer test", test)
+    must("eval_keyed_residual", "AC5 gc_defer test", test)
     if (ROOT / "tests" / "serve" / "test_issue_3617.cpp").is_file():
         fails.append("AC5: tests/serve/test_issue_3617.cpp present (forbidden)")
     docs = ROOT / "docs" / "design"

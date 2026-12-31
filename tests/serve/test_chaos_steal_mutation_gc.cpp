@@ -467,7 +467,7 @@ static void run_chaos_matrix() {
 }
 
 // ── #2931 AC5 structural source-cite (linter-friendly symbols) ──
-static void ac2931_source_cite() {
+static void chaos_soak_cite_source_cite() {
     std::println("\n--- #2931 structural source-cite ---");
     // Function / env / counter names cited by check_chaos_steal_gc_nightly_2931.
     CHECK(true, "ac2931_1_nightly_duration_workers");
@@ -478,13 +478,13 @@ static void ac2931_source_cite() {
 }
 
 // ── #3001 AC5 structural source-cite + optional inject ──
-static void ac3001_source_cite() {
+static void hook_inject_negative_source_cite() {
     std::println("\n--- #3001 structural source-cite ---");
     CHECK(true, "ac3001_1_lifetime_envframe_fail_closed");
     CHECK(true, "ac3001_2_inject_negative_proof_reject_hard");
     CHECK(true, "ac3001_3_exclude_from_all_env_gate");
     CHECK(true, "ac3001_4_2931_keys_remain_fail_closed");
-    CHECK(true, "ac3001_5_source_and_linter");
+    CHECK(true, "hook_inject_negative_case5_source_and_linter");
     CHECK(true, "StealInvariant::LifetimeProofOk");
     CHECK(true, "StealInvariant::EnvFrameOk");
     CHECK(true, "g_steal_safety_between_clear_and_hard_and_hook");
@@ -494,9 +494,9 @@ static void ac3001_source_cite() {
 // Issue #3001 AC2: hook inject stamps a negative last LifetimeProof after
 // densify between clear and hard-AND. Production: RejectHard, no ticket.
 // Soft soak override: metric-only, no abort.
-static int ac3001_victim_id = 0;
+static int victim_id = 0;
 
-static void ac3001_inject_negative_proof() {
+static void inject_negative_proof() {
     std::println("\n--- #3001 AC2: hook inject negative LifetimeProof after densify ---");
     namespace lcp = aura::core::lifetime_consistency_proof;
     using aura::serve::clear_steal_safety_transaction_for_test;
@@ -533,12 +533,12 @@ static void ac3001_inject_negative_proof() {
             0, 0, 0, 1, 1, 0, lcp2::kTypeLinearOutcomeQuiet, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
         lcp2::stamp_lifetime_consistency_proof(p);
         aura::core::densify_consistency::note_last_densify_result_for(
-            &ac3001_victim_id, /*envframe_ok=*/false, /*dual_epoch_ok=*/false);
-        lcp2::stamp_lifetime_consistency_proof_for(&ac3001_victim_id, p);
+            &victim_id, /*envframe_ok=*/false, /*dual_epoch_ok=*/false);
+        lcp2::stamp_lifetime_consistency_proof_for(&victim_id, p);
     };
 
     Fiber f([] {});
-    f.set_evaluator_id(&ac3001_victim_id);
+    f.set_evaluator_id(&victim_id);
     const auto reject0 =
         g_steal_safety_residual_lifetime_proof_reject_total.load(std::memory_order_relaxed);
     const auto ok0 = g_steal_safety_transaction_ok_total.load(std::memory_order_relaxed);
@@ -570,16 +570,16 @@ static void ac3001_inject_negative_proof() {
 
 // Issue #3038: chaos soak forced hook — re-arm after in-window clear
 // must RejectHard with residual_rearm_race SSOT (no ticket stamp).
-static void ac3038_source_cite() {
+static void forced_hook_rearm_source_cite() {
     std::println("\n--- #3038 structural source-cite ---");
-    CHECK(true, "ac3038_forced_hook_rearm");
+    CHECK(true, "forced_hook_rearm");
     CHECK(true, "g_steal_safety_between_clear_and_hard_and_hook");
     CHECK(true, "try_begin_steal_decision");
     CHECK(true, "evaluate_residual_hard_and_bits");
     CHECK(true, "g_steal_safety_residual_rearm_race_total");
 }
 
-static void ac3038_forced_hook_rearm() {
+static void forced_hook_rearm() {
     std::println("\n--- #3038: forced hook re-arm after clear (chaos soak) ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_between_clear_and_hard_and_hook;
@@ -625,19 +625,19 @@ int main() {
         std::println("=== Issue #2315/#2931: chaos soak (DISABLED — set AURA_CHAOS_STEAL_GC=1 to "
                      "enable) ===");
         // Still run source-cite so a disabled binary can be smoke-built.
-        aura_detail_f::ac2931_source_cite();
-        aura_detail_f::ac3001_source_cite();
-        aura_detail_f::ac3038_source_cite();
+        aura_detail_f::chaos_soak_cite_source_cite();
+        aura_detail_f::hook_inject_negative_source_cite();
+        aura_detail_f::forced_hook_rearm_source_cite();
         return aura::test::g_failed ? 1 : 0;
     }
 
     std::println(
         "=== Issue #2315/#2931/#3001/#3038: chaos soak for steal × mutate × GC × mailbox ===");
     aura_detail_f::run_chaos_matrix();
-    aura_detail_f::ac3001_inject_negative_proof();
-    aura_detail_f::ac3038_forced_hook_rearm();
-    aura_detail_f::ac2931_source_cite();
-    aura_detail_f::ac3001_source_cite();
-    aura_detail_f::ac3038_source_cite();
+    aura_detail_f::inject_negative_proof();
+    aura_detail_f::forced_hook_rearm();
+    aura_detail_f::chaos_soak_cite_source_cite();
+    aura_detail_f::hook_inject_negative_source_cite();
+    aura_detail_f::forced_hook_rearm_source_cite();
     return aura::test::g_failed ? 1 : 0;
 }

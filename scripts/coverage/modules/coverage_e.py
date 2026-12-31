@@ -82,9 +82,9 @@ def main() -> int:
     must("residual-defer-cleared-on-steal-total", "AC3", obs)
 
     # AC4 — test file extension
-    must("ac2667_1_production_panic_checkpoint_clear", "AC4", test)
-    must("ac2667_2_query_sentinel_source_cite", "AC4", test)
-    must("ac2667_3_coverage_linter_wired", "AC4", test)
+    must("case1_production_panic_checkpoint_clear", "AC4", test)
+    must("case2_query_sentinel_source_cite", "AC4", test)
+    must("case3_coverage_linter_wired", "AC4", test)
     must("Issue #2667", "AC4", test)
 
     # AC5 — run_checks.py gates the linter

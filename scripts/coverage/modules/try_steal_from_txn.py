@@ -76,10 +76,10 @@ def main() -> int:
     must("g_steal_safety_residual_boundary_unsafe_total", "AC3", hdr)
 
     # AC4 — test extension
-    must("ac2752_1_try_steal_from_only_transaction", "AC4", test)
-    must("ac2752_2_no_ticket_stamp_in_worker", "AC4", test)
-    must("ac2752_3_counters_additive", "AC4", test)
-    must("ac2752_4_source_and_linter", "AC4", test)
+    must("case1_try_steal_from_only_transaction", "AC4", test)
+    must("case2_no_ticket_stamp_in_worker", "AC4", test)
+    must("try_steal_transaction_case3_counters_additive", "AC4", test)
+    must("try_steal_transaction_case4_source_and_linter", "AC4", test)
 
     # AC5 — build.py wire + no docs/design
     must("check_domain_compiler", "AC5", wired_text)

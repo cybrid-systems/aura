@@ -93,11 +93,11 @@ def main() -> int:
     must("#2721", "AC4", sc)  # lineage
 
     # AC5 — source-cite + test extension per #81967 + run_checks.py gates + no docs.
-    must("ac2727_1_evaluator_id_set_on_guard_enter", "AC5", t)
-    must("ac2727_2_evaluator_id_cleared_on_guard_exit", "AC5", t)
-    must("ac2727_3_soft_and_production_identical", "AC5", t)
-    must("ac2727_4_gc_defer_residual_under_known_evaluator", "AC5", t)
-    must("ac2727_5_source_and_linter", "AC5", t)
+    must("case1_evaluator_id_set_on_guard_enter", "AC5", t)
+    must("case2_evaluator_id_cleared_on_guard_exit", "AC5", t)
+    must("case3_soft_and_production_identical", "AC5", t)
+    must("case4_gc_defer_residual_under_known_evaluator", "AC5", t)
+    must("evaluator_id_guard_case5_source_and_linter", "AC5", t)
     # #81967: NO new test file — extend the existing one.
     if (ROOT / "tests" / "serve" / "test_issue_2727.cpp").is_file():
         fails.append("AC5: tests/serve/test_issue_2727.cpp present (forbidden per #81967)")

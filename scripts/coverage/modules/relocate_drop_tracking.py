@@ -61,7 +61,7 @@ def main() -> int:
     must("Issue #3435", "AC1 stamp", arena)
     must("if (!neu) {", "AC1 failure branch", arena)
     must("kept.push_back(DtorEntry{p.old, p.dtor, p.size, p.align})", "AC1 restore at old", arena)
-    must("ac3435_1_inject_alloc_fail_no_hole", "AC1 test", test)
+    must("case1_inject_alloc_fail_no_hole", "AC1 test", test)
 
     # AC2: reuse existing fail-closed face (no new counter / query key).
     must("out_untracked_kept_count", "AC2 untracked bump", arena)
@@ -69,21 +69,21 @@ def main() -> int:
     must("pin_contract_held", "AC2 pin-contract face", arena)
     if "g_3435_" in arena and "g_relocate_alloc_fail_inject_remaining" not in arena:
         fails.append("AC2: stray g_3435_* counter (test seam must be the inject flag only)")
-    must("ac3435_2_production_hard_sticky", "AC2 test", test)
+    must("case2_production_hard_sticky", "AC2 test", test)
 
     # AC3: success path unchanged — remap only for moved/rebound.
     must("last_object_remap_[p.old] = neu", "AC3 remap write", arena)
     must("if (neu != p.old)", "AC3 moved count", arena)
     must("++moved", "AC3 moved bump", arena)
-    must("ac3435_3_success_remap_only_moved", "AC3 test", test)
+    must("case3_success_remap_only_moved", "AC3 test", test)
 
     # AC4: Soft / no-move unchanged.
-    must("ac3435_4_soft_zero_extra", "AC4 test", test)
+    must("case4_soft_zero_extra", "AC4 test", test)
 
     # AC5: inject seam + test extension + linter wiring + no invent.
     must("g_relocate_alloc_fail_inject_remaining", "AC5 inject seam", arena)
     must("reset_relocate_alloc_fail_inject_for_test", "AC5 reset helper", arena)
-    must("ac3435_5_source_and_linter", "AC5 test", test)
+    must("inject_alloc_fail_case5_source_and_linter", "AC5 test", test)
     must("check_domain_misc", "AC5 wiring", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_3435.cpp").is_file():
         fails.append("AC5: tests/core/test_issue_3435.cpp present (forbidden #81967)")

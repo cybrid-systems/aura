@@ -133,8 +133,8 @@ def _rows(arena: str, remap: str, probe: str, lp: str, build: str, core_test: st
     must("std::size_t moving_uncovered_relocation_total = 0;", "AC5", arena)
 
     # ── AC6: src-aligned tests + build wiring; no invent files ──
-    must("ac3633_2_unregistered_alias_fail_closed", "AC6", core_test)
-    must("ac3633_6_hard_face_sticky_block", "AC6", core_test)
+    must("case2_unregistered_alias_fail_closed", "AC6", core_test)
+    must("case6_hard_face_sticky_block", "AC6", core_test)
     must("Issue #3633", "AC6", core_test)
     must("ac3633_health_probe_and_publish", "AC6", health_test)
     must("check_domain_gc", "AC6", build)
@@ -175,7 +175,7 @@ def _self_test() -> int:
     good_remap = "record_covered_old(it->first);\naura::core::moving_cover_probe::clear();\n"
     good_probe = "thread_local\nIssue #3633\n"
     good_build = "check_domain_gc\n"
-    good_core = "ac3633_2_unregistered_alias_fail_closed\nac3633_6_hard_face_sticky_block\nIssue #3633\n"
+    good_core = "case2_unregistered_alias_fail_closed\nac3633_6_hard_face_sticky_block\nIssue #3633\n"
     good_health = "ac3633_health_probe_and_publish\n"
 
     good_lp = (

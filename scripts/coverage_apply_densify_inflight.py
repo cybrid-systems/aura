@@ -128,11 +128,11 @@ def _rows(apply: str, jit: str, mutate: str, steal: str, test: str, build: str, 
         test,
     )
     for ac in (
-        "ac4125_apply_dispatch_inflight_refuse();",
-        "ac4125_soft_off_zero_extra();",
-        "ac4125_admit_steal_unchanged();",
-        "ac4125_peer_worker_soak();",
-        "ac4125_source_cite_and_wiring();",
+        "apply_dispatch_inflight_refuse();",
+        "soft_off_zero_extra();",
+        "admit_steal_unchanged();",
+        "peer_worker_soak();",
+        "source_cite_and_wiring();",
     ):
         must(ac, "AC4 runner wired", test)
     must("=== Issue #4125: apply/JIT consult densify-in-flight", "AC4 runner header", test)

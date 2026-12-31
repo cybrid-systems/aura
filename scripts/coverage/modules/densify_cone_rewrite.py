@@ -83,24 +83,24 @@ def main() -> int:
         fails.append("AC1: on_arena_compact_notify still wholesale mark_all_blocks_dirty")
     if not body:
         fails.append("AC1: could not extract on_arena_compact_notify body")
-    must("ac3356_1_cone_limited_rewrite", "AC1 test", t)
+    must("case1_cone_limited_rewrite", "AC1 test", t)
 
     # AC2 — empty cone / no-move skip.
     must("densify_cone_rewrite_skip_empty_total", "AC2 skip counter", hh)
     must("object_remap_size() > 0", "AC2 moved gate", svc)
-    must("ac3356_2_empty_cone_skip", "AC2 test", t)
+    must("case2_empty_cone_skip", "AC2 test", t)
 
     # AC3 — production fail-closed pin miss retained.
     must("verify_pins_under_moving_compact", "AC3 pin fail-closed", arena)
-    must("ac3356_3_pin_fail_closed", "AC3 test", t)
+    must("case3_pin_fail_closed", "AC3 test", t)
 
     # AC4 — extend existing densify suite; #3350 retained.
     must("remap_linear_roots_under_moving", "AC4 #3350 retained", arena)
-    must("ac3356_4_existing_suite", "AC4 test", t)
+    must("case4_existing_suite", "AC4 test", t)
 
     # AC5 — linter after #3350; no invent.
     must("check_domain_gc", "AC5 wiring", wired_text)
-    must("ac3356_5_source_and_linter", "AC5 test", t)
+    must("cone_limited_rewrite_case5_source_and_linter", "AC5 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

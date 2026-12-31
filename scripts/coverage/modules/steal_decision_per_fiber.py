@@ -73,9 +73,9 @@ def main() -> int:
     must("schema-steal-decision-per-fiber-wired-compat", "AC4", mut)
 
     # AC5 / AC6
-    must("ac2954_1_no_process_wide_mutex", "AC5", t)
-    must("ac2954_2_concurrent_multi_victim", "AC5", t)
-    must("ac2954_3_rearm_still_reject_hard", "AC5", t)
+    must("case1_no_process_wide_mutex", "AC5", t)
+    must("case2_concurrent_multi_victim", "AC5", t)
+    must("case3_rearm_still_reject_hard", "AC5", t)
     must("check_domain_serve", "AC5", wired_text)
     if (ROOT / "tests" / "serve" / "test_issue_2954.cpp").is_file():
         fails.append("AC6: test_issue_2954.cpp present (forbidden #81967)")

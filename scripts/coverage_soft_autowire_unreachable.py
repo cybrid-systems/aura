@@ -175,10 +175,10 @@ def main() -> int:
 
     # AC4 — runtime doors + wiring.
     ac_calls = [
-        "ac4145_1_required_value_only_unreachable_fail_closed();",
-        "ac4145_2_soft_value_only_contract_retained();",
-        "ac4145_3_guard_source_cite_unreachable();",
-        "ac4145_4_single_residual_site_and_wiring();",
+        "case1_required_value_only_unreachable_fail_closed();",
+        "case2_soft_value_only_contract_retained();",
+        "case3_guard_source_cite_unreachable();",
+        "case4_single_residual_site_and_wiring();",
     ]
     acs_defined = all(f"static void {c.removesuffix('();')}()" in tst for c in ac_calls)
     acs_dispatched = all(tst.count(c) == 1 for c in ac_calls)

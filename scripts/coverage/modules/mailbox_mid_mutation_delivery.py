@@ -100,12 +100,12 @@ def main() -> int:
     must("schema-mailbox-under-boundary-gate-wired-compat", "AC4 lineage", msg)
 
     # AC5 — tests
-    must("ac2849_1_push_under_guard_always_bp", "AC5", test)
-    must("ac2849_2_after_exit_deliverable", "AC5", test)
-    must("ac2849_3_chaos_no_mid_mutation_recv", "AC5", test)
-    must("ac2849_4_source_cite", "AC5", test)
-    must("ac2849_5_schema_query", "AC5", test)
-    must("ac2849_6_soft_never_weakens", "AC5", test)
+    must("case1_push_under_guard_always_bp", "AC5", test)
+    must("case2_after_exit_deliverable", "AC5", test)
+    must("case3_chaos_no_mid_mutation_recv", "AC5", test)
+    must("case4_source_cite", "AC5", test)
+    must("case5_schema_query", "AC5", test)
+    must("case6_soft_never_weakens", "AC5", test)
     must("Issue #2849", "AC5", test)
     must("mid-mutation", "AC5", test)
 

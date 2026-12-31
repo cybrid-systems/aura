@@ -112,12 +112,12 @@ def main() -> int:
     must("Issue #2699", "AC4", cpp)
 
     # AC5 — test file extension per #81967
-    must("ac2699_1_unified_entry_exists", "AC5", test)
-    must("ac2699_2_reject_hard_skips_enqueue", "AC5", test)
-    must("ac2699_3_soft_path_metric_only", "AC5", test)
-    must("ac2699_4_existing_counters_preserved", "AC5", test)
-    must("ac2699_5_source_and_linter", "AC5", test)
-    must("ac2699_6_no_docs_design", "AC5", test)
+    must("case1_unified_entry_exists", "AC5", test)
+    must("case2_reject_hard_skips_enqueue", "AC5", test)
+    must("case3_soft_path_metric_only", "AC5", test)
+    must("case4_existing_counters_preserved", "AC5", test)
+    must("unified_entry_case5_source_and_linter", "AC5", test)
+    must("case6_no_docs_design", "AC5", test)
 
     # AC6 — no docs/design/2699-* on disk
     docs_dir = ROOT / "docs" / "design"

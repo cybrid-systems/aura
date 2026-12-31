@@ -49,17 +49,17 @@ def main() -> int:
     must("kMovingPostMovingStaleIssue = 3055", "AC1 stamp", dc)
     must("note_post_moving_live_ptr_canary", "AC1 canary", arena)
     must("count_post_moving_stale_known_ptrs_", "AC1 scan", arena)
-    must("ac3055_1_slot_covered_no_canary_holds", "AC1 test", test)
+    must("case1_slot_covered_no_canary_holds", "AC1 test", test)
 
-    must("ac3055_2_unregistered_canary_fail_closed", "AC2 test", test)
+    must("case2_unregistered_canary_fail_closed", "AC2 test", test)
     must("post_moving_stale_count", "AC2 result field", arena)
     must("g_moving_post_moving_stale_total", "AC2 counter", dc)
 
-    must("ac3055_3_soft_no_scan", "AC3 test", test)
+    must("case3_soft_no_scan", "AC3 test", test)
     # Issue #3781: stale scan gated on this_window_remap (not tombstone table).
     must("moved_live_objects && !this_window_remap.empty()", "AC3 gate", arena)
 
-    must("ac3055_4_no_second_remap", "AC4 test", test)
+    must("case4_no_second_remap", "AC4 test", test)
     must("invoke_root_remap_callback_", "AC4 RootRemap", arena)
     must("remap_pins_pointing_to", "AC4 pin", arena)
     if "class PostMovingPinRegistry" in arena or "g_moving_pin_registry_3055" in arena:
@@ -68,9 +68,9 @@ def main() -> int:
 
     must("scan_skip_freed", "AC5", efl)
     must("Issue #3055", "AC5 envframe", efl)
-    must("ac3055_5_envframe_hold_depth_unchanged", "AC5 test", test)
+    must("case5_envframe_hold_depth_unchanged", "AC5 test", test)
 
-    must("ac3055_6_source_cite_no_invent", "AC6 test", test)
+    must("pin_coverage_cite_ffi_case6_source_cite_no_invent", "AC6 test", test)
     must("schema-aura-core-densify-consistency-k-moving-post-moving-stale", "AC6 health", health)
     must("3055", "AC6 gate", gate)
     must("check_domain_gc", "AC6 build", wired_text)

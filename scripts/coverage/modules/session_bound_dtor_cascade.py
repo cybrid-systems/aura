@@ -96,10 +96,10 @@ def main() -> int:
         fails.append("AC4: #3142 counters not appended at struct END per #2906")
 
     # ── AC5: source-cite + extend test + no docs/issues ─────────────
-    must("ac3142_1_nested_abort_cascade_revoke", "AC5 AC1 test function", test)
-    must("ac3142_2_steal_marks_no_double_consume", "AC5 AC2 test function", test)
-    must("ac3142_3_long_run_no_leak", "AC5 AC3 test function", test)
-    must("ac3142_4_additive_metrics_and_source_cite", "AC5 AC4 test function", test)
+    must("case1_nested_abort_cascade_revoke", "AC5 AC1 test function", test)
+    must("case2_steal_marks_no_double_consume", "AC5 AC2 test function", test)
+    must("case3_long_run_no_leak", "AC5 AC3 test function", test)
+    must("case4_additive_metrics_and_source_cite", "AC5 AC4 test function", test)
     must("Issue #3142", "AC5 #3142 cite in test", test)
     must("Issue #2586", "AC5 prior #2586 still passing (additive)", test)
 

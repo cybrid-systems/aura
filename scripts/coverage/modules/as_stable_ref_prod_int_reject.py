@@ -71,9 +71,9 @@ def main() -> int:
     must("walk_v2", "AC4 #3396", mut)
     must("Issue #3230", "AC4 #3230 torn gate", win)
 
-    must("ac3425_1_source_cite", "AC5 test", t)
-    must("ac3425_2_production_int_reject_v2_and_hash", "AC5 AC2 test", t)
-    must("ac3425_3_soft_int_v1_unchanged", "AC5 AC3 test", t)
+    must("case1_source_cite", "AC5 test", t)
+    must("case2_production_int_reject_v2_and_hash", "AC5 AC2 test", t)
+    must("case3_soft_int_v1_unchanged", "AC5 AC3 test", t)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

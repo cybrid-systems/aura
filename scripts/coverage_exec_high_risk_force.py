@@ -40,11 +40,11 @@ USING = "using aura::compiler::security::kEffectExec;"
 CITE = "// Issue #4234: Exec joins the production high-risk force family"
 
 AC_FUNCS = (
-    "ac4234_1_effect_path_exec_forced",
-    "ac4234_2_string_path_exec_forced",
-    "ac4234_3_soft_off_exec_sticky",
-    "ac4234_4_durable_exec_session_bound",
-    "ac4234_5_source_cite",
+    "case1_effect_path_exec_forced",
+    "case2_string_path_exec_forced",
+    "case3_soft_off_exec_sticky",
+    "case4_durable_exec_session_bound",
+    "exec_forced_path_case5_source_cite",
 )
 
 

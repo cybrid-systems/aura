@@ -218,7 +218,7 @@ static void ac5_source_wiring() {
 
 // ── AC1 (Issue #2702): production hard-fail resume invariant exists.
 // Source-cite per #81967 — production path cancels + Done on mismatch.
-static void ac2702_1_resume_invariant_exists() {
+static void case1_resume_invariant_exists() {
     std::println("\n--- #2702 AC1: resume invariant hard-fail path exists ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     const auto fh = read_file("src/serve/fiber.h");
@@ -239,7 +239,7 @@ static void ac2702_1_resume_invariant_exists() {
 }
 
 // ── AC2 (Issue #2702): Soft / test-override is metric-only continue.
-static void ac2702_2_soft_path_metric_only() {
+static void case2_soft_path_metric_only() {
     std::println("\n--- #2702 AC2: Soft path metric-only continue ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     CHECK(fc.find("is_steal_snapshot_soft_mode") != std::string::npos,
@@ -253,7 +253,7 @@ static void ac2702_2_soft_path_metric_only() {
 // ── AC3 (Issue #2702): ticket is one-shot — cleared via
 // clear_resume_safety_ticket after the check; never re-used across
 // steals. File-content source-cite per #81967.
-static void ac2702_3_ticket_one_shot() {
+static void case3_ticket_one_shot() {
     std::println("\n--- #2702 AC3: ticket is one-shot (clear after check) ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     const auto fh = read_file("src/serve/fiber.h");
@@ -268,7 +268,7 @@ static void ac2702_3_ticket_one_shot() {
 // ── AC4 (Issue #2702): strong interaction with #2699 steal safety
 // transaction — ticket is stamped only on Ok transaction. Resume never
 // sees a ticket from a RejectHard path. Source-cite per #81967.
-static void ac2702_4_steal_safety_ticket_interaction() {
+static void case4_steal_safety_ticket_interaction() {
     std::println("\n--- #2702 AC4: ticket only stamped on Ok transaction ---");
     const auto sc = read_file("src/serve/steal_safety.cpp");
     const auto sh = read_file("src/serve/steal_safety.h");
@@ -289,7 +289,7 @@ static void ac2702_4_steal_safety_ticket_interaction() {
 // ── AC5 (Issue #2702): additive query keys + source-cite for the
 // resume hard-fail surface. All #2518 / #2310 / #2346 surfaces
 // preserved (strict superset).
-static void ac2702_5_query_keys_and_source_cite() {
+static void case5_query_keys_and_source_cite() {
     std::println("\n--- #2702 AC5: query keys + source-cite ---");
     const auto q = read_query_srcs();
     const auto fh = read_file("src/serve/fiber.h");
@@ -308,7 +308,7 @@ static void ac2702_5_query_keys_and_source_cite() {
 }
 
 // ── AC6 (Issue #2702): no docs/design/2702-* per #1655.
-static void ac2702_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- #2702 AC6: no docs/design/2702-* per #1655 ---");
     const std::string design_path = "docs/design/2702-";
     CHECK(read_file((design_path + "resume-hard-fail.md").c_str()).empty(),
@@ -319,7 +319,7 @@ static void ac2702_6_no_docs_design() {
 // Three separate atomics (hard-fail / ticket / layout) — one sum for
 // production alerts. Per-fence keys remain for breakdown.
 
-static void ac2779_1_sum_equals_components() {
+static void case1_sum_equals_components() {
     std::println("\n--- #2779 ac2779_1: resume_fence_fail_total == sum of three ---");
     using aura::serve::Fiber;
     const auto hard = Fiber::steal_snapshot_hard_fail_total();
@@ -331,7 +331,7 @@ static void ac2779_1_sum_equals_components() {
           "ac2779_1: C ABI matches Fiber accessor");
 }
 
-static void ac2779_2_each_fence_bumps_aggregate() {
+static void case2_each_fence_bumps_aggregate() {
     std::println("\n--- #2779 ac2779_2: each fence bump moves aggregate ---");
     using aura::serve::Fiber;
     const auto before = Fiber::resume_fence_fail_total();
@@ -354,7 +354,7 @@ static void ac2779_2_each_fence_bumps_aggregate() {
           "ac2779_2: post-bump sum still consistent");
 }
 
-static void ac2779_3_query_keys() {
+static void case3_query_keys() {
     std::println("\n--- #2779 ac2779_3: query surface keys ---");
     CompilerService cs;
     CHECK(href(cs, "schema-aura-serve-k-resume-fence-fail-aggregate") == 2779,
@@ -385,7 +385,7 @@ static void ac2779_3_query_keys() {
           "ac2779_3: orch-module-stats schema-aura-serve-k-resume-fence-fail-aggregate");
 }
 
-static void ac2779_4_source_and_no_design() {
+static void case4_source_and_no_design() {
     std::println("\n--- #2779 ac2779_4: source-cite + no docs/design ---");
     const auto fh = read_file("src/serve/fiber.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -410,17 +410,17 @@ int run_test_steal_safety_ticket() {
     ac4_cost_and_query();
     ac5_source_wiring();
     std::println("\n=== Issue #2702: Resume hard-fail unified path (post-#2518) ===");
-    ac2702_1_resume_invariant_exists();
-    ac2702_2_soft_path_metric_only();
-    ac2702_3_ticket_one_shot();
-    ac2702_4_steal_safety_ticket_interaction();
-    ac2702_5_query_keys_and_source_cite();
-    ac2702_6_no_docs_design();
+    case1_resume_invariant_exists();
+    case2_soft_path_metric_only();
+    case3_ticket_one_shot();
+    case4_steal_safety_ticket_interaction();
+    case5_query_keys_and_source_cite();
+    case6_no_docs_design();
     std::println("\n=== Issue #2779: resume fence fail aggregate (#2677 residual) ===");
-    ac2779_1_sum_equals_components();
-    ac2779_2_each_fence_bumps_aggregate();
-    ac2779_3_query_keys();
-    ac2779_4_source_and_no_design();
+    case1_sum_equals_components();
+    case2_each_fence_bumps_aggregate();
+    case3_query_keys();
+    case4_source_and_no_design();
     // Leave process Soft-clean for subsequent tests in same binary (none).
     ::aura::config::test_unsetenv("AURA_STEAL_SNAPSHOT_HARD");
     ::aura::config::test_unsetenv("AURA_STEAL_SNAPSHOT_SOFT");

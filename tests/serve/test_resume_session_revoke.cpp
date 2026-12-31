@@ -91,7 +91,7 @@ static bool consume(std::uint64_t tenant, std::uint64_t mid) {
 }
 
 // ── AC1: steal-resume revokes residual session grants at resume entry ──
-static void ac3320_1_steal_resume_revokes() {
+static void case1_steal_resume_revokes() {
     std::println("\n--- #3320 AC1: steal-resume entry revokes residual session grants ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -121,7 +121,7 @@ static void ac3320_1_steal_resume_revokes() {
 }
 
 // ── AC2: normal resume (no ticket) does NOT revoke in-guard grants ──
-static void ac3320_2_normal_resume_keeps_grants() {
+static void case2_normal_resume_keeps_grants() {
     std::println("\n--- #3320 AC2: normal resume (no steal ticket) keeps live grants ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -151,7 +151,7 @@ static void ac3320_2_normal_resume_keeps_grants() {
 }
 
 // ── AC3: dual-Evaluator chaos — grant × effect × steal-resume × revoke ──
-static void ac3320_3_dual_evaluator_chaos() {
+static void case3_dual_evaluator_chaos() {
     std::println(
         "\n--- #3320 AC3: dual-Evaluator chaos — no wrong-principal consume after revoke ---");
     reset_all();
@@ -208,7 +208,7 @@ static void ac3320_3_dual_evaluator_chaos() {
 }
 
 // ── AC4: Soft/Off zero-cost — no lock when no live session grants ──
-static void ac3320_4_soft_zero_cost() {
+static void steal_resume_revoke_case4_soft_zero_cost() {
     std::println("\n--- #3320 AC4: Soft path zero-cost (no live grants → no lock) ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -231,7 +231,7 @@ static void ac3320_4_soft_zero_cost() {
 }
 
 // ── AC5: source-cite — resume-entry revoke + no new registry/query key ──
-static void ac3320_5_source_cite() {
+static void steal_resume_revoke_case5_source_cite() {
     std::println("\n--- #3320 AC5: source-cite resume-entry revoke (no new model/keys) ---");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(fm.find("Issue #3320") != std::string::npos,
@@ -288,7 +288,7 @@ static void ac_tenant_scope_lifetime() {
 // double-install, mailbox try_pop/recv re-entry, and tenant replacement) must
 // never let the prior TenantScope's release() clobber the newly installed
 // principal or quota TLS back to ambient 0.
-static void ac5999_reentrant_tenant_scope_install() {
+static void reentrant_tenant_scope_install() {
     std::println("\n--- #5999: re-entrant TenantScope install preserves principal & quota ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -374,7 +374,7 @@ static void ac5999_reentrant_tenant_scope_install() {
 
 } // namespace
 
-static void ac3563_1_join_done_revokes() {
+static void case1_join_done_revokes() {
     std::println("\n--- #3563 AC1: join Done revokes session grants ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -395,7 +395,7 @@ static void ac3563_1_join_done_revokes() {
     CHECK(!consume(tenant, mid), "3563 AC1: check_and_record_effect denies after join revoke");
 }
 
-static void ac3563_2_reclaimed_revokes_only() {
+static void case2_reclaimed_revokes_only() {
     std::println("\n--- #3563 AC2: Reclaimed revoke-only hook clears session rows ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -413,7 +413,7 @@ static void ac3563_2_reclaimed_revokes_only() {
     CHECK(!consume(tenant, mid), "3563 AC2: consume denies after Reclaimed revoke");
 }
 
-static void ac3563_3_idempotent() {
+static void case3_idempotent() {
     std::println("\n--- #3563 AC3: second join revoke is a commutative no-op ---");
     reset_all();
     set_mode(SandboxMode::Restricted);
@@ -431,7 +431,7 @@ static void ac3563_3_idempotent() {
           "3563 AC3: second join no-op, no residual");
 }
 
-static void ac3563_4_soft_zero_cost() {
+static void join_done_revoke_case4_soft_zero_cost() {
     std::println("\n--- #3563 AC4: Soft/Off + no live grants is zero extra lock ---");
     reset_all();
     set_mode(SandboxMode::Off);
@@ -443,7 +443,7 @@ static void ac3563_4_soft_zero_cost() {
           "3563 AC4: Soft no live grants → no session_revoke bump");
 }
 
-static void ac3563_5_source_cite() {
+static void join_done_revoke_case5_source_cite() {
     std::println("\n--- #3563 AC5: source-cite join session revoke ---");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(fm.find("Issue #3563") != std::string::npos, "3563 AC5: fiber_mutation cites #3563");
@@ -459,18 +459,18 @@ static void ac3563_5_source_cite() {
 
 int run_test_resume_session_revoke_a() {
     std::println("=== Issue #3320: resume-host session-grant revoke (steal×resume) ===");
-    ac3320_1_steal_resume_revokes();
-    ac3320_2_normal_resume_keeps_grants();
-    ac3320_3_dual_evaluator_chaos();
-    ac3320_4_soft_zero_cost();
+    case1_steal_resume_revokes();
+    case2_normal_resume_keeps_grants();
+    case3_dual_evaluator_chaos();
+    steal_resume_revoke_case4_soft_zero_cost();
     ac_tenant_scope_lifetime();
-    ac5999_reentrant_tenant_scope_install();
-    ac3320_5_source_cite();
-    ac3563_1_join_done_revokes();
-    ac3563_2_reclaimed_revokes_only();
-    ac3563_3_idempotent();
-    ac3563_4_soft_zero_cost();
-    ac3563_5_source_cite();
+    reentrant_tenant_scope_install();
+    steal_resume_revoke_case5_source_cite();
+    case1_join_done_revokes();
+    case2_reclaimed_revokes_only();
+    case3_idempotent();
+    join_done_revoke_case4_soft_zero_cost();
+    join_done_revoke_case5_source_cite();
     return g_failed == 0 ? 0 : 1;
 }
 

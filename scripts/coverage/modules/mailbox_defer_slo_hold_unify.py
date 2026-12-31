@@ -64,7 +64,7 @@ def main() -> int:
     must("aura_evaluator_force_degrade_outermost_holder", "AC1 force_degrade", win)
     must("mutation_hold_live_snapshot", "AC1 live snapshot", win)
     must("mailbox_defer_slo_hold_cancel_total", "AC1 reuse cancel_total", win)
-    must("ac3256_1_production_slo_force_degrades_holder", "AC1 test", t)
+    must("case1_production_slo_force_degrades_holder", "AC1 test", t)
     must("g_mutation_hold_budget_holder_degrade_total", "AC1 holder_degrade", hold)
 
     must("aura_hold_budget_poll_inbody_window", "AC2 poll", win)
@@ -77,11 +77,11 @@ def main() -> int:
     poll = win.find("aura_hold_budget_poll_inbody_window", deg) if deg >= 0 else -1
     if deg < 0 or poll < 0 or deg > poll:
         fails.append("AC2: force_degrade must precede poll_inbody_window")
-    must("ac3256_2_force_path_order_no_second_unlock", "AC2 test", t)
+    must("case2_force_path_order_no_second_unlock", "AC2 test", t)
 
     must("mailbox_delivery_safety_transaction", "AC3 residual", mb)
     must("note_mailbox_delivery_safety", "AC3 face", mb)
-    must("ac3256_3_residual_hard_and_preserved", "AC3 test", t)
+    must("case3_residual_hard_and_preserved", "AC3 test", t)
 
     must("mailbox_defer_slo_soft_observe_total", "AC4 soft", win)
     must("aura_production_defaults_active_probe", "AC4 Soft gate", win)
@@ -89,9 +89,9 @@ def main() -> int:
     force = win.find("aura_evaluator_force_degrade_outermost_holder")
     if soft_ret < 0 or force < 0 or soft_ret > force:
         fails.append("AC4: Soft observe/return must precede force_degrade")
-    must("ac3256_4_soft_observe_only", "AC4 test", t)
+    must("case4_soft_observe_only", "AC4 test", t)
 
-    must("ac3256_5_source_and_linter", "AC5 test", t)
+    must("slo_force_degrade_case5_source_and_linter", "AC5 test", t)
     must("check_domain_serve", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

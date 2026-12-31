@@ -72,10 +72,10 @@ def main() -> int:
     must("capability_session_revoke_total", "AC5 reuse session_revoke", cap)
     must("capability_session_revoke_steal_total", "AC5 reuse steal counter", cap)
 
-    must("ac3241_1_peer_fiber_not_over_revoked", "AC6 AC1 test", test)
-    must("ac3241_2_steal_a_does_not_touch_b", "AC6 AC2 test", test)
-    must("ac3241_3_soft_zero_and_legacy_mid_only", "AC6 AC3 test", test)
-    must("ac3241_4_source_cite_and_linter", "AC6 AC4 test", test)
+    must("case1_peer_fiber_not_over_revoked", "AC6 AC1 test", test)
+    must("case2_steal_a_does_not_touch_b", "AC6 AC2 test", test)
+    must("case3_soft_zero_and_legacy_mid_only", "AC6 AC3 test", test)
+    must("peer_fiber_revoke_case4_source_cite_and_linter", "AC6 AC4 test", test)
     must("check_domain_serve", "AC6 wiring", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_3241.cpp").is_file():
         fails.append("AC6: tests/core/test_issue_3241.cpp present (forbidden #81967)")

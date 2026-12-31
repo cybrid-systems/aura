@@ -717,7 +717,7 @@ static std::uint64_t load_u64(std::atomic<std::uint64_t>& a) {
     return a.load(std::memory_order_relaxed);
 }
 
-struct SoaRequirePass1619 {
+struct SoaRequirePass {
     static constexpr bool kRequireSoAView = true;
     bool ran = false;
     void run(IRModule&) { ran = true; }
@@ -725,9 +725,9 @@ struct SoaRequirePass1619 {
     [[nodiscard]] constexpr bool uses_soa_view() const noexcept { return true; }
 };
 
-static_assert(Pass<SoaRequirePass1619>);
-static_assert(RequiresSoAViewPass<SoaRequirePass1619>);
-static_assert(SoAViewAwarePass<SoaRequirePass1619>);
+static_assert(Pass<SoaRequirePass>);
+static_assert(RequiresSoAViewPass<SoaRequirePass>);
+static_assert(SoAViewAwarePass<SoaRequirePass>);
 static_assert(SoAViewAwarePass<ConstantFoldingWrap>);
 static_assert(SoAViewAwarePass<DeadCoercionEliminationPass>);
 static_assert(SoAViewAwarePass<TypePropagationPass>);
@@ -754,10 +754,10 @@ static void run_concept() {
 
 static void run_pack_check() {
     std::println("\n--- AC2 (#1619): pipeline pack DOD compliance ---");
-    check_pass_dod_compliance<SoaRequirePass1619>();
-    check_pipeline_dod_compliance<SoaRequirePass1619, ConstantFoldingWrap>();
+    check_pass_dod_compliance<SoaRequirePass>();
+    check_pipeline_dod_compliance<SoaRequirePass, ConstantFoldingWrap>();
     IRModule mod;
-    SoaRequirePass1619 p;
+    SoaRequirePass p;
     const auto e0 = load_u64(concept_enforcement_hits_total);
     CHECK(run_pipeline(mod, p), "run_pipeline");
     CHECK(p.ran, "pass ran");
@@ -837,7 +837,7 @@ static void run_query_schema_a() {
 static void run_stress_a() {
     std::println("\n--- AC6 (#1619): multi-round stress ---");
     IRModule mod;
-    SoaRequirePass1619 p;
+    SoaRequirePass p;
     ConstantFoldingWrap cf;
     const auto h0 = load_u64(g_soa_view_hits);
     for (int i = 0; i < 50; ++i) {

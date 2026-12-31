@@ -200,7 +200,7 @@ static void ac20_exempt_marker_source_cite() {
 // AC3: Soft / dev_off / unset stays zero-cost (gated on pref <= 0).
 // AC4: existing #2496 ac4_required_mode_fail_closed still works
 //      (regression check — the new bump doesn't break the old gate).
-static void ac2665_1_production_required_enforcement() {
+static void case1_production_required_enforcement() {
     std::println("\n--- #2665 AC1: production-default required-mode fail-closed ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("Issue #2665") != std::string::npos,
@@ -214,7 +214,7 @@ static void ac2665_1_production_required_enforcement() {
           "2665 AC1: enforced_total counter bumped on required-mode failure");
 }
 
-static void ac2665_2_query_keys_added() {
+static void case2_query_keys_added() {
     std::println("\n--- #2665 AC2: additive query keys ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(obs.find("general-object-pin-required-enforced-total") != std::string::npos,
@@ -229,14 +229,14 @@ static void ac2665_2_query_keys_added() {
           "2665 AC2: obs_eval.cpp signature-general-object-pin-required-wired-compat sentinel");
 }
 
-static void ac2665_3_soft_zero_cost() {
+static void production_required_case3_soft_zero_cost() {
     std::println("\n--- #2665 AC3: Soft / dev_off / unset zero-cost ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("Soft / dev_off / unset (pref <= 0)") != std::string::npos,
           "2665 AC3: Soft path comment documents zero-cost (gated on pref <= 0)");
 }
 
-static void ac2665_4_existing_ac4_unchanged() {
+static void case4_existing_ac4_unchanged() {
     std::println("\n--- #2665 AC4: existing #2496 ac4_required_mode_fail_closed unchanged ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("g_general_object_pin_required_enforced_total") != std::string::npos,
@@ -267,7 +267,7 @@ static void ac2665_4_existing_ac4_unchanged() {
 // AC6: source-cite + linter + schema-general-object-pin-adopt-site-count-compat + no docs/design/.
 
 // Issue #2709 AC1: default-on helper + new dynamic counters in lifetime_pin.hh.
-static void ac2709_1_default_on_helper() {
+static void case1_default_on_helper() {
     std::println("\n--- #2709 AC1: default-on helper + dynamic counters ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("Issue #2709") != std::string::npos, "AC1: lifetime_pin.hh cites #2709");
@@ -287,7 +287,7 @@ static void ac2709_1_default_on_helper() {
 }
 
 // Issue #2709 AC2: linter catches new create site without wire/EXEMPT.
-static void ac2709_2_linter_catches_missing_wire() {
+static void case2_linter_catches_missing_wire() {
     std::println("\n--- #2709 AC2: linter catches missing wire/EXEMPT ---");
     const auto linter = read_file("scripts/coverage_general_object_pin_auto_wire.py");
     CHECK(!linter.empty(), "AC2: linter script exists");
@@ -309,7 +309,7 @@ static void ac2709_2_linter_catches_missing_wire() {
 }
 
 // Issue #2709 AC3: Soft / dev_off / unset stays zero-cost.
-static void ac2709_3_soft_zero_cost() {
+static void default_on_helper_case3_soft_zero_cost() {
     std::println("\n--- #2709 AC3: Soft zero-cost (counter reads only) ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("wire_general_object_create_pair_or_exempt") != std::string::npos,
@@ -322,7 +322,7 @@ static void ac2709_3_soft_zero_cost() {
 }
 
 // Issue #2709 AC4: required-mode fail-closed regression (covered by #2665).
-static void ac2709_4_required_mode_fail_closed_regression() {
+static void case4_required_mode_fail_closed_regression() {
     std::println("\n--- #2709 AC4: #2665 required-mode fail-closed regression ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("g_general_object_pin_required_enforced_total") != std::string::npos,
@@ -336,7 +336,7 @@ static void ac2709_4_required_mode_fail_closed_regression() {
 }
 
 // Issue #2709 AC5: additive query keys.
-static void ac2709_5_query_keys_added() {
+static void case5_query_keys_added() {
     std::println("\n--- #2709 AC5: additive query keys ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(obs.find("general-object-pin-auto-wire-total") != std::string::npos,
@@ -360,7 +360,7 @@ static void ac2709_5_query_keys_added() {
 }
 
 // Issue #2709 AC6: source-cite + linter + schema + no docs/design/.
-static void ac2709_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2709 AC6: source-cite + linter + no docs/design/ ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto cmake = read_file("CMakeLists.txt");
@@ -378,14 +378,15 @@ static void ac2709_6_source_and_linter() {
           "AC6: CMake registers test");
     CHECK(!linter.empty() && linter.find("Issue #2709") != std::string::npos,
           "AC6: coverage linter present and cites #2709");
-    CHECK(t.find("ac2709_1_default_on_helper") != std::string::npos, "AC6: AC1 test present");
-    CHECK(t.find("ac2709_2_linter_catches_missing_wire") != std::string::npos,
+    CHECK(t.find("case1_default_on_helper") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_linter_catches_missing_wire") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2709_3_soft_zero_cost") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2709_4_required_mode_fail_closed_regression") != std::string::npos,
+    CHECK(t.find("default_on_helper_case3_soft_zero_cost") != std::string::npos,
+          "AC6: AC3 test present");
+    CHECK(t.find("case4_required_mode_fail_closed_regression") != std::string::npos,
           "AC6: AC4 test present");
-    CHECK(t.find("ac2709_5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2709_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case5_query_keys_added") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     const std::string design_path = "docs/design/2709-";
     CHECK(read_file((design_path + "general-object-pin-auto-wire.md").c_str()).empty(),
           "AC6: no docs/design/2709-* per #1655");
@@ -396,7 +397,7 @@ static void ac2709_6_source_and_linter() {
 // cast wire return to void and densify was not gated on pin failure.
 // #2840 sets sticky breach on wire fail under required + Moving densify
 // fail-closes; callers use wire_*_or_required_fail.
-static void ac2840_1_breach_and_densify_gate() {
+static void case1_breach_and_densify_gate() {
     std::println("\n--- #2840 AC1: breach sticky + densify gate ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto arena = read_file("src/core/arena.ixx");
@@ -418,7 +419,7 @@ static void ac2840_1_breach_and_densify_gate() {
           "2840 AC1: clean densify clears breach");
 }
 
-static void ac2840_2_callers_fail_closed() {
+static void case2_callers_fail_closed() {
     std::println("\n--- #2840 AC2: create paths use required-fail helper ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto ev = read_file("src/compiler/evaluator_primitives_eval.cpp");
@@ -440,7 +441,7 @@ static void ac2840_2_callers_fail_closed() {
           "2840 AC2: Soft observe-only path in helper");
 }
 
-static void ac2840_3_query_and_defaults() {
+static void case3_query_and_defaults() {
     std::println("\n--- #2840 AC3: query keys + production defaults lineage ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto hh = read_file("src/compiler/security_defaults.hh");
@@ -456,7 +457,7 @@ static void ac2840_3_query_and_defaults() {
           "2840 AC3: schema-general-object-pin-required-wired-compat preserved");
 }
 
-static void ac2840_6_linter_and_no_invent() {
+static void case6_linter_and_no_invent() {
     std::println("\n--- #2840 AC6: linter + no invent ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_misc") != std::string::npos,
@@ -481,7 +482,7 @@ static void ac2840_6_linter_and_no_invent() {
 // Extends this suite per #81967; behavior covered in
 // tests/compiler/test_densify_ownership_scan_fail_gate.cpp
 // (ac2892_1..5); here we cite + verify the counters exist.
-static void ac2892_1_ran_counter_cite() {
+static void case1_ran_counter_cite() {
     std::println("\n--- #2892 AC1: ran_total counter present + additive ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -495,7 +496,7 @@ static void ac2892_1_ran_counter_cite() {
           "2892 AC1: obs query key exposed");
 }
 
-static void ac2891_1_set_code_and_check_form_wire() {
+static void case1_set_code_and_check_form_wire() {
     std::println("\n--- #2891 AC1: set-code + check-form required-fail wire ---");
     const auto ev = read_file("src/compiler/evaluator_primitives_eval.cpp");
     const auto tst = read_file("src/compiler/evaluator_primitives_test.cpp");
@@ -512,7 +513,7 @@ static void ac2891_1_set_code_and_check_form_wire() {
           "2891 AC1: test.cpp imports lifetime_pin");
 }
 
-static void ac2891_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #2891 AC2: Soft observe-only retained ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("Soft: observe-only") != std::string::npos ||
@@ -526,7 +527,7 @@ static void ac2891_2_soft_observe_only() {
           "2891 AC2: eval wire site retained");
 }
 
-static void ac2891_3_no_void_cast_linter() {
+static void case3_no_void_cast_linter() {
     std::println("\n--- #2891 AC3: void-cast linter + src/-aligned + no invent ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_misc") != std::string::npos,
@@ -549,7 +550,7 @@ static void ac2891_3_no_void_cast_linter() {
     CHECK(!invent.good(), "2891 AC3: no test_issue_2891.cpp (per #81967)");
 }
 
-static void ac3057_coverage_gate_cite() {
+static void ffi_alias_slot_coverage_gate_cite() {
     std::println("\n--- #3057: FFI opaque_heap_ slot cover cites known-root walk ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -558,7 +559,7 @@ static void ac3057_coverage_gate_cite() {
     CHECK(mb.find("Issue #3057") != std::string::npos, "3057: walk cites #3057");
 }
 
-static void ac3055_coverage_gate_cite() {
+static void pin_coverage_cite_ffi_coverage_gate_cite() {
     std::println("\n--- #3055: post-Moving stale scan cites last_object_remap_ ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto dc = read_file("src/core/densify_consistency_report.h");
@@ -569,7 +570,7 @@ static void ac3055_coverage_gate_cite() {
           "3055: post-move scan");
 }
 
-static void ac3053_coverage_gate_cite() {
+static void allocate_auto_wire_coverage_gate_cite() {
     std::println("\n--- #3053: allocate residual cites pin/slot/EXEMPT triad ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto arena = read_file("src/core/arena.ixx");
@@ -581,7 +582,7 @@ static void ac3053_coverage_gate_cite() {
           "3053 AC4: inventory floor not hand-bumped");
 }
 
-static void ac3214_coverage_gate_cite() {
+static void nonsmall_cover_coverage_gate_cite() {
     std::println("\n--- #3214: densify-tracked allocate cover cites all sizes/paths ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto arena = read_file("src/core/arena.ixx");
@@ -596,7 +597,7 @@ static void ac3214_coverage_gate_cite() {
           "3214 AC: inventory floor not hand-bumped");
 }
 
-static void ac3534_1_exempt_and_wire_bump_inventory() {
+static void case1_exempt_and_wire_bump_inventory() {
     std::println("\n--- #3534 AC1: EXEMPT + wire bump runtime inventory ---");
     const int prev = g_general_object_pin_required_pref.exchange(0);
     reset_general_object_pin_inventory_for_test();
@@ -619,13 +620,13 @@ static void ac3534_1_exempt_and_wire_bump_inventory() {
     clear_general_object_pin_required_breach();
 }
 
-static void ac3534_2_floor_preserved() {
+static void case2_floor_preserved() {
     std::println("\n--- #3534 AC2: floor=7 preserved (no hand-bump) ---");
     CHECK(kGeneralObjectPinAdoptSiteCount == 7, "3534 AC2: floor stays 7");
     CHECK(kGeneralObjectPinInventoryIssue == 3534, "3534 AC2: stamp");
 }
 
-static void ac3534_3_chaos_create_inventory() {
+static void case3_chaos_create_inventory() {
     std::println("\n--- #3534 AC3: 1000 create auto-wire inventory bumps ---");
     reset_general_object_pin_inventory_for_test();
     for (int i = 0; i < 1000; ++i)
@@ -634,7 +635,7 @@ static void ac3534_3_chaos_create_inventory() {
           "3534 AC3: 1000 auto-wire hits inventory");
 }
 
-static void ac3534_4_soft_one_fetch_add() {
+static void case4_soft_one_fetch_add() {
     std::println("\n--- #3534 AC4: Soft is one inventory fetch_add ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     CHECK(lp.find("note_pin_inventory_registered") != std::string::npos,
@@ -646,7 +647,7 @@ static void ac3534_4_soft_one_fetch_add() {
           "3534 AC4: required-mode gate unchanged");
 }
 
-static void ac3534_5_source_cite_no_invent() {
+static void case5_source_cite_no_invent() {
     std::println("\n--- #3534 AC5: source-cite + no invent ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -701,30 +702,30 @@ int run_test_general_object_pin_coverage_gate() {
     ac18_soft_unset_keeps_observe();
     ac19_env_parser_source_cite();
     ac20_exempt_marker_source_cite();
-    ac2665_1_production_required_enforcement();
-    ac2665_2_query_keys_added();
-    ac2665_3_soft_zero_cost();
-    ac2665_4_existing_ac4_unchanged();
-    ac2709_1_default_on_helper();
-    ac2709_2_linter_catches_missing_wire();
-    ac2709_3_soft_zero_cost();
-    ac2709_4_required_mode_fail_closed_regression();
-    ac2709_5_query_keys_added();
-    ac2709_6_source_and_linter();
-    ac2840_1_breach_and_densify_gate();
-    ac2840_2_callers_fail_closed();
-    ac2840_3_query_and_defaults();
-    ac2840_6_linter_and_no_invent();
-    ac2891_1_set_code_and_check_form_wire();
-    ac2891_2_soft_observe_only();
-    ac2891_3_no_void_cast_linter();
+    case1_production_required_enforcement();
+    case2_query_keys_added();
+    production_required_case3_soft_zero_cost();
+    case4_existing_ac4_unchanged();
+    case1_default_on_helper();
+    case2_linter_catches_missing_wire();
+    default_on_helper_case3_soft_zero_cost();
+    case4_required_mode_fail_closed_regression();
+    case5_query_keys_added();
+    case6_source_and_linter();
+    case1_breach_and_densify_gate();
+    case2_callers_fail_closed();
+    case3_query_and_defaults();
+    case6_linter_and_no_invent();
+    case1_set_code_and_check_form_wire();
+    case2_soft_observe_only();
+    case3_no_void_cast_linter();
     // Issue #2892 (refine #2436): post-compact lifecycle single entry +
     // additive ran_total counter (extends suite per #81967).
-    ac2892_1_ran_counter_cite();
-    ac3053_coverage_gate_cite();
-    ac3214_coverage_gate_cite();
-    ac3055_coverage_gate_cite();
-    ac3057_coverage_gate_cite();
+    case1_ran_counter_cite();
+    allocate_auto_wire_coverage_gate_cite();
+    nonsmall_cover_coverage_gate_cite();
+    pin_coverage_cite_ffi_coverage_gate_cite();
+    ffi_alias_slot_coverage_gate_cite();
     // Issue #3093: cover-aware intermediate create (slot / pin / EXEMPT
     // triad) closes the #3017 residual — value-only auto-wire is
     // observability only, not safe cover. Additive to existing
@@ -833,11 +834,11 @@ int run_test_general_object_pin_coverage_gate() {
               "#3306 AC5: no test_issue_3306.cpp (per #81934 — extend existing)");
     }
 
-    ac3534_1_exempt_and_wire_bump_inventory();
-    ac3534_2_floor_preserved();
-    ac3534_3_chaos_create_inventory();
-    ac3534_4_soft_one_fetch_add();
-    ac3534_5_source_cite_no_invent();
+    case1_exempt_and_wire_bump_inventory();
+    case2_floor_preserved();
+    case3_chaos_create_inventory();
+    case4_soft_one_fetch_add();
+    case5_source_cite_no_invent();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

@@ -21,7 +21,7 @@
 #       moving_incomplete_remap + pin_contract_held=false +
 #       g_moving_untracked_external_roots_total (no new metric key).
 #  AC5: test extension lives in tests/core/test_moving_densify_fail_closed.cpp
-#       (ac3600_1..4 + PodLarge3600); no tests/**/test_issue_3600.cpp
+#       (ac3600_1..4 + PodLarge); no tests/**/test_issue_3600.cpp
 #       (#81934); no docs/design/3600-* (#1655).
 
 from __future__ import annotations
@@ -84,27 +84,27 @@ REQUIRED: tuple[tuple[str, str, str], ...] = (
     # AC5: test extension + wiring.
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac3600_1_mixed_size_green_window",
+        r"case1_mixed_size_green_window",
         "3600 AC5: AC1 mixed-size green window present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac3600_2_external_only_still_red",
+        r"case2_external_only_still_red",
         "3600 AC5: AC2 external-only red present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac3600_3_soft_mixed_no_sticky",
+        r"case3_soft_mixed_no_sticky",
         "3600 AC5: AC3 soft no-sticky present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac3600_4_source_and_linter",
+        r"mixed_size_window_case4_source_and_linter",
         "3600 AC5: AC4 source-cite present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"PodLarge3600",
+        r"PodLarge",
         "3600 AC5: >kMaxSmallSize tracked fixture present",
     ),
     (

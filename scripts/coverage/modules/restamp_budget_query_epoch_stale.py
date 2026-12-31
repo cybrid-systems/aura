@@ -63,16 +63,16 @@ def main() -> int:
     must("g_restamp_budget_query_epoch_stale_total", "AC1", epoch)
     must("force_query_epoch_stale_from_restamp_budget", "AC1 unified", fm)
     must("production", "AC1 production gate", fm)
-    must("ac3041_1_production_budget_forces_query_epoch_stale", "AC1 test", sla)
+    must("case1_production_budget_forces_query_epoch_stale", "AC1 test", sla)
     must("ac3041_1_query_epoch_forced_stale", "AC1 isolation", iso)
 
     must("Issue #3041", "AC2 impl", impl)
     must("lazy-align still runs", "AC2 impl", impl)
     must("restamp_lazy_align_enabled", "AC2", impl)
-    must("ac3041_2_lazy_align_still_runs", "AC2 test", sla)
+    must("case2_lazy_align_still_runs", "AC2 test", sla)
     must("kRestampBudgetQueryEpochStaleIssue = 3041", "AC2 restamp", restamp)
 
-    must("ac3041_3_soft_unlimited_zero_extra", "AC3", sla)
+    must("case3_soft_unlimited_zero_extra", "AC3", sla)
     must("Soft stays metric-only", "AC3 impl", impl)
     must("if (production)", "AC3 no Soft force", fm)
 
@@ -83,7 +83,7 @@ def main() -> int:
     must("schema-soft-observe-not-hard-guarantee-compat", "AC4 generation-stats", gen)
     must("schema-soft-observe-not-hard-guarantee-compat", "AC4 hold-stats", obs)
     must("schema-aura-ast-k-restamp-budget", "AC4 lineage 2934", gen)
-    must("ac3041_4_schema_and_linter", "AC4 sla", sla)
+    must("budget_epoch_stale_case4_schema_and_linter", "AC4 sla", sla)
     must("#3041", "AC4 isolation", iso)
 
     must("check_domain_observability", "AC5", wired_text)

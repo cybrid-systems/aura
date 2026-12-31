@@ -81,7 +81,7 @@ def main() -> int:
     must("hard_pref > 0", "AC2", arena)
     must("Soft (hard_pref <= 0) does not arm sticky", "AC2", arena)
     must("g_moving_incomplete_remap_sticky_densify_off", "AC2", arena)
-    must("ac2935_2_hard_arms_soft_never_preserved", "AC2 test", test)
+    must("case2_hard_arms_soft_never_preserved", "AC2 test", test)
 
     # ── AC3: Agent recovery path ──
     must("recover_moving_sticky_densify_off", "AC3 method", mb)
@@ -124,12 +124,12 @@ def main() -> int:
             continue
         if "2935" not in content and "Issue #2935" not in content:
             fails.append(f"AC6: {rel} does not cite 2935")
-    must("ac2935_1_full_inventory_and_shared_helper", "AC6", test)
-    must("ac2935_2_hard_arms_soft_never_preserved", "AC6", test)
-    must("ac2935_3_agent_recovery_path", "AC6", test)
-    must("ac2935_4_additive_metrics_and_schema", "AC6", test)
-    must("ac2935_5_soft_zero_work_and_moving_off", "AC6", test)
-    must("ac2935_6_linter_and_no_design", "AC6", test)
+    must("case1_full_inventory_and_shared_helper", "AC6", test)
+    must("case2_hard_arms_soft_never_preserved", "AC6", test)
+    must("case3_agent_recovery_path", "AC6", test)
+    must("case4_additive_metrics_and_schema", "AC6", test)
+    must("case5_soft_zero_work_and_moving_off", "AC6", test)
+    must("full_inventory_helper_case6_linter_and_no_design", "AC6", test)
     must("check_domain_gc", "AC6 build", wired_text)
     must("check_domain_gc.py", "AC6 build cmd", wired_text)
     design_docs = sorted((ROOT / "docs" / "design").glob("2935-*")) if (ROOT / "docs" / "design").is_dir() else []

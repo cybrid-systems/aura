@@ -9702,13 +9702,13 @@
           "ac": "AC6",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac2754_1_cone_disjoint_concurrent_admit",
-            "ac2754_2_true_overlap_still_rejects",
-            "ac2754_3_soft_path_metric_only",
-            "ac2754_4_densify_under_concurrent_holds",
-            "ac2754_5_additive_observability",
-            "ac2754_6_source_and_linter",
-            "ac2724_1_disjoint_concurrent_admit"
+            "case1_cone_disjoint_concurrent_admit",
+            "case2_true_overlap_still_rejects",
+            "cone_disjoint_admit_case3_soft_path_metric_only",
+            "case4_densify_under_concurrent_holds",
+            "cone_disjoint_admit_case5_additive_observability",
+            "cone_disjoint_admit_case6_source_and_linter",
+            "case1_disjoint_concurrent_admit"
           ]
         },
         {
@@ -9883,13 +9883,13 @@
           "ac": "AC6",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac2760_1_impact_mask_concurrent_admit",
-            "ac2760_2_soft_and_quiet",
-            "ac2760_4_densify_isolation",
-            "ac2760_5_additive_observability",
-            "ac2760_6_source_and_linter",
-            "ac2757_1_zero_key_mask_disjoint_admit",
-            "ac2754_1_cone_disjoint_concurrent_admit"
+            "case1_impact_mask_concurrent_admit",
+            "case2_soft_and_quiet",
+            "case4_densify_isolation",
+            "impact_mask_admit_case5_additive_observability",
+            "impact_mask_admit_case6_source_and_linter",
+            "case1_zero_key_mask_disjoint_admit",
+            "case1_cone_disjoint_concurrent_admit"
           ]
         },
         {
@@ -10064,12 +10064,12 @@
           "ac": "AC6",
           "path": "tests/serve/test_guard_panic_reflect_fiber_resume_task6.cpp",
           "contains": [
-            "ac2765_1_guard_success_wires_validate",
-            "ac2765_2_happy_path_bumps_total",
-            "ac2765_3_flag_off_skips",
-            "ac2765_4_macro_provenance_integration",
-            "ac2765_5_observability",
-            "ac2765_6_source_and_linter"
+            "case1_guard_success_wires_validate",
+            "case2_happy_path_bumps_total",
+            "case3_flag_off_skips",
+            "case4_macro_provenance_integration",
+            "case5_observability",
+            "case6_source_and_linter"
           ]
         },
         {
@@ -10261,13 +10261,13 @@
           "ac": "AC5",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac2847_1_pure_commit_ok",
-            "ac2847_2_soft_observe_production_reject",
-            "ac2847_4_zero_cost_quiet",
-            "ac2847_5_additive_and_preserved",
-            "ac2847_6_source_and_linter",
-            "ac2761_1_unequal_key_mask_overlap_reject",
-            "ac2724_1_disjoint_concurrent_admit"
+            "case1_pure_commit_ok",
+            "case2_soft_observe_production_reject",
+            "case4_zero_cost_quiet",
+            "case5_additive_and_preserved",
+            "pure_commit_case6_source_and_linter",
+            "case1_unequal_key_mask_overlap_reject",
+            "case1_disjoint_concurrent_admit"
           ]
         },
         {
@@ -13450,16 +13450,16 @@
           "ac": "AC6",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac2999_1_dtor_consume_fail_closed",
-            "ac2999_2_soft_observe_only",
-            "ac2999_3_nested_outermost_only"
+            "case1_dtor_consume_fail_closed",
+            "dtor_consume_case2_soft_observe_only",
+            "dtor_consume_case3_nested_outermost_only"
           ]
         },
         {
           "ac": "AC7",
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
-            "ac2999_residual_dtor_consume_cite"
+            "residual_dtor_consume_cite"
           ]
         },
         {
@@ -13588,7 +13588,7 @@
           "contains": [
             "#3000",
             "stamp_query_stable_ref_export",
-            "ac3259_1_hot_cone_export",
+            "case1_hot_cone_export",
             "restamp_hot_cone_after_budget"
           ]
         },
@@ -14079,17 +14079,17 @@
           "ac": "AC4",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac3035_1_forced_unlock_dual_restore",
-            "ac3035_2_soft_metric_only",
-            "ac3035_3_happy_path_zero_force",
-            "ac3035_4_query_keys"
+            "case1_forced_unlock_dual_restore",
+            "forced_unlock_restore_case2_soft_metric_only",
+            "case3_happy_path_zero_force",
+            "forced_unlock_restore_case4_query_keys"
           ]
         },
         {
           "ac": "AC5",
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
-            "ac3035_residual_force_unlock_cite"
+            "residual_force_unlock_cite"
           ]
         },
         {
@@ -14801,17 +14801,17 @@
           "ac": "AC8",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac3071_1_production_inbody_window",
-            "ac3071_2_no_unlock_soft_observe",
-            "ac3071_3_nested_and_happy",
-            "ac3071_4_query_keys"
+            "case1_production_inbody_window",
+            "case2_no_unlock_soft_observe",
+            "case3_nested_and_happy",
+            "inbody_window_case4_query_keys"
           ]
         },
         {
           "ac": "AC9",
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
-            "ac3071_residual_inbody_window_cite",
+            "residual_inbody_window_cite",
             "max hold-after-cancel exceeds inbody bound"
           ]
         },
@@ -15493,7 +15493,7 @@
           "ac": "AC7",
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
-            "ac3118_residual_force_release_cite"
+            "residual_force_release_cite"
           ]
         },
         {
@@ -15875,13 +15875,13 @@
           "ac": "AC6",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac3128_auto_recover_under_sticky",
+            "auto_recover_under_sticky",
             "recover_moving_sticky_densify_off(/*retry_densify=*/true)",
-            "ac2837_3_sticky_densify_off_under_hard",
-            "ac2905_4_reregister_clean_restores_without_manual_clear",
-            "ac2935_3_agent_recovery_path",
-            "ac3017_4_sticky_recover_after_inject",
-            "ac3057_5_source_cite_no_invent"
+            "case3_sticky_densify_off_under_hard",
+            "case4_reregister_clean_restores_without_manual_clear",
+            "case3_agent_recovery_path",
+            "case4_sticky_recover_after_inject",
+            "ffi_alias_slot_case5_source_cite_no_invent"
           ]
         }
       ],
@@ -18159,9 +18159,9 @@
           "ac": "AC5-3458-test",
           "path": "tests/core/test_capability_single_use_consume.cpp",
           "contains": [
-            "ac3458_1_scope_tenant_revoked_prev_untouched",
-            "ac3458_2_epoch_bump_keys_enter_mid",
-            "ac3458_3_source_cite_ssot_callers_intact"
+            "case1_scope_tenant_revoked_prev_untouched",
+            "case2_epoch_bump_keys_enter_mid",
+            "case3_source_cite_ssot_callers_intact"
           ]
         },
         {
@@ -20954,7 +20954,7 @@
             "3839 AC2",
             "3839 AC3",
             "3839 AC4",
-            "ac3839_1_string_high_risk_session_revoked",
+            "case1_string_high_risk_session_revoked",
             "run_test_string_grant_session_bound"
           ]
         },
@@ -21194,8 +21194,8 @@
           "ac": "AC2-fail-closed",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac3848_1_source_cite_no_moved_early_return",
-            "ac3848_2_zero_move_publish_keeps_tombstones"
+            "case1_source_cite_no_moved_early_return",
+            "case2_zero_move_publish_keeps_tombstones"
           ]
         },
         {
@@ -21243,8 +21243,8 @@
           "ac": "AC2-fail-closed",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac3849_1_happy_path_refuse_source_cite",
-            "ac3849_2_wiring_no_invent"
+            "case1_happy_path_refuse_source_cite",
+            "happy_path_refuse_case2_wiring_no_invent"
           ]
         },
         {
@@ -21609,7 +21609,7 @@
           "contains": [
             "3883 AC1: overflow counted/sentinel'd (no silent drop)",
             "3883 AC2: schema-dirty-columnar-wired-compat unchanged",
-            "ac3883_overflow_sentinel"
+            "overflow_sentinel"
           ]
         },
         {
@@ -21649,9 +21649,9 @@
           "ac": "AC3",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac3884_1_recover_rearms_sticky_on_lcp_reject",
-            "ac3884_2_auto_arm_consults_lcp_before_moving",
-            "ac3884_3_soft_off_and_no_invent"
+            "case1_recover_rearms_sticky_on_lcp_reject",
+            "case2_auto_arm_consults_lcp_before_moving",
+            "recover_rearm_sticky_case3_soft_off_and_no_invent"
           ]
         },
         {
@@ -22024,7 +22024,7 @@
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
             "3894 AC1: compact before unlock/drain",
-            "ac3894_phase5_lock_held_densify"
+            "phase5_lock_held_densify"
           ]
         },
         {
@@ -23559,10 +23559,10 @@
           "ac": "AC3-runtime-4688",
           "path": "tests/serve/test_stable_ref_provenance_fiber_cow.cpp",
           "contains": [
-            "ac4688_1_overflow_mints_never_shared",
-            "ac4688_2_overflow_cross_agent_schema2_denies",
-            "ac4688_3_table_and_fingerprint_zero_unchanged",
-            "ac4688_4_source_cite",
+            "case1_overflow_mints_never_shared",
+            "case2_overflow_cross_agent_schema2_denies",
+            "case3_table_and_fingerprint_zero_unchanged",
+            "overflow_mint_case4_source_cite",
             "4688 AC1: 33 distinct Agents get pairwise-distinct stamps",
             "4688 AC2: B does NOT resolve A's live schema-2 Fresh",
             "4688 AC3: fingerprint-0 mint stable per Evaluator"
@@ -24362,7 +24362,7 @@
           "ac": "AC5",
           "path": "tests/serve/test_orch_agent_mutation_boundary.cpp",
           "contains": [
-            "ac4721_soft_window_mailbox_usable",
+            "soft_window_mailbox_usable",
             "4721 AC1: in-body send to idle peer is Ok (was Backpressure)",
             "4721 AC2: in-body recv sees the queued message (was empty)",
             "4721 AC3: in-body recv(:wait #t) delivers the queued message",

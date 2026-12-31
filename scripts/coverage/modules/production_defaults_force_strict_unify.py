@@ -187,7 +187,7 @@ def main() -> int:
     must("AURA_GRADUAL_PERMISSIVENESS", "AC3592 override", gate)
     must('fail_if_prod("effective Strict unify"', "AC3592 joins 6 hard-fail", gate)
     must("production explicit downgrade stays Strict", "AC3592 fail-closed", gate)
-    must("ac3592_bootstrap_order_matrix", "AC3592 sweep matrix", sweep)
+    must("unify_strict_bootstrap_bootstrap_order_matrix", "AC3592 sweep matrix", sweep)
     qws = _read("src/compiler/evaluator_primitives_obs_jit.cpp")
     if "schema-3592" in qws:
         fails.append("AC3592: schema-3592 present (forbidden new query key)")

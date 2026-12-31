@@ -719,24 +719,24 @@ static long run_chaos_pass(const char* label, int workers, int n_fibers, int dur
         // published by both RejectHard stores in steal_safety.cpp
         // (SnapshotConsistent + residual fail paths).
         {
-            const auto d4161_envframe =
+            const auto envframe_source =
                 aura::serve::steal_safety_residual_envframe_lag_total_v_read() - res_envframe0;
-            const auto d4161_life =
+            const auto lifetime_source =
                 aura::serve::steal_safety_residual_lifetime_proof_reject_total_v_read() - res_life0;
             const auto reject_bits = aura::serve::steal_safety_last_reject_invariant_bits_v_read();
             std::println("  #4161 RejectHard bit coverage: bits={:#x} rearm={} envframe={} "
                          "life={}",
-                         reject_bits, d_rearm, d4161_envframe, d4161_life);
+                         reject_bits, d_rearm, envframe_source, lifetime_source);
             // rearm_race has no dedicated StealInvariant bit — the
             // RejectHard store publishes the underlying residual arm's
             // bits, so the attribution predicate is bits != 0.
             if (d_rearm != 0)
                 CHECK(reject_bits != 0, "#4161: rearm_race grew without matching RejectHard bits");
-            if (d4161_envframe != 0)
+            if (envframe_source != 0)
                 CHECK((reject_bits & aura::serve::steal_invariant_mask(
                                          aura::serve::StealInvariant::EnvFrameOk)) != 0,
                       "#4161: envframe grew without matching RejectHard bit");
-            if (d4161_life != 0)
+            if (lifetime_source != 0)
                 CHECK((reject_bits & aura::serve::steal_invariant_mask(
                                          aura::serve::StealInvariant::LifetimeProofOk)) != 0,
                       "#4161: lifetime_proof grew without matching RejectHard bit");
@@ -915,7 +915,7 @@ static void ac1_full_optional() {
 }
 
 // ── Issue #2513: high-fiber soak (optional; AURA_CHAOS_SOAK=1) ──
-static void ac2513_soak_optional() {
+static void soak_optional() {
     if (!chaos_soak()) {
         std::println("\n--- #2513 soak: SKIPPED (set AURA_CHAOS_SOAK=1 for high-fiber soak) ---");
         CHECK(true, "#2513 soak optional skip");
@@ -932,7 +932,7 @@ static void ac2513_soak_optional() {
 }
 
 // ── Issue #2513 AC3: reclaim residual still-running path ──
-static void ac2513_reclaim_residual_still_running() {
+static void reclaim_residual_still_running() {
     std::println("\n--- #2513 AC3: reclaim residual still-running path ---");
     // Match #2397 AC1: mark_reclaimed while Ready (body not returned) →
     // still-running +1; is_reclaimed true but still !Done until body exit.
@@ -1029,7 +1029,7 @@ static void ac4_ac5_docs_and_source() {
 }
 
 // ── Issue #2380 AC2: densify fail inject is detectable ──
-static void ac2380_inject_densify_fail() {
+static void inject_densify_fail() {
     std::println("\n--- #2380 AC2: inject densify consistency fail ---");
     const auto d0 = aura::core::densify_consistency::densify_consistency_fail_total();
     aura::core::densify_consistency::bump_densify_consistency_fail_total();
@@ -1038,7 +1038,7 @@ static void ac2380_inject_densify_fail() {
 }
 
 // ── Issue #2380 AC2: lock-order violation inject under soft audit ──
-static void ac2380_inject_lock_order_violation() {
+static void inject_lock_order_violation() {
     std::println("\n--- #2380 AC2: inject lock-order violation (soft audit) ---");
     // Soft audit bumps counter without abort; canary would abort the process.
     using namespace aura::compiler::lock_order;
@@ -1058,7 +1058,7 @@ static void ac2380_inject_lock_order_violation() {
 }
 
 // ── Issue #2380 AC1/AC5: production-concurrency profile docs ──
-static void ac2380_production_concurrency_docs() {
+static void production_concurrency_docs() {
     std::println("\n--- #2380 AC1/AC5: production-concurrency profile ---");
     const auto src = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     CHECK(src.find("AURA_PRODUCTION_CONCURRENCY_GATE") != std::string::npos,
@@ -1097,7 +1097,7 @@ static void ac2380_production_concurrency_docs() {
 }
 
 // ── Issue #2554: short PR/deploy gate under hard-fail invariants ──
-static void ac2554_pr_gate_short() {
+static void pr_gate_short() {
     if (!chaos_pr_gate()) {
         std::println("\n--- #2554 PR gate: SKIPPED (set AURA_CHAOS_PR_GATE=1 for short hard-fail "
                      "chaos) ---");
@@ -1120,7 +1120,7 @@ static void ac2554_pr_gate_short() {
 }
 
 // ── Issue #2554 AC4/AC5: gate docs + source-cite ──
-static void ac2554_docs_and_source() {
+static void pr_gate_short_docs_and_source() {
     std::println("\n--- #2554 AC4/AC5: PR hard-fail gate wiring ---");
     const auto src = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     CHECK(src.find("Issue #2554") != std::string::npos, "AC4: cites #2554");
@@ -1160,7 +1160,7 @@ static void ac2554_docs_and_source() {
 }
 
 // ── Issue #2513 AC4/AC5: soak docs + source-cite ──
-static void ac2513_docs_and_source() {
+static void reclaim_residual_docs_and_source() {
     std::println("\n--- #2513 AC4/AC5: soak knobs + coverage + docs ---");
     const auto src = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     CHECK(src.find("Issue #2513") != std::string::npos, "AC4: cites #2513");
@@ -1202,7 +1202,7 @@ static void ac2513_docs_and_source() {
 
 // ── Issue #2715 AC1: production + deferred pending + steal → observability
 // counter advances, no foreign-worker drain, pending stays sticky. ──
-static void ac2715_1_production_observability_no_drain() {
+static void case1_production_observability_no_drain() {
     std::println("\n--- #2715 AC1: production + steal → observability no foreign drain ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.hh");
@@ -1223,7 +1223,7 @@ static void ac2715_1_production_observability_no_drain() {
 }
 
 // ── Issue #2715 AC2: BoundaryExit on owning eval → drain still works. ──
-static void ac2715_2_boundary_exit_drains() {
+static void case2_boundary_exit_drains() {
     std::println("\n--- #2715 AC2: BoundaryExit on owning eval drains ---");
     // The #2604 boundary auto-drain path is unchanged by #2715 (the
     // gate is on the steal-complete / refresh path only). Verify the
@@ -1243,7 +1243,7 @@ static void ac2715_2_boundary_exit_drains() {
 }
 
 // ── Issue #2715 AC3: storm re-entry mid-drain preserves #2690 semantics. ──
-static void ac2715_3_storm_reentry_skipped_reentered() {
+static void case3_storm_reentry_skipped_reentered() {
     std::println("\n--- #2715 AC3: storm re-entry mid-drain preserves #2690 ---");
     // The #2690 exchange-not-check is unchanged by #2715 — the gate is
     // on the steal-complete / refresh path only. Verify the
@@ -1256,7 +1256,7 @@ static void ac2715_3_storm_reentry_skipped_reentered() {
 }
 
 // ── Issue #2715 AC4: Soft / test → drain on steal still available. ──
-static void ac2715_4_soft_drain_still_available() {
+static void case4_soft_drain_still_available() {
     std::println("\n--- #2715 AC4: Soft / test → drain on steal still available ---");
     // The gate is !production_defaults_active() — Soft / test path
     // keeps the existing behavior (drain on steal) for unit tests.
@@ -1273,7 +1273,7 @@ static void ac2715_4_soft_drain_still_available() {
 }
 
 // ── Issue #2715 AC5: additive only — #2690 / #2604 / #2273 / #2205 preserved. ──
-static void ac2715_5_additive_no_regression() {
+static void case5_additive_no_regression() {
     std::println("\n--- #2715 AC5: additive only (no regression) ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.hh");
@@ -1298,7 +1298,7 @@ static void ac2715_5_additive_no_regression() {
 }
 
 // ── Issue #2715 AC6: source-cite + linter + no docs/design/. ──
-static void ac2715_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2715 AC6: source-cite + linter + no docs/design/ ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto hur = read_file("src/compiler/hot_update_registry.hh");
@@ -1308,15 +1308,14 @@ static void ac2715_6_source_and_linter() {
     CHECK(efm.find("Issue #2715") != std::string::npos,
           "AC6: evaluator_fiber_mutation.cpp cites #2715");
     CHECK(hur.find("Issue #2715") != std::string::npos, "AC6: hot_update_registry.hh cites #2715");
-    CHECK(t.find("ac2715_1_production_observability_no_drain") != std::string::npos,
+    CHECK(t.find("case1_production_observability_no_drain") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2715_2_boundary_exit_drains") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2715_3_storm_reentry_skipped_reentered") != std::string::npos,
+    CHECK(t.find("case2_boundary_exit_drains") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_storm_reentry_skipped_reentered") != std::string::npos,
           "AC6: AC3 test present");
-    CHECK(t.find("ac2715_4_soft_drain_still_available") != std::string::npos,
-          "AC6: AC4 test present");
-    CHECK(t.find("ac2715_5_additive_no_regression") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2715_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case4_soft_drain_still_available") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("case5_additive_no_regression") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2715") != std::string::npos,
           "AC6: coverage linter present and cites #2715");
     CHECK(build.find("check_domain_jit") != std::string::npos ||
@@ -1328,7 +1327,7 @@ static void ac2715_6_source_and_linter() {
 }
 
 // ── Issue #2748: deferred reemit pending age + deadline observability ──
-static void ac2748_1_age_stamp_on_defer() {
+static void case1_age_stamp_on_defer() {
     std::println("\n--- #2748 AC1: deferred_since stamp on defer ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     const auto hh = read_file("src/compiler/hot_update_registry.hh");
@@ -1340,7 +1339,7 @@ static void ac2748_1_age_stamp_on_defer() {
     CHECK(cpp.find("Issue #2748") != std::string::npos, "AC1: cites #2748");
 }
 
-static void ac2748_2_take_clears_age_keeps_max() {
+static void case2_take_clears_age_keeps_max() {
     std::println("\n--- #2748 AC2: take clears since; max_observed retains peak ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("reemit_deferred_age_max_observed_ms_") != std::string::npos,
@@ -1349,7 +1348,7 @@ static void ac2748_2_take_clears_age_keeps_max() {
           "AC2: since cleared on take");
 }
 
-static void ac2748_3_deadline_metric_only() {
+static void case3_deadline_metric_only() {
     std::println("\n--- #2748 AC3: deadline env metric-only ---");
     const auto cpp = read_file("src/compiler/hot_update_registry.cpp");
     CHECK(cpp.find("AURA_DEFERRED_REEMIT_DEADLINE_MS") != std::string::npos, "AC3: deadline env");
@@ -1357,7 +1356,7 @@ static void ac2748_3_deadline_metric_only() {
           "AC3: deadline hit counter");
 }
 
-static void ac2748_4_query_keys() {
+static void case4_query_keys() {
     std::println("\n--- #2748 AC4: query keys additive ---");
     const auto m = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(m.find("reemit-deferred-age-ms") != std::string::npos, "AC4: age-ms key");
@@ -1371,14 +1370,14 @@ static void ac2748_4_query_keys() {
           "AC4: #2273/#2715 surfaces preserved");
 }
 
-static void ac2748_5_source_and_no_design() {
+static void case5_source_and_no_design() {
     std::println("\n--- #2748 AC5: source-cite + no docs/design/ ---");
     const auto t = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
-    CHECK(t.find("ac2748_1_age_stamp_on_defer") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2748_2_take_clears_age_keeps_max") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2748_3_deadline_metric_only") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2748_4_query_keys") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2748_5_source_and_no_design") != std::string::npos, "AC5: self-test");
+    CHECK(t.find("case1_age_stamp_on_defer") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_take_clears_age_keeps_max") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_deadline_metric_only") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_query_keys") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case5_source_and_no_design") != std::string::npos, "AC5: self-test");
     CHECK(!std::filesystem::exists("docs/design/2748-deferred-reemit-age.md"),
           "AC5: no docs/design/2748-* per #1655");
 }
@@ -1389,7 +1388,7 @@ static void ac2748_5_source_and_no_design() {
 // previous fixes (#2720 holder-degrade, #2721 steal residual hard-AND)
 // cannot be proven production-safe without this gate being REQUIRED for
 // any tag / release candidate that claims multi-fiber mutation safety.
-static void ac2722_1_release_hard_gate_exists() {
+static void case1_release_hard_gate_exists() {
     std::println("\n--- #2722 AC1: RELEASE hard gate exists ---");
     const auto build = read_build_source();
     CHECK(build.find("def cmd_chaos_soak_hard_gate(") != std::string::npos,
@@ -1419,7 +1418,7 @@ static void ac2722_1_release_hard_gate_exists() {
 // join_drain_residual_still_running, mutation_steal_snapshot_mismatch,
 // layout_stamp_resume_mismatch) + residual_panic arm/release cover the
 // 4 invariants from issue body AC2.
-static void ac2722_2_hard_fail_env_matrix() {
+static void case2_hard_fail_env_matrix() {
     std::println("\n--- #2722 AC2: hard-fail env matrix + 4 hard-fail counters ---");
     const auto build = read_build_source();
     CHECK(build.find(R"(env["AURA_PRODUCTION_CONCURRENCY_GATE"] = "1")") != std::string::npos,
@@ -1452,7 +1451,7 @@ static void ac2722_2_hard_fail_env_matrix() {
 // duration=300s, seed=1, mb_starve_max=0). Production envelope numbers
 // must be visible in the function docstring AND the env-setdefault
 // contracts (overridable for local iteration under override env).
-static void ac2722_3_soak_parameters_documented() {
+static void case3_soak_parameters_documented() {
     std::println("\n--- #2722 AC3: SOAK parameters documented ---");
     const auto build = read_build_source();
     // Docstring documents the production envelope.
@@ -1477,7 +1476,7 @@ static void ac2722_3_soak_parameters_documented() {
 // .github/workflows/release.yml wires chaos-soak-hard-gate-2722 as a
 // required step BEFORE the release-asset upload. Fail-closed: gate
 // failure → non-zero exit → release assets not uploaded.
-static void ac2722_4_release_wired_required() {
+static void case4_release_wired_required() {
     std::println("\n--- #2722 AC4: required for tags via release.yml ---");
     const auto release = read_file(".github/workflows/release.yml");
     CHECK(release.find("chaos-soak-hard-gate-2722") != std::string::npos,
@@ -1500,7 +1499,7 @@ static void ac2722_4_release_wired_required() {
 // non-gating under cmd_chaos_soak_hard_gate. Available for local
 // iteration via other paths (PR gate, nightly production-concurrency)
 // but NOT under the RELEASE hard gate. No docs/design/2722-* per #1655.
-static void ac2722_5_soft_non_gating_no_docs_design() {
+static void case5_soft_non_gating_no_docs_design() {
     std::println("\n--- #2722 AC5: Soft mode non-gating + no docs/design/ ---");
     const auto build = read_build_source();
     CHECK(build.find("Soft (metric-only) mode remains available") != std::string::npos,
@@ -1521,7 +1520,7 @@ static void ac2722_5_soft_non_gating_no_docs_design() {
 
 // ── Issue #2755 AC1: residual steal-safety hard-AND counters hard-zero
 // under SOAK hard gate / production concurrency (extend #2722).
-static void ac2755_1_residual_zero_under_hard_gate() {
+static void case1_residual_zero_under_hard_gate() {
     std::println("\n--- #2755 AC1: residual hard-AND zero under hard gate ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
@@ -1555,7 +1554,7 @@ static void ac2755_1_residual_zero_under_hard_gate() {
 }
 
 // ── Issue #2755 AC2: Soft / local paths remain non-gating for residual.
-static void ac2755_2_soft_non_gating() {
+static void case2_soft_non_gating() {
     std::println("\n--- #2755 AC2: Soft / local residual non-gating ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
@@ -1570,7 +1569,7 @@ static void ac2755_2_soft_non_gating() {
 }
 
 // ── Issue #2755 AC3: counter list documented in gate + harness + linter.
-static void ac2755_3_counter_list_documented() {
+static void case3_counter_list_documented() {
     std::println("\n--- #2755 AC3: residual counter list documented ---");
     const auto build = read_build_source();
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
@@ -1596,7 +1595,7 @@ static void ac2755_3_counter_list_documented() {
 }
 
 // ── Issue #2755 AC4: existing #2722 ACs preserved (additive).
-static void ac2755_4_preserved() {
+static void case4_preserved() {
     std::println("\n--- #2755 AC4: #2722 ACs preserved ---");
     const auto build = read_build_source();
     const auto release = read_file(".github/workflows/release.yml");
@@ -1616,7 +1615,7 @@ static void ac2755_4_preserved() {
 }
 
 // ── Issue #2755 AC5: source-cite + linter + no docs/design/* per #1655.
-static void ac2755_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #2755 AC5: source-cite + linter + no docs/design/ ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
@@ -1632,13 +1631,13 @@ static void ac2755_5_source_and_linter() {
     CHECK(build.find("\"chaos-soak-residual-zero-2755-coverage\": "
                      "cmd_chaos_soak_residual_zero_coverage,") != std::string::npos,
           "AC5: command-table registration");
-    CHECK(chaos.find("ac2755_1_residual_zero_under_hard_gate") != std::string::npos,
+    CHECK(chaos.find("case1_residual_zero_under_hard_gate") != std::string::npos,
           "AC5: AC1 test present");
-    CHECK(chaos.find("ac2755_2_soft_non_gating") != std::string::npos, "AC5: AC2 test present");
-    CHECK(chaos.find("ac2755_3_counter_list_documented") != std::string::npos,
+    CHECK(chaos.find("case2_soft_non_gating") != std::string::npos, "AC5: AC2 test present");
+    CHECK(chaos.find("case3_counter_list_documented") != std::string::npos,
           "AC5: AC3 test present");
-    CHECK(chaos.find("ac2755_4_preserved") != std::string::npos, "AC5: AC4 test present");
-    CHECK(chaos.find("ac2755_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(chaos.find("case4_preserved") != std::string::npos, "AC5: AC4 test present");
+    CHECK(chaos.find("case5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
     CHECK(read_file("tests/serve/test_issue_2755.cpp").empty(),
           "AC5: no tests/serve/test_issue_2755.cpp per #81967");
     CHECK(read_file("docs/design/2755-residual-zero.md").empty(),
@@ -1659,7 +1658,7 @@ static void ac2755_5_source_and_linter() {
 // residual bus; no docs/design/4159-* per #1655; no test_issue_4159.cpp
 // per #81934. Runtime door: test_steal_safety_production_residual_zero
 // (#4159 AC18 live AND semantics).
-static void ac4159_1_deploy_and_gate_wired() {
+static void case1_deploy_and_gate_wired() {
     std::println("\n--- #4159 AC1: production concurrency Ready deploy residual gate wired ---");
     const auto sh = read_file("src/serve/steal_safety.h");
     const auto build = read_build_source();
@@ -1716,7 +1715,7 @@ static void ac4159_1_deploy_and_gate_wired() {
 // mailbox) and AURA_CHAOS_FIBERS up to 1000+ (#2513). The test
 // is runnable via ./build.py gate (production-concurrency profile
 // from #2380 + PR gate from #2554 + RELEASE SOAK from #2722).
-static void ac2856_1_production_chaos_gate_runnable() {
+static void case1_production_chaos_gate_runnable() {
     std::println(
         "\n--- #2856 AC1: production chaos gate exists + runnable + ≥ 32-64 fiber composition ---");
     // The existing test file itself is the source of truth for the
@@ -1756,9 +1755,9 @@ static void ac2856_1_production_chaos_gate_runnable() {
 // AC2: known-bad injection fails the target under production. Soft mode
 // lets the same inject pass through unchanged. Source-cite the inject
 // ACs (ac2_inject_residual_panic, ac3_inject_snapshot_mismatch,
-// ac2380_inject_densify_fail, ac2380_inject_lock_order_violation)
+// inject_densify_fail, inject_lock_order_violation)
 // which already verify the detection mechanism.
-static void ac2856_2_known_bad_injection_fails_under_production() {
+static void case2_known_bad_injection_fails_under_production() {
     std::println("\n--- #2856 AC2: known-bad injection fails under production ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1768,10 +1767,10 @@ static void ac2856_2_known_bad_injection_fails_under_production() {
           "AC2: ac2_inject_residual_panic present (residual injection detection)");
     CHECK(chaos.find("ac3_inject_snapshot_mismatch") != std::string::npos,
           "AC2: ac3_inject_snapshot_mismatch present (snapshot injection detection)");
-    CHECK(chaos.find("ac2380_inject_densify_fail") != std::string::npos,
-          "AC2: ac2380_inject_densify_fail present (densify fail detection)");
-    CHECK(chaos.find("ac2380_inject_lock_order_violation") != std::string::npos,
-          "AC2: ac2380_inject_lock_order_violation present (lock-order detection)");
+    CHECK(chaos.find("inject_densify_fail") != std::string::npos,
+          "AC2: inject_densify_fail present (densify fail detection)");
+    CHECK(chaos.find("inject_lock_order_violation") != std::string::npos,
+          "AC2: inject_lock_order_violation present (lock-order detection)");
     // Production lock gates the inject behavior — Soft env ignores
     // production lock (mirror #2372 steal-snapshot Soft lock pattern),
     // so the inject path under Soft can pass through (observed, not
@@ -1787,7 +1786,7 @@ static void ac2856_2_known_bad_injection_fails_under_production() {
 // hard-fail counters are: resume_fence_fail_total, moving_unified_fail_total,
 // force_linear_rollback from chaos surfaces. Source-cite + initial-state
 // assertion (counters start at 0 on a fresh process).
-static void ac2856_3_clean_run_zero_hard_fail_counters() {
+static void case3_clean_run_zero_hard_fail_counters() {
     std::println("\n--- #2856 AC3: clean run zero hard-fail counters ---");
     // The hard-fail counter fields are declared as std::atomic with
     // default initializer 0 (per C++ rule). A fresh process starts
@@ -1815,7 +1814,7 @@ static void ac2856_3_clean_run_zero_hard_fail_counters() {
 // AC4: documented as release blocker — source-cite the wiring + no
 // docs/design/* per #1655. The chaos is the practical gate that
 // turns the other P0 fixes into confidence rather than hope.
-static void ac2856_4_release_blocker_documented_source_cite() {
+static void case4_release_blocker_documented_source_cite() {
     std::println(
         "\n--- #2856 AC4: release blocker documented (source-cite + no docs/design/*) ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
@@ -1834,22 +1833,22 @@ static void ac2856_4_release_blocker_documented_source_cite() {
     CHECK(build.find("chaos") != std::string::npos,
           "AC4: build.py wires chaos as gate (required for release tags)");
     // Self-test presence.
-    CHECK(chaos.find("ac2856_1_production_chaos_gate_runnable") != std::string::npos,
+    CHECK(chaos.find("case1_production_chaos_gate_runnable") != std::string::npos,
           "AC4: AC1 self-test present");
-    CHECK(chaos.find("ac2856_2_known_bad_injection_fails_under_production") != std::string::npos,
+    CHECK(chaos.find("case2_known_bad_injection_fails_under_production") != std::string::npos,
           "AC4: AC2 self-test present");
-    CHECK(chaos.find("ac2856_3_clean_run_zero_hard_fail_counters") != std::string::npos,
+    CHECK(chaos.find("case3_clean_run_zero_hard_fail_counters") != std::string::npos,
           "AC4: AC3 self-test present");
-    CHECK(chaos.find("ac2856_4_release_blocker_documented_source_cite") != std::string::npos,
+    CHECK(chaos.find("case4_release_blocker_documented_source_cite") != std::string::npos,
           "AC4: AC4 self-test present");
     // Prior surfaces preserved (regression).
-    CHECK(chaos.find("ac2722_1_release_hard_gate_exists") != std::string::npos,
+    CHECK(chaos.find("case1_release_hard_gate_exists") != std::string::npos,
           "AC4: #2722 RELEASE chaos SOAK preserved");
-    CHECK(chaos.find("ac2755_1_residual_zero_under_hard_gate") != std::string::npos,
+    CHECK(chaos.find("case1_residual_zero_under_hard_gate") != std::string::npos,
           "AC4: #2755 residual hard-AND zero preserved");
-    CHECK(chaos.find("ac2748_1_age_stamp_on_defer") != std::string::npos,
+    CHECK(chaos.find("case1_age_stamp_on_defer") != std::string::npos,
           "AC4: #2748 age observability preserved");
-    CHECK(chaos.find("ac2715_1_production_observability_no_drain") != std::string::npos,
+    CHECK(chaos.find("case1_production_observability_no_drain") != std::string::npos,
           "AC4: #2715 deferred reemit on steal preserved");
     // No docs/design/ per #1655 (silent ship — close comment + commit
     // message carry design rationale; no per-issue plan docs).
@@ -1884,7 +1883,7 @@ static void ac2856_4_release_blocker_documented_source_cite() {
 // AC1: clean run under production_defaults + ≥32 fiber composition →
 // all hard-fail counters == 0. Runtime pass when RELEASE_BLOCKER=1;
 // structural cites always.
-static void ac2902_1_clean_run_zero_hard_fail() {
+static void case1_clean_run_zero_hard_fail() {
     std::println("\n--- #2902 AC1: clean run zero hard-fail under production_defaults (≥32 fibers) "
                  "---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
@@ -1920,7 +1919,7 @@ static void ac2902_1_clean_run_zero_hard_fail() {
 }
 
 // AC2: known-bad injection fails under production; Soft inject path retained.
-static void ac2902_2_inject_fails_production() {
+static void case2_inject_fails_production() {
     std::println("\n--- #2902 AC2: known-bad injection fails under production ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     // Structural (not line-cite brittle): inject ACs + PR inject hard-fail.
@@ -1938,7 +1937,7 @@ static void ac2902_2_inject_fails_production() {
 }
 
 // AC3: sustained / high-iteration mode stays green on main (documented seed).
-static void ac2902_3_sustained_mode() {
+static void case3_sustained_mode() {
     std::println("\n--- #2902 AC3: sustained high-iteration mode (seed+iters documented) ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     CHECK(chaos.find("AURA_CHAOS_SUSTAINED") != std::string::npos,
@@ -1960,7 +1959,7 @@ static void ac2902_3_sustained_mode() {
 }
 
 // AC4: structural source-cite (no brittle line-number cites); prior surfaces.
-static void ac2902_4_structural_source_cite() {
+static void case4_structural_source_cite() {
     std::println("\n--- #2902 AC4: structural source-cite (non-brittle) ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
@@ -1970,19 +1969,19 @@ static void ac2902_4_structural_source_cite() {
     CHECK(chaos.find("residual_zero_gate") != std::string::npos, "AC4: residual_zero_gate");
     CHECK(chaos.find("chaos_release_blocker") != std::string::npos, "AC4: release blocker helper");
     // Prior issue surfaces preserved (function names).
-    CHECK(chaos.find("ac2554_pr_gate_short") != std::string::npos, "AC4: #2554 PR gate preserved");
-    CHECK(chaos.find("ac2755_1_residual_zero_under_hard_gate") != std::string::npos,
+    CHECK(chaos.find("pr_gate_short") != std::string::npos, "AC4: #2554 PR gate preserved");
+    CHECK(chaos.find("case1_residual_zero_under_hard_gate") != std::string::npos,
           "AC4: #2755 residual zero preserved");
-    CHECK(chaos.find("ac2856_1_production_chaos_gate_runnable") != std::string::npos,
+    CHECK(chaos.find("case1_production_chaos_gate_runnable") != std::string::npos,
           "AC4: #2856 production chaos preserved");
-    CHECK(chaos.find("ac2722_1_release_hard_gate_exists") != std::string::npos,
+    CHECK(chaos.find("case1_release_hard_gate_exists") != std::string::npos,
           "AC4: #2722 RELEASE SOAK preserved");
     CHECK(build.find("cmd_chaos_pr_hard_fail_gate") != std::string::npos,
           "AC4: build.py PR chaos gate preserved");
 }
 
 // AC5: documented release blocker + linter + no docs/design.
-static void ac2902_5_release_blocker_docs_and_linter() {
+static void case5_release_blocker_docs_and_linter() {
     std::println("\n--- #2902 AC5: release blocker docs + linter + no docs/design ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
@@ -2000,10 +1999,10 @@ static void ac2902_5_release_blocker_docs_and_linter() {
               build.find("AURA_CHAOS_RELEASE_BLOCKER") != std::string::npos,
           "AC5: build.py release blocker command");
     CHECK(!lint.empty() && lint.find("2902") != std::string::npos, "AC5: linter present");
-    CHECK(chaos.find("ac2902_1_clean_run_zero_hard_fail") != std::string::npos, "AC5: AC1 test");
-    CHECK(chaos.find("ac2902_2_inject_fails_production") != std::string::npos, "AC5: AC2 test");
-    CHECK(chaos.find("ac2902_3_sustained_mode") != std::string::npos, "AC5: AC3 test");
-    CHECK(chaos.find("ac2902_4_structural_source_cite") != std::string::npos, "AC5: AC4 test");
+    CHECK(chaos.find("case1_clean_run_zero_hard_fail") != std::string::npos, "AC5: AC1 test");
+    CHECK(chaos.find("case2_inject_fails_production") != std::string::npos, "AC5: AC2 test");
+    CHECK(chaos.find("case3_sustained_mode") != std::string::npos, "AC5: AC3 test");
+    CHECK(chaos.find("case4_structural_source_cite") != std::string::npos, "AC5: AC4 test");
     CHECK(read_file("docs/design/2902-chaos-release-blocker.md").empty(),
           "AC5: no docs/design/2902-* per #1655");
     CHECK(read_file("tests/serve/test_issue_2902.cpp").empty(), "AC5: no new test file per #81967");
@@ -2011,7 +2010,7 @@ static void ac2902_5_release_blocker_docs_and_linter() {
 
 // Issue #2999: residual_zero / chaos cite — dtor consume is the exit half
 // of #2932. In-body window still needs force-safepoint to enter dtor.
-static void ac3002_mailbox_hold_slo_soak_cite() {
+static void mailbox_hold_slo_soak_cite() {
     std::println("\n--- #3002: mailbox hold SLO SSOT soak cite ---");
     const auto gate = read_file("src/orch/security_schedule_gate.h");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
@@ -2031,7 +2030,7 @@ static void ac3002_mailbox_hold_slo_soak_cite() {
           "AC6: no docs/design/3002-*");
 }
 
-static void ac2999_residual_dtor_consume_cite() {
+static void residual_dtor_consume_cite() {
     std::println("\n--- #2999: dtor consume cite (residual_zero lineage) ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2049,7 +2048,7 @@ static void ac2999_residual_dtor_consume_cite() {
 // Issue #3035: forced-unlock residual cite — cancel consume forces
 // success=false + abort_restore_dual_topology + lock release + depth
 // clear (non-yield body window closes; chaos residual_zero stays 0).
-static void ac3035_residual_force_unlock_cite() {
+static void residual_force_unlock_cite() {
     std::println("\n--- #3035: forced unlock cite (residual_zero lineage) ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2066,7 +2065,7 @@ static void ac3035_residual_force_unlock_cite() {
 
 // Issue #3118: production cancel force-unlock + depth clear immediately
 // after dual restore (non-yield body window; chaos residual_zero stays 0).
-static void ac3118_residual_force_release_cite() {
+static void residual_force_release_cite() {
     std::println("\n--- #3118: force-release cite (residual_zero lineage) ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2081,7 +2080,7 @@ static void ac3118_residual_force_release_cite() {
 // Issue #3071: in-body window residual cite — cancel-arm watchdog
 // re-arms force-safepoint (no unlock); soak fail-closed if holder
 // still live past the bound (chaos residual_zero stays 0).
-static void ac3071_residual_inbody_window_cite() {
+static void residual_inbody_window_cite() {
     std::println("\n--- #3071: in-body window cite (residual_zero lineage) ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     const auto sc = read_file("src/serve/scheduler.cpp");
@@ -2104,7 +2103,7 @@ static void ac3071_residual_inbody_window_cite() {
 
 // Issue #3073: production soak readiness gate — residual-zero (incl.
 // LifetimeProof + EnvFrame) × hold-after-cancel max. Soft/unit no abort.
-static void ac3073_1_production_soak_binds_residual_and_hold() {
+static void case1_production_soak_binds_residual_and_hold() {
     std::println("\n--- #3073 AC1: production soak binds residual-zero + hold max ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     CHECK(chaos.find("Issue #3073") != std::string::npos, "AC1: harness cites #3073");
@@ -2127,7 +2126,7 @@ static void ac3073_1_production_soak_binds_residual_and_hold() {
           "AC1: #2755 four-arm residual-zero preserved");
 }
 
-static void ac3073_2_soft_unit_no_abort() {
+static void case2_soft_unit_no_abort() {
     std::println("\n--- #3073 AC2: Soft / unit default no abort ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     CHECK(chaos.find("prod_ready_gate") != std::string::npos, "AC2: gate named");
@@ -2138,7 +2137,7 @@ static void ac3073_2_soft_unit_no_abort() {
           "AC2: Soft/unit print-only documented");
 }
 
-static void ac3073_3_reuse_counters_additive() {
+static void case3_reuse_counters_additive() {
     std::println("\n--- #3073 AC3: reuse existing counters; additive schema ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2157,15 +2156,15 @@ static void ac3073_3_reuse_counters_additive() {
           "AC3: schema-unlock-wired-compat preserved");
 }
 
-static void ac3073_4_source_linter_gate() {
+static void case4_source_linter_gate() {
     std::println("\n--- #3073 AC4/AC5/AC6: linter + no invent + no docs/design ---");
     const auto t = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto build = read_build_source();
     const auto lint = read_file("scripts/coverage/manifests/tests.json");
-    CHECK(t.find("ac3073_1_production_soak_binds_residual_and_hold") != std::string::npos,
+    CHECK(t.find("case1_production_soak_binds_residual_and_hold") != std::string::npos,
           "AC5: AC1 test");
-    CHECK(t.find("ac3073_2_soft_unit_no_abort") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac3073_3_reuse_counters_additive") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case2_soft_unit_no_abort") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_reuse_counters_additive") != std::string::npos, "AC5: AC3 test");
     CHECK(build.find("check_chaos_production_readiness_3073") != std::string::npos,
           "AC4: build.py wires linter");
     CHECK(!lint.empty() && lint.find("3073") != std::string::npos, "AC5: linter present");
@@ -2175,7 +2174,7 @@ static void ac3073_4_source_linter_gate() {
           "AC6: no docs/design/3073-* per #1655");
 }
 
-static void ac3036_mailbox_residual_prod_fail_closed_cite() {
+static void mailbox_residual_prod_fail_closed_cite() {
     std::println("\n--- #3036: soak forces production_defaults (mailbox residual fail-closed) ---");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
@@ -2207,7 +2206,7 @@ static void ac3036_mailbox_residual_prod_fail_closed_cite() {
 //     on the sticky bus, and Ready/admit fail closed.
 // Fixed seed, N small, default invocation (no FULL=1). Reuses existing
 // faces only: steal snapshot counters + mailbox BP + torn probe (AC4).
-static void ac3620_1_guard_held_mailbox_no_edge_hold_windows() {
+static void case1_guard_held_mailbox_no_edge_hold_windows() {
     std::println("\n--- #3620 AC1/AC2: Guard-held mailbox BPs + no-edge hold residual (fixed-seed "
                  "smoke) ---");
     const auto mismatch0 = Fiber::mutation_steal_snapshot_mismatch_total();
@@ -2393,7 +2392,7 @@ static void ac3620_1_guard_held_mailbox_no_edge_hold_windows() {
     aura::serve::set_production_multi_worker_latched_for_test(false);
 }
 
-static void ac3620_2_windows_source_cite() {
+static void case2_windows_source_cite() {
     std::println("\n--- #3620 AC3-AC6: soft split / no new keys / soak cite / anchors ---");
     const auto fcpp = read_file("src/serve/fiber.cpp");
     const auto mbh = read_file("src/serve/multi_fiber_mailbox.h");
@@ -2444,7 +2443,7 @@ static void ac3620_2_windows_source_cite() {
           "3620: no docs/design (per #1655)");
 }
 
-static void ac3693_eval_flat_hold_budget_edge_cite() {
+static void eval_flat_hold_budget_edge_cite() {
     std::println("\n--- #3693: eval_flat / lockless mutate polls hold-budget safepoint ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("Issue #3693") != std::string::npos ||
@@ -2480,7 +2479,7 @@ static void ac_oneshot_eval_does_not_grow_arena() {
           "oneshot: pure eval stays bounded after an escaped define");
 }
 
-static void ac3002_window_rejects_fresh_slow_sample() {
+static void window_rejects_fresh_slow_sample() {
     std::println("\n--- #3002 pass-local p99 ---");
     using aura::serve::mf_mailbox::note_mailbox_under_boundary_wait_sample;
     using aura::serve::mf_mailbox::snapshot_under_boundary_wait;
@@ -2502,26 +2501,26 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
     std::println("=== Issue #2352/#2380/#2513/#2554/#2902: chaos mutate×steal×GC×mailbox "
                  "production gate ===");
     ac_oneshot_eval_does_not_grow_arena();
-    ac3002_window_rejects_fresh_slow_sample();
-    ac3693_eval_flat_hold_budget_edge_cite();
+    window_rejects_fresh_slow_sample();
+    eval_flat_hold_budget_edge_cite();
 
     // Issue #2902: build.py release blocker runs only the clean multi-fiber
     // hard-fail profile (fast enough for pre-push; FULL/SOAK unchanged).
     if (chaos_release_blocker_only()) {
-        ac2902_1_clean_run_zero_hard_fail();
-        ac2902_2_inject_fails_production();
-        ac2902_3_sustained_mode();
-        ac2902_4_structural_source_cite();
-        ac2902_5_release_blocker_docs_and_linter();
-        ac2999_residual_dtor_consume_cite();
-        ac3002_mailbox_hold_slo_soak_cite();
-        ac3036_mailbox_residual_prod_fail_closed_cite();
-        ac3071_residual_inbody_window_cite();
-        ac3118_residual_force_release_cite();
-        ac3073_1_production_soak_binds_residual_and_hold();
-        ac3073_2_soft_unit_no_abort();
-        ac3073_3_reuse_counters_additive();
-        ac3073_4_source_linter_gate();
+        case1_clean_run_zero_hard_fail();
+        case2_inject_fails_production();
+        case3_sustained_mode();
+        case4_structural_source_cite();
+        case5_release_blocker_docs_and_linter();
+        residual_dtor_consume_cite();
+        mailbox_hold_slo_soak_cite();
+        mailbox_residual_prod_fail_closed_cite();
+        residual_inbody_window_cite();
+        residual_force_release_cite();
+        case1_production_soak_binds_residual_and_hold();
+        case2_soft_unit_no_abort();
+        case3_reuse_counters_additive();
+        case4_source_linter_gate();
         std::println("\n=== Results (release blocker only): {} passed, {} failed ===", g_passed,
                      g_failed);
         return g_failed ? 1 : 0;
@@ -2530,15 +2529,15 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
     // Issue #2554: build.py gate runs ONLY the short PR hard-fail profile
     // (fast, deterministic; FULL/SOAK unchanged for nightly).
     if (chaos_pr_gate_only()) {
-        ac2554_pr_gate_short();
-        ac2999_residual_dtor_consume_cite();
-        ac3002_mailbox_hold_slo_soak_cite();
-        ac3071_residual_inbody_window_cite();
-        ac3118_residual_force_release_cite();
-        ac3073_1_production_soak_binds_residual_and_hold();
-        ac3073_2_soft_unit_no_abort();
-        ac3073_3_reuse_counters_additive();
-        ac3073_4_source_linter_gate();
+        pr_gate_short();
+        residual_dtor_consume_cite();
+        mailbox_hold_slo_soak_cite();
+        residual_inbody_window_cite();
+        residual_force_release_cite();
+        case1_production_soak_binds_residual_and_hold();
+        case2_soft_unit_no_abort();
+        case3_reuse_counters_additive();
+        case4_source_linter_gate();
         std::println("\n=== Results (PR gate only): {} passed, {} failed ===", g_passed, g_failed);
         return g_failed ? 1 : 0;
     }
@@ -2548,33 +2547,33 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
     // #2720/#2721 P0 fixes can be proven production-safe under the
     // release-time chaos envelope).
     std::println("\n=== Issue #2722: RELEASE chaos SOAK hard deploy gate ===");
-    ac2722_1_release_hard_gate_exists();
-    ac2722_2_hard_fail_env_matrix();
-    ac2722_3_soak_parameters_documented();
-    ac2722_4_release_wired_required();
-    ac2722_5_soft_non_gating_no_docs_design();
+    case1_release_hard_gate_exists();
+    case2_hard_fail_env_matrix();
+    case3_soak_parameters_documented();
+    case4_release_wired_required();
+    case5_soft_non_gating_no_docs_design();
 
     // Issue #2755: residual steal-safety hard-AND hard-zero under SOAK hard
     // gate (extend #2722). Soft / local remain non-gating; no docs/design/*.
     std::println("\n=== Issue #2755: residual hard-AND zero under SOAK hard gate ===");
-    ac2755_1_residual_zero_under_hard_gate();
-    ac2755_2_soft_non_gating();
-    ac2755_3_counter_list_documented();
-    ac2755_4_preserved();
-    ac2755_5_source_and_linter();
-    ac4159_1_deploy_and_gate_wired();
+    case1_residual_zero_under_hard_gate();
+    case2_soft_non_gating();
+    case3_counter_list_documented();
+    case4_preserved();
+    case5_source_and_linter();
+    case1_deploy_and_gate_wired();
     // Issue #2999: residual_zero lineage cites dtor consume (hold-starvation
     // is the runtime suite; chaos stays source-cite).
-    ac2999_residual_dtor_consume_cite();
-    ac3002_mailbox_hold_slo_soak_cite();
-    ac3036_mailbox_residual_prod_fail_closed_cite();
-    ac3071_residual_inbody_window_cite();
-    ac3118_residual_force_release_cite();
+    residual_dtor_consume_cite();
+    mailbox_hold_slo_soak_cite();
+    mailbox_residual_prod_fail_closed_cite();
+    residual_inbody_window_cite();
+    residual_force_release_cite();
     std::println("\n=== Issue #3073: production soak readiness gate ===");
-    ac3073_1_production_soak_binds_residual_and_hold();
-    ac3073_2_soft_unit_no_abort();
-    ac3073_3_reuse_counters_additive();
-    ac3073_4_source_linter_gate();
+    case1_production_soak_binds_residual_and_hold();
+    case2_soft_unit_no_abort();
+    case3_reuse_counters_additive();
+    case4_source_linter_gate();
 
     // Issue #2856: production chaos gate (release blocker) — multi-fiber
     // mutate × densify × steal × mailbox composition under production
@@ -2584,25 +2583,25 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
     // No docs/design/* per #1655.
     std::println("\n=== Issue #2856: production chaos gate (release blocker) — multi-fiber mutate "
                  "× densify × steal × mailbox under production ===");
-    ac2856_1_production_chaos_gate_runnable();
-    ac2856_2_known_bad_injection_fails_under_production();
-    ac2856_3_clean_run_zero_hard_fail_counters();
-    ac2856_4_release_blocker_documented_source_cite();
+    case1_production_chaos_gate_runnable();
+    case2_known_bad_injection_fails_under_production();
+    case3_clean_run_zero_hard_fail_counters();
+    case4_release_blocker_documented_source_cite();
 
     // Issue #2902: elevate production chaos to hard release blocker
     // (expanded hard-fail set + sustained mode + structural cites).
     std::println("\n=== Issue #2902: chaos hard release blocker (sustained zero hard-fail) ===");
-    ac2902_1_clean_run_zero_hard_fail();
-    ac2902_2_inject_fails_production();
-    ac2902_3_sustained_mode();
-    ac2902_4_structural_source_cite();
-    ac2902_5_release_blocker_docs_and_linter();
+    case1_clean_run_zero_hard_fail();
+    case2_inject_fails_production();
+    case3_sustained_mode();
+    case4_structural_source_cite();
+    case5_release_blocker_docs_and_linter();
 
     // Issue #3620: PR smoke fail-closed doors for the two deploy-blocking
     // windows — Guard-held mailbox push (#3613) + no-edge hold residual
     // (#3619). Fixed seed, default invocation (AC1: no FULL=1 required).
-    ac3620_1_guard_held_mailbox_no_edge_hold_windows();
-    ac3620_2_windows_source_cite();
+    case1_guard_held_mailbox_no_edge_hold_windows();
+    case2_windows_source_cite();
 
     // Optional fault-only mode for debugging inject paths.
     const std::string fault = chaos_fault();
@@ -2614,17 +2613,17 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
         // Always run inject self-tests (prove AC2/AC3 without full soak).
         ac2_inject_residual_panic();
         ac3_inject_snapshot_mismatch();
-        ac2380_inject_densify_fail();
-        ac2380_inject_lock_order_violation();
-        ac2513_reclaim_residual_still_running();
+        inject_densify_fail();
+        inject_lock_order_violation();
+        reclaim_residual_still_running();
         ac1_smoke();
-        ac2554_pr_gate_short(); // no-op unless AURA_CHAOS_PR_GATE=1
+        pr_gate_short(); // no-op unless AURA_CHAOS_PR_GATE=1
         ac1_full_optional();
-        ac2513_soak_optional();
+        soak_optional();
         ac4_ac5_docs_and_source();
-        ac2380_production_concurrency_docs();
-        ac2513_docs_and_source();
-        ac2554_docs_and_source();
+        production_concurrency_docs();
+        reclaim_residual_docs_and_source();
+        pr_gate_short_docs_and_source();
         // Issue #2715: deferred reemit on steal stays sticky until
         // BoundaryExit (no foreign-worker drain). Production skips
         // the steal-complete drain; pending stays sticky until the
@@ -2633,17 +2632,17 @@ int run_test_chaos_mutate_steal_gc_mailbox() {
         // still bumps unconditionally. Soft / test path keeps the
         // existing behavior (drain on steal) for unit tests. Per
         // #2690 / #2604 / #2273 / #2205 surfaces preserved.
-        ac2715_1_production_observability_no_drain();
-        ac2715_2_boundary_exit_drains();
-        ac2715_3_storm_reentry_skipped_reentered();
-        ac2715_4_soft_drain_still_available();
-        ac2715_5_additive_no_regression();
-        ac2715_6_source_and_linter();
-        ac2748_1_age_stamp_on_defer();
-        ac2748_2_take_clears_age_keeps_max();
-        ac2748_3_deadline_metric_only();
-        ac2748_4_query_keys();
-        ac2748_5_source_and_no_design();
+        case1_production_observability_no_drain();
+        case2_boundary_exit_drains();
+        case3_storm_reentry_skipped_reentered();
+        case4_soft_drain_still_available();
+        case5_additive_no_regression();
+        case6_source_and_linter();
+        case1_age_stamp_on_defer();
+        case2_take_clears_age_keeps_max();
+        case3_deadline_metric_only();
+        case4_query_keys();
+        case5_source_and_no_design();
     }
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);

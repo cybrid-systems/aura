@@ -232,14 +232,14 @@ _REQUIRED_HOT_PATH_COVER = (
     ),
     # AC9: src/-aligned test extension present (ac3180_* functions called)
     (
-        "AC3: test_arena_required_cover_no_value_only calls ac3180_cover_param_threading",
-        re.compile(r"ac3180_cover_param_threading\s*\(\s*\)"),
+        "AC3: test_arena_required_cover_no_value_only calls cover_param_threading",
+        re.compile(r"cover_param_threading\s*\(\s*\)"),
         1,
         TEST_DIR,
     ),
     (
-        "AC3: test_arena_required_cover_no_value_only calls ac3180_hot_path_cover_declarations",
-        re.compile(r"ac3180_hot_path_cover_declarations\s*\(\s*\)"),
+        "AC3: test_arena_required_cover_no_value_only calls hot_path_cover_declarations",
+        re.compile(r"hot_path_cover_declarations\s*\(\s*\)"),
         1,
         TEST_DIR,
     ),

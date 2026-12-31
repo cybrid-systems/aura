@@ -97,7 +97,7 @@ void reset_quota() {
     reset_process_resource_quota_for_test();
 }
 
-void ac3731_arm_per_tenant() {
+void arm_per_tenant() {
     aura::core::resource_quota::set_quota_per_tenant_enabled_for_test(true);
     aura::core::resource_quota::refresh_quota_per_tenant_cache();
     aura::core::provenance::set_multi_tenant_env_active(true);
@@ -118,7 +118,7 @@ void ac3731_arm_per_tenant() {
     aura::core::resource_quota::set_current_quota_tenant(0);
 }
 
-void ac3731_disarm_per_tenant() {
+void disarm_per_tenant() {
     aura::core::resource_quota::clear_quota_per_tenant_test_override();
     aura::core::resource_quota::refresh_quota_per_tenant_cache();
     aura::core::provenance::set_multi_tenant_env_active(false);
@@ -379,7 +379,7 @@ int run_test_spawn_quota_no_leak() {
     {
         std::println("\n--- #3731 AC1: :tenant-id 7 charges tenant 7, join releases it ---");
         reset_quota();
-        ac3731_arm_per_tenant();
+        arm_per_tenant();
         auto& pq = process_resource_quota();
         pq.set_limit(Dimension::Memory, 1 << 20);
         pq.set_limit(Dimension::Fibers, 64);
@@ -405,7 +405,7 @@ int run_test_spawn_quota_no_leak() {
         std::println("\n--- #3731 AC1 Aura: orch:spawn-agent :tenant-id 7 ---");
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
-        ac3731_arm_per_tenant(); // override still arms the map under sandbox=off
+        arm_per_tenant(); // override still arms the map under sandbox=off
         {
             CompilerService cs;
             auto r = cs.eval(
@@ -420,7 +420,7 @@ int run_test_spawn_quota_no_leak() {
         std::println("\n--- #3731 AC2: BP admit key is t:7 ---");
         {
             ::aura::config::test_unsetenv("AURA_SANDBOX");
-            ac3731_arm_per_tenant();
+            arm_per_tenant();
             CHECK(aura::orch::production_scope_bp_inherit(), "3731 AC2: inherit armed");
             AgentSpec spec_bp;
             spec_bp.name = "bp-t7-3731";
@@ -437,7 +437,7 @@ int run_test_spawn_quota_no_leak() {
         {
             ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
             aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
-            ac3731_arm_per_tenant();
+            arm_per_tenant();
             pq.set_tenant_limit(7, Dimension::Memory, 100);
             CompilerService cs;
             auto& names = *cs.evaluator().agent_names_;
@@ -459,7 +459,7 @@ int run_test_spawn_quota_no_leak() {
         }
 
         std::println("\n--- #3731 AC4: Soft/Off TLS 0 stays process-global ---");
-        ac3731_disarm_per_tenant();
+        disarm_per_tenant();
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
         aura::core::resource_quota::set_quota_per_tenant_enabled_for_test(false);
@@ -499,7 +499,7 @@ int run_test_spawn_quota_no_leak() {
               "3731 AC5: no test_issue_3731.cpp");
         CHECK(read_file("docs/design/3731-spawn-tenant.md").empty(), "3731 AC5: no docs/design");
 
-        ac3731_disarm_per_tenant();
+        disarm_per_tenant();
         reset_quota();
     }
 

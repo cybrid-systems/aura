@@ -74,9 +74,9 @@ def main() -> int:
     must("ffi-opaque-pin-or-remap-wired", "AC3 wired", obs)
 
     # ── AC4: tests + wiring ──
-    must("ac3022_ffi_handoff_inventory", "AC4 inventory test", test)
-    must("ac3022_ffi_owned_blocks_reclaim", "AC4 canary test", test)
-    must("ac3022_pin_required_and_soak", "AC4 soak test", test)
+    must("ffi_handoff_inventory", "AC4 inventory test", test)
+    must("ffi_owned_blocks_reclaim", "AC4 canary test", test)
+    must("pin_required_and_soak", "AC4 soak test", test)
     must("check_domain_misc", "AC4 build", wired_text)
     must("check_domain_misc.py", "AC4 build cmd", wired_text)
     for rel in (

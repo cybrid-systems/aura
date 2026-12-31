@@ -157,7 +157,7 @@ def main() -> int:
 
     # ── AC3: Soft / Off zero cost ──
     must("hard_pref<=0 is a single atomic load", "AC3 Soft skip", arena)
-    must("ac3017_5_soft_zero_cost", "AC3 test", test)
+    must("value_only_not_cover_case5_soft_zero_cost", "AC3 test", test)
 
     # ── AC4: additive schema ──
     must("g_moving_value_only_not_cover_total", "AC4", report)
@@ -171,12 +171,12 @@ def main() -> int:
     must("schema-moving-densify-health-wired-compat", "AC4 lineage 2495", obs)
 
     # ── AC5: tests + linter + no invent / no design / no new pin registry ──
-    must("ac3017_1_audit_value_only_not_cover", "AC5", test)
-    must("ac3017_2_untracked_inject_canary", "AC5", test)
-    must("ac3017_3_mutate_densify_soak", "AC5", test)
-    must("ac3017_4_sticky_recover_after_inject", "AC5", test)
-    must("ac3017_5_soft_zero_cost", "AC5", test)
-    must("ac3017_6_linter_and_no_design", "AC5", test)
+    must("case1_audit_value_only_not_cover", "AC5", test)
+    must("case2_untracked_inject_canary", "AC5", test)
+    must("case3_mutate_densify_soak", "AC5", test)
+    must("case4_sticky_recover_after_inject", "AC5", test)
+    must("value_only_not_cover_case5_soft_zero_cost", "AC5", test)
+    must("value_only_not_cover_case6_linter_and_no_design", "AC5", test)
     must("check_domain_gc", "AC5 build", wired_text)
     must("check_domain_gc.py", "AC5 build cmd", wired_text)
     if "new pin registry" in arena.lower() and "do not" not in arena.lower():

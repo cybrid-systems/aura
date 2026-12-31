@@ -530,8 +530,8 @@ int run_test_query_epoch_contract() {
         CHECK(!prod4106 || is_error(*prod4106) || is_void(*prod4106),
               "4106: production surface structured (no bare int list)");
         apply_dev_audit_defaults();
-        auto soft4106 = cs.eval("(query:macro-introduced)");
-        CHECK(!soft4106 || is_error(*soft4106) || is_void(*soft4106),
+        auto soft_stable_ref = cs.eval("(query:macro-introduced)");
+        CHECK(!soft_stable_ref || is_error(*soft_stable_ref) || is_void(*soft_stable_ref),
               "4106: Soft surface stays sunk (#3175) — no bare list either");
         // Source-cite: the compiled body carries the production epoch
         // bracket + schema-2 finish (Issue #4106 fix shape).

@@ -198,12 +198,12 @@ def main() -> int:
     # AC6 — source-cite + linter + no docs/design/.
     must("check_domain_misc", "AC6", wired_text)
     must("check_domain_misc", "AC6", wired_text)
-    must("ac2709_1_default_on_helper", "AC6", test)
-    must("ac2709_2_linter_catches_missing_wire", "AC6", test)
-    must("ac2709_3_soft_zero_cost", "AC6", test)
-    must("ac2709_4_required_mode_fail_closed_regression", "AC6", test)
-    must("ac2709_5_query_keys_added", "AC6", test)
-    must("ac2709_6_source_and_linter", "AC6", test)
+    must("case1_default_on_helper", "AC6", test)
+    must("case2_linter_catches_missing_wire", "AC6", test)
+    must("default_on_helper_case3_soft_zero_cost", "AC6", test)
+    must("case4_required_mode_fail_closed_regression", "AC6", test)
+    must("case5_query_keys_added", "AC6", test)
+    must("case6_source_and_linter", "AC6", test)
     # No docs/design/ per #1655.
     if _read("docs/design/2709-general-object-pin-auto-wire.md"):
         fails.append("AC6: docs/design/2709-* exists (forbidden per #1655)")

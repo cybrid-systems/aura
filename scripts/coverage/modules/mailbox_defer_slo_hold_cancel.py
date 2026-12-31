@@ -48,17 +48,17 @@ def main() -> int:
     must("mutation_hold_live_snapshot", "AC1", mb)
     must("mailbox_under_boundary_wait_slo_us", "AC1", mb)
     must("aura_production_defaults_active_probe", "AC1", mb)
-    must("ac2958_1_production_wait_slo_cancels_holder", "AC1", test)
+    must("case1_production_wait_slo_cancels_holder", "AC1", test)
 
     # AC2
     must("mailbox_defer_slo_soft_observe_total", "AC2", mb)
-    must("ac2958_2_soft_and_under_slo", "AC2", test)
+    must("case2_soft_and_under_slo", "AC2", test)
     must("note_mailbox_under_boundary_wait_sample", "AC2 hist retained", mb)
 
     # AC3
     must("g_mailbox_defer_slo_hold_cancel_armed", "AC3", mb)
     must("compare_exchange_strong", "AC3", mb)
-    must("ac2958_3_one_shot_no_storm", "AC3", test)
+    must("case3_one_shot_no_storm", "AC3", test)
     must("request_hold_budget_cancel", "AC3 #2726", fiber_h)
     must("consume_hold_budget_cancel", "AC3 #2726", fiber_h)
 
@@ -67,11 +67,11 @@ def main() -> int:
     must("mailbox-defer-slo-hold-cancel-total", "AC4", msg)
     must("schema-marker-compat-p", "AC4 lineage", msg)
     must("kSecurityScheduleMailboxHoldSloIssue = 2947", "AC4 #2947", gate)
-    must("ac2958_4_query_additive", "AC4", test)
+    must("case4_query_additive", "AC4", test)
 
     # AC5 / AC6
     must("check_domain_serve", "AC5", wired_text)
-    must("ac2958_5_source_and_linter", "AC5", test)
+    must("wait_slo_cancel_case5_source_and_linter", "AC5", test)
     must("aura_fiber_request_hold_budget_cancel", "AC5 weak", fb)
     # Call sites
     if "maybe_mailbox_defer_slo_hold_cancel()" not in mb:

@@ -104,11 +104,11 @@ def main() -> int:
             continue
         if "Issue #2889" not in content:
             fails.append(f"AC5: {rel} does not cite Issue #2889")
-    must("ac2889_1_auto_register_walk_source", "AC5", test)
-    must("ac2889_2_counter_additive", "AC5", test)
-    must("ac2889_3_fail_closed_preserved", "AC5", test)
-    must("ac2889_4_query_keys", "AC5", test)
-    must("ac2889_5_linter_and_no_design", "AC5", test)
+    must("case1_auto_register_walk_source", "AC5", test)
+    must("case2_counter_additive", "AC5", test)
+    must("case3_fail_closed_preserved", "AC5", test)
+    must("case4_query_keys", "AC5", test)
+    must("case5_linter_and_no_design", "AC5", test)
     must("check_domain_gc", "AC5", wired_text)
     design_docs = sorted((ROOT / "docs" / "design").glob("2889-*")) if (ROOT / "docs" / "design").is_dir() else []
     if design_docs:

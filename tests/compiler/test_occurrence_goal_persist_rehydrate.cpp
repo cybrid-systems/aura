@@ -3123,16 +3123,16 @@ static void ac3343_production_weak_abi_commit_readiness() {
 //   AC4: elision AND typed-entry unchanged; #3616 anon still emits
 //   AC5: this suite + steal-complete; no invent / docs / new query key
 static int s_unset_cb_hits = 0;
-static int ac3654_cb_ok(void*, std::uint32_t) {
+static int cb_ok(void*, std::uint32_t) {
     ++s_unset_cb_hits;
     return 0;
 }
-static int ac3654_cb_bad(void*, std::uint32_t) {
+static int cb_bad(void*, std::uint32_t) {
     ++s_unset_cb_hits;
     return 1;
 }
 
-static void ac3654_linear_post_mutate_unset_fail_closed() {
+static void linear_post_mutate_unset_fail_closed() {
     std::println("\n--- #3654: unset linear_post_mutate_enforce Production fail-closed ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
@@ -3153,13 +3153,13 @@ static void ac3654_linear_post_mutate_unset_fail_closed() {
     }
 
     s_unset_cb_hits = 0;
-    aura_set_linear_post_mutate_enforce_fn(&ac3654_cb_ok, nullptr);
+    aura_set_linear_post_mutate_enforce_fn(&cb_ok, nullptr);
     (void)aura_jit_linear_post_mutate_enforce(1);
     if (s_unset_cb_hits > 0) {
         apply_production_audit_defaults();
         s_unset_cb_hits = 0;
         CHECK(aura_jit_linear_post_mutate_enforce(1) == 0, "3654 AC3: callback safe");
-        aura_set_linear_post_mutate_enforce_fn(&ac3654_cb_bad, nullptr);
+        aura_set_linear_post_mutate_enforce_fn(&cb_bad, nullptr);
         CHECK(aura_jit_linear_post_mutate_enforce(1) == 1, "3654 AC3: callback unsafe");
         apply_dev_audit_defaults();
     }
@@ -3997,7 +3997,7 @@ int run_test_occurrence_goal_persist_rehydrate() {
     ac3186_jit_linear_move_drop_elision_probe();
     ac3224_ir_typed_entry_commit_readiness();
     ac3343_production_weak_abi_commit_readiness();
-    ac3654_linear_post_mutate_unset_fail_closed();
+    linear_post_mutate_unset_fail_closed();
     ac3655_persist_requires_this_mutate_sdo();
     ac3653_audit_before_persist_source();
     ac3419_jit_typed_entry_every_function();

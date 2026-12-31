@@ -43,7 +43,7 @@ Contract (one row per AC):
   AC4  hard InvalidFiber face kept verbatim in query_result_decode.hh (hard
        and soft arms) and InvalidFiber = 3 unchanged in workspace_epoch.hh
   AC5  runtime ACs dispatched in both suites (fiber_cow ac4165_1..5 +
-       tenant ac4165_agent_fiber_isolation); no tests/**/test_issue_4165.cpp;
+       tenant agent_fiber_isolation); no tests/**/test_issue_4165.cpp;
        no docs/design/4165-*
   AC6  run_checks.py wiring + root_check_allowlist.txt entry
 
@@ -151,17 +151,17 @@ def main() -> int:
 
     # ── AC5: runtime ACs dispatched; no invented test / docs ─────────────
     for fn in (
-        "ac4165_1_prod_fiberless_entry_stamps_agent_band",
-        "ac4165_2_same_agent_requery_fresh",
-        "ac4165_3_cross_agent_same_tenant_deny",
-        "ac4165_4_source_cite",
-        "ac4165_5_no_docs_linter_wired",
+        "case1_prod_fiberless_entry_stamps_agent_band",
+        "case2_same_agent_requery_fresh",
+        "case3_cross_agent_same_tenant_deny",
+        "fiberless_agent_band_case4_source_cite",
+        "fiberless_agent_band_case5_no_docs_linter_wired",
     ):
         must(fn, "AC5 fiber_cow AC defined", cow_test)
         must(fn + "();", "AC5 fiber_cow AC dispatched", cow_test)
     must("0x41650000", "AC5 Agent-band runtime assertion", cow_test)
-    must("static void ac4165_agent_fiber_isolation()", "AC5 tenant AC defined", tenant_test)
-    must("ac4165_agent_fiber_isolation();", "AC5 tenant AC dispatched", tenant_test)
+    must("static void agent_fiber_isolation()", "AC5 tenant AC defined", tenant_test)
+    must("agent_fiber_isolation();", "AC5 tenant AC dispatched", tenant_test)
     if (ROOT / "tests/core/test_issue_4165.cpp").exists():
         fails.append("AC5: tests/core/test_issue_4165.cpp must not exist (#81934)")
     if (ROOT / "tests/serve/test_issue_4165.cpp").exists():

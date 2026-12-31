@@ -122,12 +122,12 @@ def main() -> int:
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
     must("#2710", "AC6", ss)
-    must("ac2710_1_production_hard_clear_on_ok_path", "AC6", t)
-    must("ac2710_2_soft_metric_only", "AC6", t)
-    must("ac2710_3_reject_hard_no_orphan_panic_defer", "AC6", t)
-    must("ac2710_4_align_with_densify_audit", "AC6", t)
-    must("ac2710_5_query_keys_added", "AC6", t)
-    must("ac2710_6_source_and_linter", "AC6", t)
+    must("case1_production_hard_clear_on_ok_path", "AC6", t)
+    must("case2_soft_metric_only", "AC6", t)
+    must("case3_reject_hard_no_orphan_panic_defer", "AC6", t)
+    must("case4_align_with_densify_audit", "AC6", t)
+    must("case5_query_keys_added", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_compiler", "AC6", wired_text)
     if _read("docs/design/2710-panic-checkpoint-steal-hard.md"):
         fails.append("AC6: docs/design/2710-* exists (forbidden per #1655)")

@@ -68,7 +68,7 @@ def main() -> int:
     if "dense_dirty_ = true" in head:
         fails.append("AC1: insert_child_locked still unconditionally dirties at entry")
     must("kInsertRemoveChildLockedDenseSpliceIssue = 3665", "AC1 stamp", ast)
-    must("ac3665_insert_remove_dense_splice", "AC1 test", t)
+    must("insert_remove_dense_splice", "AC1 test", t)
     must("3665 AC1: insert on synced tree leaves dense_dirty_ false", "AC1 runtime", t)
 
     must("Issue #3665", "AC2 cite", rwin)
@@ -116,7 +116,7 @@ def main() -> int:
         wired_text,
     )
     must("AC3665", "AC5 #3402 linter extended", linter_src)
-    must("ac3665_insert_remove_dense_splice", "AC5 #3453 linter extended", linter_src_b)
+    must("insert_remove_dense_splice", "AC5 #3453 linter extended", linter_src_b)
     if _read("tests/core/test_issue_3665.cpp") or _read("tests/compiler/test_issue_3665.cpp"):
         fails.append("AC5: test_issue_3665.cpp present")
     if (ROOT / "docs" / "design").is_dir():

@@ -115,12 +115,12 @@ def main() -> int:
     must("Issue #2273", "AC5", hur)
 
     # AC6 — source-cite + linter + build.py + no docs/design/.
-    must("ac2715_1_production_observability_no_drain", "AC6", t)
-    must("ac2715_2_boundary_exit_drains", "AC6", t)
-    must("ac2715_3_storm_reentry_skipped_reentered", "AC6", t)
-    must("ac2715_4_soft_drain_still_available", "AC6", t)
-    must("ac2715_5_additive_no_regression", "AC6", t)
-    must("ac2715_6_source_and_linter", "AC6", t)
+    must("case1_production_observability_no_drain", "AC6", t)
+    must("case2_boundary_exit_drains", "AC6", t)
+    must("case3_storm_reentry_skipped_reentered", "AC6", t)
+    must("case4_soft_drain_still_available", "AC6", t)
+    must("case5_additive_no_regression", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_jit", "AC6", wired_text)
     if _read("docs/design/2715-deferred-reemit-steal-sticky.md"):
         fails.append("AC6: docs/design/2715-* exists (forbidden per #1655)")

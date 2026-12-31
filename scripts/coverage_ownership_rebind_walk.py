@@ -84,19 +84,19 @@ def main() -> int:
     # AC1 — production + inject mismatch → returns false
     must("production_defaults_active", "AC1", cpp)
     must("inject_ownership_rebind_mismatch_for_test", "AC1", hdr)
-    must("ac2708_1_production_mismatch_returns_false", "AC1", t)
+    must("case1_production_mismatch_returns_false", "AC1", t)
     must("apply_production_audit_defaults", "AC1", t)
     must("ownership_rebind_fail_total", "AC1", hdr)
     must("ownership_rebind_densify_fail_total", "AC1", hdr)
 
     # AC2 — soft + inject mismatch → returns true (observe only)
     must("apply_dev_audit_defaults", "AC2", t)
-    must("ac2708_2_soft_observe_only", "AC2", t)
+    must("production_mismatch_case2_soft_observe_only", "AC2", t)
     must("ownership_rebind_steal_fail_total", "AC2", hdr)
     must("validate_walk_total", "AC2", hdr)  # counter bumped even on Soft mismatch
 
     # AC3 — empty span short-circuit preserved
-    must("ac2708_3_empty_span_short_circuit_preserved", "AC3", t)
+    must("case3_empty_span_short_circuit_preserved", "AC3", t)
     must("remapped_roots.empty()", "AC3", cpp)
 
     # AC4 — per-reason routing + validate-walk counter
@@ -106,7 +106,7 @@ def main() -> int:
     must("ownership_rebind_densify_total", "AC4", hdr)
     must("ownership_rebind_steal_total", "AC4", hdr)
     must("ownership_rebind_explicit_agent_total", "AC4", hdr)
-    must("ac2708_4_per_reason_routing_and_validate_walk", "AC4", t)
+    must("case4_per_reason_routing_and_validate_walk", "AC4", t)
 
     # AC5 — source-cite across hdr/impl/3 call sites + tests + linter + schema
     must("Issue #2708", "AC5", hdr)
@@ -115,7 +115,7 @@ def main() -> int:
     must("#2708", "AC5", mb)
     must("#2708", "AC5", fm)
     must("#2708", "AC5", m)
-    must("ac2708_5_source_and_linter", "AC5", t)
+    must("production_mismatch_case5_source_and_linter", "AC5", t)
     must("#2708", "AC5", Path(__file__).read_text(encoding="utf-8", errors="replace"))
     must("--self-test", "AC5", Path(__file__).read_text(encoding="utf-8", errors="replace"))
 

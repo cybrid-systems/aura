@@ -57,12 +57,12 @@ def main() -> int:
     must("set_on_layout_change(LayoutChangeHookFn fn", "AC1 layout set", arena)
     must("set_root_remap_callback(RootRemapHookFn fn", "AC1 root set", arena)
     must_absent("set_on_compact_hook(std::function", "AC1 no std::function compact", arena)
-    must("ac3124_1_no_std_function_api", "AC1 test", t)
+    must("case1_no_std_function_api", "AC1 test", t)
 
     must("on_arena_compact_hook_thunk", "AC2 evaluator thunk", ev)
     must("on_arena_compact_hook_thunk", "AC2 service thunk", svc)
     must("root_remap_pass_hook_fn", "AC2 root remap fn", rrp)
-    must("ac3124_2_two_slots_fire", "AC2 test", t)
+    must("case2_two_slots_fire", "AC2 test", t)
 
     must("hook_mtx_", "AC3 compact mutex", arena)
     must("on_layout_change_mtx_", "AC3 layout mutex", arena)
@@ -74,7 +74,7 @@ def main() -> int:
     must("run_destructors();", "AC4 run_destructors", arena)
 
     must("kNonAllocatingArenaHooksIssue = 3124", "AC5 stamp", arena)
-    must("ac3124_5_source_and_linter", "AC5 test", t)
+    must("case5_source_and_linter", "AC5 test", t)
     must("check_domain_gc", "AC5 wiring", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_3124.cpp").is_file():
         fails.append("AC5: test_issue_3124.cpp present (forbidden #81967)")

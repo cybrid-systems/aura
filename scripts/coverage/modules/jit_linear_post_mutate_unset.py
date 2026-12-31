@@ -83,8 +83,8 @@ def main() -> int:
 
     # AC5
     must("check_domain_jit", "AC5 wiring", wired_text)
-    must("ac3654_linear_post_mutate_unset_fail_closed", "AC5 steal test", steal)
-    must("ac3654_linear_post_mutate_unset_fail_closed", "AC5 occ test", occ)
+    must("linear_post_mutate_unset_fail_closed", "AC5 steal test", steal)
+    must("linear_post_mutate_unset_fail_closed", "AC5 occ test", occ)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must(

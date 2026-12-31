@@ -983,10 +983,10 @@
           "ac": "AC3",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac3002_1_gate_sample_cancels_holder",
-            "ac3002_2_shared_sample_quiet_path",
-            "ac3002_4_schema_and_lineage",
-            "ac3002_5_source_and_linter"
+            "case1_gate_sample_cancels_holder",
+            "case2_shared_sample_quiet_path",
+            "case4_schema_and_lineage",
+            "gate_sample_cancel_case5_source_and_linter"
           ]
         },
         {
@@ -995,7 +995,7 @@
           "contains": [
             "hot p99 without hold-cancel",
             "holder released after cancel+safepoint",
-            "ac3002_mailbox_hold_slo_soak_cite",
+            "mailbox_hold_slo_soak_cite",
             "AURA_CHAOS_PR_GATE_ONLY"
           ]
         },

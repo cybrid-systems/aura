@@ -49,9 +49,9 @@ def ac2_test_wired() -> bool:
     text = TEST.read_text()
     ok = (
         all(f"3902 AC{n}" in text for n in range(1, 6))
-        and "ac3902_1_soft_epoch0_consume_honest_unset" in text
-        and "ac3902_2_hard_face_invent_1" in text
-        and "ac3902_4_soft_session_cascade_honest" in text
+        and "case1_soft_epoch0_consume_honest_unset" in text
+        and "case2_hard_face_invent_1" in text
+        and "case4_soft_session_cascade_honest" in text
     )
     print("AC(test-wired): " + ("PASS" if ok else "FAIL"))
     return ok

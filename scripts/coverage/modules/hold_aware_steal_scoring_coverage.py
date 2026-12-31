@@ -76,8 +76,8 @@ def check() -> list:
 
     # AC4 — test surface covers #2253 (ac2253 in test_orchestration_steal_boost.cpp)
     _must(
-        ("ac2253_score_based_steal_ranking" in test) or ("AC #2253" in test),
-        "AC4: ac2253_score_based_steal_ranking test function (or AC #2253 inline block) missing",
+        ("score_based_steal_ranking" in test) or ("AC #2253" in test),
+        "AC4: score_based_steal_ranking test function (or AC #2253 inline block) missing",
         fails,
     )
     _must("#2253" in test, "AC4: #2253 issue citation missing in test file comment", fails)

@@ -137,12 +137,12 @@ def main() -> int:
 
     no_doc = not any((ROOT / "docs" / "design").glob("4144-*")) if (ROOT / "docs" / "design").exists() else True
     good = (
-        "ac4144_1_pool_slot_registered_and_remapped" in tst
-        and "ac4144_2_no_dual_note_slot_xor" in tst
-        and "ac4144_3_source_cite_and_wiring" in tst
-        and tst.count("ac4144_1_pool_slot_registered_and_remapped();") == 1
-        and tst.count("ac4144_2_no_dual_note_slot_xor();") == 1
-        and tst.count("ac4144_3_source_cite_and_wiring();") == 1
+        "case1_pool_slot_registered_and_remapped" in tst
+        and "case2_no_dual_note_slot_xor" in tst
+        and "case3_source_cite_and_wiring" in tst
+        and tst.count("case1_pool_slot_registered_and_remapped();") == 1
+        and tst.count("case2_no_dual_note_slot_xor();") == 1
+        and tst.count("case3_source_cite_and_wiring();") == 1
         and not (ROOT / "tests" / "core" / "test_issue_4144.cpp").exists()
         and no_doc
         and "check_domain_core.py" in wired_text

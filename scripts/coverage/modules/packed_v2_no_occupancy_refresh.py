@@ -70,22 +70,22 @@ def main() -> int:
     must("Issue #3661", "AC1 query cite", qwin)
     must("auto_refresh=*/refresh", "AC1 query refresh flag", qwin)
     must("production_defaults_active()", "AC1 query production gate", qwin)
-    must("test_ac3661_1_expired_gen_stale_ref", "AC1 test", t)
+    must("test_case1_expired_gen_stale_ref", "AC1 test", t)
 
     must("ensure_valid_or_refresh", "AC2 mutate ensure", pwin)
     must("ensure_valid_or_refresh", "AC2 query ensure", qwin)
-    must("test_ac3661_2_matching_gen_succeeds", "AC2 test", t)
+    must("test_case2_matching_gen_succeeds", "AC2 test", t)
 
     # Soft bare-int path in mutate still auto_refresh=true.
     iwin = mwin[pint : pint + 4000] if pint >= 0 else ""
     must("auto_refresh=*/true", "AC3 Soft mutate bare-int", iwin)
-    must("test_ac3661_3_soft_auto_refresh", "AC3 test", t)
+    must("test_case3_soft_auto_refresh", "AC3 test", t)
 
     must("StaleRefPolicy::Strict", "AC4 Strict", mwin)
     must("stable-ref is stale (Strict policy blocked)", "AC4 Strict msg", mwin)
-    must("test_ac3661_4_strict_not_bypassed", "AC4 test", t)
+    must("test_case4_strict_not_bypassed", "AC4 test", t)
 
-    must("test_ac3661_5_suites_and_linter", "AC5 test", t)
+    must("test_case5_suites_and_linter", "AC5 test", t)
     must("ac3661_hygiene_source_cite", "AC5 hygiene", hyg)
     must("3661", "AC5 tenant", ten)
     must("check_domain_misc", "AC5 wiring", wired_text)

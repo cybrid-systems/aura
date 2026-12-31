@@ -183,9 +183,9 @@ def main() -> int:
     # adds 3 ac2680_* test functions covering AC3 (counter wired),
     # AC6 (happy path no extra defer), AC2/AC3/AC4 (source-cite).
     # ============================================================
-    must("ac2680_counter_wired", "AC3-test", test)
-    must("ac2680_happy_path_no_extra_deferred", "AC6-test", test)
-    must("ac2680_source_cite_rows", "AC2-test", test)
+    must("happy_path_deferred_counter_wired", "AC3-test", test)
+    must("happy_path_no_extra_deferred", "AC6-test", test)
+    must("happy_path_deferred_source_cite_rows", "AC2-test", test)
     must("mailbox_shared_evaluator_deferred_total", "AC5-test", test)
 
     # ============================================================

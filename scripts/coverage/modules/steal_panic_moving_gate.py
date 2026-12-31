@@ -114,12 +114,12 @@ def main() -> int:
         ewin = efm[early : early + 900]
         must("production_hard", "AC2 Soft skips early clear", ewin)
 
-    must("ac3850_1_soft_leftover_probe_blocks_moving();", "AC3 steal suite", steal)
-    must("ac3850_2_production_clears_cp_before_defer();", "AC3 steal AC2", steal)
-    must("ac3850_3_panic_residual_ok_keys_off_has_cp();", "AC3 steal AC3", steal)
-    must("ac3850_1_live_cp_blocks_moving();", "AC3 fail_closed suite", failc)
-    must("ac3850_2_source_cite_gate_and_residual();", "AC3 fail_closed cite", failc)
-    must("ac3850_3_wiring_no_invent();", "AC3 fail_closed wiring", failc)
+    must("case1_soft_leftover_probe_blocks_moving();", "AC3 steal suite", steal)
+    must("case2_production_clears_cp_before_defer();", "AC3 steal AC2", steal)
+    must("case3_panic_residual_ok_keys_off_has_cp();", "AC3 steal AC3", steal)
+    must("case1_live_cp_blocks_moving();", "AC3 fail_closed suite", failc)
+    must("case2_source_cite_gate_and_residual();", "AC3 fail_closed cite", failc)
+    must("live_checkpoint_blocks_case3_wiring_no_invent();", "AC3 fail_closed wiring", failc)
 
     must(LINTER, "AC3 build registration", wired_text)
     must("check_domain_gc", "AC3 build cite", wired_text)

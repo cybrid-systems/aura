@@ -80,14 +80,14 @@ def main() -> int:
     syn = _read("tests/serve/test_hold_budget_synthetic_yield_injection.cpp")
     must("ac3254_2_cross_fiber_no_preemptive_unlock", "AC2 oracle 3254", syn)
     must("ac3325_2_cross_fiber_idle_poll_no_foreign_unique_lock", "AC2 oracle 3325", syn)
-    must("ac3764_2_no_edge_holder_disposed", "AC2 oracle 3764", t)
+    must("case2_no_edge_holder_disposed", "AC2 oracle 3764", t)
 
     must("mutation_hold_budget_reject_enabled()", "AC3 Soft gate busy", busy_win)
     must("return 0; // Soft / sandbox=off", "AC3 Soft inbody", fc)
 
-    must("ac3826_1_edge_free_peer_poll_gate", "AC4 AC1 test", t)
-    must("ac3826_2_defer_clear_after_body", "AC4 AC2 test", t)
-    must("ac3826_3_soft_and_source", "AC4 AC3 test", t)
+    must("case1_edge_free_peer_poll_gate", "AC4 AC1 test", t)
+    must("case2_defer_clear_after_body", "AC4 AC2 test", t)
+    must("case3_soft_and_source", "AC4 AC3 test", t)
     must("Never mid-mutation steal Ok", "AC4 steal Ok guard", t)
     must("mutation_hold_defer_active()==0 after body exit", "AC4 defer AC", t)
     must("check_domain_misc", "AC4 wiring", wired_text)

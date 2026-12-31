@@ -58,11 +58,11 @@ def main() -> int:
     must("StealSafetyDecision::Ok", "AC4", wc)
     must("steal_safety_transaction", "AC4", wc)
 
-    must("ac2901_1_inject_rearm_rejects_no_ticket", "AC5", t)
-    must("ac2901_2_happy_path_single_complete", "AC5", t)
-    must("ac2901_3_counters_additive", "AC5", t)
-    must("ac2901_4_chaos_contract_source", "AC5", t)
-    must("ac2901_5_source_cite", "AC5", t)
+    must("case1_inject_rearm_rejects_no_ticket", "AC5", t)
+    must("case2_happy_path_single_complete", "AC5", t)
+    must("inject_rearm_reject_case3_counters_additive", "AC5", t)
+    must("case4_chaos_contract_source", "AC5", t)
+    must("case5_source_cite", "AC5", t)
     must("check_domain_compiler", "AC5", wired_text)
 
     # No post-transaction residual path that can stamp after reject:

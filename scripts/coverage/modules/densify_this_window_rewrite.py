@@ -114,7 +114,7 @@ def main() -> int:
             fails.append(f"AC5: docs/design/{f.name}")
 
     must("3781", "AC6 fail_closed suite", fail_closed)
-    must("ac3781_", "AC6 fail_closed tests", fail_closed)
+    must("case1_source_cite_this_window_rewrite", "AC6 fail_closed tests", fail_closed)
     must("3469: A still a remap key after window 2", "AC6 3469 retained", moving)
     must("check_domain_gc", "AC6 wiring", wired_text)
 

@@ -50,24 +50,24 @@ def main() -> int:
 
     must("kFfiOpaquePinOrRemapResidualIssue = 3057", "AC1 stamp", lp)
     must("for (void*& op : opaque_heap_)", "AC1 walk", mb)
-    must("ac3057_1_ffi_alias_slot_remaps", "AC1 remap test", test)
-    must("ac3057_2_uncovered_ffi_alias_fail_closed", "AC1 fail-closed test", test)
+    must("case1_ffi_alias_slot_remaps", "AC1 remap test", test)
+    must("case2_uncovered_ffi_alias_fail_closed", "AC1 fail-closed test", test)
 
-    must("ac3057_3_soft_no_walk", "AC2 test", test)
+    must("case3_soft_no_walk", "AC2 test", test)
     must("moving_compact_enabled()", "AC2 Moving gate", mb)
 
     must("GENERAL_OBJECT_PIN_EXEMPT: external-native-addr", "AC3 c-opaque", ffi)
     must("GENERAL_OBJECT_PIN_EXEMPT: libc-heap", "AC3 c-alloc", ffi)
     must("GENERAL_OBJECT_PIN_EXEMPT: opaque-struct-copy", "AC3 struct-ref", ffi)
-    must("ac3057_4_exempt_reason_no_second_registry", "AC3 test", test)
+    must("case4_exempt_reason_no_second_registry", "AC3 test", test)
 
     must("no second registry", "AC4", mb)
     must("register_external_root_slot_for_densify_all", "AC4 slot", mb)
     must("opaque_heap_", "AC4 evaluator cite", ixx)
 
-    must("ac3057_5_source_cite_no_invent", "AC5 test", test)
-    must("ac3057_ffi_opaque_slot_cover", "AC5 pin suite", pin)
-    must("ac3057_coverage_gate_cite", "AC5 gate", gate)
+    must("ffi_alias_slot_case5_source_cite_no_invent", "AC5 test", test)
+    must("ffi_opaque_slot_cover", "AC5 pin suite", pin)
+    must("ffi_alias_slot_coverage_gate_cite", "AC5 gate", gate)
     must("schema-ffi-opaque-pin-or-remap-residual", "AC5 schema", obs)
     must("check_domain_misc", "AC5 build", wired_text)
     if _read("docs/design/3057-ffi-opaque-slot.md"):

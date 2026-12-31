@@ -80,8 +80,8 @@
             "AURA_LOCK_ORDER_CANARY",
             "AURA_CHAOS_FULL",
             "production_concurrency_gate",
-            "ac2380_inject_densify_fail",
-            "ac2380_inject_lock_order_violation",
+            "inject_densify_fail",
+            "inject_lock_order_violation",
             "bump_densify_consistency_fail_total",
             "force_audit_mode_for_test",
             "g_lock_order_violation_total",
@@ -98,7 +98,7 @@
             "if (!chaos_full() && !prod_gate && !soak)",
             "90",
             "SKIPPED",
-            "ac2380_production_concurrency_docs"
+            "production_concurrency_docs"
           ]
         },
         {
@@ -297,7 +297,7 @@
             "AURA_CHAOS_SOAK",
             "AURA_CHAOS_FIBERS",
             "AURA_CHAOS_DURATION_S",
-            "ac2513_soak_optional"
+            "soak_optional"
           ]
         },
         {
@@ -315,7 +315,7 @@
           "ac": "AC3",
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
-            "ac2513_reclaim_residual_still_running",
+            "reclaim_residual_still_running",
             "mark_reclaimed",
             "note_body_exit_if_reclaimed",
             "maybe_reap_orphans_on_tick"
@@ -326,7 +326,7 @@
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
             "non_yield_spins",
-            "ac2513_docs_and_source"
+            "reclaim_residual_docs_and_source"
           ]
         },
         {
@@ -372,7 +372,7 @@
             "AURA_CHAOS_PR_GATE",
             "chaos_pr_gate",
             "hard_fail_invariants",
-            "ac2554_pr_gate_short",
+            "pr_gate_short",
             "AURA_CHAOS_PR_GATE_ONLY",
             "AURA_CHAOS_SOAK",
             "AURA_CHAOS_FULL",
@@ -434,14 +434,14 @@
             "AURA_CHAOS_SEED",
             "run_chaos_pass",
             "hard_fail_invariants",
-            "ac2554_pr_gate_short",
-            "ac2856_1_production_chaos_gate_runnable",
-            "ac2755_1_residual_zero_under_hard_gate",
-            "ac2902_1_clean_run_zero_hard_fail",
-            "ac2902_2_inject_fails_production",
-            "ac2902_3_sustained_mode",
-            "ac2902_4_structural_source_cite",
-            "ac2902_5_release_blocker_docs_and_linter",
+            "pr_gate_short",
+            "case1_production_chaos_gate_runnable",
+            "case1_residual_zero_under_hard_gate",
+            "case1_clean_run_zero_hard_fail",
+            "case2_inject_fails_production",
+            "case3_sustained_mode",
+            "case4_structural_source_cite",
+            "case5_release_blocker_docs_and_linter",
             "steal_snapshot_hard_fail",
             "resume_fence hard"
           ]
@@ -640,10 +640,10 @@
             "production_defaults_active()",
             "print only",
             "residual_zero_gate",
-            "ac3073_1_production_soak_binds_residual_and_hold",
-            "ac3073_2_soft_unit_no_abort",
-            "ac3073_3_reuse_counters_additive",
-            "ac3073_4_source_linter_gate"
+            "case1_production_soak_binds_residual_and_hold",
+            "case2_soft_unit_no_abort",
+            "case3_reuse_counters_additive",
+            "case4_source_linter_gate"
           ]
         },
         {
@@ -1278,7 +1278,7 @@
           "ac": "AC1-test",
           "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
           "contains": [
-            "ac3587_1_head_scan_green",
+            "case1_head_scan_green",
             "Waiting→Ready"
           ]
         },
@@ -1294,14 +1294,14 @@
           "ac": "AC2-test",
           "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
           "contains": [
-            "ac3587_2_linter_rejects_naked_ready"
+            "case2_linter_rejects_naked_ready"
           ]
         },
         {
           "ac": "AC3",
           "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
           "contains": [
-            "ac3587_3_static_no_runtime",
+            "case3_static_no_runtime",
             "no schema-3587"
           ]
         },
@@ -1332,7 +1332,7 @@
           "ac": "AC1-test",
           "path": "tests/core/test_tag_arity_index_lock.cpp",
           "contains": [
-            "ac3589_1_head_scan_green",
+            "case1_head_scan_green",
             "mutators mark_dirty_upward"
           ]
         },
@@ -1348,14 +1348,14 @@
           "ac": "AC2-test",
           "path": "tests/core/test_tag_arity_index_lock.cpp",
           "contains": [
-            "ac3589_2_linter_rejects_unsynced_write"
+            "case2_linter_rejects_unsynced_write"
           ]
         },
         {
           "ac": "AC3",
           "path": "tests/core/test_tag_arity_index_lock.cpp",
           "contains": [
-            "ac3589_3_static_no_runtime",
+            "case3_static_no_runtime",
             "no schema-3589"
           ]
         },
@@ -1403,7 +1403,7 @@
           "ac": "AC2-test",
           "path": "tests/serve/test_production_sweep.cpp",
           "contains": [
-            "ac3590_bootstrap_order_matrix",
+            "query_epoch_bootstrap_bootstrap_order_matrix",
             "AURA_QUERY_EPOCH_STRICT override arms strict"
           ]
         },
@@ -1459,7 +1459,7 @@
           "ac": "AC2-test",
           "path": "tests/serve/test_production_sweep.cpp",
           "contains": [
-            "ac3592_bootstrap_order_matrix",
+            "unify_strict_bootstrap_bootstrap_order_matrix",
             "AURA_GRADUAL_PERMISSIVENESS override arms Strict"
           ]
         },

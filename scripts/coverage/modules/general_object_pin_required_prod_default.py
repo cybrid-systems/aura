@@ -80,8 +80,8 @@ def main() -> int:
     must("schema-general-object-pin-required-wired-compat", "AC5", obs)
 
     # AC6 — test + linter + no invent/design
-    must("ac2840_1_breach_and_densify_gate", "AC6", test)
-    must("ac2840_2_callers_fail_closed", "AC6", test)
+    must("case1_breach_and_densify_gate", "AC6", test)
+    must("case2_callers_fail_closed", "AC6", test)
     must("check_domain_misc", "AC6", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_2840.cpp").is_file():
         fails.append("AC6: test_issue_2840.cpp present (forbidden per #81967)")

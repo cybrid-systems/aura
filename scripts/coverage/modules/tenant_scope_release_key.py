@@ -81,9 +81,9 @@ def main() -> int:
     must("revoke_session_grants_on_steal_or_abort_locked", "AC4 steal resume caller", fiber_mut)
 
     test = _read("tests/core/test_capability_single_use_consume.cpp")
-    must("ac3458_1_scope_tenant_revoked_prev_untouched", "AC5 AC1 test", test)
-    must("ac3458_2_epoch_bump_keys_enter_mid", "AC5 AC2 test", test)
-    must("ac3458_3_source_cite_ssot_callers_intact", "AC5 source-cite test", test)
+    must("case1_scope_tenant_revoked_prev_untouched", "AC5 AC1 test", test)
+    must("case2_epoch_bump_keys_enter_mid", "AC5 AC2 test", test)
+    must("case3_source_cite_ssot_callers_intact", "AC5 source-cite test", test)
 
     must("check_domain_orch", "AC5 run_checks.py gates linter", wired_text)
     docs = ROOT / "docs" / "design"

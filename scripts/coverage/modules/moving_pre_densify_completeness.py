@@ -63,11 +63,11 @@ def main() -> int:
         fails.append("AC1: pre-check must precede relocate_tracked_objects_for_moving_ call")
 
     must("hard_pref > 0", "AC2 Soft skip", arena)
-    must("ac2973_2_soft_still_observe_only", "AC2 test", test)
+    must("case2_soft_still_observe_only", "AC2 test", test)
 
     must("collect_pinned_ptrs_for_arena", "AC3 pin coverage", arena)
     must("external_root_slots_for_densify_", "AC3 slots", arena)
-    must("ac2973_3_slot_covered_passes", "AC3 test", test)
+    must("case3_slot_covered_passes", "AC3 test", test)
 
     must("g_moving_pre_densify_reject_total", "AC4", report)
     must("g_moving_pre_densify_untracked_total", "AC4", report)
@@ -89,8 +89,8 @@ def main() -> int:
             continue
         if "2973" not in content and "Issue #2973" not in content:
             fails.append(f"AC6: {rel} does not cite 2973")
-    must("ac2973_1_hard_blocks_before_move", "AC6", test)
-    must("ac2973_6_linter_and_no_design", "AC6", test)
+    must("case1_hard_blocks_before_move", "AC6", test)
+    must("hard_blocks_before_move_case6_linter_and_no_design", "AC6", test)
     must("check_domain_gc", "AC6 build", wired_text)
     must("check_domain_gc.py", "AC6 build cmd", wired_text)
     design_docs = sorted((ROOT / "docs" / "design").glob("2973-*")) if (ROOT / "docs" / "design").is_dir() else []

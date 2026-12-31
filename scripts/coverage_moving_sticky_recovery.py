@@ -226,11 +226,11 @@ def main() -> int:
 
     no_doc = not any((ROOT / "docs" / "design").glob("4143-*")) if (ROOT / "docs" / "design").exists() else True
     good = (
-        "ac4143_1_deny_recover_never_drops_sticky" in tst
-        and "ac4143_2_green_retry_clears_post_publish" in tst
-        and "ac4143_3_source_cite_clear_after_retry" in tst
-        and "ac4143_4_wiring_no_invent" in tst
-        and tst.count("ac4143_1_deny_recover_never_drops_sticky();") == 1
+        "case1_deny_recover_never_drops_sticky" in tst
+        and "case2_green_retry_clears_post_publish" in tst
+        and "case3_source_cite_clear_after_retry" in tst
+        and "case4_wiring_no_invent" in tst
+        and tst.count("case1_deny_recover_never_drops_sticky();") == 1
         and not (ROOT / "tests" / "core" / "test_issue_4143.cpp").exists()
         and no_doc
         and "check_domain_gc.py" in wired_text

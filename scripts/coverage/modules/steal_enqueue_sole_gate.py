@@ -308,13 +308,13 @@ def main() -> int:
     must_key("steal-safety-transaction-ok-total", "AC4 ok key", qjit)
 
     # AC5 — tests + linter + no invent
-    must("ac3072_1_linter_rejects_naked_push", "AC5", test)
-    must("ac3072_2_existing_path_green", "AC5", test)
-    must("ac3072_3_soft_unchanged", "AC5", test)
-    must("ac3072_4_query_keys", "AC5", test)
-    must("ac3072_5_source_and_linter", "AC5", test)
-    must("ac2844_1_sole_enqueue_gate", "AC5 #2844 preserved", test)
-    must("ac2929_1_invariant_table_and_counters", "AC5 #2929 preserved", test)
+    must("case1_linter_rejects_naked_push", "AC5", test)
+    must("case2_existing_path_green", "AC5", test)
+    must("case3_soft_unchanged", "AC5", test)
+    must("case4_query_keys", "AC5", test)
+    must("naked_push_linter_case5_source_and_linter", "AC5", test)
+    must("case1_sole_enqueue_gate", "AC5 #2844 preserved", test)
+    must("case1_invariant_table_and_counters", "AC5 #2929 preserved", test)
     must("check_domain_compiler", "AC5", wired_text)
     if (ROOT / "tests" / "serve" / "test_issue_3072.cpp").is_file():
         fails.append("AC5: tests/serve/test_issue_3072.cpp present (forbidden invent)")
@@ -332,9 +332,9 @@ def main() -> int:
     must("classify_ready_transitions", "AC3587", lint_self)
     must("set_state(FiberState::Ready)", "AC3587 scan", lint_self)
     must("state_.store(FiberState::Ready", "AC3587 scan", lint_self)
-    must("ac3587_1_head_scan_green", "AC3587", test)
-    must("ac3587_2_linter_rejects_naked_ready", "AC3587", test)
-    must("ac3587_3_static_no_runtime", "AC3587", test)
+    must("case1_head_scan_green", "AC3587", test)
+    must("case2_linter_rejects_naked_ready", "AC3587", test)
+    must("case3_static_no_runtime", "AC3587", test)
     if (ROOT / "tests" / "serve" / "test_issue_3587.cpp").is_file():
         fails.append("AC3587: tests/serve/test_issue_3587.cpp present (forbidden invent)")
     if (ROOT / "scripts" / "coverage" / "checks" / "check_ready_transition_3587.py").is_file():
@@ -354,7 +354,7 @@ def main() -> int:
     must("g_hold_budget_no_edge_force_total.fetch_add", "AC6 no-edge bump", fcpp)
     must("aura_mutation_hold_no_edge_still_held", "AC6 weak stub", bridge)
     must("AdmissionRejected: production-residual-sticky", "AC6 try_acquire sticky reject", mb)
-    must("ac3619_no_edge_held_residual", "AC5 strong-entry test", setest)
+    must("no_edge_held_residual", "AC5 strong-entry test", setest)
     if "g_3619_" in hdr or "g_3619_" in fcpp:
         fails.append("AC4: new g_3619_* counter (forbidden)")
     if "schema-3619" in hdr:

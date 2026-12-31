@@ -2145,13 +2145,13 @@ namespace {
 
 // Issue #4768: the tree-walker workload that drives the file-heap trigger
 // (cons mints go through mint_pair -> file_heap_allocs_since_reclaim_).
-constexpr const char* kTwLoop4768 = R"AURA(
+constexpr const char* kTreeWalkLoopSource = R"AURA(
 (define (mk4768 n) (let loop ((i 0) (acc '())) (if (= i n) acc (loop (+ i 1) (cons (list i i) acc)))))
 (length (mk4768 600))
 )AURA";
 // The IR face: a workspace define runs on its own IRDefineEnvBinding
 // interpreter, whose MakePair dispatch also mints through the evaluator.
-constexpr const char* kSetCodeIr4768 =
+constexpr const char* kSetCodeIrSource =
     "(set-code \"(define (w4768 n) (let loop ((i 0) (acc (list))) (if (= i n) acc (loop (+ i 1) "
     "(cons (list i i) acc)))))\")";
 
@@ -2185,11 +2185,11 @@ int run_reclaim_off_both_sweeps() {
     const auto tw0 = aura_gc_reclaim_off_skips_tw_total();
     const auto runs0 = ev.file_heap_reclaim_runs_for_test();
     const auto twr0 = aura_tw_registry_reclaim_total();
-    CHECK(cs.eval(kTwLoop4768).has_value(), "#4768 AC2 TW workload (knob on)");
-    CHECK(cs.eval(kSetCodeIr4768).has_value(), "#4768 AC2 set-code (knob on)");
+    CHECK(cs.eval(kTreeWalkLoopSource).has_value(), "#4768 AC2 TW workload (knob on)");
+    CHECK(cs.eval(kSetCodeIrSource).has_value(), "#4768 AC2 set-code (knob on)");
     CHECK(cs.eval("(eval-current)").has_value(), "#4768 AC2 eval-current (knob on)");
     CHECK(cs.eval("(w4768 600)").has_value(), "#4768 AC2 IR workload (knob on)");
-    CHECK(cs.eval(kTwLoop4768).has_value(), "#4768 AC2 second TW workload (knob on)");
+    CHECK(cs.eval(kTreeWalkLoopSource).has_value(), "#4768 AC2 second TW workload (knob on)");
     const auto ir1 = aura_gc_reclaim_off_skips_ir_total();
     const auto tw1 = aura_gc_reclaim_off_skips_tw_total();
     const auto runs1 = ev.file_heap_reclaim_runs_for_test();
@@ -2205,7 +2205,7 @@ int run_reclaim_off_both_sweeps() {
     // counter freezes. This is what makes AC2's counter meaningful.
     ::aura::config::test_unsetenv("AURA_GC_RECLAIM_OFF");
     const auto sk_tw0 = aura_gc_reclaim_off_skips_tw_total();
-    CHECK(cs.eval(kTwLoop4768).has_value(), "#4768 AC3 TW workload (knob off)");
+    CHECK(cs.eval(kTreeWalkLoopSource).has_value(), "#4768 AC3 TW workload (knob off)");
     const auto sk_tw1 = aura_gc_reclaim_off_skips_tw_total();
     const auto twr2 = aura_tw_registry_reclaim_total();
     std::println("  #4768 control tw-reclaims {}->{} skip {}", twr1, twr2, sk_tw1 - sk_tw0);

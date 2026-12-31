@@ -67,16 +67,16 @@ def main() -> int:
     must("note_temporary_moving_live_canaries_all()", "AC1 register_known drain", mut)
 
     # ── AC2: tests ──
-    must("ac3210_1_injected_unregistered_temp_fail_closed", "AC2 fail-closed test", test)
-    must("ac3210_2_healthy_window_stale_zero", "AC2 healthy test", test)
-    must("ac3210_3_elevate_temp_to_slot", "AC2 slot elevation test", test)
-    must("ac3210_4_soak_unregistered_temp", "AC2 soak test", test)
-    must("ac3210_1_injected_unregistered_temp_fail_closed();", "AC2 fail-closed called", test)
+    must("case1_injected_unregistered_temp_fail_closed", "AC2 fail-closed test", test)
+    must("case2_healthy_window_stale_zero", "AC2 healthy test", test)
+    must("case3_elevate_temp_to_slot", "AC2 slot elevation test", test)
+    must("case4_soak_unregistered_temp", "AC2 soak test", test)
+    must("case1_injected_unregistered_temp_fail_closed();", "AC2 fail-closed called", test)
 
     # ── AC3: Soft / Off ──
     must("if (!moving_compact_enabled())", "AC3 note gated", arena)
     must("inv.live.load(std::memory_order_acquire) == 0", "AC3 empty-list early return", arena)
-    must("ac3210_5_soft_zero_extra", "AC3 Soft test", test)
+    must("case5_soft_zero_extra", "AC3 Soft test", test)
 
     # ── AC4: apply_closure + no extra pin model ──
     # Issue #5520: the apply path binds flat+pool under ONE inventory lock;
@@ -99,7 +99,7 @@ def main() -> int:
     if stamp_pos == -1 or fr_pos == -1 or stamp_pos < fr_pos:
         fails.append("AC5: stamp must be appended at densify_consistency_report.h end")
     must("check_domain_gc", "AC5 build", wired_text)
-    must("ac3210_6_source_cite_no_invent", "AC5 source-cite test", test)
+    must("unregistered_temp_case6_source_cite_no_invent", "AC5 source-cite test", test)
     if _read("docs/design/3210-temporary-canary.md"):
         fails.append("AC5: docs/design/3210-* present (forbidden per #1655)")
     if (ROOT / "tests" / "core" / "test_issue_3210.cpp").is_file():

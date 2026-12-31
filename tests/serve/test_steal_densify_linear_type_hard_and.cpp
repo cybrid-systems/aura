@@ -303,7 +303,7 @@ static void ac5_source_and_schema() {
 }
 
 // ── Issue #2695 AC1+AC2: densify + steal route through unified rebind API ──
-static void ac2695_1_densify_steal_rebind_route() {
+static void case1_densify_steal_rebind_route() {
     std::println("\n--- #2695 AC1+AC2: densify/steal route through unified rebind ---");
     aura::compiler::clear_ownership_rebind_for_test();
     // Densify route: empty span → AC3 zero-cost short-circuit (returns true
@@ -335,7 +335,7 @@ static void ac2695_1_densify_steal_rebind_route() {
 }
 
 // ── Issue #2695 AC3: no remap → zero cost short-circuit ──
-static void ac2695_2_zero_cost_short_circuit() {
+static void case2_zero_cost_short_circuit() {
     std::println("\n--- #2693 AC3: empty span → zero cost ---");
     aura::compiler::clear_ownership_rebind_for_test();
     const auto total0 = aura::compiler::ownership_rebind_total_v_read();
@@ -348,7 +348,7 @@ static void ac2695_2_zero_cost_short_circuit() {
 }
 
 // ── Issue #2695 AC4: concurrent mutate:rebind can call the same API ──
-static void ac2695_3_agent_route_callable() {
+static void case3_agent_route_callable() {
     std::println("\n--- #2695 AC4: explicit Agent rebind route callable ---");
     aura::compiler::clear_ownership_rebind_for_test();
     std::vector<aura::compiler::OwnershipRebindNodeId> roots(2);
@@ -362,7 +362,7 @@ static void ac2695_3_agent_route_callable() {
 }
 
 // ── Issue #2695 AC5: additive query keys + schema sentinel ──
-static void ac2695_4_query_keys_added() {
+static void case4_query_keys_added() {
     std::println("\n--- #2695 AC5: additive query keys + schema sentinel ---");
     const auto q = read_query_srcs();
     CHECK(q.find("ownership-rebind-total") != std::string::npos,
@@ -389,7 +389,7 @@ static void ac2695_4_query_keys_added() {
 }
 
 // ── Issue #2695 AC6: source-cite + no docs/design/ per #1655 ──
-static void ac2695_5_source_and_linter() {
+static void densify_steal_rebind_case5_source_and_linter() {
     std::println("\n--- #2695 AC6: source-cite + no docs/design/ ---");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
     const auto cpp = read_file("src/compiler/ownership_rebind.cpp");
@@ -418,12 +418,12 @@ static void ac2695_5_source_and_linter() {
           "AC6: Agent rebind wires through unified API");
     CHECK(m.find("RemapReason::ExplicitAgent") != std::string::npos,
           "AC6: Agent site uses ExplicitAgent reason");
-    CHECK(t.find("ac2695_1_densify_steal_rebind_route") != std::string::npos,
-          "AC6: AC1 test present");
-    CHECK(t.find("ac2695_2_zero_cost_short_circuit") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2695_3_agent_route_callable") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2695_4_query_keys_added") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2695_5_source_and_linter") != std::string::npos, "AC6: AC5 self-test");
+    CHECK(t.find("case1_densify_steal_rebind_route") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_zero_cost_short_circuit") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_agent_route_callable") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case4_query_keys_added") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("densify_steal_rebind_case5_source_and_linter") != std::string::npos,
+          "AC6: AC5 self-test");
     // No docs/design/ per #1655.
     const std::string design_path = "docs/design/2695-";
     CHECK(read_file((design_path + "unified-rebind.md").c_str()).empty(),
@@ -431,7 +431,7 @@ static void ac2695_5_source_and_linter() {
 }
 
 // ── Issue #2708 AC1: production + inject mismatch → returns false (force rollback) ──
-static void ac2708_1_production_mismatch_returns_false() {
+static void case1_production_mismatch_returns_false() {
     std::println("\n--- #2708 AC1: production + inject mismatch → returns false ---");
     aura::compiler::clear_ownership_rebind_for_test();
     // Production mode on (apply_production_audit_defaults sets
@@ -463,7 +463,7 @@ static void ac2708_1_production_mismatch_returns_false() {
 }
 
 // ── Issue #2708 AC2: soft (dev) + inject mismatch → returns true (observe only) ──
-static void ac2708_2_soft_observe_only() {
+static void production_mismatch_case2_soft_observe_only() {
     std::println("\n--- #2708 AC2: soft + inject mismatch → observe only ---");
     aura::compiler::clear_ownership_rebind_for_test();
     // Dev (Soft) defaults — production_defaults_active=false.
@@ -492,7 +492,7 @@ static void ac2708_2_soft_observe_only() {
 }
 
 // ── Issue #2708 AC3: empty span short-circuit preserved + validate-walk counter flat ──
-static void ac2708_3_empty_span_short_circuit_preserved() {
+static void case3_empty_span_short_circuit_preserved() {
     std::println("\n--- #2708 AC3: empty span short-circuit preserved ---");
     aura::compiler::clear_ownership_rebind_for_test();
     constexpr aura::compiler::OwnershipRebindNodeId sentinel = 0xBEEFu;
@@ -521,7 +521,7 @@ static void ac2708_3_empty_span_short_circuit_preserved() {
 }
 
 // ── Issue #2708 AC4: per-reason routing + validate-walk counter ──
-static void ac2708_4_per_reason_routing_and_validate_walk() {
+static void case4_per_reason_routing_and_validate_walk() {
     std::println("\n--- #2708 AC4: per-reason routing + validate-walk counter ---");
     aura::compiler::clear_ownership_rebind_for_test();
     // No injection → walk is clean (no mismatch). Counter bumps by span size
@@ -554,7 +554,7 @@ static void ac2708_4_per_reason_routing_and_validate_walk() {
 }
 
 // ── Issue #2708 AC5: source-cite + no docs/design/ + linter + schema-2708 ──
-static void ac2708_5_source_and_linter() {
+static void production_mismatch_case5_source_and_linter() {
     std::println("\n--- #2708 AC5: source-cite + no docs/design/ + linter + schema-2708 ---");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
     const auto cpp = read_file("src/compiler/ownership_rebind.cpp");
@@ -580,14 +580,16 @@ static void ac2708_5_source_and_linter() {
     CHECK(m.find("#2708") != std::string::npos, "AC5: Agent site cites #2708");
 
     // Test ACs wired.
-    CHECK(t.find("ac2708_1_production_mismatch_returns_false") != std::string::npos,
+    CHECK(t.find("case1_production_mismatch_returns_false") != std::string::npos,
           "AC5: AC1 test present");
-    CHECK(t.find("ac2708_2_soft_observe_only") != std::string::npos, "AC5: AC2 test present");
-    CHECK(t.find("ac2708_3_empty_span_short_circuit_preserved") != std::string::npos,
+    CHECK(t.find("production_mismatch_case2_soft_observe_only") != std::string::npos,
+          "AC5: AC2 test present");
+    CHECK(t.find("case3_empty_span_short_circuit_preserved") != std::string::npos,
           "AC5: AC3 test present");
-    CHECK(t.find("ac2708_4_per_reason_routing_and_validate_walk") != std::string::npos,
+    CHECK(t.find("case4_per_reason_routing_and_validate_walk") != std::string::npos,
           "AC5: AC4 test present");
-    CHECK(t.find("ac2708_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("production_mismatch_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
 
     // Linter exists and self-tests.
     CHECK(!linter.empty(), "AC5: scripts/coverage_ownership_rebind_walk.py exists");
@@ -604,7 +606,7 @@ static void ac2708_5_source_and_linter() {
 // collect_linear_or_dirty_roots_for_rebind() helper (replaces empty `{}`).
 // Real per-root walk now actually executes under densify (previously
 // short-circuited via AC3 zero-cost path).
-static void ac2723_1_densify_call_site_wires_helper() {
+static void case1_densify_call_site_wires_helper() {
     std::println("\n--- #2723 AC1: Phase-5 densify call site wires helper ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("ownership_rebind_after_remap") != std::string::npos,
@@ -619,7 +621,7 @@ static void ac2723_1_densify_call_site_wires_helper() {
 
 // ── Issue #2723 AC2: steal resume call site wires the same helper
 // (single source of truth per AC4). Steal site also no longer passes `{}`.
-static void ac2723_2_steal_call_site_wires_helper() {
+static void case2_steal_call_site_wires_helper() {
     std::println("\n--- #2723 AC2: steal resume call site wires helper ---");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(fm.find("ownership_rebind_after_remap") != std::string::npos,
@@ -637,7 +639,7 @@ static void ac2723_2_steal_call_site_wires_helper() {
 // after_remap early-returns at AC3 zero-cost check. No new allocations
 // solely for the span when no roots (thread_local scratch buffer cleared
 // each call; capacity preserved on subsequent calls).
-static void ac2723_3_quiet_path_zero_cost_preserved() {
+static void case3_quiet_path_zero_cost_preserved() {
     std::println("\n--- #2723 AC3: quiet path zero-cost preserved ---");
     const auto cpp = read_file("src/compiler/ownership_rebind.cpp");
     CHECK(cpp.find("if (remapped_roots.empty()) [[likely]]") != std::string::npos,
@@ -656,7 +658,7 @@ static void ac2723_3_quiet_path_zero_cost_preserved() {
 // ── Issue #2723 AC4: single source of truth — densify + steal share
 // the same collect_linear_or_dirty_roots_for_rebind() helper. No
 // divergent soft-copy.
-static void ac2723_4_single_source_of_truth() {
+static void densify_call_site_case4_single_source_of_truth() {
     std::println("\n--- #2723 AC4: single source of truth ---");
     const auto cpp = read_file("src/compiler/ownership_rebind.cpp");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
@@ -678,7 +680,7 @@ static void ac2723_4_single_source_of_truth() {
 // ── Issue #2723 AC5: additive observability — #2695/#2708 surfaces
 // preserved + new g_ownership_rebind_nonempty_span_total counter.
 // Single source of truth for source-cite coverage.
-static void ac2723_5_additive_observability() {
+static void densify_call_site_case5_additive_observability() {
     std::println("\n--- #2723 AC5: additive observability ---");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
     const auto q = read_query_srcs();
@@ -715,7 +717,7 @@ static void ac2723_5_additive_observability() {
 // ── Issue #2723 AC6: source-cite + extend this file per #81967 (tests
 // in src/-aligned suite, no new file) + coverage linter source-cite
 // both call sites + helper + no docs/design/2723-* per #1655.
-static void ac2723_6_source_and_linter() {
+static void densify_call_site_case6_source_and_linter() {
     std::println("\n--- #2723 AC6: source-cite + linter + no docs/design/ ---");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
     const auto cpp = read_file("src/compiler/ownership_rebind.cpp");
@@ -727,20 +729,23 @@ static void ac2723_6_source_and_linter() {
     CHECK(mb.find("Issue #2723") != std::string::npos, "AC6: densify site cites #2723");
     CHECK(fm.find("Issue #2723") != std::string::npos, "AC6: steal site cites #2723");
     // Test functions present.
-    CHECK(t.find("ac2723_1_densify_call_site_wires_helper") != std::string::npos,
+    CHECK(t.find("case1_densify_call_site_wires_helper") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2723_2_steal_call_site_wires_helper") != std::string::npos,
+    CHECK(t.find("case2_steal_call_site_wires_helper") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2723_3_quiet_path_zero_cost_preserved") != std::string::npos,
+    CHECK(t.find("case3_quiet_path_zero_cost_preserved") != std::string::npos,
           "AC6: AC3 test present");
-    CHECK(t.find("ac2723_4_single_source_of_truth") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2723_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2723_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("densify_call_site_case4_single_source_of_truth") != std::string::npos,
+          "AC6: AC4 test present");
+    CHECK(t.find("densify_call_site_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("densify_call_site_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
     // #2695 / #2708 test functions preserved (additive — this file
     // already shipped #2695 + #2708 test functions).
-    CHECK(t.find("ac2695_5_source_and_linter") != std::string::npos,
+    CHECK(t.find("densify_steal_rebind_case5_source_and_linter") != std::string::npos,
           "AC6: #2695 test functions preserved");
-    CHECK(t.find("ac2708_5_source_and_linter") != std::string::npos,
+    CHECK(t.find("production_mismatch_case5_source_and_linter") != std::string::npos,
           "AC6: #2708 test functions preserved");
     // No docs/design/2723-* per #1655.
     const std::string design_path = "docs/design/2723-";
@@ -750,7 +755,7 @@ static void ac2723_6_source_and_linter() {
 
 // ── Issue #2742 AC1: production + dirty inject (no linear roots) → helper
 // returns non-empty span → validate walk runs → inject mismatch → false.
-static void ac2742_1_dirty_fallback_production_mismatch() {
+static void case1_dirty_fallback_production_mismatch() {
     std::println("\n--- #2742 AC1: dirty fallback + production mismatch → false ---");
     aura::compiler::clear_ownership_rebind_for_test();
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -780,7 +785,7 @@ static void ac2742_1_dirty_fallback_production_mismatch() {
 }
 
 // ── Issue #2742 AC2: Soft + dirty inject → observe only (returns true).
-static void ac2742_2_soft_observe_only() {
+static void dirty_fallback_case2_soft_observe_only() {
     std::println("\n--- #2742 AC2: Soft dirty fallback observe only ---");
     aura::compiler::clear_ownership_rebind_for_test();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -803,7 +808,7 @@ static void ac2742_2_soft_observe_only() {
 }
 
 // ── Issue #2742 AC3: quiet path (no linear + no dirty + no pins) → empty.
-static void ac2742_3_quiet_path_zero_cost() {
+static void case3_quiet_path_zero_cost() {
     std::println("\n--- #2742 AC3: quiet path zero-cost ---");
     aura::compiler::clear_ownership_rebind_for_test();
     const auto fb0 = aura::compiler::ownership_rebind_dirty_fallback_total_v_read();
@@ -823,7 +828,7 @@ static void ac2742_3_quiet_path_zero_cost() {
 }
 
 // ── Issue #2742 AC4: densify + steal still share the same helper.
-static void ac2742_4_single_source_of_truth() {
+static void dirty_fallback_case4_single_source_of_truth() {
     std::println("\n--- #2742 AC4: single source of truth preserved ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -837,7 +842,7 @@ static void ac2742_4_single_source_of_truth() {
 }
 
 // ── Issue #2742 AC5: additive observability + schema.
-static void ac2742_5_additive_observability() {
+static void dirty_fallback_case5_additive_observability() {
     std::println("\n--- #2742 AC5: additive observability ---");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
     const auto q = read_query_srcs();
@@ -865,7 +870,7 @@ static void ac2742_5_additive_observability() {
 }
 
 // ── Issue #2742 AC6: source-cite + no docs/design/.
-static void ac2742_6_source_and_linter() {
+static void dirty_fallback_case6_source_and_linter() {
     std::println("\n--- #2742 AC6: source-cite + no docs/design/ ---");
     const auto hdr = read_file("src/compiler/ownership_rebind.h");
     const auto cpp = read_file("src/compiler/ownership_rebind.cpp");
@@ -873,14 +878,19 @@ static void ac2742_6_source_and_linter() {
     CHECK(hdr.find("Issue #2742") != std::string::npos || hdr.find("#2742") != std::string::npos,
           "AC6: hdr cites #2742");
     CHECK(cpp.find("#2742") != std::string::npos, "AC6: cpp cites #2742");
-    CHECK(t.find("ac2742_1_dirty_fallback_production_mismatch") != std::string::npos,
+    CHECK(t.find("case1_dirty_fallback_production_mismatch") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2742_2_soft_observe_only") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2742_3_quiet_path_zero_cost") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2742_4_single_source_of_truth") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2742_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2742_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(t.find("ac2723_6_source_and_linter") != std::string::npos, "AC6: #2723 tests preserved");
+    CHECK(t.find("dirty_fallback_case2_soft_observe_only") != std::string::npos,
+          "AC6: AC2 test present");
+    CHECK(t.find("case3_quiet_path_zero_cost") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("dirty_fallback_case4_single_source_of_truth") != std::string::npos,
+          "AC6: AC4 test present");
+    CHECK(t.find("dirty_fallback_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("dirty_fallback_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
+    CHECK(t.find("densify_call_site_case6_source_and_linter") != std::string::npos,
+          "AC6: #2723 tests preserved");
     const std::string design_path = "docs/design/2742-";
     CHECK(read_file((design_path + "dirty-fallback.md").c_str()).empty(),
           "AC6: no docs/design/2742-* per #1655");
@@ -930,7 +940,7 @@ inline void reset_proof_counters_for_test() noexcept {
 // AC1: production densify (rebind + scan both pass) → success proof
 // stamped after rebind; outcome sentinel = Stamped; linear_root_count
 // reflects post-remap collect via last_ownership_rebind_report_v_read.
-static void ac2854_1_production_densify_rebind_stamps_success_proof() {
+static void case1_production_densify_rebind_stamps_success_proof() {
     std::println("\n--- #2854 AC1: production densify rebind → success proof ---");
     reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
@@ -974,7 +984,7 @@ static void ac2854_1_production_densify_rebind_stamps_success_proof() {
 
 // AC2: inject densify scan mismatch under production → force rollback +
 // last proof stamped Reject. outcome sentinel = Reject (2).
-static void ac2854_2_production_mismatch_stamps_reject_proof() {
+static void case2_production_mismatch_stamps_reject_proof() {
     std::println("\n--- #2854 AC2: production mismatch → force rollback + Reject proof ---");
     reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
@@ -1028,7 +1038,7 @@ static void ac2854_2_production_mismatch_stamps_reject_proof() {
 }
 
 // AC3: Soft inject → observe path; no production lock regression.
-static void ac2854_3_soft_inject_observes_with_stamped_proof() {
+static void case3_soft_inject_observes_with_stamped_proof() {
     std::println("\n--- #2854 AC3: Soft inject → observe path ---");
     reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
@@ -1071,7 +1081,7 @@ static void ac2854_3_soft_inject_observes_with_stamped_proof() {
 // AC4: quiet (no linear roots) → zero-cost short-circuit preserved.
 // Ownership rebind reports had_rebind=false + root_count=0; outcome
 // sentinel stays Quiet.
-static void ac2854_4_quiet_path_zero_cost_short_circuit() {
+static void case4_quiet_path_zero_cost_short_circuit() {
     std::println("\n--- #2854 AC4: quiet (no linear roots) → zero-cost preserved ---");
     reset_proof_counters_for_test();
     aura::compiler::clear_ownership_rebind_mismatch_for_test();
@@ -1100,7 +1110,7 @@ static void ac2854_4_quiet_path_zero_cost_short_circuit() {
 
 // AC5: query surface additive (schema-ownership-rebind-same-tx-wired-compat /
 // signature-ownership-rebind-same-tx-wired-compat / counters).
-static void ac2854_5_query_schema() {
+static void case5_query_schema() {
     std::println("\n--- #2854 AC5: query surface additive ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "AC5: warm");
@@ -1150,7 +1160,7 @@ static void ac2854_5_query_schema() {
 
 // AC6: source-cite ordering in emb + fiber_mutation + ownership_rebind +
 // typed_mutation_audit; coverage linter; no docs/design/.
-static void ac2854_6_source_cite_and_no_design() {
+static void case6_source_cite_and_no_design() {
     std::println("\n--- #2854 AC6: source-cite + no docs/design/ ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1229,19 +1239,21 @@ static void ac2854_6_source_cite_and_no_design() {
           "AC6: obs_eval exposes type-linear-proof-reject-after-rebind-fail-total");
 
     // Self-test presence.
-    CHECK(t.find("ac2854_1_production_densify_rebind_stamps_success_proof") != std::string::npos,
+    CHECK(t.find("case1_production_densify_rebind_stamps_success_proof") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2854_2_production_mismatch_stamps_reject_proof") != std::string::npos,
+    CHECK(t.find("case2_production_mismatch_stamps_reject_proof") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2854_3_soft_inject_observes_with_stamped_proof") != std::string::npos,
+    CHECK(t.find("case3_soft_inject_observes_with_stamped_proof") != std::string::npos,
           "AC6: AC3 test present");
-    CHECK(t.find("ac2854_4_quiet_path_zero_cost_short_circuit") != std::string::npos,
+    CHECK(t.find("case4_quiet_path_zero_cost_short_circuit") != std::string::npos,
           "AC6: AC4 test present");
-    CHECK(t.find("ac2854_5_query_schema") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2854_6_source_cite_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case5_query_schema") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_cite_and_no_design") != std::string::npos, "AC6: AC6 self-test");
     // Prior surfaces preserved (regression).
-    CHECK(t.find("ac2723_6_source_and_linter") != std::string::npos, "AC6: #2723 tests preserved");
-    CHECK(t.find("ac2742_6_source_and_linter") != std::string::npos, "AC6: #2742 tests preserved");
+    CHECK(t.find("densify_call_site_case6_source_and_linter") != std::string::npos,
+          "AC6: #2723 tests preserved");
+    CHECK(t.find("dirty_fallback_case6_source_and_linter") != std::string::npos,
+          "AC6: #2742 tests preserved");
     // No docs/design/ per #1655 (silent ship — close comment + commit
     // message carry design rationale; no per-issue plan docs).
     const std::string design_path = "docs/design/2854-";
@@ -1259,39 +1271,39 @@ int run_test_steal_densify_linear_type_hard_and() {
     ac3_soft_observe();
     ac5_source_and_schema();
     std::println("\n=== Issue #2695: Unified OwnershipEnv rebind API post-densify/steal ===");
-    ac2695_1_densify_steal_rebind_route();
-    ac2695_2_zero_cost_short_circuit();
-    ac2695_3_agent_route_callable();
-    ac2695_4_query_keys_added();
-    ac2695_5_source_and_linter();
+    case1_densify_steal_rebind_route();
+    case2_zero_cost_short_circuit();
+    case3_agent_route_callable();
+    case4_query_keys_added();
+    densify_steal_rebind_case5_source_and_linter();
     std::println("\n=== Issue #2708: ownership_rebind real per-root validate walk ===");
-    ac2708_1_production_mismatch_returns_false();
-    ac2708_2_soft_observe_only();
-    ac2708_3_empty_span_short_circuit_preserved();
-    ac2708_4_per_reason_routing_and_validate_walk();
-    ac2708_5_source_and_linter();
+    case1_production_mismatch_returns_false();
+    production_mismatch_case2_soft_observe_only();
+    case3_empty_span_short_circuit_preserved();
+    case4_per_reason_routing_and_validate_walk();
+    production_mismatch_case5_source_and_linter();
     std::println("\n=== Issue #2723: ownership_rebind non-empty span wire (densify+steal) ===");
-    ac2723_1_densify_call_site_wires_helper();
-    ac2723_2_steal_call_site_wires_helper();
-    ac2723_3_quiet_path_zero_cost_preserved();
-    ac2723_4_single_source_of_truth();
-    ac2723_5_additive_observability();
-    ac2723_6_source_and_linter();
+    case1_densify_call_site_wires_helper();
+    case2_steal_call_site_wires_helper();
+    case3_quiet_path_zero_cost_preserved();
+    densify_call_site_case4_single_source_of_truth();
+    densify_call_site_case5_additive_observability();
+    densify_call_site_case6_source_and_linter();
     std::println("\n=== Issue #2742: dirty-pin / densify-affected fallback for rebind ===");
-    ac2742_1_dirty_fallback_production_mismatch();
-    ac2742_2_soft_observe_only();
-    ac2742_3_quiet_path_zero_cost();
-    ac2742_4_single_source_of_truth();
-    ac2742_5_additive_observability();
-    ac2742_6_source_and_linter();
+    case1_dirty_fallback_production_mismatch();
+    dirty_fallback_case2_soft_observe_only();
+    case3_quiet_path_zero_cost();
+    dirty_fallback_case4_single_source_of_truth();
+    dirty_fallback_case5_additive_observability();
+    dirty_fallback_case6_source_and_linter();
     std::println("\n=== Issue #2854: densify/steal rebind + TypeLinearCommitProof stamp "
                  "same-transaction order (extends test file per #81967) ===");
-    ac2854_1_production_densify_rebind_stamps_success_proof();
-    ac2854_2_production_mismatch_stamps_reject_proof();
-    ac2854_3_soft_inject_observes_with_stamped_proof();
-    ac2854_4_quiet_path_zero_cost_short_circuit();
-    ac2854_5_query_schema();
-    ac2854_6_source_cite_and_no_design();
+    case1_production_densify_rebind_stamps_success_proof();
+    case2_production_mismatch_stamps_reject_proof();
+    case3_soft_inject_observes_with_stamped_proof();
+    case4_quiet_path_zero_cost_short_circuit();
+    case5_query_schema();
+    case6_source_cite_and_no_design();
     {
         std::println("\n--- #3416: last-proof stamper identity (steal densify lineage) ---");
         const auto tma = read_file("src/compiler/typed_mutation_audit.h");

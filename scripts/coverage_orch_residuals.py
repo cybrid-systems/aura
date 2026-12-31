@@ -36,7 +36,7 @@ Children shipped under this umbrella:
       primary mailbox at spawn time" and attaches (mb->attach(f);)
       after the Scheduler::spawn rollback block.
   AC6  #3942 test-wired: test_steal_complete_restamp_txn.cpp carries
-      the 3942 ACs and ac3942_spawn_bind_walk is wired into
+      the 3942 ACs and spawn_bind_walk is wired into
       run_test_steal_complete_restamp_txn.
   AC7  no-invent: no docs/design/394{2,3,4}-*, no tests/issues/
       test_issue_394*.cpp, no tests/core/test_issue_394*.cpp.
@@ -106,8 +106,8 @@ def ac6_steal_test(steal_test_text: str) -> bool:
     return (
         "3942 AC1" in steal_test_text
         and "3942 AC2" in steal_test_text
-        and "ac3942_spawn_bind_walk" in steal_test_text
-        and "ac3942_spawn_bind_walk();" in steal_test_text
+        and "spawn_bind_walk" in steal_test_text
+        and "spawn_bind_walk();" in steal_test_text
         and "serve/multi_fiber_mailbox.h" in steal_test_text
     )
 

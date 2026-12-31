@@ -169,7 +169,7 @@ static void ac3_semantics() {
 }
 
 // ── Issue #3124: non-allocating {fn,ctx} slots ──
-static void ac3124_1_no_std_function_api() {
+static void case1_no_std_function_api() {
     std::println("\n--- #3124 AC1: APIs are function-pointer + ctx ---");
     const auto src = read_file("src/core/arena.ixx");
     CHECK(src.find("CompactHookFn") != std::string::npos, "AC1: CompactHookFn");
@@ -184,7 +184,7 @@ static void ac3124_1_no_std_function_api() {
           "AC1: layout is fn+ctx");
 }
 
-static void ac3124_2_two_slots_fire() {
+static void case2_two_slots_fire() {
     std::println("\n--- #3124 AC2: two compact slots fire once each ---");
     aura::ast::ASTArena arena(/*initial_size=*/16 * 1024);
     std::atomic<int> a{0};
@@ -197,12 +197,12 @@ static void ac3124_2_two_slots_fire() {
     CHECK(b.load() == 1, "AC2: second slot fired once");
 }
 
-static void ac3124_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3124 AC5: source-cite + linter ---");
     const auto t = read_file("tests/core/test_has_on_compact_hook_lock.cpp");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3124_1_no_std_function_api") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3124_2_two_slots_fire") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case1_no_std_function_api") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_two_slots_fire") != std::string::npos, "AC5: AC2 test");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py");
     CHECK(read_file("tests/core/test_issue_3124.cpp").empty(), "AC5: no test_issue_3124.cpp");
     std::ifstream design("docs/design/3124-nonalloc-hooks.md");
@@ -218,9 +218,9 @@ int run_test_has_on_compact_hook_lock() {
     ac1_source_lock_parity();
     ac2_concurrent_set_has();
     ac3_semantics();
-    ac3124_1_no_std_function_api();
-    ac3124_2_two_slots_fire();
-    ac3124_5_source_and_linter();
+    case1_no_std_function_api();
+    case2_two_slots_fire();
+    case5_source_and_linter();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

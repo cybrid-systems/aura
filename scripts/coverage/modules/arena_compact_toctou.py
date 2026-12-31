@@ -60,24 +60,24 @@ def main() -> int:
         pos = mem.find(name)
         win = mem[pos : pos + 900] if pos >= 0 else ""
         must("with_arena_compact_idle", f"AC1 {name} helper", win)
-    must("ac3269_1_unique_after_tls_skip", "AC1 test", test)
+    must("case1_unique_after_tls_skip", "AC1 test", test)
 
     must("compaction_boundary_raced_after_check_", "AC2 member", ixx)
     must("compaction_boundary_raced_after_check_", "AC2 bump", mem)
     must("mutation_boundary_held()", "AC2 re-check", mem)
     must("compaction-boundary-raced-after-check", "AC2 query additive", compile_p)
-    must("ac3269_2_raced_counter", "AC2 test", test)
+    must("case2_raced_counter", "AC2 test", test)
 
     lpos = mem.find('sink_arena_prim("arena:live-compact"')
     lwin = mem[lpos : lpos + 1800] if lpos >= 0 else ""
     must("best-effort snapshot", "AC3 comment", lwin)
     must("memory_order_relaxed", "AC3 relaxed", lwin)
-    must("ac3269_3_snapshot_comment", "AC3 test", test)
+    must("case3_snapshot_comment", "AC3 test", test)
 
     must("any_active_mutation_boundary()", "AC4 TLS skip", mem)
-    must("ac3269_4_compact_under_guard", "AC4 test", test)
+    must("case4_compact_under_guard", "AC4 test", test)
 
-    must("ac3269_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     must("check_domain_gc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

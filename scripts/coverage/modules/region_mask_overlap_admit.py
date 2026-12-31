@@ -125,12 +125,12 @@ def main() -> int:
     must('"schema-wired-compat-c"', "AC5", q)
 
     # AC6 — tests + linter.
-    must("ac2761_1_unequal_key_mask_overlap_reject", "AC6", t)
-    must("ac2761_2_unequal_key_mask_disjoint_admit", "AC6", t)
-    must("ac2761_3_soft_and_hot_path", "AC6", t)
-    must("ac2761_5_additive_observability", "AC6", t)
-    must("ac2761_6_source_and_linter", "AC6", t)
-    must("ac2760_1_impact_mask_concurrent_admit", "AC6 #2760 preserved", t)
+    must("case1_unequal_key_mask_overlap_reject", "AC6", t)
+    must("case2_unequal_key_mask_disjoint_admit", "AC6", t)
+    must("case3_soft_and_hot_path", "AC6", t)
+    must("unequal_key_mask_case5_additive_observability", "AC6", t)
+    must("unequal_key_mask_case6_source_and_linter", "AC6", t)
+    must("case1_impact_mask_concurrent_admit", "AC6 #2760 preserved", t)
     must("check_domain_misc", "AC6", wired_text)
     if (ROOT / "tests" / "serve" / "test_issue_2761.cpp").is_file():
         fails.append("AC6: tests/serve/test_issue_2761.cpp present (forbidden per #81967)")

@@ -94,22 +94,22 @@ REQUIRED: tuple[tuple[str, str, str], ...] = (
     # AC4: wiring + runtime ACs.
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac4243_1_alloc_fail_never_drops_identity",
+        r"case1_alloc_fail_never_drops_identity",
         "4243 AC4: AC1 present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac4243_2_no_pin_window_green",
+        r"case2_no_pin_window_green",
         "4243 AC4: AC2 present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac4243_3_invalidate_skip_set_is_rewritten",
+        r"case3_invalidate_skip_set_is_rewritten",
         "4243 AC4: AC3 present",
     ),
     (
         "tests/core/test_moving_densify_fail_closed.cpp",
-        r"ac4243_4_source_and_linter",
+        r"alloc_fail_identity_case4_source_and_linter",
         "4243 AC4: AC4 present",
     ),
     (

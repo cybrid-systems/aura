@@ -106,7 +106,7 @@ def main() -> int:
     if "std::function" in bwin:
         fails.append("AC4: BlockDirtyPred is not trivially copyable / uses std::function")
 
-    must("ac3454_production_pure_wrap_soa", "AC1 test", t)
+    must("production_pure_wrap_soa", "AC1 test", t)
     must("coverage_pure_wrap_dirty_entry", "AC5 extend 3405", linter_src_b)
     must("AC2/#3454", "AC5 extend 3403", linter_src)
     must("check_domain_compiler", "AC5 wiring", wired_text)

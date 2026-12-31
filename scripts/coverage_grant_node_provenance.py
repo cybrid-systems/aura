@@ -104,17 +104,17 @@ def main() -> int:
     # -- AC4: ACs extend the existing test family --
     cap_test = _read("tests/core/test_capability_single_use_consume.cpp")
     for fn in (
-        "ac4135_1_session_grant_node_under_gate_boundary",
-        "ac4135_2_grant_without_node_context_stamps_zero",
-        "ac4135_3_mse_seed_stamps_gate_node",
-        "ac4135_4_soft_off_no_node_invent",
-        "ac4135_5_source_cite",
+        "case1_session_grant_node_under_gate_boundary",
+        "case2_grant_without_node_context_stamps_zero",
+        "case3_mse_seed_stamps_gate_node",
+        "case4_soft_off_no_node_invent",
+        "session_grant_node_case5_source_cite",
     ):
         if fn not in cap_test:
             fails.append(f"AC4: test_capability_single_use_consume.cpp missing {fn}")
-    if cap_test.count("ac4135_1_session_grant_node_under_gate_boundary();") != 1:
+    if cap_test.count("case1_session_grant_node_under_gate_boundary();") != 1:
         fails.append("AC4: ac4135_1 not wired exactly once into the dispatched runner")
-    if cap_test.count("ac4135_5_source_cite();") != 1:
+    if cap_test.count("session_grant_node_case5_source_cite();") != 1:
         fails.append("AC4: ac4135_5 not wired exactly once into the dispatched runner")
     rj_test = _read("tests/core/test_audit_replay_join.cpp")
     if "ac22_grant_node_join_after_wrap" not in rj_test:

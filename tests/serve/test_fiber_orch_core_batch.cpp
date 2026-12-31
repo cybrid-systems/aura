@@ -430,10 +430,14 @@ namespace {
         CompilerService cs;
         seed(cs);
         // #1592 stats still present
-        auto h1592 = cs.eval("(engine:metrics \"query:post-steal-closed-loop-stats\")");
-        CHECK(h1592 && is_hash(*h1592), "post-steal stats (#1592)");
-        auto h1595 = cs.eval("(engine:metrics \"query:join-linear-enforcement-stats\")");
-        CHECK(h1595 && is_hash(*h1595), "join-linear stats (#1595)");
+        auto post_steal_closed_loop_stats =
+            cs.eval("(engine:metrics \"query:post-steal-closed-loop-stats\")");
+        CHECK(post_steal_closed_loop_stats && is_hash(*post_steal_closed_loop_stats),
+              "post-steal stats (#1592)");
+        auto join_linear_enforcement_stats =
+            cs.eval("(engine:metrics \"query:join-linear-enforcement-stats\")");
+        CHECK(join_linear_enforcement_stats && is_hash(*join_linear_enforcement_stats),
+              "join-linear stats (#1595)");
         CHECK(Fiber::join_total() >= 0, "join metrics (#1584)");
         CHECK(aura::serve::mf_mailbox::g_mf_mailbox_stats.pushes.load() >= 0, "mailbox (#1585)");
         // .h lineage #1881; .ixx still documents #1586 origin — accept either.
@@ -797,15 +801,15 @@ namespace {
         // (d) query surfaces expose #2010 keys.
         {
             CompilerService cs;
-            auto s2010 =
+            auto orch_scheduler_stats =
                 cs.eval(R"((hash-ref (engine:metrics "query:mf-mailbox-stats") "schema-mailbox-linear-violations-compat"))");
-            CHECK(s2010 && is_int(*s2010) && as_int(*s2010) == 2010, "mf schema-mailbox-linear-violations-compat");
+            CHECK(orch_scheduler_stats && is_int(*orch_scheduler_stats) && as_int(*orch_scheduler_stats) == 2010, "mf schema-mailbox-linear-violations-compat");
             auto fbp = cs.eval(
                 R"((hash-ref (engine:metrics "query:mf-mailbox-stats") "fanout-backpressure-rejects"))");
             CHECK(fbp && is_int(*fbp) && as_int(*fbp) >= 0, "fanout-backpressure-rejects key");
-            auto orch2010 =
+            auto orch_stats =
                 cs.eval(R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-mailbox-linear-violations-compat"))");
-            CHECK(orch2010 && is_int(*orch2010) && as_int(*orch2010) == 2010, "orch schema-mailbox-linear-violations-compat");
+            CHECK(orch_stats && is_int(*orch_stats) && as_int(*orch_stats) == 2010, "orch schema-mailbox-linear-violations-compat");
             auto mfb = cs.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "mailbox-fanout-backpressure-rejects"))");
             CHECK(mfb && is_int(*mfb) && as_int(*mfb) >= 0, "orch fanout BP key");
@@ -1296,9 +1300,10 @@ namespace {
             CompilerService cs;
             auto h = cs.eval(R"((engine:metrics "query:orch-module-stats"))");
             CHECK(h && is_hash(*h), "orch-module-stats hash");
-            auto s2008 = cs.eval(
+            auto scheduler_stats = cs.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "schema-schema-compat-e"))");
-            CHECK(s2008 && is_int(*s2008) && as_int(*s2008) == 2008, "schema-schema-compat-e");
+            CHECK(scheduler_stats && is_int(*scheduler_stats) && as_int(*scheduler_stats) == 2008,
+                  "schema-schema-compat-e");
             auto emitted = cs.eval(
                 R"((hash-ref (engine:metrics "query:orch-module-stats") "keepalive-emitted-total"))");
             CHECK(emitted && is_int(*emitted) && as_int(*emitted) >= 1,

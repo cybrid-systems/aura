@@ -52,30 +52,30 @@ def main() -> int:
     must("evaluate_residual_hard_and_bits", "AC1 re-sample", cpp)
     must("g_steal_safety_residual_rearm_race_total", "AC1 SSOT", cpp)
     must("set_resume_safety_ticket(snap.ticket)", "AC1 stamp after ok", cpp)
-    must("ac3038_1_inject_rearm_after_clear_no_ticket", "AC1 test", t)
+    must("case1_inject_rearm_after_clear_no_ticket", "AC1 test", t)
     if "std::mutex g_steal_safety_decision_mu" in cpp or "lock_guard" in cpp:
         fails.append("AC1: process-wide decision mutex still present")
 
-    must("ac3038_2_quiet_path_no_extra", "AC2", t)
+    must("case2_quiet_path_no_extra", "AC2", t)
     must("g_steal_safety_between_clear_and_hard_and_hook != nullptr", "AC2 hook gate", cpp)
     must("/*bump_counters=*/false", "AC2 quiet re-sample", cpp)
 
-    must("ac3038_3_same_invariant_table", "AC3", t)
+    must("case3_same_invariant_table", "AC3", t)
     must("StealInvariant::BoundarySafe", "AC3", cpp)
     must("StealInvariant::LayoutStampMatch", "AC3", cpp)
     must("StealInvariant::TicketFresh", "AC3", cpp)
     must("StealInvariant::GcDeferClear", "AC3", cpp)
     must("Count = 7", "AC3 no new arm", hdr)
 
-    must("ac3038_4_ssot_counter", "AC4", t)
+    must("case4_ssot_counter", "AC4", t)
     must("kStealSafetyResidualRearmRaceIssue = 2901", "AC4", hdr)
     must("same counter is SSOT", "AC4", hdr)
     must("steal-safety-residual-rearm-race-total", "AC4 query SSOT", q)
     must("schema-steal-decision-per-fiber-wired-compat", "AC4 lineage", q)
     must("schema-steal-decision-per-fiber-wired-compat-b", "AC4 wired", q)
 
-    must("ac3038_5_source_chaos_linter", "AC5", t)
-    must("ac3038_forced_hook_rearm", "AC5 chaos", chaos)
+    must("case5_source_chaos_linter", "AC5", t)
+    must("forced_hook_rearm", "AC5 chaos", chaos)
     must("g_steal_safety_between_clear_and_hard_and_hook", "AC5 chaos hook", chaos)
     must("check_domain_compiler", "AC5", wired_text)
     if (ROOT / "tests" / "serve" / "test_issue_3038.cpp").is_file():

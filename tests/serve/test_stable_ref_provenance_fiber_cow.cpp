@@ -445,7 +445,7 @@ static void ac9_task1() {
 //      scripts/coverage/modules/unpack_stable_ref_arg_v2.py.
 //      No docs/design/, no tests/issues/test_issue_3396.cpp.
 
-static void ac3396_1_production_v2_spine_walker() {
+static void case1_production_v2_spine_walker() {
     std::println("\n=== #3396 AC1: production v2 spine walker returns nullopt on v1 ===");
     // Source-cite check: the production gate on walk_v2 and the nullopt
     // return when walk_v2 fails (v1 packed ref under production → nullopt
@@ -488,7 +488,7 @@ static void ac3396_1_production_v2_spine_walker() {
     }
 }
 
-static void ac3396_2_resolve_mutate_node_arg_ensure_valid() {
+static void case2_resolve_mutate_node_arg_ensure_valid() {
     std::println("\n=== #3396 AC2: ensure_valid_or_refresh on v2 ref ===");
     // After walk_v2 fills wrap + tenant + cow, the caller still runs
     // ensure_valid_or_refresh + bump_stable_ref_provenance_enforced (the
@@ -501,7 +501,7 @@ static void ac3396_2_resolve_mutate_node_arg_ensure_valid() {
           "3396 AC2: bump_stable_ref_provenance_enforced counter still bumped");
 }
 
-static void ac3396_3_soft_v1_unchanged() {
+static void spine_walker_v2_case3_soft_v1_unchanged() {
     std::println("\n=== #3396 AC3: Soft branch accepts v1 (id . gen) unchanged ===");
     // The Soft (production_defaults_active() == false) branch must keep
     // the historical v1 unpack — (id . gen) or (id . (gen . _)).
@@ -515,7 +515,7 @@ static void ac3396_3_soft_v1_unchanged() {
           "3396 AC3: Soft branch still calls as_pair_idx(cdr)");
 }
 
-static void ac3396_4_wire_v2_export_stamp_non_regress() {
+static void case4_wire_v2_export_stamp_non_regress() {
     std::println("\n=== #3396 AC4: #2198 wire v2 + #2960 export stamp non-regress ===");
     std::ifstream f_ast("src/core/ast.ixx");
     std::ifstream f_ev("src/compiler/evaluator.ixx");
@@ -540,7 +540,7 @@ static void ac3396_4_wire_v2_export_stamp_non_regress() {
           "3396 AC4: walk_v2 fills ref.cow_epoch_at_capture (matches #2960 stamp)");
 }
 
-static void ac3396_5_no_docs_no_test_issue_cite_present() {
+static void spine_walker_v2_case5_no_docs_no_test_issue_cite_present() {
     std::println(
         "\n=== #3396 AC5: no docs/design/, no tests/issues/test_issue_3396.cpp + #3396 cite ===");
     // No docs/design/3396-*.md plan doc
@@ -581,7 +581,7 @@ static void ac3396_5_no_docs_no_test_issue_cite_present() {
 // AC5: extend packed-ref / as-stable-ref fixture. No docs/design/*. No
 //      tests/issues/test_issue_*.cpp.
 
-static void ac3398_1_production_v2_spine_packer() {
+static void case1_production_v2_spine_packer() {
     std::println("\n=== #3398 AC1: production query:as-stable-ref v2 spine packer ===");
     // Source-cite check: the v2 packer in query:as-stable-ref builds
     // the nested pair (id . (gen . (wrap . (tenant . (cow . (fiber . boundary)))))).
@@ -613,7 +613,7 @@ static void ac3398_1_production_v2_spine_packer() {
           "3398 AC1: wire (id . (gen . (wrap . (tenant . (cow . ...)))");
 }
 
-static void ac3398_2_round_trip_identity() {
+static void case2_round_trip_identity() {
     std::println("\n=== #3398 AC2: round-trip identity (pack fields match unpack fields) ===");
     // The v2 pack must write the exact fields that the #3396 v2 unpack
     // reads. This guarantees the round-trip is identity under production:
@@ -647,7 +647,7 @@ static void ac3398_2_round_trip_identity() {
     }
 }
 
-static void ac3398_3_soft_v1_unchanged() {
+static void spine_packer_v2_case3_soft_v1_unchanged() {
     std::println("\n=== #3398 AC3: Soft (id . gen) unchanged ===");
     // Under production_defaults_active() == false, the pack must still
     // emit the historical v1 (id . gen) pair — no breaking change for
@@ -667,7 +667,7 @@ static void ac3398_3_soft_v1_unchanged() {
           "3398 AC3: v2 pack gated on production_defaults_active()");
 }
 
-static void ac3398_4_wire_v2_stamp_unpack_non_regress() {
+static void case4_wire_v2_stamp_unpack_non_regress() {
     std::println("\n=== #3398 AC4: #2198 wire v2 + #2960 stamp + #3396 unpack non-regress ===");
     // All three contracts must still be in source after the v2 pack lands.
     // Land pack+unpack together so the inbound/outbound v2 contract is
@@ -698,7 +698,7 @@ static void ac3398_4_wire_v2_stamp_unpack_non_regress() {
                                                     "query_workspace.cpp unpack_query_stable_ref");
 }
 
-static void ac3398_5_no_docs_no_test_issue_cite_present() {
+static void spine_packer_v2_case5_no_docs_no_test_issue_cite_present() {
     std::println(
         "\n=== #3398 AC5: no docs/design/, no tests/issues/test_issue_3398.cpp + #3398 cite ===");
     // No docs/design/3398-*.md plan doc
@@ -729,7 +729,7 @@ static void ac3398_5_no_docs_no_test_issue_cite_present() {
 // remake after #3395/#3398). Inbound is packed v2 or schema-2 QueryResult.
 // Soft int → v1 pair unchanged.
 
-static void ac3425_1_source_cite() {
+static void case1_source_cite() {
     std::println("\n=== #3425 AC1: production as-stable-ref does not as_int → make_ref_layout ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -748,7 +748,7 @@ static void ac3425_1_source_cite() {
           "3425 AC1: int reject before export_ref occupancy remake");
 }
 
-static void ac3425_2_production_int_reject_v2_and_hash() {
+static void case2_production_int_reject_v2_and_hash() {
     std::println("\n=== #3425 AC2: production int reject; live v2/hash; stale v2 ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -791,7 +791,7 @@ static void ac3425_2_production_int_reject_v2_and_hash() {
     apply_dev_audit_defaults();
 }
 
-static void ac3425_3_soft_int_v1_unchanged() {
+static void case3_soft_int_v1_unchanged() {
     std::println("\n=== #3425 AC3: Soft int → v1 pair unchanged ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::is_pair;
@@ -804,7 +804,7 @@ static void ac3425_3_soft_int_v1_unchanged() {
     CHECK(soft && is_pair(*soft), "3425 AC3: Soft int → v1 pair");
 }
 
-static void ac3425_4_non_regress() {
+static void int_reject_v2_case4_non_regress() {
     std::println("\n=== #3425 AC4: #3398 packer + #3396 walk_v2 + #3230 torn gate ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -813,7 +813,7 @@ static void ac3425_4_non_regress() {
     CHECK(mut.find("Issue #3230") != std::string::npos, "3425 AC4: #3230 torn gate");
 }
 
-static void ac3425_5_no_docs_linter_after() {
+static void case5_no_docs_linter_after() {
     std::println("\n=== #3425 AC5: no docs/design/, linter after #3398 ===");
     {
         std::ifstream f("docs/design/3425-as-stable-ref-prod-int-reject.md");
@@ -857,7 +857,7 @@ static void ac3425_5_no_docs_linter_after() {
 //      source-cite linter that new mutate:* taking a node must call the
 //      helper. No docs/design/*. No test_issue_*.cpp.
 
-static void ac3399_1_all_structural_mutate_use_resolve_helper() {
+static void case1_all_structural_mutate_use_resolve_helper() {
     std::println("\n=== #3399 AC1: all 10 structural mutate:* prims route through "
                  "resolve_mutate_node_arg ===");
     // Source-cite check: the 10 affected prims call resolve_mutate_node_arg
@@ -893,7 +893,7 @@ static void ac3399_1_all_structural_mutate_use_resolve_helper() {
     }
 }
 
-static void ac3399_2_resolve_helper_has_production_reject() {
+static void case2_resolve_helper_has_production_reject() {
     std::println("\n=== #3399 AC2: resolve_mutate_node_arg has #3395 production reject gate ===");
     // resolve_mutate_node_arg must wire the v2 packed ref through the same
     // ensure_valid_or_refresh + stable_ref_provenance_enforced gate as
@@ -908,7 +908,7 @@ static void ac3399_2_resolve_helper_has_production_reject() {
           "3399 AC2: production_defaults_active() gate in resolve_mutate_node_arg");
 }
 
-static void ac3399_4_non_regress() {
+static void resolve_helper_case4_non_regress() {
     std::println("\n=== #3399 AC4: #489 + #2186 + #3395 contracts non-regress ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::ifstream f_ev("src/compiler/evaluator.ixx");
@@ -925,7 +925,7 @@ static void ac3399_4_non_regress() {
           "3399 AC4: #3395 production_defaults_active() gate still wired");
 }
 
-static void ac3399_5_no_docs_no_test_issue_cite_present() {
+static void resolve_helper_case5_no_docs_no_test_issue_cite_present() {
     std::println(
         "\n=== #3399 AC5: no docs/design/, no tests/issues/test_issue_3399.cpp + #3399 cite ===");
     // No docs/design/3399-*.md plan doc
@@ -955,7 +955,7 @@ static void ac3399_5_no_docs_no_test_issue_cite_present() {
 // Issue #3661: production packed v2 with expired gen must stale-ref, not
 // occupancy-remake the current occupant. Soft auto_refresh kept.
 
-static void test_ac3661_1_expired_gen_stale_ref() {
+static void test_case1_expired_gen_stale_ref() {
     std::println("\n=== #3661 AC1: production expired-gen v2 is stale-ref ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1028,7 +1028,7 @@ static void test_ac3661_1_expired_gen_stale_ref() {
     apply_dev_audit_defaults();
 }
 
-static void test_ac3661_2_matching_gen_succeeds() {
+static void test_case2_matching_gen_succeeds() {
     std::println("\n=== #3661 AC2: production matching-gen v2 still resolves ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1056,7 +1056,7 @@ static void test_ac3661_2_matching_gen_succeeds() {
     apply_dev_audit_defaults();
 }
 
-static void test_ac3661_3_soft_auto_refresh() {
+static void test_case3_soft_auto_refresh() {
     std::println("\n=== #3661 AC3: Soft auto_refresh historical ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::as_bool;
@@ -1083,7 +1083,7 @@ static void test_ac3661_3_soft_auto_refresh() {
           "3661 AC3: Soft auto_refresh=true still in mutate.cpp");
 }
 
-static void test_ac3661_4_strict_not_bypassed() {
+static void test_case4_strict_not_bypassed() {
     std::println("\n=== #3661 AC4: Strict policy on ensure-fail, not after refresh success ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
@@ -1101,7 +1101,7 @@ static void test_ac3661_4_strict_not_bypassed() {
           "3661 AC4: Strict stale-ref message kept");
 }
 
-static void test_ac3661_5_suites_and_linter() {
+static void test_case5_suites_and_linter() {
     std::println("\n=== #3661 AC5: suites + linter; no invent ===");
     std::ifstream f_build("build.py");
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
@@ -1143,7 +1143,7 @@ static void test_ac3661_5_suites_and_linter() {
 
 // Issue #4106: C++-side error-kind reader (pair + string car) — avoids the
 // EDSL define-of-error + string-arg forms the compile-time checker rejects.
-static std::string kind4106(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
+static std::string stable_ref_kind(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     using namespace aura::compiler::types;
     if (!is_pair(v))
         return {};
@@ -1171,7 +1171,7 @@ static void open_production_session(CompilerService& cs) {
     apply_production_audit_defaults();
 }
 
-static void ac4106_1_prod_mint_bare_int_refuses() {
+static void case1_prod_mint_bare_int_refuses() {
     std::println("\n=== #4106 AC1: production mint prims refuse bare int ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::as_bool;
@@ -1187,34 +1187,41 @@ static void ac4106_1_prod_mint_bare_int_refuses() {
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
     open_production_session(cs);
-    auto sc4106 = cs.eval("(set-code \"(define t4106 (lambda (x) 1))\")");
-    if (sc4106 && aura::compiler::types::is_error(*sc4106))
-        std::println(stderr, "4106 sc {}", cs.evaluator().soft_error_message(*sc4106));
-    CHECK(sc4106 && is_bool(*sc4106) && as_bool(*sc4106), "4106 AC1: set-code");
+    auto set_code_result = cs.eval("(set-code \"(define t4106 (lambda (x) 1))\")");
+    if (set_code_result && aura::compiler::types::is_error(*set_code_result))
+        std::println(stderr, "4106 sc {}", cs.evaluator().soft_error_message(*set_code_result));
+    CHECK(set_code_result && is_bool(*set_code_result) && as_bool(*set_code_result),
+          "4106 AC1: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4106 AC1: eval");
     // stable-ref: the #3395 stale-ref face — never a schema-2 hash minted
     // from the current occupant of the int's slot.
-    auto sr4106 = cs.eval("(query :stable-ref 1)");
-    CHECK(sr4106.has_value(), "4106 AC1: bind");
-    CHECK(kind4106(cs, *sr4106) == "stale-ref", "4106 AC1: stable-ref bare int → stale-ref");
+    auto stable_ref_result = cs.eval("(query :stable-ref 1)");
+    CHECK(stable_ref_result.has_value(), "4106 AC1: bind");
+    CHECK(stable_ref_kind(cs, *stable_ref_result) == "stale-ref",
+          "4106 AC1: stable-ref bare int → stale-ref");
     // ensure-ref: the diagnostic hash face — valid=0, refreshed=0, and no
     // make_stamped_safe_ref / export ever runs on the unstamped int.
-    auto ens4106 = cs.eval("(query :ensure-ref 1)");
-    CHECK(ens4106 && is_hash(*ens4106), "4106 AC1: ensure-ref returns diagnostic hash");
-    auto ev4106 = cs.eval("(hash-ref (query :ensure-ref 1) \"valid\")");
-    CHECK(ev4106 && is_int(*ev4106) && as_int(*ev4106) == 0, "4106 AC1: ensure-ref valid=0");
-    auto er4106 = cs.eval("(hash-ref (query :ensure-ref 1) \"refreshed\")");
-    CHECK(er4106 && is_int(*er4106) && as_int(*er4106) == 0, "4106 AC1: ensure-ref refreshed=0");
+    auto ensure_ref_result = cs.eval("(query :ensure-ref 1)");
+    CHECK(ensure_ref_result && is_hash(*ensure_ref_result),
+          "4106 AC1: ensure-ref returns diagnostic hash");
+    auto ensure_ref_valid = cs.eval("(hash-ref (query :ensure-ref 1) \"valid\")");
+    CHECK(ensure_ref_valid && is_int(*ensure_ref_valid) && as_int(*ensure_ref_valid) == 0,
+          "4106 AC1: ensure-ref valid=0");
+    auto ensure_ref_refreshed = cs.eval("(hash-ref (query :ensure-ref 1) \"refreshed\")");
+    CHECK(ensure_ref_refreshed && is_int(*ensure_ref_refreshed) &&
+              as_int(*ensure_ref_refreshed) == 0,
+          "4106 AC1: ensure-ref refreshed=0");
     // stable-ref-provenance: the primitive's existing #f refusal face —
     // never is-live=1 of the occupant.
-    auto pr4106 = cs.eval("(query :stable-ref-provenance 1)");
-    CHECK(pr4106 && is_bool(*pr4106) && !as_bool(*pr4106), "4106 AC1: provenance bare int → #f");
+    auto provenance_result = cs.eval("(query :stable-ref-provenance 1)");
+    CHECK(provenance_result && is_bool(*provenance_result) && !as_bool(*provenance_result),
+          "4106 AC1: provenance bare int → #f");
     aura_typed_audit_clear_readiness_evaluator();
     cs.evaluator().disarm_production_audit_defaults_for_test();
     apply_dev_audit_defaults();
 }
 
-static void ac4106_2_prod_packed_and_hash_still_resolve() {
+static void case2_prod_packed_and_hash_still_resolve() {
     std::println("\n=== #4106 AC2: packed v2 / schema-2 whose gen matches still resolve ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::as_int;
@@ -1222,12 +1229,12 @@ static void ac4106_2_prod_packed_and_hash_still_resolve() {
     using aura::compiler::types::is_int;
     using aura::compiler::types::is_pair;
     {
-        auto& rq4106 = aura::core::resource_quota::process_resource_quota();
-        rq4106.set_limit(aura::core::resource_quota::Dimension::Mutations, 0);
-        rq4106.set_limit(aura::core::resource_quota::Dimension::Memory, 0);
-        rq4106.set_limit(aura::core::resource_quota::Dimension::Fibers, 0);
-        rq4106.set_limit(aura::core::resource_quota::Dimension::TimeUs, 0);
-        rq4106.reset_usage();
+        auto& query_result_ref = aura::core::resource_quota::process_resource_quota();
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::Mutations, 0);
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::Memory, 0);
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::Fibers, 0);
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::TimeUs, 0);
+        query_result_ref.reset_usage();
     }
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
@@ -1235,16 +1242,19 @@ static void ac4106_2_prod_packed_and_hash_still_resolve() {
     CHECK(cs.eval("(set-code \"(define u4106 (lambda (x) 2))\")").has_value(),
           "4106 AC2: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4106 AC2: eval");
-    CHECK(cs.eval("(define qr4106 (query :find \"u4106\" :as-query-result #t))").has_value(),
+    CHECK(cs.eval("(define query_result_binding (query :find \"u4106\" :as-query-result #t))")
+              .has_value(),
           "4106 AC2: bind hash");
-    auto qr4106 = cs.eval("qr4106");
-    CHECK(qr4106 && is_hash(*qr4106), "4106 AC2: QueryResult hash");
-    CHECK(cs.eval("(define p4106 (query :as-stable-ref qr4106))").has_value(), "4106 AC2: pack v2");
-    auto pk4106 = cs.eval("p4106");
-    CHECK(pk4106 && is_pair(*pk4106), "4106 AC2: v2 pair");
+    auto query_result_binding = cs.eval("query_result_binding");
+    CHECK(query_result_binding && is_hash(*query_result_binding), "4106 AC2: QueryResult hash");
+    CHECK(cs.eval("(define p4106 (query :as-stable-ref query_result_binding))").has_value(),
+          "4106 AC2: pack v2");
+    auto eval_binding_p = cs.eval("p4106");
+    CHECK(eval_binding_p && is_pair(*eval_binding_p), "4106 AC2: v2 pair");
     // stable-ref on a live v2 pair → schema-2 hash (production export).
-    auto sp4106 = cs.eval("(query :stable-ref p4106)");
-    CHECK(sp4106 && is_hash(*sp4106), "4106 AC2: live v2 → schema-2 hash out");
+    auto stable_ref_of_binding = cs.eval("(query :stable-ref p4106)");
+    CHECK(stable_ref_of_binding && is_hash(*stable_ref_of_binding),
+          "4106 AC2: live v2 → schema-2 hash out");
     // ensure-ref on the live v2 pair → valid=1, refreshed=0 (non-refresh
     // rule never fires on a fresh gen).
     auto ev1 = cs.eval("(hash-ref (query :ensure-ref p4106) \"valid\")");
@@ -1257,14 +1267,15 @@ static void ac4106_2_prod_packed_and_hash_still_resolve() {
     auto sch = cs.eval("(hash-ref (query :stable-ref-provenance p4106) \"schema\")");
     CHECK(sch && is_int(*sch) && as_int(*sch) == 620, "4106 AC2: schema=620");
     // schema-2 hash operand resolves on stable-ref too.
-    auto sh4106 = cs.eval("(query :stable-ref qr4106)");
-    CHECK(sh4106 && is_hash(*sh4106), "4106 AC2: live hash → schema-2 hash out");
+    auto stable_ref_from_query_result = cs.eval("(query :stable-ref query_result_binding)");
+    CHECK(stable_ref_from_query_result && is_hash(*stable_ref_from_query_result),
+          "4106 AC2: live hash → schema-2 hash out");
     aura_typed_audit_clear_readiness_evaluator();
     cs.evaluator().disarm_production_audit_defaults_for_test();
     apply_dev_audit_defaults();
 }
 
-static void ac4106_3_recycled_slot_never_rebound() {
+static void case3_recycled_slot_never_rebound() {
     std::println("\n=== #4106 AC3: recycled slot — stale packed gen fails closed ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::as_bool;
@@ -1273,12 +1284,12 @@ static void ac4106_3_recycled_slot_never_rebound() {
     using aura::compiler::types::is_hash;
     using aura::compiler::types::is_int;
     {
-        auto& rq4106 = aura::core::resource_quota::process_resource_quota();
-        rq4106.set_limit(aura::core::resource_quota::Dimension::Mutations, 0);
-        rq4106.set_limit(aura::core::resource_quota::Dimension::Memory, 0);
-        rq4106.set_limit(aura::core::resource_quota::Dimension::Fibers, 0);
-        rq4106.set_limit(aura::core::resource_quota::Dimension::TimeUs, 0);
-        rq4106.reset_usage();
+        auto& query_result_ref = aura::core::resource_quota::process_resource_quota();
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::Mutations, 0);
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::Memory, 0);
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::Fibers, 0);
+        query_result_ref.set_limit(aura::core::resource_quota::Dimension::TimeUs, 0);
+        query_result_ref.reset_usage();
     }
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
@@ -1294,19 +1305,21 @@ static void ac4106_3_recycled_slot_never_rebound() {
     // workspace generation and restamp — every pre-bump packed gen now
     // mismatches the authority, so the OLD packed v2 ref must fail closed
     // on every mint prim — never restamped / refreshed onto the slot.
-    auto* ws4106r = cs.evaluator().workspace_flat();
-    CHECK(ws4106r != nullptr, "4106 AC3: workspace for recycle");
-    if (ws4106r) {
-        ws4106r->bump_generation();
-        ws4106r->restamp_all_node_generations();
+    auto* workspace_flat_ref = cs.evaluator().workspace_flat();
+    CHECK(workspace_flat_ref != nullptr, "4106 AC3: workspace for recycle");
+    if (workspace_flat_ref) {
+        workspace_flat_ref->bump_generation();
+        workspace_flat_ref->restamp_all_node_generations();
     }
-    auto sr4106s = cs.eval("(query :stable-ref p4106w)");
-    CHECK(sr4106s.has_value(), "4106 AC3: bind stale");
-    const auto kind_s = kind4106(cs, *sr4106s);
+    auto stable_ref_result_again = cs.eval("(query :stable-ref p4106w)");
+    CHECK(stable_ref_result_again.has_value(), "4106 AC3: bind stale");
+    const auto kind_s = stable_ref_kind(cs, *stable_ref_result_again);
     CHECK(kind_s == "stale-ref" || kind_s == "restamp-lag",
           "4106 AC3: stale v2 → stale-ref/restamp-lag (never reminted)");
-    auto pr4106s = cs.eval("(query :stable-ref-provenance p4106w)");
-    CHECK(pr4106s && is_bool(*pr4106s) && !as_bool(*pr4106s), "4106 AC3: stale v2 provenance → #f");
+    auto provenance_result_again = cs.eval("(query :stable-ref-provenance p4106w)");
+    CHECK(provenance_result_again && is_bool(*provenance_result_again) &&
+              !as_bool(*provenance_result_again),
+          "4106 AC3: stale v2 provenance → #f");
     auto ev0 = cs.eval("(hash-ref (query :ensure-ref p4106w) \"valid\")");
     CHECK(ev0 && is_int(*ev0) && as_int(*ev0) == 0,
           "4106 AC3: stale v2 ensure-ref valid=0 (no wrap-0 refresh)");
@@ -1317,7 +1330,7 @@ static void ac4106_3_recycled_slot_never_rebound() {
     apply_dev_audit_defaults();
 }
 
-static void ac4106_4_soft_stable_ref_still_mints() {
+static void case4_soft_stable_ref_still_mints() {
     std::println("\n=== #4106 AC4: Soft stable-ref still mints the bare pair ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::types::is_int;
@@ -1327,13 +1340,14 @@ static void ac4106_4_soft_stable_ref_still_mints() {
     CHECK(cs.eval("(set-code \"(define s4106s (lambda (x) 4))\")").has_value(),
           "4106 AC4: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4106 AC4: eval");
-    auto soft4106 = cs.eval("(query :stable-ref 1)");
-    CHECK(soft4106 && is_pair(*soft4106), "4106 AC4: Soft stable-ref still mints pair");
-    auto car4106 = cs.eval("(car (query :stable-ref 1))");
-    CHECK(car4106 && is_int(*car4106), "4106 AC4: Soft mint car is the NodeId int");
+    auto soft_stable_ref = cs.eval("(query :stable-ref 1)");
+    CHECK(soft_stable_ref && is_pair(*soft_stable_ref),
+          "4106 AC4: Soft stable-ref still mints pair");
+    auto car_stable_ref = cs.eval("(car (query :stable-ref 1))");
+    CHECK(car_stable_ref && is_int(*car_stable_ref), "4106 AC4: Soft mint car is the NodeId int");
 }
 
-static void ac4106_5_no_docs_linter_wired() {
+static void bare_int_refuse_case5_no_docs_linter_wired() {
     std::println("\n=== #4106 AC5: no docs/design/, linter wired, no invented test ===");
     {
         std::ifstream f("docs/design/4106-query-bare-nodeid-occupancy.md");
@@ -1360,7 +1374,7 @@ static void ac4106_5_no_docs_linter_wired() {
 // must be stale-ref, not the new tag. A schema-2 match whose generation
 // still matches still resolves. Soft still stamps. Own-workspace mutate
 // by name stays allowed.
-static void ac4391_restricted_bare_int_is_stale_ref() {
+static void restricted_bare_int_is_stale_ref() {
     std::println("\n=== #4391: Restricted tenant 0 bare NodeId is stale-ref ===");
     using aura::ast::NodeId;
     using aura::ast::NodeTag;
@@ -1416,7 +1430,7 @@ static void ac4391_restricted_bare_int_is_stale_ref() {
     if (fresh && is_pair(*fresh)) {
         const auto car = ev.pairs()[as_pair_idx(*fresh)].car;
         CHECK(is_int(car), "4391: schema-2 match whose generation matches still resolves");
-        CHECK(kind4106(cs, *fresh) != "stale-ref", "4391: fresh schema-2 is not stale-ref");
+        CHECK(stable_ref_kind(cs, *fresh) != "stale-ref", "4391: fresh schema-2 is not stale-ref");
     } else {
         CHECK(false, "4391: schema-2 match whose generation matches still resolves");
     }
@@ -1434,11 +1448,13 @@ static void ac4391_restricted_bare_int_is_stale_ref() {
     auto node_q = cs.eval(std::format("(query :node {})", slot));
     CHECK(node_q.has_value(), "4391: query :node binds");
     if (node_q)
-        CHECK(kind4106(cs, *node_q) == "stale-ref", "4391: query :node old int is stale-ref");
+        CHECK(stable_ref_kind(cs, *node_q) == "stale-ref",
+              "4391: query :node old int is stale-ref");
     auto kids_q = cs.eval(std::format("(query :children {})", slot));
     CHECK(kids_q.has_value(), "4391: query :children binds");
     if (kids_q)
-        CHECK(kind4106(cs, *kids_q) == "stale-ref", "4391: query :children old int is stale-ref");
+        CHECK(stable_ref_kind(cs, *kids_q) == "stale-ref",
+              "4391: query :children old int is stale-ref");
     if (node_q && is_pair(*node_q)) {
         // make_merr is (kind . (message . void)).
         auto& prs = ev.pairs();
@@ -1486,7 +1502,8 @@ static void ac4391_restricted_bare_int_is_stale_ref() {
     auto soft_q = soft.eval(std::format("(query :node {})", soft_slot));
     CHECK(soft_q && is_pair(*soft_q), "4391: soft bare int still returns a node");
     if (soft_q)
-        CHECK(kind4106(soft, *soft_q) != "stale-ref", "4391: soft bare int is not stale-ref");
+        CHECK(stable_ref_kind(soft, *soft_q) != "stale-ref",
+              "4391: soft bare int is not stale-ref");
     if (soft_q && is_pair(*soft_q)) {
         const auto car = soft.evaluator().pairs()[as_pair_idx(*soft_q)].car;
         CHECK(is_int(car) && as_int(car) == static_cast<std::int64_t>(NodeTag::LiteralInt),
@@ -1538,7 +1555,7 @@ static void ac4391_restricted_bare_int_is_stale_ref() {
 // QueryResult / StableNodeRef memory denies while the same Agent stays
 // fresh. Dispatched in the armed pristine block (before the stress suites
 // exhaust the process-global production budget, #1547).
-static void ac4165_1_prod_fiberless_entry_stamps_agent_band() {
+static void case1_prod_fiberless_entry_stamps_agent_band() {
     std::println("\n=== #4165 AC1: production fiberless Agent entry stamps Agent-band fiber ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1566,7 +1583,7 @@ static void ac4165_1_prod_fiberless_entry_stamps_agent_band() {
     apply_dev_audit_defaults();
 }
 
-static void ac4165_2_same_agent_requery_fresh() {
+static void case2_same_agent_requery_fresh() {
     std::println("\n=== #4165 AC2: same-Agent re-resolve stays fresh under its own mint ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1593,7 +1610,7 @@ static void ac4165_2_same_agent_requery_fresh() {
     apply_dev_audit_defaults();
 }
 
-static void ac4165_3_cross_agent_same_tenant_deny() {
+static void case3_cross_agent_same_tenant_deny() {
     std::println(
         "\n=== #4165 AC3: held QueryResult from Agent A denies under Agent B (same tenant) ===");
     using aura::compiler::query_result_decode::query_result_is_fresh_with_refs;
@@ -1670,7 +1687,7 @@ static void ac4165_3_cross_agent_same_tenant_deny() {
     apply_dev_audit_defaults();
 }
 
-static void ac4165_4_source_cite() {
+static void fiberless_agent_band_case4_source_cite() {
     std::println("\n=== #4165 AC4: source-cite — mint + stamp/resolve wiring ===");
     auto read_src = [](const char* rel) {
         std::ifstream f(rel);
@@ -1708,7 +1725,7 @@ static void ac4165_4_source_cite() {
           "4165 AC4: InvalidFiber enum value unchanged");
 }
 
-static void ac4165_5_no_docs_linter_wired() {
+static void fiberless_agent_band_case5_no_docs_linter_wired() {
     std::println("\n=== #4165 AC5: no docs/design/, linter wired, no invented test ===");
     {
         std::ifstream f("docs/design/4165-agent-fiber-isolation.md");
@@ -1740,7 +1757,7 @@ static void ac4165_5_no_docs_linter_wired() {
 // (explicit fiber > #2151 override > live fiber) is unchanged. Dispatched
 // in the armed pristine block (before the stress suites exhaust the
 // process-global production budget, #1547).
-static void ac4235_1_per_agent_distinct_mints_one_evaluator() {
+static void case1_per_agent_distinct_mints_one_evaluator() {
     std::println(
         "\n=== #4235 AC1: two identified Agents on ONE Evaluator mint distinct stable fibers ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1768,7 +1785,7 @@ static void ac4235_1_per_agent_distinct_mints_one_evaluator() {
     apply_dev_audit_defaults();
 }
 
-static void ac4235_2_cross_agent_held_result_deny_same_evaluator() {
+static void case2_cross_agent_held_result_deny_same_evaluator() {
     std::println("\n=== #4235 AC2: Agent A's held QueryResult denies under Agent B on the SAME "
                  "Evaluator ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1807,7 +1824,7 @@ static void ac4235_2_cross_agent_held_result_deny_same_evaluator() {
     apply_dev_audit_defaults();
 }
 
-static void ac4235_3_unidentified_agent_keeps_per_evaluator_mint() {
+static void case3_unidentified_agent_keeps_per_evaluator_mint() {
     std::println("\n=== #4235 AC3: fingerprint-0 entry keeps the #4165 per-Evaluator mint ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1834,7 +1851,7 @@ static void ac4235_3_unidentified_agent_keeps_per_evaluator_mint() {
     apply_dev_audit_defaults();
 }
 
-static void ac4235_4_override_beats_agent_mint() {
+static void case4_override_beats_agent_mint() {
     std::println(
         "\n=== #4235 AC4: #2151 effect-fiber override still wins over the per-Agent mint ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -1857,7 +1874,7 @@ static void ac4235_4_override_beats_agent_mint() {
     apply_dev_audit_defaults();
 }
 
-static void ac4235_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n=== #4235 AC5: source-cite — per-Agent table + wiring kept + linter wired ===");
     auto read_src = [](const char* rel) {
         std::ifstream f(rel);
@@ -1909,7 +1926,7 @@ static void ac4235_5_source_cite() {
 // overflow Agent can ever observe another's stamp. The in-table 0x4165
 // slots and the fingerprint-0 per-Evaluator mint are unchanged.
 // Dispatched in the armed pristine block (#1547 budget).
-static void ac4688_1_overflow_mints_never_shared() {
+static void case1_overflow_mints_never_shared() {
     std::println("\n=== #4688 AC1: 33rd Agent on a full 32-slot mint table is not shared ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -1949,7 +1966,7 @@ static void ac4688_1_overflow_mints_never_shared() {
     aura::core::resource_quota::reset_process_resource_quota_for_test();
 }
 
-static void ac4688_2_overflow_cross_agent_schema2_denies() {
+static void case2_overflow_cross_agent_schema2_denies() {
     std::println("\n=== #4688 AC2: overflow Agent cannot resolve another overflow Agent's "
                  "schema-2 Fresh ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2000,7 +2017,7 @@ static void ac4688_2_overflow_cross_agent_schema2_denies() {
     aura::core::resource_quota::reset_process_resource_quota_for_test();
 }
 
-static void ac4688_3_table_and_fingerprint_zero_unchanged() {
+static void case3_table_and_fingerprint_zero_unchanged() {
     std::println(
         "\n=== #4688 AC3: 32 in-table slots + fingerprint-0 per-Evaluator mint unchanged ===");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2055,7 +2072,7 @@ static void ac4688_3_table_and_fingerprint_zero_unchanged() {
     aura::core::resource_quota::reset_process_resource_quota_for_test();
 }
 
-static void ac4688_4_source_cite() {
+static void overflow_mint_case4_source_cite() {
     std::println("\n=== #4688 AC4: source-cite — overflow arm never returns the shared mint ===");
     auto read_src = [](const char* rel) {
         std::ifstream f(rel);
@@ -2149,7 +2166,7 @@ static std::int64_t literal_int(CompilerService& cs, const char* name) {
     return -1;
 }
 
-static void ac4438_fiberless_cross_agent_query_stale() {
+static void fiberless_cross_agent_query_stale() {
     std::println("\n=== #4438: fiberless cross-Agent query resolve is stale-ref ===");
     using aura::compiler::types::as_bool;
     using aura::compiler::types::as_int;
@@ -2157,7 +2174,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
     using aura::compiler::types::is_hash;
     using aura::compiler::types::is_int;
     using aura::compiler::types::is_pair;
-    struct ProdFace4438 {
+    struct ProdProvenanceFace {
         bool restored = false;
         void restore(CompilerService& cs) {
             ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
@@ -2177,7 +2194,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
             aura::core::resource_quota::reset_process_resource_quota_for_test();
             restored = true;
         }
-        ~ProdFace4438() {
+        ~ProdProvenanceFace() {
             if (restored)
                 return;
             CompilerService sink;
@@ -2243,7 +2260,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         else if (!is_hash(*rawp))
             std::println(stderr, "4438 raw h=0 b={} p={} v={} kind={}", is_bool(*rawp) ? 1 : 0,
                          is_pair(*rawp) ? 1 : 0, aura::compiler::types::is_void(*rawp) ? 1 : 0,
-                         kind4106(cs, *rawp));
+                         stable_ref_kind(cs, *rawp));
         CHECK(cs.eval("(define q4438 (query :pattern \"a4438\" :as-query-result #t))").has_value(),
               "4438: A query:pattern binds");
         auto qa = cs.eval("q4438");
@@ -2256,13 +2273,13 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         CHECK(node_a && car_is_int(cs, *node_a), "4438: A query:node returns the node");
         CHECK(node_a && list_has_string(cs, *node_a, "a4438"),
               "4438: A query:node returns the symbol");
-        CHECK(node_a && kind4106(cs, *node_a) != "stale-ref", "4438: A query:node is fresh");
+        CHECK(node_a && stable_ref_kind(cs, *node_a) != "stale-ref", "4438: A query:node is fresh");
         auto rv_a = cs.eval("(query :ref-valid? q4438 :index 0)");
         CHECK(rv_a && is_bool(*rv_a) && as_bool(*rv_a), "4438: A query:ref-valid? is true");
         CHECK(cs.eval("(define p4438 (query :as-stable-ref q4438 :index 0))").has_value(),
               "4438: A packs a v2 spine");
         auto pk = cs.eval("p4438");
-        CHECK(pk && is_pair(*pk) && kind4106(cs, *pk) != "stale-ref",
+        CHECK(pk && is_pair(*pk) && stable_ref_kind(cs, *pk) != "stale-ref",
               "4438: A packed v2 is a pair");
         // The pattern hash is the Variable use of a4438. tweak-literal on
         // that node is a type error and the guard densify abort masks it
@@ -2276,14 +2293,14 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         CHECK(cs.eval("(define plit4438 (query :as-stable-ref lit4438 :index 0))").has_value(),
               "4438: A packs the literal");
         auto mu_a = cs.eval("(mutate :tweak-literal plit4438 0)");
-        const auto ka = mu_a ? kind4106(cs, *mu_a) : std::string("missing");
+        const auto ka = mu_a ? stable_ref_kind(cs, *mu_a) : std::string("missing");
         CHECK(
             mu_a && is_int(*mu_a) && as_int(*mu_a) == 443801,
             std::format("4438: A mutate of own packed literal passes the fiber gate (got {})", ka));
 
         cs.evaluator().set_current_agent_fingerprint(0x4438'0002ull);
         auto node_b = cs.eval("(query :node q4438 :index 0)");
-        const auto kb = node_b ? kind4106(cs, *node_b) : std::string("missing");
+        const auto kb = node_b ? stable_ref_kind(cs, *node_b) : std::string("missing");
         CHECK(node_b && kb == "stale-ref",
               std::format("4438: B query:node is stale-ref (got {})", kb));
         CHECK(node_b && !list_has_string(cs, *node_b, "a4438"),
@@ -2291,20 +2308,22 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         auto rv_b = cs.eval("(query :ref-valid? q4438 :index 0)");
         CHECK(rv_b && is_bool(*rv_b) && !as_bool(*rv_b), "4438: B query:ref-valid? is false");
         auto as_b = cs.eval("(query :as-stable-ref q4438 :index 0)");
-        CHECK(as_b && kind4106(cs, *as_b) == "stale-ref",
+        CHECK(as_b && stable_ref_kind(cs, *as_b) == "stale-ref",
               "4438: B query:as-stable-ref is stale-ref");
         auto re_b = cs.eval("(query :reaches q4438 :index 0)");
-        CHECK(re_b && kind4106(cs, *re_b) == "stale-ref", "4438: B query:reaches is stale-ref");
+        CHECK(re_b && stable_ref_kind(cs, *re_b) == "stale-ref",
+              "4438: B query:reaches is stale-ref");
         auto ch_b = cs.eval("(query :children q4438 :index 0)");
-        CHECK(ch_b && kind4106(cs, *ch_b) == "stale-ref", "4438: B query:children is stale-ref");
+        CHECK(ch_b && stable_ref_kind(cs, *ch_b) == "stale-ref",
+              "4438: B query:children is stale-ref");
         auto ps_b = cs.eval("(query :parent-stable q4438 :index 0)");
-        CHECK(ps_b && kind4106(cs, *ps_b) == "stale-ref",
+        CHECK(ps_b && stable_ref_kind(cs, *ps_b) == "stale-ref",
               "4438: B query:parent-stable is stale-ref");
         auto cstab = cs.eval("(query :children-stable q4438 :index 0)");
-        CHECK(cstab && kind4106(cs, *cstab) == "stale-ref",
+        CHECK(cstab && stable_ref_kind(cs, *cstab) == "stale-ref",
               "4438: B query:children-stable is stale-ref");
         auto mu_b = cs.eval("(mutate :tweak-literal plit4438 0)");
-        const auto kmb = mu_b ? kind4106(cs, *mu_b) : std::string("missing");
+        const auto kmb = mu_b ? stable_ref_kind(cs, *mu_b) : std::string("missing");
         CHECK(mu_b && kmb == "stale-ref",
               std::format("4438: B mutate of A's packed v2 is stale-ref (got {})", kmb));
         CHECK(literal_int(cs, "a4438") == 443801, "4438: literal 443801 is unchanged");
@@ -2312,7 +2331,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
         CHECK(cs.eval("(define q4438b (query :pattern \"a4438\" :as-query-result #t))").has_value(),
               "4438: B re-queries the pattern");
         auto node_bb = cs.eval("(query :node q4438b :index 0)");
-        CHECK(node_bb && kind4106(cs, *node_bb) != "stale-ref" && car_is_int(cs, *node_bb),
+        CHECK(node_bb && stable_ref_kind(cs, *node_bb) != "stale-ref" && car_is_int(cs, *node_bb),
               "4438: B's own pattern node is fresh");
 
         cs.evaluator().set_capability_tenant_id(7);
@@ -2411,7 +2430,7 @@ static void ac4438_fiberless_cross_agent_query_stale() {
                 static_cast<std::uint32_t>(ws2->wrap_epoch()),
                 static_cast<unsigned long long>(ws2->workspace_cow_epoch()));
             auto qn = cs2.eval(expr);
-            const auto kq = qn ? kind4106(cs2, *qn) : std::string("missing");
+            const auto kq = qn ? stable_ref_kind(cs2, *qn) : std::string("missing");
             CHECK(qn && kq == "stale-ref",
                   std::format("4438: query:node of tenant-0 packed v2 is stale-ref (got {})", kq));
         }
@@ -2470,8 +2489,8 @@ static void ac4438_fiberless_cross_agent_query_stale() {
 // AC6: no docs/design/4696-*, linter wired, no test_issue_4696.cpp
 
 // Find the literal child of define "a" (the #4391 fixture shape).
-static bool ac4696_find_literal(CompilerService& cs, NodeId& parent_out,
-                                std::uint32_t& child_idx_out, NodeId& slot_out) {
+static bool find_literal(CompilerService& cs, NodeId& parent_out, std::uint32_t& child_idx_out,
+                         NodeId& slot_out) {
     auto* flat = cs.evaluator().workspace_flat();
     auto* pool = cs.evaluator().workspace_pool();
     if (!flat || !pool)
@@ -2498,12 +2517,12 @@ static bool ac4696_find_literal(CompilerService& cs, NodeId& parent_out,
 // Detach the literal, recycle the slot and re-allocate a DIFFERENT node
 // there — the #4391 recycle idiom. Returns the recycled slot id (the id an
 // Agent would still be holding from an earlier round) or NULL_NODE.
-static NodeId ac4696_recycle_slot(CompilerService& cs) {
+static NodeId recycle_slot(CompilerService& cs) {
     auto* flat = cs.evaluator().workspace_flat();
     NodeId parent = aura::ast::NULL_NODE;
     NodeId slot = aura::ast::NULL_NODE;
     std::uint32_t child_idx = 0;
-    if (!flat || !ac4696_find_literal(cs, parent, child_idx, slot))
+    if (!flat || !find_literal(cs, parent, child_idx, slot))
         return aura::ast::NULL_NODE;
     flat->set_child(parent, child_idx, aura::ast::NULL_NODE);
     flat->recycle_dead_nodes();
@@ -2517,19 +2536,19 @@ static NodeId ac4696_recycle_slot(CompilerService& cs) {
     return slot;
 }
 
-static void ac4696_1_prod_raw_id_pin_rejected() {
+static void case1_prod_raw_id_pin_rejected() {
     std::println("\n=== #4696 AC1: production pin-stable-refs refuses a raw NodeId ===");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
     open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define a 1) (define b 2)\")").has_value(), "4696 AC1: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4696 AC1: eval-current");
-    const auto slot = ac4696_recycle_slot(cs);
+    const auto slot = recycle_slot(cs);
     CHECK(slot != aura::ast::NULL_NODE, "4696 AC1: slot recycled and reused");
     auto r = cs.eval(std::format("(pin-stable-refs {})", static_cast<long long>(slot)));
     CHECK(r.has_value(), "4696 AC1: pin returns a value");
     if (r)
-        CHECK(kind4106(cs, *r) == "stale-ref",
+        CHECK(stable_ref_kind(cs, *r) == "stale-ref",
               "4696 AC1: raw NodeId pin is refused with stale-ref");
     CHECK(!cs.evaluator().is_agent_pinned(slot), "4696 AC1: new occupant is not pinned");
     CHECK(cs.evaluator().cow_boundary_pinned_ref_count() == 0, "4696 AC1: pin table stays empty");
@@ -2537,19 +2556,19 @@ static void ac4696_1_prod_raw_id_pin_rejected() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4696_2_prod_with_pinned_raw_id_rejected() {
+static void case2_prod_with_pinned_raw_id_rejected() {
     std::println("\n=== #4696 AC2: production with-pinned refuses a raw NodeId ===");
     aura::core::resource_quota::reset_process_resource_quota_for_test();
     CompilerService cs;
     open_production_session(cs);
     CHECK(cs.eval("(set-code \"(define a 1) (define b 2)\")").has_value(), "4696 AC2: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "4696 AC2: eval-current");
-    const auto slot = ac4696_recycle_slot(cs);
+    const auto slot = recycle_slot(cs);
     CHECK(slot != aura::ast::NULL_NODE, "4696 AC2: slot recycled and reused");
     auto r = cs.eval(std::format("(with-pinned {} 42)", static_cast<long long>(slot)));
     CHECK(r.has_value(), "4696 AC2: with-pinned returns a value");
     if (r)
-        CHECK(kind4106(cs, *r) == "stale-ref",
+        CHECK(stable_ref_kind(cs, *r) == "stale-ref",
               "4696 AC2: raw NodeId with-pinned is refused with stale-ref");
     CHECK(!cs.evaluator().is_agent_pinned(slot), "4696 AC2: new occupant is not pinned");
     CHECK(cs.evaluator().cow_boundary_pinned_ref_count() == 0, "4696 AC2: pin table stays empty");
@@ -2557,7 +2576,7 @@ static void ac4696_2_prod_with_pinned_raw_id_rejected() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4696_3_prod_packed_ref_still_pins() {
+static void case3_prod_packed_ref_still_pins() {
     std::println("\n=== #4696 AC3: production packed v2 StableNodeRef still pins ===");
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
@@ -2581,7 +2600,7 @@ static void ac4696_3_prod_packed_ref_still_pins() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4696_4_soft_raw_id_still_promotes() {
+static void case4_soft_raw_id_still_promotes() {
     std::println("\n=== #4696 AC4: Soft raw NodeId pin still promotes (legacy #2186) ===");
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
@@ -2593,14 +2612,14 @@ static void ac4696_4_soft_raw_id_still_promotes() {
     NodeId parent = aura::ast::NULL_NODE;
     NodeId slot = aura::ast::NULL_NODE;
     std::uint32_t child_idx = 0;
-    CHECK(ac4696_find_literal(cs, parent, child_idx, slot), "4696 AC4: live literal found");
+    CHECK(find_literal(cs, parent, child_idx, slot), "4696 AC4: live literal found");
     auto pr = cs.eval(std::format("(pin-stable-refs {})", static_cast<long long>(slot)));
     CHECK(pr && is_int(*pr) && as_int(*pr) >= 1, "4696 AC4: Soft raw NodeId pin still promotes");
     CHECK(cs.evaluator().is_agent_pinned(slot), "4696 AC4: Soft node is pinned");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4696_5_prod_expired_packed_ref_not_remade() {
+static void case5_prod_expired_packed_ref_not_remade() {
     std::println("\n=== #4696 AC5: production expired-gen packed ref is refused, not remade ===");
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
@@ -2627,14 +2646,14 @@ static void ac4696_5_prod_expired_packed_ref_not_remade() {
     auto pr = cs.eval("(pin-stable-refs p4696b)");
     CHECK(pr.has_value(), "4696 AC5: pin returns a value");
     if (pr)
-        CHECK(kind4106(cs, *pr) == "stale-ref",
+        CHECK(stable_ref_kind(cs, *pr) == "stale-ref",
               "4696 AC5: expired-gen packed ref is refused, not remade");
     CHECK(cs.evaluator().cow_boundary_pinned_ref_count() == 0, "4696 AC5: pin table stays empty");
     cs.evaluator().disarm_production_audit_defaults_for_test();
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4696_6_no_docs_linter_wired() {
+static void case6_no_docs_linter_wired() {
     std::println("\n=== #4696 AC6: no docs/design/, linter wired, no invented test ===");
     {
         std::ifstream f("docs/design/4696-pin-raw-nodeid-identity.md");
@@ -2666,39 +2685,39 @@ int main() {
     // the long-running stress suites below exhaust the process-global
     // production budget (#1547) that the mint prims consult under
     // production, which would deny set-code before the faces can run.
-    ac4106_1_prod_mint_bare_int_refuses();
-    ac4106_2_prod_packed_and_hash_still_resolve();
-    ac4106_3_recycled_slot_never_rebound();
-    ac4106_4_soft_stable_ref_still_mints();
-    ac4106_5_no_docs_linter_wired();
+    case1_prod_mint_bare_int_refuses();
+    case2_prod_packed_and_hash_still_resolve();
+    case3_recycled_slot_never_rebound();
+    case4_soft_stable_ref_still_mints();
+    bare_int_refuse_case5_no_docs_linter_wired();
     // #4696 ACs (6) — production pin table refuses a raw NodeId. Dispatched
     // with the other production-face ACs: the long-running suites below
     // exhaust the process-global production budget the pin table consults.
-    ac4696_1_prod_raw_id_pin_rejected();
-    ac4696_2_prod_with_pinned_raw_id_rejected();
-    ac4696_3_prod_packed_ref_still_pins();
-    ac4696_4_soft_raw_id_still_promotes();
-    ac4696_5_prod_expired_packed_ref_not_remade();
-    ac4696_6_no_docs_linter_wired();
-    ac4391_restricted_bare_int_is_stale_ref();
+    case1_prod_raw_id_pin_rejected();
+    case2_prod_with_pinned_raw_id_rejected();
+    case3_prod_packed_ref_still_pins();
+    case4_soft_raw_id_still_promotes();
+    case5_prod_expired_packed_ref_not_remade();
+    case6_no_docs_linter_wired();
+    restricted_bare_int_is_stale_ref();
     // #4165 ACs (5) — same-tenant multi-Agent Agent-scoped fiber isolation.
-    ac4165_1_prod_fiberless_entry_stamps_agent_band();
-    ac4165_2_same_agent_requery_fresh();
-    ac4165_3_cross_agent_same_tenant_deny();
-    ac4165_4_source_cite();
-    ac4165_5_no_docs_linter_wired();
+    case1_prod_fiberless_entry_stamps_agent_band();
+    case2_same_agent_requery_fresh();
+    case3_cross_agent_same_tenant_deny();
+    fiberless_agent_band_case4_source_cite();
+    fiberless_agent_band_case5_no_docs_linter_wired();
     // #4235 ACs (5) — per-Agent mint on one shared Evaluator (leak fix).
-    ac4235_1_per_agent_distinct_mints_one_evaluator();
-    ac4235_2_cross_agent_held_result_deny_same_evaluator();
-    ac4235_3_unidentified_agent_keeps_per_evaluator_mint();
-    ac4235_4_override_beats_agent_mint();
-    ac4235_5_source_cite();
+    case1_per_agent_distinct_mints_one_evaluator();
+    case2_cross_agent_held_result_deny_same_evaluator();
+    case3_unidentified_agent_keeps_per_evaluator_mint();
+    case4_override_beats_agent_mint();
+    case5_source_cite();
     // #4688 ACs (4) — full 32-slot mint table must not share one fiber.
-    ac4688_1_overflow_mints_never_shared();
-    ac4688_2_overflow_cross_agent_schema2_denies();
-    ac4688_3_table_and_fingerprint_zero_unchanged();
-    ac4688_4_source_cite();
-    ac4438_fiberless_cross_agent_query_stale();
+    case1_overflow_mints_never_shared();
+    case2_overflow_cross_agent_schema2_denies();
+    case3_table_and_fingerprint_zero_unchanged();
+    overflow_mint_case4_source_cite();
+    fiberless_cross_agent_query_stale();
     // ORIG ACs (9)
     ac1_orig();
     ac2_orig();
@@ -2720,33 +2739,33 @@ int main() {
     ac8_task1();
     ac9_task1();
     // #3396 ACs (5) — production packed-ref v2 contract
-    ac3396_1_production_v2_spine_walker();
-    ac3396_2_resolve_mutate_node_arg_ensure_valid();
-    ac3396_3_soft_v1_unchanged();
-    ac3396_4_wire_v2_export_stamp_non_regress();
-    ac3396_5_no_docs_no_test_issue_cite_present();
+    case1_production_v2_spine_walker();
+    case2_resolve_mutate_node_arg_ensure_valid();
+    spine_walker_v2_case3_soft_v1_unchanged();
+    case4_wire_v2_export_stamp_non_regress();
+    spine_walker_v2_case5_no_docs_no_test_issue_cite_present();
     // #3398 ACs (5) — production query:as-stable-ref v2 spine packer
-    ac3398_1_production_v2_spine_packer();
-    ac3398_2_round_trip_identity();
-    ac3398_3_soft_v1_unchanged();
-    ac3398_4_wire_v2_stamp_unpack_non_regress();
-    ac3398_5_no_docs_no_test_issue_cite_present();
+    case1_production_v2_spine_packer();
+    case2_round_trip_identity();
+    spine_packer_v2_case3_soft_v1_unchanged();
+    case4_wire_v2_stamp_unpack_non_regress();
+    spine_packer_v2_case5_no_docs_no_test_issue_cite_present();
     // #3425 ACs — production as-stable-ref rejects bare int
-    ac3425_1_source_cite();
-    ac3425_2_production_int_reject_v2_and_hash();
-    ac3425_3_soft_int_v1_unchanged();
-    ac3425_4_non_regress();
-    ac3425_5_no_docs_linter_after();
+    case1_source_cite();
+    case2_production_int_reject_v2_and_hash();
+    case3_soft_int_v1_unchanged();
+    int_reject_v2_case4_non_regress();
+    case5_no_docs_linter_after();
     // #3399 ACs (4) — structural mutate:* call-site coverage
-    ac3399_1_all_structural_mutate_use_resolve_helper();
-    ac3399_2_resolve_helper_has_production_reject();
-    ac3399_4_non_regress();
-    ac3399_5_no_docs_no_test_issue_cite_present();
-    test_ac3661_1_expired_gen_stale_ref();
-    test_ac3661_2_matching_gen_succeeds();
-    test_ac3661_3_soft_auto_refresh();
-    test_ac3661_4_strict_not_bypassed();
-    test_ac3661_5_suites_and_linter();
+    case1_all_structural_mutate_use_resolve_helper();
+    case2_resolve_helper_has_production_reject();
+    resolve_helper_case4_non_regress();
+    resolve_helper_case5_no_docs_no_test_issue_cite_present();
+    test_case1_expired_gen_stale_ref();
+    test_case2_matching_gen_succeeds();
+    test_case3_soft_auto_refresh();
+    test_case4_strict_not_bypassed();
+    test_case5_suites_and_linter();
     std::println("\n=== Results: {} passed, {} failed ===", ::aura::test::g_passed,
                  ::aura::test::g_failed);
     return ::aura::test::g_failed ? 1 : 0;

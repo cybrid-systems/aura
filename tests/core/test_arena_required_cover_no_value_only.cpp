@@ -57,11 +57,11 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-struct Ac3456Tracked {
+struct TrackedCoverObject {
     static inline int live = 0;
     int v = 0;
-    Ac3456Tracked() { ++live; }
-    ~Ac3456Tracked() noexcept { --live; }
+    TrackedCoverObject() { ++live; }
+    ~TrackedCoverObject() noexcept { --live; }
 };
 
 // Find the first matching open `{` of a top-level ASTArena member function
@@ -157,7 +157,7 @@ static std::string::size_type find_function_body_close_(const std::string& src,
 //   AC4: Soft / no-env / WAL-off / render-hotpath zero-cost contract
 //        preserved (early-return guard before any cover logic).
 
-static void ac3180_cover_param_threading() {
+static void cover_param_threading() {
     std::println("\n--- #3180 AC1+AC2: cover_slot/cover_reason threading ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(!arena.empty(), "AC1+AC2: arena.ixx readable");
@@ -203,7 +203,7 @@ static void ac3180_cover_param_threading() {
           "AC4: render-hotpath guard preserved");
 }
 
-static void ac3180_hot_path_cover_declarations() {
+static void hot_path_cover_declarations() {
     std::println("\n--- #3180 AC3: hot-path callers declare cover ---");
     // AC3: production hot-path callers follow up with cover declarations
     // (slot for survivors, EXEMPT for transients). Each file under
@@ -417,7 +417,7 @@ static void ac5_6_7_counter_accessor_reset() {
 // Issue #3214: maybe_note / allocate_raw_impl must note non-small densify-
 // tracked allocate (pmr fallback, size > kMaxSmallSize), not only small-pool
 // owns. Residual of #3156 / #3180. Soft single-load preserved (AC8).
-static void ac3214_nonsmall_allocate_notes_cover() {
+static void nonsmall_allocate_notes_cover() {
     std::println("\n--- #3214: non-small densify-tracked allocate notes cover triad ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(!arena.empty(), "3214: arena.ixx readable");
@@ -479,7 +479,7 @@ static void ac3214_nonsmall_allocate_notes_cover() {
           "3214: no test_issue_3214.cpp per #81967");
 }
 
-static void ac3326_factory_cover_surface() {
+static void factory_cover_surface() {
     std::println("\n--- #3326: factory create_with_cover / try_allocate cover surface ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("kFactoryDefaultCoverIssue = 3326") != std::string::npos, "3326: arena stamp");
@@ -496,7 +496,7 @@ static void ac3326_factory_cover_surface() {
           "3326: Soft required-active load preserved");
 }
 
-static void ac3420_factory_refuse_surface() {
+static void factory_refuse_surface() {
     std::println("\n--- #3420: factory refuse-at-required surface ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("kFactoryRefuseUncoveredIssue = 3420") != std::string::npos,
@@ -509,7 +509,7 @@ static void ac3420_factory_refuse_surface() {
 
 // #3456: destroy indexes ptr→dtors_ slot (swap-remove). Linear begin()
 // walk is miss-only. reset still runs remaining dtors once.
-static void ac3456_destroy_dtor_index() {
+static void destroy_dtor_index() {
     std::println("\n--- #3456: destroy dtor_index_ swap-remove ---");
     const auto arena_src = read_file("src/core/arena.ixx");
     const auto build = read_file("build.py");
@@ -528,28 +528,28 @@ static void ac3456_destroy_dtor_index() {
     CHECK(arena_src.find("kFactoryRefuseUncoveredIssue = 3420") != std::string::npos,
           "AC3: #3420 refuse path stamp stays");
 
-    Ac3456Tracked::live = 0;
+    TrackedCoverObject::live = 0;
     aura::ast::ASTArena arena;
-    arena.destroy(static_cast<Ac3456Tracked*>(nullptr));
-    CHECK(Ac3456Tracked::live == 0, "AC2: destroy(nullptr) no-op");
-    std::vector<Ac3456Tracked*> temps;
+    arena.destroy(static_cast<TrackedCoverObject*>(nullptr));
+    CHECK(TrackedCoverObject::live == 0, "AC2: destroy(nullptr) no-op");
+    std::vector<TrackedCoverObject*> temps;
     temps.reserve(256);
     for (int i = 0; i < 256; ++i)
-        temps.push_back(arena.create<Ac3456Tracked>());
+        temps.push_back(arena.create<TrackedCoverObject>());
     CHECK(arena.live_count() == 256, "AC1: 256 temps tracked");
-    CHECK(Ac3456Tracked::live == 256, "AC2: 256 live dtors");
+    CHECK(TrackedCoverObject::live == 256, "AC2: 256 live dtors");
     for (auto* p : temps)
         arena.destroy(p);
     CHECK(arena.live_count() == 0, "AC1: all temps unregistered");
-    CHECK(Ac3456Tracked::live == 0, "AC2: destroy ran each dtor once (no leak / no double)");
-    auto* a = arena.create<Ac3456Tracked>();
-    auto* b = arena.create<Ac3456Tracked>();
-    auto* c = arena.create<Ac3456Tracked>();
-    CHECK(Ac3456Tracked::live == 3, "AC2: three live");
+    CHECK(TrackedCoverObject::live == 0, "AC2: destroy ran each dtor once (no leak / no double)");
+    auto* a = arena.create<TrackedCoverObject>();
+    auto* b = arena.create<TrackedCoverObject>();
+    auto* c = arena.create<TrackedCoverObject>();
+    CHECK(TrackedCoverObject::live == 3, "AC2: three live");
     arena.destroy(b);
-    CHECK(Ac3456Tracked::live == 2, "AC2: middle destroy once");
+    CHECK(TrackedCoverObject::live == 2, "AC2: middle destroy once");
     arena.reset();
-    CHECK(Ac3456Tracked::live == 0, "AC2: reset runs remaining dtors exactly once");
+    CHECK(TrackedCoverObject::live == 0, "AC2: reset runs remaining dtors exactly once");
     CHECK(arena.live_count() == 0, "AC2: reset cleared dtors_");
     (void)a;
     (void)c;
@@ -645,7 +645,7 @@ static void ac10_no_invent_docs() {
 // existing Wraps in optimization_passes.ixx with kPureWrap = true
 // must expose run_on_dirty_blocks_only (count invariant: every
 // kPureWrap must have a matching run_on_dirty_blocks_only).
-static void ac3405_pure_wrap_dirty_entry() {
+static void pure_wrap_dirty_entry() {
     std::println("\n--- #3405 AC: PureWrapPass concept tightening — DirtyAware production members "
                  "must offer run_on_dirty_blocks_only ---");
     const auto concepts = read_file("src/core/concept_constraints.ixx");
@@ -719,7 +719,7 @@ static void ac3405_pure_wrap_dirty_entry() {
 // #3454: ProductionPureWrapPass type-checks SoA dirty entry (I5 of
 // #3405/#3403). AoS-only kPureWrap fails the concept. Grandfather
 // CK/CF/TP/Shape/Escape stay DirtySoAEntryPass. No new query key.
-static void ac3454_production_pure_wrap_soa() {
+static void production_pure_wrap_soa() {
     std::println("\n--- #3454 AC: ProductionPureWrapPass SoA dirty entry, not AoS IRFunction& ---");
     const auto concepts = read_file("src/core/concept_constraints.ixx");
     const auto sig = read_file("src/compiler/pass_soa_sig.hh");
@@ -783,7 +783,7 @@ static void ac3454_production_pure_wrap_soa() {
 // moving_blocked_precondition / pin-guard) leave real_reclaim false.
 // moving_densify_health must distinguish auto_arm_moving_success_total
 // (real Moving success) vs the Soft fallback counters.
-static void ac3404_arena_auto_arm_soft_fallback() {
+static void arena_auto_arm_soft_fallback() {
     std::println(
         "\n--- #3404 AC: arena auto-arm Soft fallback must NOT bump auto_alloc_trigger_count ---");
     const auto arena = read_file("src/core/arena.ixx");
@@ -859,7 +859,7 @@ static void ac3404_arena_auto_arm_soft_fallback() {
 // print path anchor. soa_view.ixx carries
 // hard_zero_dual_emit_bridge_in_production() abort gate AND
 // record_soa_dual_emit_bridge() aborts under production_defaults_active().
-static void ac3403_inline_pass_soa() {
+static void inline_pass_soa() {
     std::println("\n--- #3403 AC: InlinePass SoA hot entry + hard-zero bridge gate ---");
     const auto pass_impls = read_file("src/compiler/pass_impls.ixx");
     const auto soa_view = read_file("src/compiler/soa_view.ixx");
@@ -911,7 +911,7 @@ static void ac3403_inline_pass_soa() {
 // read from the dense columns (forbidden: children_[id][ double-subscript
 // in those functions); 3 mutators mark dense_dirty_ = true so the next
 // children_columnar(id) triggers sync_dense_columns_from_pcv().
-static void ac3402_dense_children_columns() {
+static void dense_children_columns() {
     std::println("\n--- #3402 AC: FlatAST dense children columns + columnar walks over contiguous "
                  "NodeId ---");
     const auto ast_ixx = read_file("src/core/ast.ixx");
@@ -999,7 +999,7 @@ static void ac3402_dense_children_columns() {
     CHECK(build.find("check_domain_misc") != std::string::npos, "3665: build.py wires linter");
 }
 
-static void ac3453_equal_length_set_inplace() {
+static void equal_length_set_inplace() {
     std::println("\n--- #3453 AC1: equal-length set_child_locked patches dense in-place ---");
     using aura::ast::FlatAST;
     using aura::ast::NodeId;
@@ -1045,7 +1045,7 @@ static void ac3453_equal_length_set_inplace() {
     CHECK(flat.get_child(p, 1) == b, "3665 AC2: remaining child after splice");
 }
 
-static void ac3665_insert_remove_dense_splice() {
+static void insert_remove_dense_splice() {
     std::println("\n--- #3665 AC1/AC2: insert/remove splice; AC3 set/compact; AC4 Soft ---");
     using aura::ast::FlatAST;
     using aura::ast::NodeId;
@@ -1130,9 +1130,13 @@ static void ac3665_insert_remove_dense_splice() {
 
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3665 AC5: build.py wires linter");
-    const auto p3664 = build.find("check_replace_pattern_match_sub_no_std_function_3664");
-    const auto p3665 = build.find("check_insert_remove_child_locked_dense_splice_3665");
-    CHECK(p3664 != std::string::npos && p3665 != std::string::npos && p3664 < p3665,
+    const auto replace_pattern_check_pos =
+        build.find("check_replace_pattern_match_sub_no_std_function_3664");
+    const auto insert_remove_check_pos =
+        build.find("check_insert_remove_child_locked_dense_splice_3665");
+    CHECK(replace_pattern_check_pos != std::string::npos &&
+              insert_remove_check_pos != std::string::npos &&
+              replace_pattern_check_pos < insert_remove_check_pos,
           "3665 AC5: linter AFTER #3664");
     CHECK(read_file("tests/core/test_issue_3665.cpp").empty() &&
               read_file("tests/compiler/test_issue_3665.cpp").empty(),
@@ -1141,7 +1145,7 @@ static void ac3665_insert_remove_dense_splice() {
           "3665 AC5: no docs/design/");
 }
 
-static void ac4008_compact_remaps_dense_inplace() {
+static void compact_remaps_dense_inplace() {
     std::println("\n--- #4008: compact remaps dense child_data_ in place, no PCV rebuild ---");
     using aura::ast::FlatAST;
     using aura::ast::NodeId;
@@ -1233,7 +1237,7 @@ static void ac4008_compact_remaps_dense_inplace() {
 // first; std::string construction + string_heap_.mint (#4543) /
 // keyword_table_.push_back happen only on the first encounter of a
 // unique literal / keyword. Source-cite via read_file (no new helpers).
-static void ac3401_eval_flat_hot_path_intern() {
+static void eval_flat_hot_path_intern() {
     std::println("\n--- #3401 AC: eval_flat hot-path intern (no try/catch in prod, no heap push on "
                  "happy path) ---");
     const auto eval_flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -1318,24 +1322,24 @@ int run_test_arena_required_cover_no_value_only() {
     ac3_4_with_cover_required_branch_closes_dual_track();
     ac5_6_7_counter_accessor_reset();
     // Issue #3180: cover_slot/cover_reason threading + hot-path cover declarations.
-    ac3180_cover_param_threading();
-    ac3180_hot_path_cover_declarations();
-    ac3214_nonsmall_allocate_notes_cover();
-    ac3326_factory_cover_surface();
-    ac3420_factory_refuse_surface();
+    cover_param_threading();
+    hot_path_cover_declarations();
+    nonsmall_allocate_notes_cover();
+    factory_cover_surface();
+    factory_refuse_surface();
     ac8_soft_off_zero_cost();
     ac9_linter_self_test();
     ac10_no_invent_docs();
-    ac3401_eval_flat_hot_path_intern();
-    ac3402_dense_children_columns();
-    ac3453_equal_length_set_inplace();
-    ac3665_insert_remove_dense_splice();
-    ac4008_compact_remaps_dense_inplace();
-    ac3403_inline_pass_soa();
-    ac3404_arena_auto_arm_soft_fallback();
-    ac3405_pure_wrap_dirty_entry();
-    ac3454_production_pure_wrap_soa();
-    ac3456_destroy_dtor_index();
+    eval_flat_hot_path_intern();
+    dense_children_columns();
+    equal_length_set_inplace();
+    insert_remove_dense_splice();
+    compact_remaps_dense_inplace();
+    inline_pass_soa();
+    arena_auto_arm_soft_fallback();
+    pure_wrap_dirty_entry();
+    production_pure_wrap_soa();
+    destroy_dtor_index();
 
     std::println("\n=== #3156 result: passed={} failed={} ===", aura::test::g_passed,
                  aura::test::g_failed);

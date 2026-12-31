@@ -754,9 +754,12 @@ int run_test_hot_contract_placement() {
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(build.find("check_domain_misc") != std::string::npos,
               "3666 AC5: build.py wires linter");
-        const auto p3665 = build.find("check_insert_remove_child_locked_dense_splice_3665");
-        const auto p3666 = build.find("check_hot_contract_production_pack_3666");
-        CHECK(p3665 != std::string::npos && p3666 != std::string::npos && p3665 < p3666,
+        const auto insert_remove_check_pos =
+            build.find("check_insert_remove_child_locked_dense_splice_3665");
+        const auto hot_contract_check_pos = build.find("check_hot_contract_production_pack_3666");
+        CHECK(insert_remove_check_pos != std::string::npos &&
+                  hot_contract_check_pos != std::string::npos &&
+                  insert_remove_check_pos < hot_contract_check_pos,
               "3666 AC5: linter AFTER #3665");
         CHECK(q.find("schema-3666") == std::string::npos, "3666 AC5: no new query key");
         CHECK(hh.find("g_hotpath_3666") == std::string::npos, "3666 AC5: no new g_hotpath series");

@@ -86,7 +86,7 @@ static std::string read_rel(const char* rel) {
     return {};
 }
 
-static void ac4404_type_registry_compact_fence() {
+static void type_registry_compact_fence() {
     std::println("\n--- #4404: type-registry compact generation fence ---");
 
     const auto mem = read_rel("src/compiler/evaluator_primitives_memory.cpp");
@@ -308,7 +308,7 @@ static void ac4404_type_registry_compact_fence() {
 
 // Issue #5533: one shared hold per infer_flat, sig binds once per map,
 // typed_mutate silent unless AURA_GATE_TRACE is set.
-void ac5533_typecheck_hot_path() {
+void typecheck_hot_path() {
     std::println("\n--- #5533: registry read guard, sig base, silent mutate ---");
     unsetenv("AURA_GATE_TRACE");
 
@@ -608,8 +608,8 @@ int main() {
               "query shows generation");
     }
 
-    ac4404_type_registry_compact_fence();
-    ac5533_typecheck_hot_path();
+    type_registry_compact_fence();
+    typecheck_hot_path();
 
     std::println("\n=== test_raw_pointer_safety_1898: {} passed, {} failed ===", g_passed,
                  g_failed);

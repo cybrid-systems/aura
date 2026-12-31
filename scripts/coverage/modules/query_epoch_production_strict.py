@@ -61,14 +61,14 @@ def main() -> int:
 
     must("force_query_epoch_stale_from_restamp_budget", "AC2 unified", fm)
     must("if (production)", "AC2 production gate", fm)
-    must("ac3075_1_production_strict_finish_stale", "AC2 sla", sla)
+    must("case1_production_strict_finish_stale", "AC2 sla", sla)
     must("finish_query_epoch", "AC2 sla finish", sla)
     must("force_query_epoch_stale_from_restamp_budget", "AC2 contract", qec)
     must("query:result-fresh?", "AC2 Agent QueryResult", qec)
     must("finish_query_epoch", "AC2 finish canary", qec)
 
     must("do NOT OR production_defaults_active", "AC3 no extra load", epoch)
-    must("ac3075_3_soft_unlimited_no_extra", "AC3 sla", sla)
+    must("case3_soft_unlimited_no_extra", "AC3 sla", sla)
     # query_epoch_strict body must stay a single acquire (not g_query_epoch_strict).
     qes = epoch.split("bool query_epoch_strict() noexcept")
     if len(qes) > 1 and "production_defaults_active()" in qes[1][:400]:
@@ -79,7 +79,7 @@ def main() -> int:
     must("schema-query-result-wired-compat", "AC4 lineage 2192", qws)
     must("schema-query-result-tag-compat", "AC4 lineage 2933", qws)
     must("schema-soft-observe-not-hard-guarantee-compat", "AC4 lineage 3041", qws)
-    must("ac3075_4_schema_and_linter", "AC4 sla", sla)
+    must("strict_finish_stale_case4_schema_and_linter", "AC4 sla", sla)
 
     # Issue #3590: QueryEpoch strict joins the production bootstrap gate
     # (#3075 x #3586). Explicit AURA_QUERY_EPOCH_STRICT override stays.
@@ -90,13 +90,13 @@ def main() -> int:
     must("AURA_QUERY_EPOCH_STRICT", "AC3590 override", gate)
     must('fail_if_prod("query_epoch_strict armed"', "AC3590 joins 6 hard-fail", gate)
     must("maybe_init_query_epoch_strict_from_env", "AC3590 env bootstrap", epoch)
-    must("ac3590_bootstrap_order_matrix", "AC3590 sweep matrix", sweep)
+    must("query_epoch_bootstrap_bootstrap_order_matrix", "AC3590 sweep matrix", sweep)
     if "schema-3590" in qws:
         fails.append("AC3590: schema-3590 present (forbidden new query key)")
 
     must("check_domain_observability", "AC5 wiring", wired_text)
     must("#3075 AC1", "AC5 contract test", qec)
-    must("ac3075_1_production_strict_finish_stale", "AC5 sla test", sla)
+    must("case1_production_strict_finish_stale", "AC5 sla test", sla)
     if (ROOT / "tests" / "core" / "test_issue_3075.cpp").is_file():
         fails.append("AC5: test_issue_3075.cpp present (forbidden #81967)")
     if (ROOT / "tests" / "compiler" / "test_issue_3075.cpp").is_file():

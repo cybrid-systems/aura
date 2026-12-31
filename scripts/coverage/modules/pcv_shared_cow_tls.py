@@ -51,7 +51,7 @@ def main() -> int:
 
     must("kPcvSharedCowTlsIssue = 3429", "AC1 stamp", hh)
     must("flatast_locked_move_out_exclusive_total", "AC1 exclusive metric", ast)
-    must("ac3429_1_unique_move_out_exclusive", "AC1 test", t)
+    must("case1_unique_move_out_exclusive", "AC1 test", t)
 
     start = hh.find("PersistentChildVector with_set(")
     nxt = hh.find("void cow_set(", start) if start >= 0 else -1
@@ -65,18 +65,18 @@ def main() -> int:
         fails.append("AC2: with_set must call tls_pcv_acquire before heap_pcv_allocate")
     must("*this = with_set", "AC2 cow_set delegates", cow)
     must("Issue #3429", "AC2 with_set cite", win)
-    must("ac3429_2_live_span_tls_before_heap", "AC2 test", t)
+    must("case2_live_span_tls_before_heap", "AC2 test", t)
     must("make_from_tls_or_new", "AC2 2406 helper kept", hh)
     must("note_pcv_alloc", "AC2 TLS hit skips cow_alloc", hh)
 
     must("stale_span_force_exclusive_enabled{0}", "AC3 Soft default", hh)
-    must("ac3233_2_live_span_still_cows", "AC3 3233 AC2", t)
-    must("ac3393_2_soft_off_does_not_arm", "AC3 3393 AC2", t)
-    must("ac3429_3_soft_flag_off_unchanged", "AC3 test", t)
+    must("case2_live_span_still_cows", "AC3 3233 AC2", t)
+    must("case2_soft_off_does_not_arm", "AC3 3393 AC2", t)
+    must("case3_soft_flag_off_unchanged", "AC3 test", t)
     must("3233", "AC3 3233 linter kept", linter_check)
 
     must("check_domain_misc", "AC4 wiring", wired_text)
-    must("ac3429_4_extend_suite_no_invent", "AC4 test", t)
+    must("case4_extend_suite_no_invent", "AC4 test", t)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC4: #3429 linter must run (both gated)", wired_text)
@@ -92,7 +92,7 @@ def main() -> int:
     must("with_set_cow_total", "AC5 reuse with_set_cow", hh)
     must("flatast_locked_move_out_cow_total", "AC5 reuse locked COW", hh)
     must("with-set-cow-total", "AC5 query reuse", q)
-    must("ac3429_5_no_new_query_or_ffi", "AC5 test", t)
+    must("case5_no_new_query_or_ffi", "AC5 test", t)
     if "schema-3429" in q:
         fails.append("AC5: new schema-3429 query key")
     if "g_3429_" in hh or "g_3429_" in ast:

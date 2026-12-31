@@ -157,11 +157,12 @@ static void ac3_steal_policy() {
 // ── AC4: alloc-count tests use override ──
 static void ac4_alloc_count_override() {
     std::println("\n--- AC4: alloc-count tests use override off ---");
-    const auto t2058 = read_file("tests/core/test_pcv_unique_hotpath.cpp");
-    const auto t2140 = read_file("tests/core/test_pcv_exclusive_with_set.cpp");
-    CHECK(t2058.find("set_pcv_tls_scratch_for_test(false)") != std::string::npos,
+    const auto pcv_unique_hotpath_source = read_file("tests/core/test_pcv_unique_hotpath.cpp");
+    const auto pcv_exclusive_source = read_file("tests/core/test_pcv_exclusive_with_set.cpp");
+    CHECK(pcv_unique_hotpath_source.find("set_pcv_tls_scratch_for_test(false)") !=
+              std::string::npos,
           "AC4: 2058 forces TLS off for COW alloc AC");
-    CHECK(t2140.find("set_pcv_tls_scratch_for_test(false)") != std::string::npos,
+    CHECK(pcv_exclusive_source.find("set_pcv_tls_scratch_for_test(false)") != std::string::npos,
           "AC4: 2140 forces TLS off for COW alloc AC");
 }
 

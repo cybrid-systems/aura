@@ -205,7 +205,7 @@ void ac5_concurrent_stress() {
 // Issue #4440: a retain-expired TenantAdmin must not mint. The retain-blind
 // OR still sees the row. The write-fence view does not. Soft/Off stays the
 // retain-blind OR. A fresh sibling still authorizes (skip, not poison).
-void ac4440_retain_expired_ta_cannot_mint() {
+void retain_expired_ta_cannot_mint() {
     std::println("\n--- #4440: retain-expired TenantAdmin cannot mint ---");
     using aura::core::bump_mutation_epoch;
     using aura::core::current_mutation_epoch;
@@ -413,7 +413,7 @@ int main() {
     ac3_off_short_circuit();
     ac4_deny_without_ta();
     ac5_concurrent_stress();
-    ac4440_retain_expired_ta_cannot_mint();
+    retain_expired_ta_cannot_mint();
     reset_all();
     std::println("\n=== test_cross_tenant_grant_toctou: {} passed, {} failed ===",
                  aura::test::g_passed, aura::test::g_failed);

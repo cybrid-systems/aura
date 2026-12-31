@@ -71,11 +71,11 @@ def main() -> int:
     must("capability_session_revoke_steal_total", "AC4 reuse session_revoke_steal", cap)
     must("session_bound_revoked_on_scope_dtor_total", "AC4 reuse dtor counter", cap)
 
-    must("ac3209_1_outermost_exit_success_and_fail", "AC5 matrix exit", test)
-    must("ac3209_2_nested_abort_then_outermost", "AC5 nested abort", test)
-    must("ac3209_3_steal_no_double_consume", "AC5 steal consume", test)
-    must("ac3209_4_composed_chaos", "AC5 composed chaos", test)
-    must("ac3209_5_soft_zero_cost_and_source", "AC5 Soft + linter", test)
+    must("case1_outermost_exit_success_and_fail", "AC5 matrix exit", test)
+    must("case2_nested_abort_then_outermost", "AC5 nested abort", test)
+    must("case3_steal_no_double_consume", "AC5 steal consume", test)
+    must("case4_composed_chaos", "AC5 composed chaos", test)
+    must("case5_soft_zero_cost_and_source", "AC5 Soft + linter", test)
     must("single-use-consumed", "AC2 stolen consume reason", test)
     must("check_domain_core", "AC5 wiring", wired_text)
 

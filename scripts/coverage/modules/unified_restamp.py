@@ -89,8 +89,8 @@ def main() -> int:
     must("skipped_extra = true", "AC4", fm)
     must("!production && !wrap_pending && !last_budget", "AC4", fm)
 
-    must("ac3019_1_unified_entry_four_sites", "AC5", test)
-    must("ac3019_5_canary_soak_linter", "AC5", test)
+    must("case1_unified_entry_four_sites", "AC5", test)
+    must("case5_canary_soak_linter", "AC5", test)
     must("check_domain_compiler", "AC5", wired_text)
     must("check_domain_compiler.py", "AC5", wired_text)
     if _read("tests/core/test_issue_3019.cpp"):

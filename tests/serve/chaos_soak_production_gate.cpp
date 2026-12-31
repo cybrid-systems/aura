@@ -140,7 +140,7 @@ static bool sandbox_is_off() noexcept {
 }
 
 // Issue #3586: unarmed multi-worker must FATAL, not silent Soft.
-static void ac3586_unarmed_multi_worker_refuses() {
+static void unarmed_multi_worker_refuses() {
     std::println("\n--- #3586: unarmed multi-worker must refuse start ---");
     const auto cpp = read_file("src/serve/scheduler.cpp");
     CHECK(cpp.find("Issue #3586") != std::string::npos, "3586: scheduler cites #3586");
@@ -150,9 +150,10 @@ static void ac3586_unarmed_multi_worker_refuses() {
           "3586: reuses existing probe");
     CHECK(cpp.find("AURA_SANDBOX=off") != std::string::npos, "3586: sandbox=off escape");
     CHECK(cpp.find("std::abort()") != std::string::npos, "3586: abort not silent Soft");
-    const auto p3586 = cpp.find("Issue #3586");
+    const auto issue_cite_pos = cpp.find("Issue #3586");
     const auto pstart = cpp.find("w->start()");
-    CHECK(p3586 != std::string::npos && pstart != std::string::npos && p3586 < pstart,
+    CHECK(issue_cite_pos != std::string::npos && pstart != std::string::npos &&
+              issue_cite_pos < pstart,
           "3586: refuse before worker start");
 
     const auto prev_prod = aura::compiler::typed_audit::g_typed_mutation_audit_counters
@@ -189,7 +190,7 @@ static bool query_epoch_strict_env_on() noexcept {
 
 // Issue #3590: QueryEpoch strict must join the production bootstrap gate
 // (#3075 x #3586). Same 6 hard-fail path (fail_if_prod); no new counter.
-static void ac3590_query_epoch_strict_joins_bootstrap_gate() {
+static void query_epoch_strict_joins_bootstrap_gate() {
     std::println("\n--- #3590: QueryEpoch strict joins production bootstrap gate ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -240,7 +241,7 @@ static void ac3590_query_epoch_strict_joins_bootstrap_gate() {
           "3590 AC2: unarmed !strict; AURA_QUERY_EPOCH_STRICT override arms");
 
     const auto sweep = read_file("tests/serve/test_production_sweep.cpp");
-    CHECK(sweep.find("ac3590_bootstrap_order_matrix") != std::string::npos,
+    CHECK(sweep.find("query_epoch_bootstrap_bootstrap_order_matrix") != std::string::npos,
           "3590: production_sweep bootstrap matrix");
     const auto epoch = read_file("src/core/workspace_epoch.hh");
     CHECK(epoch.find("maybe_init_query_epoch_strict_from_env") != std::string::npos,
@@ -262,7 +263,7 @@ static bool gradual_strict_env_on() noexcept {
 
 // Issue #3592: effective Strict unify must join the production bootstrap
 // gate (#3430/#3202 x #3586/#3590). Same fail_if_prod path; no new counter.
-static void ac3592_unify_strict_joins_bootstrap_gate() {
+static void unify_strict_joins_bootstrap_gate() {
     std::println("\n--- #3592: effective Strict unify joins production bootstrap gate ---");
     using aura::compiler::GradualPermissiveness;
     using aura::compiler::TypeChecker;
@@ -328,7 +329,7 @@ static void ac3592_unify_strict_joins_bootstrap_gate() {
           "3592 AC2: unarmed != Strict; AURA_GRADUAL_PERMISSIVENESS override arms");
 
     const auto sweep = read_file("tests/serve/test_production_sweep.cpp");
-    CHECK(sweep.find("ac3592_bootstrap_order_matrix") != std::string::npos,
+    CHECK(sweep.find("unify_strict_bootstrap_bootstrap_order_matrix") != std::string::npos,
           "3592: production_sweep bootstrap matrix");
     const auto tix = read_file("src/compiler/type_checker.ixx");
     CHECK(tix.find("kProductionDefaultsForceStrictUnifyIssue = 3430") != std::string::npos,
@@ -455,9 +456,9 @@ int run_test_chaos_soak_production_gate() {
                  workers, n_fibers, duration_s, full ? "yes" : "no", production ? "yes" : "no",
                  seed);
 
-    ac3586_unarmed_multi_worker_refuses();
-    ac3590_query_epoch_strict_joins_bootstrap_gate();
-    ac3592_unify_strict_joins_bootstrap_gate();
+    unarmed_multi_worker_refuses();
+    query_epoch_strict_joins_bootstrap_gate();
+    unify_strict_joins_bootstrap_gate();
     if (!entered_sandbox_off) {
         // apply_production_security_defaults reads AURA_SANDBOX and takes
         // the dev path while it is off. Leave Restricted first.

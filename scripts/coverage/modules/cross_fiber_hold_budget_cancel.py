@@ -147,12 +147,12 @@ def main() -> int:
 
     # AC5 — source-cite + test extension per #81967 (no new test file) +
     # run_checks.py gates linter.
-    must("ac2726_1_cross_fiber_real_cancel", "AC5", t)
-    must("ac2726_2_soft_counter_only", "AC5", t)
-    must("ac2726_3_nested_outermost_only", "AC5", t)
-    must("ac2726_4_query_keys", "AC5", t)
-    must("ac2726_5_source_and_linter", "AC5", t)
-    must("ac2726_6_no_docs_design", "AC5", t)
+    must("case1_cross_fiber_real_cancel", "AC5", t)
+    must("cross_fiber_cancel_case2_soft_counter_only", "AC5", t)
+    must("cross_fiber_cancel_case3_nested_outermost_only", "AC5", t)
+    must("cross_fiber_cancel_case4_query_keys", "AC5", t)
+    must("cross_fiber_cancel_case5_source_and_linter", "AC5", t)
+    must("cross_fiber_cancel_case6_no_docs_design", "AC5", t)
     # #81967: NO new test file — extend the existing one.
     if (ROOT / "tests" / "serve" / "test_issue_2726.cpp").is_file():
         fails.append("AC5: tests/serve/test_issue_2726.cpp present (forbidden per #81967)")

@@ -70,9 +70,9 @@ def main() -> int:
     if "intermediate_creates_.push_back" in impl_win:
         fails.append("AC1: refuse path must not inventory in allocate_raw_impl")
 
-    must("ac3420_1_factory_refuses_both_null", "AC1 test", fail_closed)
-    must("ac3326_3_try_allocate_cover_and_soft", "AC2 Soft create", fail_closed)
-    must("ac3420_3_cover_compliant_soak", "AC4 soak", fail_closed)
+    must("case1_factory_refuses_both_null", "AC1 test", fail_closed)
+    must("case3_try_allocate_cover_and_soft", "AC2 Soft create", fail_closed)
+    must("case3_cover_compliant_soak", "AC4 soak", fail_closed)
 
     if ".create<" in svc:
         fails.append("AC3: src/compiler/service.ixx still has default .create<")
@@ -92,7 +92,7 @@ def main() -> int:
         fails.append("AC6: new schema-3420 query key")
 
     must("check_domain_misc", "AC7 wiring", wired_text)
-    must("ac3420_factory_refuse_surface", "AC7 required-cover suite", cover)
+    must("factory_refuse_surface", "AC7 required-cover suite", cover)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_misc", "AC7: #3420 linter must run (both gated)", wired_text)

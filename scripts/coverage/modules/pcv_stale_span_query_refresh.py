@@ -52,15 +52,15 @@ def main() -> int:
     must("kPcvSpanQueryRefreshIssue = 3328", "AC1 stamp", hh)
     must("pcv_span_for_agent_export", "AC1 helper", ast)
     must("force_refresh_pcv_span", "AC1 refresh", ast)
-    must("ac3328_1_production_held_span_refresh", "AC1 test", t)
+    must("case1_production_held_span_refresh", "AC1 test", t)
 
     must("if (!production)", "AC2 Soft identity", ast)
-    must("ac3328_2_soft_frozen_view", "AC2 test", t)
+    must("case2_soft_frozen_view", "AC2 test", t)
 
     must("kPcvFlatastLockedExclusiveIssue = 2906", "AC3 2906", hh)
     must("kPcvStaleSpanExclusiveIssue = 3233", "AC3 3233", hh)
-    must("ac3328_3_non_regression", "AC3 test", t)
-    must("ac3328_3_non_regression", "AC3 hygiene", hyg)
+    must("case3_non_regression", "AC3 test", t)
+    must("case3_non_regression", "AC3 hygiene", hyg)
 
     must("Issue #3328", "AC4 query cite", qws)
     must("Issue #3328", "AC4 batch cite", fiber)

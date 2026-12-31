@@ -162,12 +162,12 @@ def main() -> int:
     must("evaluate_residual_hard_and_bits" in eval_win, "G5: shared evaluator intact (no new runtime framework)")
 
     # ── G6: src-aligned suite home (#81967) ──
-    must("ac3290_1_resume_no_bypass" in test, "G6: AC1 test present")
-    must("ac3290_2_arms_evaluate_and_publish" in test, "G6: AC2 test present")
-    must("ac3290_3_mailbox_shared_evaluator" in test, "G6: AC3 test present")
-    must("ac3290_4_soft_quiet_unchanged" in test, "G6: AC4 test present")
-    must("ac3290_5_source_and_linter" in test, "G6: AC5 test present")
-    must("ac3290_6_no_invent" in test, "G6: AC6 test present")
+    must("case1_resume_no_bypass" in test, "G6: AC1 test present")
+    must("case2_arms_evaluate_and_publish" in test, "G6: AC2 test present")
+    must("case3_mailbox_shared_evaluator" in test, "G6: AC3 test present")
+    must("case4_soft_quiet_unchanged" in test, "G6: AC4 test present")
+    must("resume_no_bypass_case5_source_and_linter" in test, "G6: AC5 test present")
+    must("case6_no_invent" in test, "G6: AC6 test present")
     must(not _read("tests/serve/test_issue_3290.cpp"), "G6: no tests/serve/test_issue_3290.cpp per #81967")
     must(not _read("tests/issues/test_issue_3290.cpp"), "G6: no tests/issues/test_issue_3290.cpp per #81967")
 

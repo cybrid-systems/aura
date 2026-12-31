@@ -92,10 +92,8 @@ def main() -> int:
     must("g_3289_" not in mfh, "G4: no new g_3289_* counter in multi_fiber_mailbox.h")
 
     # ── G5: src-aligned suite home (#81967) ──
-    must("ac3289_1_mailbox_slo_repoll_source" in t_mbox, "G5: mailbox starvation suite AC (#3289)")
-    must(
-        "ac3289_1_mailbox_slo_repoll_source();" in t_mbox, "G5: AC registered in run_test_mailbox_hold_starvation_hard"
-    )
+    must("case1_mailbox_slo_repoll_source" in t_mbox, "G5: mailbox starvation suite AC (#3289)")
+    must("case1_mailbox_slo_repoll_source();" in t_mbox, "G5: AC registered in run_test_mailbox_hold_starvation_hard")
     must(not read("tests/issues/test_issue_3289.cpp"), "G5: no tests/issues/test_issue_3289.cpp per #81967")
     must(not read("tests/serve/test_issue_3289.cpp"), "G5: no tests/serve/test_issue_3289.cpp per #81967")
 

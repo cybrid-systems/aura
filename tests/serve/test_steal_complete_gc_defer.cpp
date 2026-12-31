@@ -286,7 +286,7 @@ static void ac_null_fiber_still_counts() {
 }
 
 // ── Issue #3779: :group steal_complete_total == gc_hooks + AdaptiveStealStats ──
-static void ac3779_steal_complete_total_ssot() {
+static void steal_complete_total_ssot() {
     std::println("\n--- #3779: steal_complete_total group dump SSOT ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "3779 warm eval");
@@ -314,7 +314,7 @@ static void ac3779_steal_complete_total_ssot() {
 }
 
 // ── Issue #2314 AC1: residual defer interlock wiring + idempotency ──
-static void ac2314_residual_interlock() {
+static void residual_interlock() {
     std::println("\n--- #2314 AC1: residual defer interlock wiring ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -347,7 +347,7 @@ static void ac2314_residual_interlock() {
 }
 
 // ── Issue #2314 AC2: production Clear default unchanged ──
-static void ac2314_clear_default_unchanged() {
+static void clear_default_unchanged() {
     std::println("\n--- #2314 AC2: Clear policy unchanged ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // Production default is still 'clear' under production security defaults
@@ -362,7 +362,7 @@ static void ac2314_clear_default_unchanged() {
 }
 
 // ── Issue #2314 AC3: zero cost when snapshot is zero ──
-static void ac2314_zero_cost_snapshot_zero() {
+static void zero_cost_snapshot_zero() {
     std::println("\n--- #2314 AC3: zero cost when snapshot == 0 ---");
     // When defer_reasons_snapshot() returns 0, the interlock must skip the
     // helper call entirely. We verify by structural inspection: the guard
@@ -383,7 +383,7 @@ static void ac2314_zero_cost_snapshot_zero() {
 }
 
 // ── Issue #2314 AC4: query keys exposed ──
-static void ac2314_query_keys() {
+static void query_keys() {
     std::println("\n--- #2314 AC4: query keys exposed ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm eval");
@@ -409,7 +409,7 @@ static void ac2314_query_keys() {
 }
 
 // ── Issue #2314 AC5: source-cite rows ──
-static void ac2314_source_cite_rows() {
+static void source_cite_rows() {
     std::println("\n--- #2314 AC5: source-cite rows ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -435,7 +435,7 @@ static void ac2314_source_cite_rows() {
 //   AC5 runtime strong vs weak (this binary is strong)
 //   AC6 linter latch∧strong cite on the helper
 
-static void ac3483_1_runtime_latch_strong_only() {
+static void case1_runtime_latch_strong_only() {
     std::println("\n--- #3483 AC1/AC5: runtime latch + strong vs weak ---");
     using aura::serve::clear_production_abi_selfcheck_for_test;
     using aura::serve::g_production_abi_selfcheck_fail_total;
@@ -468,7 +468,7 @@ static void ac3483_1_runtime_latch_strong_only() {
           "3483 AC5: weak marker in fiber_bridge returns 0");
 }
 
-static void ac3483_3_unlatched_light_path() {
+static void case3_unlatched_light_path() {
     std::println("\n--- #3483 AC3: unlatched Soft/light path unchanged ---");
     using aura::serve::clear_production_abi_selfcheck_for_test;
     using aura::serve::g_production_multi_worker_latched;
@@ -490,7 +490,7 @@ static void ac3483_3_unlatched_light_path() {
     clear_production_abi_selfcheck_for_test();
 }
 
-static void ac3483_2_4_6_source() {
+static void case2_4_6_source() {
     std::println("\n--- #3483 AC2/AC4/AC6: transaction unchanged; reuse counters; linter ---");
     const auto worker = read_file("src/serve/worker.cpp");
     const auto ss = read_file("src/serve/steal_safety.cpp");
@@ -512,8 +512,7 @@ static void ac3483_2_4_6_source() {
           "3483 AC2: worker success path does not call call_steal_complete(stolen)");
     CHECK(ss.find("aura_evaluator_on_steal_complete(stolen)") != std::string::npos,
           "3483 AC2: transaction still owns on_steal_complete");
-    CHECK(t.find("ac3483_1_runtime_latch_strong_only") != std::string::npos,
-          "3483 AC5: runtime AC");
+    CHECK(t.find("case1_runtime_latch_strong_only") != std::string::npos, "3483 AC5: runtime AC");
     CHECK(!lint.empty() && lint.find("3483") != std::string::npos, "3483 AC6: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3483 AC6: build.py");
     CHECK(worker.find("schema-3483") == std::string::npos, "3483 AC4: no schema-3483");
@@ -530,7 +529,7 @@ static void ac3483_2_4_6_source() {
 // AC3: MutationBoundaryGuard ctor captures fiber_id_ from g_current_fiber;
 //     dtor + force_release_hold_after_cancel_ + move ctor thread it through.
 // AC4: fiber_id == 0 falls back to legacy single-eval MVP (zero extra).
-static void ac3552_signature_and_callers_source_cite() {
+static void signature_and_callers_source_cite() {
     const auto ixx = read_file("src/compiler/evaluator.ixx");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -557,7 +556,7 @@ static void ac3552_signature_and_callers_source_cite() {
           "3552 AC1: slot_value accessor carries fiber_id");
 }
 
-static void ac3552_fiber_id_zero_legacy_path_source_cite() {
+static void fiber_id_zero_legacy_path_source_cite() {
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     // fiber_id == 0 (legacy single-eval MVP) falls through to per-instance
     // single-slot — the legacy callers (boundary_ssot / ensure_mutation_invariants
@@ -587,7 +586,7 @@ static void ac3552_fiber_id_zero_legacy_path_source_cite() {
 //        / query key); per-eval slot tables are lock-free (no new mutex).
 //   AC6: source-cite evaluate_residual_hard_and_bits +
 //        aura_fiber_evaluator_id_for_steal_safety.
-static void ac3617_eval_keyed_residual() {
+static void eval_keyed_residual() {
     std::println("\n--- #3617: residual arms keyed on victim evaluator_id ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     CHECK(ss.find("evaluate_residual_hard_and_bits") != std::string::npos,
@@ -692,7 +691,7 @@ static void ac3617_eval_keyed_residual() {
     CHECK(read_file("tests/serve/test_issue_3617.cpp").empty(), "3617: no invent");
 }
 
-static void ac3694_safepoint_fail_closed_this_fiber() {
+static void safepoint_fail_closed_this_fiber() {
     std::println("\n--- #3694: safepoint fail-closed is this-fiber Guard only ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto sch = read_file("src/serve/scheduler.cpp");
@@ -741,28 +740,28 @@ static void ac3694_safepoint_fail_closed_this_fiber() {
 //   Canary: abort_restore_dual_topology stays the mutate-abort path
 
 namespace {
-struct FakeHost3740 {
+struct FakeGcDeferHost {
     int saves = 0;
     int restores = 0;
     int clears = 0;
     bool restore_ok = true;
     static bool save_fn(void* p) noexcept {
-        ++static_cast<FakeHost3740*>(p)->saves;
+        ++static_cast<FakeGcDeferHost*>(p)->saves;
         return true;
     }
     static bool restore_fn(void* p) noexcept {
-        auto* h = static_cast<FakeHost3740*>(p);
+        auto* h = static_cast<FakeGcDeferHost*>(p);
         ++h->restores;
         return h->restore_ok;
     }
     static bool clear_fn(void* p) noexcept {
-        ++static_cast<FakeHost3740*>(p)->clears;
+        ++static_cast<FakeGcDeferHost*>(p)->clears;
         return true;
     }
 };
 } // namespace
 
-static void ac3740_source_cite() {
+static void source_cite() {
     std::println("\n--- #3740 AC source: save-side restore, not expected ---");
     const auto raii = read_file("src/core/panic_checkpoint_raii.ixx");
     CHECK(raii.find("Issue #3740") != std::string::npos, "3740: cites issue in raii");
@@ -782,7 +781,7 @@ static void ac3740_source_cite() {
     CHECK(read_file("tests/serve/test_issue_3740.cpp").empty(), "3740: no invent serve binary");
 }
 
-static void ac3740_production_mismatch_restore_or_defer() {
+static void production_mismatch_restore_or_defer() {
     std::println("\n--- #3740 AC1/AC2: production mismatch restores save-side or keeps defer ---");
     apply_production_audit_defaults();
     CHECK(production_defaults_active(), "3740: production face armed");
@@ -790,10 +789,10 @@ static void ac3740_production_mismatch_restore_or_defer() {
     // FakeHost: restore(ctx) then clear — not restore(expected).
     {
         reset_panic_checkpoint_raii_stats();
-        FakeHost3740 fake;
+        FakeGcDeferHost fake;
         int other = 0;
-        PanicCheckpointHost host{&fake, &other, &FakeHost3740::save_fn, &FakeHost3740::restore_fn,
-                                 &FakeHost3740::clear_fn};
+        PanicCheckpointHost host{&fake, &other, &FakeGcDeferHost::save_fn,
+                                 &FakeGcDeferHost::restore_fn, &FakeGcDeferHost::clear_fn};
         const auto fail0 = g_panic_checkpoint_raii_stats.restores_discriminator_failed;
         {
             PanicCheckpointGuard g(host);
@@ -807,11 +806,11 @@ static void ac3740_production_mismatch_restore_or_defer() {
     // Restore miss: leave checkpoint (no clear) — fail-closed defer analogue.
     {
         reset_panic_checkpoint_raii_stats();
-        FakeHost3740 fake;
+        FakeGcDeferHost fake;
         fake.restore_ok = false;
         int other = 0;
-        PanicCheckpointHost host{&fake, &other, &FakeHost3740::save_fn, &FakeHost3740::restore_fn,
-                                 &FakeHost3740::clear_fn};
+        PanicCheckpointHost host{&fake, &other, &FakeGcDeferHost::save_fn,
+                                 &FakeGcDeferHost::restore_fn, &FakeGcDeferHost::clear_fn};
         {
             PanicCheckpointGuard g(host);
         }
@@ -878,7 +877,7 @@ static void ac3740_production_mismatch_restore_or_defer() {
     apply_dev_audit_defaults();
 }
 
-static void ac3740_steal_complete_still_clears_prev() {
+static void steal_complete_still_clears_prev() {
     std::println("\n--- #3740 AC3: steal-complete still clears previous eval ---");
     apply_production_audit_defaults();
     CompilerService prev_cs;
@@ -896,16 +895,16 @@ static void ac3740_steal_complete_still_clears_prev() {
     apply_dev_audit_defaults();
 }
 
-static void ac3740_soft_no_extra_restore() {
+static void soft_no_extra_restore() {
     std::println("\n--- #3740 AC4: Soft no extra restore ---");
     apply_dev_audit_defaults();
     CHECK(!production_defaults_active(), "3740 AC4: Soft face");
 
     reset_panic_checkpoint_raii_stats();
-    FakeHost3740 fake;
+    FakeGcDeferHost fake;
     int other = 0;
-    PanicCheckpointHost host{&fake, &other, &FakeHost3740::save_fn, &FakeHost3740::restore_fn,
-                             &FakeHost3740::clear_fn};
+    PanicCheckpointHost host{&fake, &other, &FakeGcDeferHost::save_fn, &FakeGcDeferHost::restore_fn,
+                             &FakeGcDeferHost::clear_fn};
     {
         PanicCheckpointGuard g(host);
         CHECK(g.saved(), "3740 AC4: Soft save");
@@ -929,7 +928,7 @@ static void ac3740_soft_no_extra_restore() {
 }
 
 // ── Issue #3765: steal dequeue disposition (inconsistency / RejectHard). ──
-static void ac3765_1_inconsistent_continue_dominated() {
+static void case1_inconsistent_continue_dominated() {
     std::println("\n--- #3765 AC1: inconsistency continue is enqueue or Done ---");
     const auto wc = read_file("src/serve/worker.cpp");
     const auto inc = wc.find("mutation_safety_snapshot_inconsistent(snap)");
@@ -947,7 +946,7 @@ static void ac3765_1_inconsistent_continue_dominated() {
           "3765 AC1: #2844 never thief-enqueue string kept");
 }
 
-static void ac3765_2_reject_hard_dones_fiber() {
+static void case2_reject_hard_dones_fiber() {
     std::println("\n--- #3765 AC2: RejectHard Cancel+Done in steal_safety_transaction ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     CHECK(ss.find("fail_close_stolen_on_reject_hard") != std::string::npos,
@@ -969,7 +968,7 @@ static void ac3765_2_reject_hard_dones_fiber() {
     apply_dev_audit_defaults();
 }
 
-static void ac3765_4_eventfd_no_mb_tag() {
+static void case4_eventfd_no_mb_tag() {
     std::println("\n--- #3765 AC4: eventfd wake does not tag MutationBoundary ---");
     const auto sched = read_file("src/serve/scheduler.cpp");
     const auto held = sched.find("aura_process_mutation_boundary_held_count() > 0");
@@ -984,7 +983,7 @@ static void ac3765_4_eventfd_no_mb_tag() {
 }
 
 // ── Issue #3824: foreign steal must not release live MutationHold ──
-static void ac3824_foreign_steal_preserves_b_hold() {
+static void foreign_steal_preserves_b_hold() {
     std::println("\n--- #3824 AC1: B holds Guard; steal/force_clear A keeps hold ---");
     // Drain any sticky hold from prior suites.
     while (aura::gc_hooks::mutation_hold_defer_active())
@@ -1035,7 +1034,7 @@ static void ac3824_foreign_steal_preserves_b_hold() {
     (void)aura::gc_hooks::reconcile_gc_defer_bits_after_clear();
 }
 
-static void ac3824_orphan_residual_still_clears() {
+static void orphan_residual_still_clears() {
     std::println("\n--- #3824 AC2: orphan residual (no live Guard) still clears ---");
     while (aura::gc_hooks::mutation_hold_defer_active())
         aura::gc_hooks::release_mutation_hold_defer();
@@ -1058,7 +1057,7 @@ static void ac3824_orphan_residual_still_clears() {
 // defer, not residual left by the stolen fiber. The steal-complete residual
 // terminal must not hard-fail/cancel a healthy fiber or latch the health
 // counters; once B exits the process defer bits drain to zero.
-static void ac5992_live_peer_hold_is_not_residual() {
+static void live_peer_hold_is_not_residual() {
     std::println("\n--- #5992: live peer MutationHold is not steal residual ---");
     while (aura::gc_hooks::mutation_hold_defer_active())
         aura::gc_hooks::release_mutation_hold_defer();
@@ -1106,7 +1105,7 @@ static void ac5992_live_peer_hold_is_not_residual() {
     apply_dev_audit_defaults();
 }
 
-static void ac3824_soft_leftover_unchanged() {
+static void soft_leftover_unchanged() {
     std::println("\n--- #3824 AC4: Soft leftover residual path unchanged ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1134,7 +1133,7 @@ static void ac3824_soft_leftover_unchanged() {
 // Soft leftover (defer cleared, CP kept) is observe-only — Moving still
 // soft-gates via evaluator_has_panic_checkpoint_probe. Production clears
 // CP before orphan defer drain.
-static void ac3850_1_soft_leftover_probe_blocks_moving() {
+static void case1_soft_leftover_probe_blocks_moving() {
     std::println("\n--- #3850 AC1: Soft leftover — defer cleared, CP live → Moving blocked ---");
     apply_dev_audit_defaults(); // Soft
     // Simulate Soft leftover: live CP depth without panic defer.
@@ -1164,7 +1163,7 @@ static void ac3850_1_soft_leftover_probe_blocks_moving() {
           "3850 AC1: probe false after clear");
 }
 
-static void ac3850_2_production_clears_cp_before_defer() {
+static void case2_production_clears_cp_before_defer() {
     std::println("\n--- #3850 AC2: production steal clears CP before defer drain ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto early = efm.find("Issue #3850: production clears live PanicCheckpoint BEFORE");
@@ -1178,7 +1177,7 @@ static void ac3850_2_production_clears_cp_before_defer() {
     CHECK(win.find("production_hard") != std::string::npos, "3850 AC2: Soft skips early clear");
 }
 
-static void ac3850_3_panic_residual_ok_keys_off_has_cp() {
+static void case3_panic_residual_ok_keys_off_has_cp() {
     std::println("\n--- #3850 AC3: panic_residual_ok keys off has_panic_checkpoint ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto pos = mb.find("panic_residual_ok = !panic_cp_live_now || panic_deferred_now");
@@ -1194,7 +1193,7 @@ static void ac3850_3_panic_residual_ok_keys_off_has_cp() {
           "3850 AC3: cites #3850");
 }
 
-static void ac3850_4_soft_leftover_observe_wiring() {
+static void case4_soft_leftover_observe_wiring() {
     std::println("\n--- #3850 AC4: Soft leftover observe-only; wiring; no invent ---");
     const auto gh = read_file("src/core/gc_hooks.h");
     CHECK(gh.find("evaluator_has_panic_checkpoint_probe") != std::string::npos,
@@ -1218,7 +1217,7 @@ static void ac3850_4_soft_leftover_observe_wiring() {
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
 extern "C" int aura_mutation_hold_no_edge_still_held(void) noexcept;
 
-static void ac3988_no_edge_opcode_poll() {
+static void no_edge_opcode_poll() {
     std::println("\n--- #3988: opcode-stride poll force-releases hold ---");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
@@ -1296,7 +1295,7 @@ static void ac3988_no_edge_opcode_poll() {
 
 // Issue #4104: a full 64-slot LCP table must not quiet-allow the evaluator
 // whose Reject never landed in a slot. Overflow Reject is that id only.
-static void ac4104_lcp_overflow_rejects_victim() {
+static void lcp_overflow_rejects_victim() {
     namespace lcp = aura::core::lifetime_consistency_proof;
     namespace dens = aura::core::densify_consistency;
     lcp::reset_lcp_eval_slots_for_test();
@@ -1392,7 +1391,7 @@ static void ac4104_lcp_overflow_rejects_victim() {
 // released), a victim whose last Moving proof is an overflow Reject with
 // would_allow==0 has seq==0 — the old conjunct quietly-allowed it.
 // Fail-closed: RejectHard on the LifetimeProofOk arm with no densify note.
-static void ac4336_overflow_reject_ignores_densify_slot() {
+static void overflow_reject_ignores_densify_slot() {
     namespace lcp = aura::core::lifetime_consistency_proof;
     namespace dens = aura::core::densify_consistency;
     lcp::reset_lcp_eval_slots_for_test();
@@ -1465,7 +1464,7 @@ static void ac4336_overflow_reject_ignores_densify_slot() {
 // Issue #4305: densify slots are never released. The 65th id must stay
 // in-flight and an unslotted envframe reject must fail EnvFrameOk.
 // A slotted owner is not frozen by that overflow record.
-static void ac4305_densify_overflow_fail_closed() {
+static void densify_overflow_fail_closed() {
     namespace dens = aura::core::densify_consistency;
     dens::reset_densify_eval_slots_for_test();
 
@@ -1589,56 +1588,56 @@ int run_test_steal_complete_gc_defer() {
     std::println("=== Issue #2314: residual defer clear interlock (share helper, idempotent) ===");
     ac1_ac5_ac6_source();
     ac_null_fiber_still_counts();
-    ac3779_steal_complete_total_ssot();
+    steal_complete_total_ssot();
     ac2_clear_via_steal_complete();
     ac3_query_metrics();
     ac4_stress_steals();
     // Issue #2314 AC1-AC5: residual defer clear interlock (extends #2203
     // single-entry; both consult the same force_clear_residual_defer_for_evaluator
     // helper so the orphan interlock + Guard residual path cannot race).
-    ac2314_residual_interlock();
-    ac2314_clear_default_unchanged();
-    ac2314_zero_cost_snapshot_zero();
-    ac2314_query_keys();
-    ac2314_source_cite_rows();
+    residual_interlock();
+    clear_default_unchanged();
+    zero_cost_snapshot_zero();
+    query_keys();
+    source_cite_rows();
     std::println("\n=== #3483: call_steal_complete latch ∧ strong-only ===");
-    ac3483_1_runtime_latch_strong_only();
-    ac3483_3_unlatched_light_path();
-    ac3483_2_4_6_source();
+    case1_runtime_latch_strong_only();
+    case3_unlatched_light_path();
+    case2_4_6_source();
     std::println("\n=== #3552: fiber_id dimension isolates depth_slot across hot-swap ===");
-    ac3552_signature_and_callers_source_cite();
-    ac3552_fiber_id_zero_legacy_path_source_cite();
-    ac3617_eval_keyed_residual();
+    signature_and_callers_source_cite();
+    fiber_id_zero_legacy_path_source_cite();
+    eval_keyed_residual();
     std::println("\n=== Issue #3694: safepoint fail-closed is this-fiber Guard only ===");
-    ac3694_safepoint_fail_closed_this_fiber();
+    safepoint_fail_closed_this_fiber();
     std::println("\n=== Issue #3740: mismatch skip restores save-side or keeps GC defer ===");
-    ac3740_source_cite();
-    ac3740_production_mismatch_restore_or_defer();
-    ac3740_steal_complete_still_clears_prev();
-    ac3740_soft_no_extra_restore();
+    source_cite();
+    production_mismatch_restore_or_defer();
+    steal_complete_still_clears_prev();
+    soft_no_extra_restore();
     std::println("\n=== Issue #3765: steal dequeue disposition ---");
-    ac3765_1_inconsistent_continue_dominated();
-    ac3765_2_reject_hard_dones_fiber();
-    ac3765_4_eventfd_no_mb_tag();
+    case1_inconsistent_continue_dominated();
+    case2_reject_hard_dones_fiber();
+    case4_eventfd_no_mb_tag();
     std::println("\n=== Issue #3824: foreign steal preserves live MutationHold ---");
-    ac3824_foreign_steal_preserves_b_hold();
-    ac3824_orphan_residual_still_clears();
-    ac5992_live_peer_hold_is_not_residual();
-    ac3824_soft_leftover_unchanged();
+    foreign_steal_preserves_b_hold();
+    orphan_residual_still_clears();
+    live_peer_hold_is_not_residual();
+    soft_leftover_unchanged();
     std::println("\n=== Issue #3850: steal defer×Moving panic CP probe ---");
-    ac3850_1_soft_leftover_probe_blocks_moving();
-    ac3850_2_production_clears_cp_before_defer();
-    ac3850_3_panic_residual_ok_keys_off_has_cp();
-    ac3850_4_soft_leftover_observe_wiring();
+    case1_soft_leftover_probe_blocks_moving();
+    case2_production_clears_cp_before_defer();
+    case3_panic_residual_ok_keys_off_has_cp();
+    case4_soft_leftover_observe_wiring();
     std::println("\n=== Issue #3988: no-edge opcode-stride force-safepoint poll ===");
-    ac3988_no_edge_opcode_poll();
+    no_edge_opcode_poll();
     std::println("\n=== Issue #4104: LCP overflow Reject is this evaluator only ===");
-    ac4104_lcp_overflow_rejects_victim();
+    lcp_overflow_rejects_victim();
 
     std::println("\n=== Issue #4336: Lifetime overflow arm ignores the densify slot ===");
-    ac4336_overflow_reject_ignores_densify_slot();
+    overflow_reject_ignores_densify_slot();
     std::println("\n=== Issue #4305: densify overflow stays fail-closed past 64 ===");
-    ac4305_densify_overflow_fail_closed();
+    densify_overflow_fail_closed();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

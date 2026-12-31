@@ -50,9 +50,9 @@ def main() -> int:
     must("note_restamp_hot_cone_held_node", "AC1 note", restamp)
     must("restamp_hot_cone_held_count", "AC1 cone union", impl)
     must("Issue #3327", "AC1 impl cite", impl)
-    must("ac3327_1_held_set_export", "AC1 test", cap)
+    must("case1_held_set_export", "AC1 test", cap)
 
-    must("ac3327_2_held_set_larger_than_cap", "AC2 test", cap)
+    must("case2_held_set_larger_than_cap", "AC2 test", cap)
     must("never green a pre-mutate gen", "AC2 fail-closed", impl)
 
     pos = impl.find("std::size_t FlatAST::restamp_hot_cone_after_budget")
@@ -62,7 +62,7 @@ def main() -> int:
     lu_win = fiber[lu : lu + 2800] if lu >= 0 else ""
     must("if (production)", "AC3 production gate", lu_win)
     must("restamp_hot_cone_after_budget", "AC3 hot-cone production-only", lu_win)
-    must("ac3327_3_soft_no_held_walk", "AC3 test", cap)
+    must("case3_soft_no_held_walk", "AC3 test", cap)
 
     must("note_restamp_hot_cone_held_node", "AC4 last-export notes", sec)
     must("Issue #3327", "AC4 pin dump", fiber)

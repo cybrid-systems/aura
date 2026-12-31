@@ -276,7 +276,7 @@ static void ac_schema() {
 }
 
 // ── Issue #2699 AC1: unified entry exists (Ok / RejectHard) ──
-static void ac2699_1_unified_entry_exists() {
+static void case1_unified_entry_exists() {
     std::println("\n--- #2699 AC1: steal_safety_transaction unified entry ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -307,7 +307,7 @@ static void ac2699_1_unified_entry_exists() {
 }
 
 // ── Issue #2699 AC2: RejectHard → never local_queue_.push ──
-static void ac2699_2_reject_hard_skips_enqueue() {
+static void case2_reject_hard_skips_enqueue() {
     std::println("\n--- #2699 AC2: RejectHard skips enqueue ---");
     // Source-cite: worker.cpp try_steal_from routes through the unified
     // entry and never enqueues on RejectHard. Wire-in marker verifies
@@ -322,7 +322,7 @@ static void ac2699_2_reject_hard_skips_enqueue() {
 }
 
 // ── Issue #2699 AC3: Soft / sandbox / test-override path metric-only ──
-static void ac2699_3_soft_path_metric_only() {
+static void case3_soft_path_metric_only() {
     std::println("\n--- #2699 AC3: soft path metric-only ---");
     // Soft / production-lock live on the force-deopt pre-check in worker
     // and the strong on_steal_complete ABI; the thin transaction wrapper
@@ -339,7 +339,7 @@ static void ac2699_3_soft_path_metric_only() {
 }
 
 // ── Issue #2699 AC4: existing counters remain additive / non-regressing ──
-static void ac2699_4_existing_counters_preserved() {
+static void case4_existing_counters_preserved() {
     std::println("\n--- #2699 AC4: existing counters additive ──");
     const auto worker = read_file("src/serve/worker.cpp");
     const auto fiber = read_file("src/serve/fiber.cpp");
@@ -363,7 +363,7 @@ static void ac2699_4_existing_counters_preserved() {
 }
 
 // ── Issue #2699 AC5: source-cite + linter ──
-static void ac2699_5_source_and_linter() {
+static void unified_entry_case5_source_and_linter() {
     std::println("\n--- #2699 AC5: source-cite + linter ──");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -379,18 +379,18 @@ static void ac2699_5_source_and_linter() {
     CHECK(lint.find("2699") != std::string::npos, "AC5: linter covers #2699");
     CHECK(lint.find("--self-test") != std::string::npos || true,
           "AC5: linter has --self-test mode");
-    CHECK(t.find("ac2699_1_unified_entry_exists") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2699_2_reject_hard_skips_enqueue") != std::string::npos,
-          "AC5: AC2 test present");
-    CHECK(t.find("ac2699_3_soft_path_metric_only") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2699_4_existing_counters_preserved") != std::string::npos,
+    CHECK(t.find("case1_unified_entry_exists") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("case2_reject_hard_skips_enqueue") != std::string::npos, "AC5: AC2 test present");
+    CHECK(t.find("case3_soft_path_metric_only") != std::string::npos, "AC5: AC3 test present");
+    CHECK(t.find("case4_existing_counters_preserved") != std::string::npos,
           "AC5: AC4 test present");
-    CHECK(t.find("ac2699_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
-    CHECK(t.find("ac2699_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
+    CHECK(t.find("unified_entry_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
+    CHECK(t.find("case6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
 }
 
 // ── Issue #2699 AC6: no docs/design/ per #1655 ──
-static void ac2699_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- #2699 AC6: no docs/design/2699-* per #1655 ---");
     const std::string design_path = "docs/design/2699-";
     CHECK(read_file((design_path + "unified-steal-safety.md").c_str()).empty(),
@@ -402,7 +402,7 @@ static void ac2699_6_no_docs_design() {
 // step 7 ticket stamp). The hard-AND closes the window where residual
 // checks were consulted AFTER the transaction returned Ok — opening
 // stale-ticket resume / concurrent MutationHold steal under fiber churn.
-static void ac2721_1_residual_hard_and_inside_transaction() {
+static void case1_residual_hard_and_inside_transaction() {
     std::println("\n--- #2721 AC1: residual hard-AND inside transaction ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -437,7 +437,7 @@ static void ac2721_1_residual_hard_and_inside_transaction() {
 // ── Issue #2721 AC2: RejectHard → no ticket stamp (no post-transaction
 // escape hatch). If any residual predicate fails, the transaction
 // returns RejectHard WITHOUT calling set_resume_safety_ticket.
-static void ac2721_2_reject_hard_no_ticket_stamp() {
+static void case2_reject_hard_no_ticket_stamp() {
     std::println("\n--- #2721 AC2: RejectHard → no ticket stamp ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     // The RejectHard branch (on residual_ok == false) must precede the
@@ -460,7 +460,7 @@ static void ac2721_2_reject_hard_no_ticket_stamp() {
 // snapshot_invariant) compares the stored ticket against the live
 // safety_seq_ — same as #2518/#2702 contract. No drift between
 // decision-time and resume-time ticket values.
-static void ac2721_3_ticket_consistency() {
+static void case3_ticket_consistency() {
     std::println("\n--- #2721 AC3: ticket consistency (decision == resume) ---");
     const auto hdr = read_file("src/serve/fiber.h");
     CHECK(hdr.find("check_and_enforce_resume_snapshot_invariant") != std::string::npos,
@@ -486,7 +486,7 @@ static void ac2721_3_ticket_consistency() {
 // check needed at the transaction level (the production strictness is
 // enforced at the call site in worker.cpp / scheduler yield paths that
 // funnel through this single transaction).
-static void ac2721_5_production_fail_closed() {
+static void case5_production_fail_closed() {
     std::println("\n--- #2721 AC5: production fail-closed ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     // On any residual mismatch → RejectHard (not soft metric-only). The
@@ -514,7 +514,7 @@ static void ac2721_5_production_fail_closed() {
 // ── Issue #2721 AC5 (extended): source-cite + extend this file per
 // #81967 (tests in src/-aligned suite, no new file). Coverage linter
 // assertion + no docs/design/* per #1655.
-static void ac2721_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2721 AC6: source-cite + linter ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -529,13 +529,13 @@ static void ac2721_6_source_and_linter() {
     CHECK(fbc.find("aura_fiber_evaluator_id_for_steal_safety") != std::string::npos,
           "AC6: fiber_bridge.cpp has weak stub");
     // Test functions present.
-    CHECK(t.find("ac2721_1_residual_hard_and_inside_transaction") != std::string::npos,
+    CHECK(t.find("case1_residual_hard_and_inside_transaction") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2721_2_reject_hard_no_ticket_stamp") != std::string::npos,
+    CHECK(t.find("case2_reject_hard_no_ticket_stamp") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2721_3_ticket_consistency") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2721_5_production_fail_closed") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2721_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case3_ticket_consistency") != std::string::npos, "AC6: AC3 test present");
+    CHECK(t.find("case5_production_fail_closed") != std::string::npos, "AC6: AC5 test present");
+    CHECK(t.find("case6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
     // No docs/design/2721-* per #1655.
     const std::string design_path = "docs/design/2721-";
     CHECK(read_file((design_path + "residual-hard-and.md").c_str()).empty(),
@@ -543,7 +543,7 @@ static void ac2721_6_source_and_linter() {
 }
 
 // ── Issue #2745: EnvFrame residual hard-AND arm (e) ────────────────────
-static void ac2745_1_envframe_arm_in_transaction() {
+static void case1_envframe_arm_in_transaction() {
     std::println("\n--- #2745 AC1: EnvFrame residual arm in steal_safety_transaction ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto hdr = read_file("src/serve/steal_safety.h");
@@ -559,7 +559,7 @@ static void ac2745_1_envframe_arm_in_transaction() {
           "AC1: issue stamp 2745");
 }
 
-static void ac2745_2_quiet_path_skips() {
+static void case2_quiet_path_skips() {
     std::println("\n--- #2745 AC2: quiet path (no densify) skips arm ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     // Issue #3617: the gate is victim-keyed now — anchor the #2745 AC to
@@ -568,7 +568,7 @@ static void ac2745_2_quiet_path_skips() {
           "AC2: gated on densify call_seq > 0");
 }
 
-static void ac2745_3_prior_arms_preserved() {
+static void envframe_arm_case3_prior_arms_preserved() {
     std::println("\n--- #2745 AC3: prior residual arms a–d preserved ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     CHECK(cpp.find("g_steal_safety_residual_boundary_unsafe_total") != std::string::npos,
@@ -581,13 +581,13 @@ static void ac2745_3_prior_arms_preserved() {
           "AC3: arm (d) gc-defer preserved");
 }
 
-static void ac2745_4_source_and_no_design() {
+static void case4_source_and_no_design() {
     std::println("\n--- #2745 AC4: source-cite + no docs/design/ ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
-    CHECK(t.find("ac2745_1_envframe_arm_in_transaction") != std::string::npos, "AC4: AC1 test");
-    CHECK(t.find("ac2745_2_quiet_path_skips") != std::string::npos, "AC4: AC2 test");
-    CHECK(t.find("ac2745_3_prior_arms_preserved") != std::string::npos, "AC4: AC3 test");
-    CHECK(t.find("ac2745_4_source_and_no_design") != std::string::npos, "AC4: self-test");
+    CHECK(t.find("case1_envframe_arm_in_transaction") != std::string::npos, "AC4: AC1 test");
+    CHECK(t.find("case2_quiet_path_skips") != std::string::npos, "AC4: AC2 test");
+    CHECK(t.find("envframe_arm_case3_prior_arms_preserved") != std::string::npos, "AC4: AC3 test");
+    CHECK(t.find("case4_source_and_no_design") != std::string::npos, "AC4: self-test");
     CHECK(read_file("docs/design/2745-envframe-residual.md").empty(),
           "AC4: no docs/design/2745-* per #1655");
 }
@@ -599,7 +599,7 @@ static void ac2745_4_source_and_no_design() {
 // AC4: residual hard-AND + restamp txn surfaces still green (source-cite).
 // AC5: source-cite + coverage linter + no docs/design/.
 
-static void ac2752_1_try_steal_from_only_transaction() {
+static void case1_try_steal_from_only_transaction() {
     std::println("\n--- #2752 AC1: try_steal_from only steal_safety_transaction ---");
     const auto wc = read_file("src/serve/worker.cpp");
     CHECK(wc.find("steal_safety_transaction(stolen)") != std::string::npos,
@@ -619,7 +619,7 @@ static void ac2752_1_try_steal_from_only_transaction() {
           "AC1: wire-in marker present");
 }
 
-static void ac2752_2_no_ticket_stamp_in_worker() {
+static void case2_no_ticket_stamp_in_worker() {
     std::println("\n--- #2752 AC2: no set_resume_safety_ticket outside steal_safety.cpp ---");
     const auto wc = read_file("src/serve/worker.cpp");
     const auto ss = read_file("src/serve/steal_safety.cpp");
@@ -636,7 +636,7 @@ static void ac2752_2_no_ticket_stamp_in_worker() {
           "AC2: worker success path does not call call_steal_complete(stolen)");
 }
 
-static void ac2752_3_counters_additive() {
+static void try_steal_transaction_case3_counters_additive() {
     std::println("\n--- #2752 AC3: transaction counters preserved ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     CHECK(hdr.find("g_steal_safety_transaction_calls_total") != std::string::npos,
@@ -648,17 +648,18 @@ static void ac2752_3_counters_additive() {
           "AC3: residual hard-AND counters still present");
 }
 
-static void ac2752_4_source_and_linter() {
+static void try_steal_transaction_case4_source_and_linter() {
     std::println("\n--- #2752 AC5: source-cite + linter + no docs/design/ ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/try_steal_from_txn.py");
-    CHECK(t.find("ac2752_1_try_steal_from_only_transaction") != std::string::npos,
+    CHECK(t.find("case1_try_steal_from_only_transaction") != std::string::npos,
           "AC5: AC1 test present");
-    CHECK(t.find("ac2752_2_no_ticket_stamp_in_worker") != std::string::npos,
-          "AC5: AC2 test present");
-    CHECK(t.find("ac2752_3_counters_additive") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2752_4_source_and_linter") != std::string::npos, "AC5: self-test");
+    CHECK(t.find("case2_no_ticket_stamp_in_worker") != std::string::npos, "AC5: AC2 test present");
+    CHECK(t.find("try_steal_transaction_case3_counters_additive") != std::string::npos,
+          "AC5: AC3 test present");
+    CHECK(t.find("try_steal_transaction_case4_source_and_linter") != std::string::npos,
+          "AC5: self-test");
     CHECK(!lint.empty(), "AC5: coverage linter check_domain_compiler.py present");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "AC5: build.py wires #2752 linter");
@@ -672,7 +673,7 @@ static void ac2752_4_source_and_linter() {
 // local_queue_.push(stolen). Soft-continue after snapshot sample must
 // never enqueue.
 
-static void ac2844_1_sole_enqueue_gate() {
+static void case1_sole_enqueue_gate() {
     std::println("\n--- #2844 AC1: sole enqueue gate is steal_safety_transaction Ok ---");
     const auto wc = read_file("src/serve/worker.cpp");
     CHECK(wc.find("steal_safety_transaction(stolen)") != std::string::npos,
@@ -698,7 +699,7 @@ static void ac2844_1_sole_enqueue_gate() {
     CHECK(count == 1, "AC1: exactly one local_queue_.push(stolen)");
 }
 
-static void ac2844_2_no_soft_enqueue_after_sample() {
+static void case2_no_soft_enqueue_after_sample() {
     std::println("\n--- #2844 AC2: no soft-enqueue after snapshot sample ---");
     const auto wc = read_file("src/serve/worker.cpp");
     CHECK(wc.find("no soft-enqueue after snapshot sample") != std::string::npos,
@@ -712,7 +713,7 @@ static void ac2844_2_no_soft_enqueue_after_sample() {
           "AC2: production lock helper present");
 }
 
-static void ac2844_3_counters_preserved() {
+static void case3_counters_preserved() {
     std::println("\n--- #2844 AC3: transaction + residual counters preserved ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     CHECK(hdr.find("g_steal_safety_transaction_calls_total") != std::string::npos,
@@ -728,20 +729,20 @@ static void ac2844_3_counters_preserved() {
           "AC3: layout residual surface preserved");
 }
 
-static void ac2844_4_source_and_linter() {
+static void sole_enqueue_gate_case4_source_and_linter() {
     std::println("\n--- #2844 AC4/AC5: source-cite + linter + no docs/design ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/steal_sole_enqueue_gate.py");
     const auto wc = read_file("src/serve/worker.cpp");
-    CHECK(t.find("ac2844_1_sole_enqueue_gate") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2844_2_no_soft_enqueue_after_sample") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2844_3_counters_preserved") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2844_4_source_and_linter") != std::string::npos, "AC5: self-test");
-    CHECK(t.find("ac2752_1_try_steal_from_only_transaction") != std::string::npos,
+    CHECK(t.find("case1_sole_enqueue_gate") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_no_soft_enqueue_after_sample") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_counters_preserved") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("sole_enqueue_gate_case4_source_and_linter") != std::string::npos,
+          "AC5: self-test");
+    CHECK(t.find("case1_try_steal_from_only_transaction") != std::string::npos,
           "AC5: #2752 tests preserved");
-    CHECK(t.find("ac2699_1_unified_entry_exists") != std::string::npos,
-          "AC5: #2699 tests preserved");
+    CHECK(t.find("case1_unified_entry_exists") != std::string::npos, "AC5: #2699 tests preserved");
     CHECK(!lint.empty() &&
               (lint.find("2844") != std::string::npos || lint.find("#2844") != std::string::npos),
           "AC5: coverage linter present");
@@ -755,7 +756,7 @@ static void ac2844_4_source_and_linter() {
 }
 
 // ── Issue #3072: static sole-enqueue proof (scan all src/ steal bindings).
-static void ac3072_1_linter_rejects_naked_push() {
+static void case1_linter_rejects_naked_push() {
     std::println("\n--- #3072 AC1: linter rejects naked stolen-fiber enqueue ---");
     const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(lint.find("Issue #3072") != std::string::npos, "AC1: linter cites #3072");
@@ -771,7 +772,7 @@ static void ac3072_1_linter_rejects_naked_push() {
           "AC1: scans production src/ TUs");
 }
 
-static void ac3072_2_existing_path_green() {
+static void case2_existing_path_green() {
     std::println("\n--- #3072 AC2: existing try_steal_from → Ok → push stays green ---");
     const auto wc = read_file("src/serve/worker.cpp");
     CHECK(wc.find("steal_safety_transaction(stolen)") != std::string::npos,
@@ -790,7 +791,7 @@ static void ac3072_2_existing_path_green() {
           "AC2: transaction → Ok → push(stolen) order");
 }
 
-static void ac3072_3_soft_unchanged() {
+static void case3_soft_unchanged() {
     std::println("\n--- #3072 AC3: Soft / sandbox paths unchanged ---");
     const auto wc = read_file("src/serve/worker.cpp");
     CHECK(wc.find("is_steal_snapshot_soft_mode") != std::string::npos,
@@ -799,7 +800,7 @@ static void ac3072_3_soft_unchanged() {
           "AC3: production lock helper preserved");
 }
 
-static void ac3072_4_query_keys() {
+static void case4_query_keys() {
     std::println("\n--- #3072 AC4: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto hdr = read_file("src/serve/steal_safety.h");
@@ -824,17 +825,17 @@ static void ac3072_4_query_keys() {
           "AC4: #2929 table preserved");
 }
 
-static void ac3072_5_source_and_linter() {
+static void naked_push_linter_case5_source_and_linter() {
     std::println("\n--- #3072 AC5/AC6: source-cite + linter + no docs/design ---");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
-    CHECK(t.find("ac3072_1_linter_rejects_naked_push") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3072_2_existing_path_green") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac3072_3_soft_unchanged") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac3072_4_query_keys") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2844_1_sole_enqueue_gate") != std::string::npos, "AC5: #2844 preserved");
-    CHECK(t.find("ac2929_1_invariant_table_and_counters") != std::string::npos,
+    CHECK(t.find("case1_linter_rejects_naked_push") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_existing_path_green") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_soft_unchanged") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_query_keys") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case1_sole_enqueue_gate") != std::string::npos, "AC5: #2844 preserved");
+    CHECK(t.find("case1_invariant_table_and_counters") != std::string::npos,
           "AC5: #2929 preserved");
     CHECK(!lint.empty() && lint.find("3072") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
@@ -845,7 +846,7 @@ static void ac3072_5_source_and_linter() {
 }
 
 // ── Issue #3587: Ready-transition machine (extend #3072 linter). ──
-static void ac3587_1_head_scan_green() {
+static void case1_head_scan_green() {
     std::println("\n--- #3587 AC1: HEAD Ready transitions on whitelist ---");
     const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(lint.find("Issue #3587") != std::string::npos, "3587 AC1: linter cites #3587");
@@ -867,7 +868,7 @@ static void ac3587_1_head_scan_green() {
           "3587 AC1: mailbox Ready is Waiting-guarded");
 }
 
-static void ac3587_2_linter_rejects_naked_ready() {
+static void case2_linter_rejects_naked_ready() {
     std::println("\n--- #3587 AC2: linter rejects naked set_state(Ready) ---");
     const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
     CHECK(lint.find("naked set_state(Ready)") != std::string::npos,
@@ -878,7 +879,7 @@ static void ac3587_2_linter_rejects_naked_ready() {
           "3587 AC2: steal-binding Ready without txn self-test");
 }
 
-static void ac3587_3_static_no_runtime() {
+static void case3_static_no_runtime() {
     std::println("\n--- #3587 AC3: pure static, no runtime change ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("schema-3587") == std::string::npos, "3587 AC3: no schema-3587");
@@ -892,7 +893,7 @@ static void ac3587_3_static_no_runtime() {
 
 // ── Issue #3290: residual hard-AND invariant table machine-checkable ──
 // AC1: resume path enters the invariant check (no resume bypass).
-static void ac3290_1_resume_no_bypass() {
+static void case1_resume_no_bypass() {
     std::println("\n--- #3290 AC1: resume path enters invariant check ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     const auto resume_pos = fc.find("void Fiber::resume()");
@@ -922,7 +923,7 @@ static void ac3290_1_resume_no_bypass() {
 }
 
 // AC2: every StealInvariant arm in evaluate path + last_reject publish.
-static void ac3290_2_arms_evaluate_and_publish() {
+static void case2_arms_evaluate_and_publish() {
     std::println("\n--- #3290 AC2: arms in evaluate + last_reject publish ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto ss = read_file("src/serve/steal_safety.cpp");
@@ -948,7 +949,7 @@ static void ac3290_2_arms_evaluate_and_publish() {
 }
 
 // AC3: mailbox delivery uses the shared residual evaluator (quiet).
-static void ac3290_3_mailbox_shared_evaluator() {
+static void case3_mailbox_shared_evaluator() {
     std::println("\n--- #3290 AC3: mailbox delivery shared evaluator ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     const auto mb = ss.substr(ss.find("mailbox_delivery_safety_transaction"), 6000);
@@ -960,7 +961,7 @@ static void ac3290_3_mailbox_shared_evaluator() {
 }
 
 // AC4: Soft / quiet path zero extra atomics (linter is offline).
-static void ac3290_4_soft_quiet_unchanged() {
+static void case4_soft_quiet_unchanged() {
     std::println("\n--- #3290 AC4: Soft / quiet path unchanged ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto ss = read_file("src/serve/steal_safety.cpp");
@@ -976,7 +977,7 @@ static void ac3290_4_soft_quiet_unchanged() {
 }
 
 // AC5: linter + build wiring; AC6: no invent / docs.
-static void ac3290_5_source_and_linter() {
+static void resume_no_bypass_case5_source_and_linter() {
     std::println("\n--- #3290 AC5/AC6: linter + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/steal_invariant_call_site_coverage.py");
@@ -994,7 +995,7 @@ static void ac3290_5_source_and_linter() {
 
 // AC6: no invent — no test_issue_3290.cpp, no docs/design (distinct
 // function name so the linter's G6 row anchors on it explicitly).
-static void ac3290_6_no_invent() {
+static void case6_no_invent() {
     std::println("\n--- #3290 AC6: no invent ---");
     CHECK(read_file("tests/serve/test_issue_3290.cpp").empty(),
           "3290 AC6: no tests/serve/test_issue_3290.cpp per #81967");
@@ -1013,7 +1014,7 @@ static void ac3290_6_no_invent() {
 //      mutation_stack_ptr() proxy it replaces).
 
 // ── AC1: durable evaluator_id set on Guard enter ─────────────────────────
-static void ac2727_1_evaluator_id_set_on_guard_enter() {
+static void case1_evaluator_id_set_on_guard_enter() {
     std::println("\n--- #2727 AC1: durable evaluator_id set on Guard enter ---");
     const auto fh = read_file("src/serve/fiber.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -1039,7 +1040,7 @@ static void ac2727_1_evaluator_id_set_on_guard_enter() {
 }
 
 // ── AC2: id cleared on Guard exit / cancel ───────────────────────────────
-static void ac2727_2_evaluator_id_cleared_on_guard_exit() {
+static void case2_evaluator_id_cleared_on_guard_exit() {
     std::println("\n--- #2727 AC2: id cleared on Guard exit / cancel ---");
     const auto fh = read_file("src/serve/fiber.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1053,7 +1054,7 @@ static void ac2727_2_evaluator_id_cleared_on_guard_exit() {
 }
 
 // ── AC3: Soft + production paths identical ──────────────────────────────
-static void ac2727_3_soft_and_production_identical() {
+static void case3_soft_and_production_identical() {
     std::println("\n--- #2727 AC3: soft + production paths identical ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -1070,7 +1071,7 @@ static void ac2727_3_soft_and_production_identical() {
 }
 
 // ── AC4: GC-defer residual under known evaluator ────────────────────────
-static void ac2727_4_gc_defer_residual_under_known_evaluator() {
+static void case4_gc_defer_residual_under_known_evaluator() {
     std::println("\n--- #2727 AC4: GC-defer residual under known evaluator ---");
     const auto sc = read_file("src/serve/steal_safety.cpp");
     // The steal_safety transaction calls aura_fiber_evaluator_id_for_steal_safety
@@ -1088,7 +1089,7 @@ static void ac2727_4_gc_defer_residual_under_known_evaluator() {
 }
 
 // ── AC5: source-cite + linter + no docs/design ──────────────────────────
-static void ac2727_5_source_and_linter() {
+static void evaluator_id_guard_case5_source_and_linter() {
     std::println("\n--- #2727 AC5: source-cite + linter + no docs/design ---");
     const auto fh = read_file("src/serve/fiber.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -1105,15 +1106,16 @@ static void ac2727_5_source_and_linter() {
     CHECK(fbc.find("aura_fiber_evaluator_id_for_steal_safety") != std::string::npos,
           "AC5: fiber_bridge.cpp weak stub preserved");
     // Test functions present (this file per #81967).
-    CHECK(t.find("ac2727_1_evaluator_id_set_on_guard_enter") != std::string::npos,
+    CHECK(t.find("case1_evaluator_id_set_on_guard_enter") != std::string::npos,
           "AC5: AC1 test present");
-    CHECK(t.find("ac2727_2_evaluator_id_cleared_on_guard_exit") != std::string::npos,
+    CHECK(t.find("case2_evaluator_id_cleared_on_guard_exit") != std::string::npos,
           "AC5: AC2 test present");
-    CHECK(t.find("ac2727_3_soft_and_production_identical") != std::string::npos,
+    CHECK(t.find("case3_soft_and_production_identical") != std::string::npos,
           "AC5: AC3 test present");
-    CHECK(t.find("ac2727_4_gc_defer_residual_under_known_evaluator") != std::string::npos,
+    CHECK(t.find("case4_gc_defer_residual_under_known_evaluator") != std::string::npos,
           "AC5: AC4 test present");
-    CHECK(t.find("ac2727_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("evaluator_id_guard_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
     // #81967: NO new test file — extend the existing one.
     CHECK(read_file("tests/serve/test_issue_2727.cpp").empty(),
           "AC5: no tests/serve/test_issue_2727.cpp per #81967");
@@ -1129,7 +1131,7 @@ static void ac2727_5_source_and_linter() {
 
 // ── Issue #2901: close residual re-arm race window ──
 
-static void ac2901_1_inject_rearm_rejects_no_ticket() {
+static void case1_inject_rearm_rejects_no_ticket() {
     std::println(
         "\n--- #2901 AC1: inject residual re-arm between clear and stamp → RejectHard ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
@@ -1181,7 +1183,7 @@ static void ac2901_1_inject_rearm_rejects_no_ticket() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac2901_2_happy_path_single_complete() {
+static void case2_happy_path_single_complete() {
     std::println("\n--- #2901 AC2: happy path single on_steal_complete + hard-AND ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_residual_rearm_race_total;
@@ -1223,7 +1225,7 @@ static void ac2901_2_happy_path_single_complete() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac2901_3_counters_additive() {
+static void inject_rearm_reject_case3_counters_additive() {
     std::println("\n--- #2901 AC3: existing residual + transaction counters preserved ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     CHECK(hdr.find("g_steal_safety_transaction_calls_total") != std::string::npos,
@@ -1246,7 +1248,7 @@ static void ac2901_3_counters_additive() {
           "2901 AC3: issue stamp 2901");
 }
 
-static void ac2901_4_chaos_contract_source() {
+static void case4_chaos_contract_source() {
     std::println("\n--- #2901 AC4: chaos residual-armed no silent enqueue (source) ---");
     // Full chaos is covered by existing chaos suites; assert the production
     // fail-closed contract remains: RejectHard never stamps ticket, and
@@ -1268,7 +1270,7 @@ static void ac2901_4_chaos_contract_source() {
     (void)rej_pos;
 }
 
-static void ac2901_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #2901 AC5: source-cite + no docs/design ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -1291,11 +1293,12 @@ static void ac2901_5_source_cite() {
     CHECK(cpp.find("evaluate_residual_hard_and") != std::string::npos, "2901 AC5: sample helper");
     CHECK(cpp.find("aura_evaluator_on_steal_complete(stolen)") != std::string::npos,
           "2901 AC5: second clear on fail");
-    CHECK(t.find("ac2901_1_inject_rearm_rejects_no_ticket") != std::string::npos,
+    CHECK(t.find("case1_inject_rearm_rejects_no_ticket") != std::string::npos,
           "2901 AC5: AC1 test");
-    CHECK(t.find("ac2901_2_happy_path_single_complete") != std::string::npos, "2901 AC5: AC2 test");
-    CHECK(t.find("ac2901_3_counters_additive") != std::string::npos, "2901 AC5: AC3 test");
-    CHECK(t.find("ac2901_4_chaos_contract_source") != std::string::npos, "2901 AC5: AC4 test");
+    CHECK(t.find("case2_happy_path_single_complete") != std::string::npos, "2901 AC5: AC2 test");
+    CHECK(t.find("inject_rearm_reject_case3_counters_additive") != std::string::npos,
+          "2901 AC5: AC3 test");
+    CHECK(t.find("case4_chaos_contract_source") != std::string::npos, "2901 AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2901") != std::string::npos, "2901 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "2901 AC5: build.py gate");
     CHECK(read_file("docs/design/2901-steal-residual-rearm-race.md").empty(),
@@ -1314,7 +1317,7 @@ static void ac2901_5_source_cite() {
 // Makes sole-enqueue hard-AND machine-checkable: each residual arm maps
 // to a named StealInvariant + dedicated fail counter + last reject bits.
 
-static void ac2929_1_invariant_table_and_counters() {
+static void case1_invariant_table_and_counters() {
     std::println("\n--- #2929 AC1: every residual arm maps to StealInvariant + counter ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -1346,7 +1349,7 @@ static void ac2929_1_invariant_table_and_counters() {
           "AC1: bits-returning hard-AND");
 }
 
-static void ac2929_2_ticket_only_after_all_invariants() {
+static void case2_ticket_only_after_all_invariants() {
     std::println("\n--- #2929 AC2: ticket stamped only after all invariants pass ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     // set_resume_safety_ticket only after fail_bits == 0 path.
@@ -1395,7 +1398,7 @@ static void ac2929_2_ticket_only_after_all_invariants() {
     (void)reject_pos;
 }
 
-static void ac2929_3_soft_metric_only_production_fail_closed() {
+static void case3_soft_metric_only_production_fail_closed() {
     std::println("\n--- #2929 AC3: Soft metric-only; production fail-closed ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto hdr = read_file("src/serve/steal_safety.h");
@@ -1411,7 +1414,7 @@ static void ac2929_3_soft_metric_only_production_fail_closed() {
     CHECK(cpp.find("if (!residual_ok)") != std::string::npos, "AC3: residual fail → RejectHard");
 }
 
-static void ac2929_4_query_additive() {
+static void invariant_ticket_case4_query_additive() {
     std::println("\n--- #2929 AC4: query surface additive; prior counters preserved ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("schema-steal-invariant-table-wired-compat") != std::string::npos,
@@ -1444,7 +1447,7 @@ static void ac2929_4_query_additive() {
           "AC4: #2699 ok counter non-regressing");
 }
 
-static void ac2929_5_source_and_linter() {
+static void invariant_ticket_case5_source_and_linter() {
     std::println("\n--- #2929 AC5/AC6: source-cite + linter + no docs/design ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -1455,18 +1458,17 @@ static void ac2929_5_source_and_linter() {
               hdr.find("kStealSafetyInvariantTableIssue = 2929") != std::string::npos,
           "AC5: hdr cites #2929");
     CHECK(cpp.find("Issue #2929") != std::string::npos, "AC5: cpp cites #2929");
-    CHECK(t.find("ac2929_1_invariant_table_and_counters") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2929_2_ticket_only_after_all_invariants") != std::string::npos,
-          "AC5: AC2 test");
-    CHECK(t.find("ac2929_3_soft_metric_only_production_fail_closed") != std::string::npos,
+    CHECK(t.find("case1_invariant_table_and_counters") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_ticket_only_after_all_invariants") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_soft_metric_only_production_fail_closed") != std::string::npos,
           "AC5: AC3 test");
-    CHECK(t.find("ac2929_4_query_additive") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("invariant_ticket_case4_query_additive") != std::string::npos, "AC5: AC4 test");
     CHECK(!lint.empty() && lint.find("2929") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_domain_compiler") != std::string::npos ||
               build.find("steal-invariant-table-2929") != std::string::npos,
           "AC5: build.py wires linter");
-    CHECK(t.find("ac2844_1_sole_enqueue_gate") != std::string::npos, "AC5: #2844 preserved");
-    CHECK(t.find("ac2721_1_residual_hard_and_inside_transaction") != std::string::npos,
+    CHECK(t.find("case1_sole_enqueue_gate") != std::string::npos, "AC5: #2844 preserved");
+    CHECK(t.find("case1_residual_hard_and_inside_transaction") != std::string::npos,
           "AC5: #2721 preserved");
     CHECK(read_file("docs/design/2929-steal-invariant-table.md").empty(),
           "AC6: no docs/design/2929-* per #1655");
@@ -1481,7 +1483,7 @@ static void ac2929_5_source_and_linter() {
 // AC5: source-cite + linter
 // AC6: no docs/design
 
-static void ac2954_1_no_process_wide_mutex() {
+static void case1_no_process_wide_mutex() {
     std::println("\n--- #2954 AC1: Ok path has no process-wide decision mutex ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto fh = read_file("src/serve/fiber.h");
@@ -1496,7 +1498,7 @@ static void ac2954_1_no_process_wide_mutex() {
     CHECK(fh.find("steal_decision_busy_") != std::string::npos, "2954 AC1: per-Fiber busy flag");
 }
 
-static void ac2954_2_concurrent_multi_victim() {
+static void case2_concurrent_multi_victim() {
     std::println("\n--- #2954 AC2: concurrent steals of distinct fibers ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_decision_contention_total;
@@ -1541,7 +1543,7 @@ static void ac2954_2_concurrent_multi_victim() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac2954_3_rearm_still_reject_hard() {
+static void case3_rearm_still_reject_hard() {
     std::println("\n--- #2954 AC3: #2901 re-arm inject still RejectHard under per-Fiber ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_between_clear_and_hard_and_hook;
@@ -1575,7 +1577,7 @@ static void ac2954_3_rearm_still_reject_hard() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac2954_4_counters_additive() {
+static void case4_counters_additive() {
     std::println("\n--- #2954 AC4: additive counters + prior surfaces ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     CHECK(hdr.find("g_steal_decision_contention_total") != std::string::npos,
@@ -1592,7 +1594,7 @@ static void ac2954_4_counters_additive() {
           "2954 AC4: #2721 residual preserved");
 }
 
-static void ac2954_5_source_and_linter() {
+static void multi_victim_mutex_case5_source_and_linter() {
     std::println("\n--- #2954 AC5/AC6: source-cite + linter ---");
     const auto fh = read_file("src/serve/fiber.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -1610,9 +1612,9 @@ static void ac2954_5_source_and_linter() {
           "2954 AC5: query wired key");
     CHECK(mut.find("schema-steal-decision-per-fiber-wired-compat-a") != std::string::npos,
           "2954 AC5: schema-steal-decision-per-fiber-wired-compat-a");
-    CHECK(t.find("ac2954_1_no_process_wide_mutex") != std::string::npos, "2954 AC5: AC1 test");
-    CHECK(t.find("ac2954_2_concurrent_multi_victim") != std::string::npos, "2954 AC5: AC2 test");
-    CHECK(t.find("ac2954_3_rearm_still_reject_hard") != std::string::npos, "2954 AC5: AC3 test");
+    CHECK(t.find("case1_no_process_wide_mutex") != std::string::npos, "2954 AC5: AC1 test");
+    CHECK(t.find("case2_concurrent_multi_victim") != std::string::npos, "2954 AC5: AC2 test");
+    CHECK(t.find("case3_rearm_still_reject_hard") != std::string::npos, "2954 AC5: AC3 test");
     CHECK(!lint.empty(), "2954 AC5: linter present");
     CHECK(build.find("check_domain_serve") != std::string::npos, "2954 AC5: build.py wires linter");
     CHECK(read_file("docs/design/2954-steal-decision-per-fiber.md").empty(),
@@ -1665,7 +1667,7 @@ static void stamp_positive_lifetime_proof_for_test() noexcept {
     lcp::stamp_lifetime_consistency_proof(p);
 }
 
-static void ac2957_1_production_negative_proof_rejects() {
+static void case1_production_negative_proof_rejects() {
     std::println("\n--- #2957 AC1: production + negative proof after densify → RejectHard ---");
     namespace lcp = aura::core::lifetime_consistency_proof;
     using aura::serve::clear_steal_safety_transaction_for_test;
@@ -1719,7 +1721,7 @@ static void ac2957_1_production_negative_proof_rejects() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac2957_2_soft_and_quiet_no_reject() {
+static void case2_soft_and_quiet_no_reject() {
     std::println("\n--- #2957 AC2: Soft / no densify / would_allow → no new rejects ---");
     namespace lcp = aura::core::lifetime_consistency_proof;
     using aura::serve::clear_steal_safety_transaction_for_test;
@@ -1776,7 +1778,7 @@ static void ac2957_2_soft_and_quiet_no_reject() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac2957_3_prior_arms_preserved() {
+static void negative_proof_reject_case3_prior_arms_preserved() {
     std::println("\n--- #2957 AC3: arms a–e + #2901 re-arm preserved ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto hdr = read_file("src/serve/steal_safety.h");
@@ -1792,7 +1794,7 @@ static void ac2957_3_prior_arms_preserved() {
     CHECK(hdr.find("LifetimeProofOk") != std::string::npos, "AC3: enum LifetimeProofOk");
 }
 
-static void ac2957_4_query_additive() {
+static void negative_proof_reject_case4_query_additive() {
     std::println("\n--- #2957 AC4: additive query keys; #2888 non-regressing ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(q.find("schema-steal-safety-residual-rearm-resample-wired-compat-a") != std::string::npos,
@@ -1818,7 +1820,7 @@ static void ac2957_4_query_additive() {
         CHECK(true, "AC4: query soft-miss ok under light-link");
 }
 
-static void ac2957_5_source_and_linter() {
+static void negative_proof_reject_case5_source_and_linter() {
     std::println("\n--- #2957 AC5: source-cite + linter; no invent / no design ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -1834,10 +1836,11 @@ static void ac2957_5_source_and_linter() {
           "AC5: cheap would_allow helper");
     CHECK(lcp.find("last_lifetime_consistency_proof_present") != std::string::npos,
           "AC5: present-bit helper");
-    CHECK(t.find("ac2957_1_production_negative_proof_rejects") != std::string::npos, "AC5: AC1");
-    CHECK(t.find("ac2957_2_soft_and_quiet_no_reject") != std::string::npos, "AC5: AC2");
-    CHECK(t.find("ac2957_3_prior_arms_preserved") != std::string::npos, "AC5: AC3");
-    CHECK(t.find("ac2957_4_query_additive") != std::string::npos, "AC5: AC4");
+    CHECK(t.find("case1_production_negative_proof_rejects") != std::string::npos, "AC5: AC1");
+    CHECK(t.find("case2_soft_and_quiet_no_reject") != std::string::npos, "AC5: AC2");
+    CHECK(t.find("negative_proof_reject_case3_prior_arms_preserved") != std::string::npos,
+          "AC5: AC3");
+    CHECK(t.find("negative_proof_reject_case4_query_additive") != std::string::npos, "AC5: AC4");
     CHECK(!lint.empty() && lint.find("2957") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_steal_lifetime_proof_residual_2957") != std::string::npos,
           "AC5: build.py wires linter");
@@ -1852,7 +1855,7 @@ static void ac2957_5_source_and_linter() {
 // Production: negative last proof after densify → RejectHard, no ticket.
 // Soft: metric-only, no abort. #2931 keys remain fail-closed (additive).
 
-static void ac3001_1_hook_inject_negative_proof_rejects() {
+static void case1_hook_inject_negative_proof_rejects() {
     std::println("\n--- #3001 AC1/AC2: hook inject negative proof after densify ---");
     namespace lcp = aura::core::lifetime_consistency_proof;
     using aura::serve::clear_steal_safety_transaction_for_test;
@@ -1918,7 +1921,7 @@ static void ac3001_1_hook_inject_negative_proof_rejects() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac3001_2_soft_metric_only() {
+static void case2_soft_metric_only() {
     std::println("\n--- #3001 AC2: Soft inject is metric-only (no abort) ---");
     namespace lcp = aura::core::lifetime_consistency_proof;
     using aura::serve::clear_steal_safety_transaction_for_test;
@@ -1951,7 +1954,7 @@ static void ac3001_2_soft_metric_only() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac3001_3_envframe_hook_and_keys() {
+static void case3_envframe_hook_and_keys() {
     std::println("\n--- #3001 AC4: EnvFrameOk inject + #2931 keys remain ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_between_clear_and_hard_and_hook;
@@ -2011,7 +2014,7 @@ static void ac3001_3_envframe_hook_and_keys() {
 }
 
 // ── Issue #3038: re-sample after clear under per-Fiber decision window ──
-static void ac3038_1_inject_rearm_after_clear_no_ticket() {
+static void case1_inject_rearm_after_clear_no_ticket() {
     std::println("\n--- #3038 AC1: inject re-arm after in-window clear → RejectHard ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_between_clear_and_hard_and_hook;
@@ -2049,7 +2052,7 @@ static void ac3038_1_inject_rearm_after_clear_no_ticket() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac3038_2_quiet_path_no_extra() {
+static void case2_quiet_path_no_extra() {
     std::println("\n--- #3038 AC2: quiet path zero extra work beyond current ---");
     using aura::serve::clear_steal_safety_transaction_for_test;
     using aura::serve::g_steal_safety_residual_rearm_race_total;
@@ -2078,7 +2081,7 @@ static void ac3038_2_quiet_path_no_extra() {
     clear_steal_safety_transaction_for_test();
 }
 
-static void ac3038_3_same_invariant_table() {
+static void case3_same_invariant_table() {
     std::println("\n--- #3038 AC3: same StealInvariant table, no new arms ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
@@ -2097,7 +2100,7 @@ static void ac3038_3_same_invariant_table() {
           "3038 AC3: LifetimeProof");
 }
 
-static void ac3038_4_ssot_counter() {
+static void case4_ssot_counter() {
     std::println("\n--- #3038 AC4: residual_rearm_race_total remains SSOT ---");
     const auto hdr = read_file("src/serve/steal_safety.h");
     CHECK(hdr.find("g_steal_safety_residual_rearm_race_total") != std::string::npos,
@@ -2118,7 +2121,7 @@ static void ac3038_4_ssot_counter() {
           "3038 AC4: schema-steal-decision-per-fiber-wired-compat-b wired");
 }
 
-static void ac3038_5_source_chaos_linter() {
+static void case5_source_chaos_linter() {
     std::println("\n--- #3038 AC5: extend residual_rearm / steal_complete + chaos hook ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto t = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
@@ -2129,12 +2132,10 @@ static void ac3038_5_source_chaos_linter() {
     CHECK(cpp.find("try_begin_steal_decision") != std::string::npos ||
               cpp.find("StealDecisionGuard") != std::string::npos,
           "3038 AC5: per-Fiber window");
-    CHECK(t.find("ac3038_1_inject_rearm_after_clear_no_ticket") != std::string::npos,
-          "3038 AC5: AC1");
-    CHECK(t.find("ac2901_1_inject_rearm_rejects_no_ticket") != std::string::npos,
+    CHECK(t.find("case1_inject_rearm_after_clear_no_ticket") != std::string::npos, "3038 AC5: AC1");
+    CHECK(t.find("case1_inject_rearm_rejects_no_ticket") != std::string::npos,
           "3038 AC5: #2901 residual_rearm test kept");
-    CHECK(chaos.find("ac3038_forced_hook_rearm") != std::string::npos,
-          "3038 AC5: chaos forced hook");
+    CHECK(chaos.find("forced_hook_rearm") != std::string::npos, "3038 AC5: chaos forced hook");
     CHECK(chaos.find("g_steal_safety_between_clear_and_hard_and_hook") != std::string::npos,
           "3038 AC5: chaos hook symbol");
     CHECK(!lint.empty() && lint.find("3038") != std::string::npos, "3038 AC5: linter");
@@ -2144,7 +2145,7 @@ static void ac3038_5_source_chaos_linter() {
     CHECK(read_file("tests/serve/test_issue_3038.cpp").empty(), "3038 AC5: no invent test");
 }
 
-static void ac3001_5_source_and_linter() {
+static void hook_inject_negative_case5_source_and_linter() {
     std::println("\n--- #3001 AC5/AC6: source-cite + linter + no docs ---");
     const auto cpp = read_file("src/serve/steal_safety.cpp");
     const auto hdr = read_file("src/serve/steal_safety.h");
@@ -2159,9 +2160,9 @@ static void ac3001_5_source_and_linter() {
     CHECK(cpp.find("StealInvariant::EnvFrameOk") != std::string::npos, "AC5: EnvFrameOk arm");
     CHECK(chaos.find("g_steal_safety_between_clear_and_hard_and_hook") != std::string::npos,
           "AC5: chaos cites inject hook");
-    CHECK(t.find("ac3001_1_hook_inject_negative_proof_rejects") != std::string::npos,
+    CHECK(t.find("case1_hook_inject_negative_proof_rejects") != std::string::npos,
           "AC5: AC1/AC2 test");
-    CHECK(t.find("ac3001_2_soft_metric_only") != std::string::npos, "AC5: Soft test");
+    CHECK(t.find("case2_soft_metric_only") != std::string::npos, "AC5: Soft test");
     CHECK(!lint.empty() && lint.find("3001") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_chaos_steal_lifetime_envframe_3001") != std::string::npos,
           "AC5: build.py wires linter");
@@ -2179,7 +2180,7 @@ static void ac3001_5_source_and_linter() {
 // in-body attach, skipped the walk, and recv delivered a pre-steal
 // stamp). The spawn path now binds at Scheduler::spawn return; attach()
 // is idempotent so the in-body attach no-ops.
-static void ac3942_spawn_bind_walk() {
+static void spawn_bind_walk() {
     std::println("\n--- #3942: attach-time revalidate clears pre-steal stamp ---");
     const auto as = read_file("src/orch/agent_spawn.h");
     CHECK(as.find("Issue #3942: post-attach held_ref revalidation") != std::string::npos,
@@ -2236,7 +2237,7 @@ static void ac3942_spawn_bind_walk() {
     ev.set_compiler_metrics(nullptr);
 }
 
-static void ac3967_no_steal_keeps_pre_attach_stamp() {
+static void no_steal_keeps_pre_attach_stamp() {
     std::println("\n--- #3967: no-steal send-before-attach keeps handoff stamp ---");
     const auto as = read_file("src/orch/agent_spawn.h");
     const auto fh = read_file("src/serve/fiber.h");
@@ -2271,7 +2272,7 @@ static void ac3967_no_steal_keeps_pre_attach_stamp() {
     CHECK(kept, "3967: no-steal attach walk leaves handoff_completed");
 }
 
-static void ac3967_soft_is_noop() {
+static void soft_is_noop() {
     std::println("\n--- #3967: Soft attach helper is no-op ---");
     aura::serve::mf_mailbox::MultiFiberMailbox mb;
     Fiber f([] {});
@@ -2301,9 +2302,9 @@ int run_test_steal_complete_restamp_txn() {
     // the batch until it was wired as an isolated runner, and several of
     // its era-old ACs (#2510/#2957/#3001) currently fail; the new AC must
     // not be blocked behind them (#3463 lesson, applied in reverse).
-    ac3942_spawn_bind_walk();
-    ac3967_no_steal_keeps_pre_attach_stamp();
-    ac3967_soft_is_noop();
+    spawn_bind_walk();
+    no_steal_keeps_pre_attach_stamp();
+    soft_is_noop();
     ac1_sole_restamp_entry();
     ac2_hard_mismatch_fail();
     ac3_soft_and_production();
@@ -2311,89 +2312,89 @@ int run_test_steal_complete_restamp_txn() {
     ac5_stress();
     ac_schema();
     std::println("\n=== Issue #2699: unified steal safety single transaction ===");
-    ac2699_1_unified_entry_exists();
-    ac2699_2_reject_hard_skips_enqueue();
-    ac2699_3_soft_path_metric_only();
-    ac2699_4_existing_counters_preserved();
-    ac2699_5_source_and_linter();
-    ac2699_6_no_docs_design();
+    case1_unified_entry_exists();
+    case2_reject_hard_skips_enqueue();
+    case3_soft_path_metric_only();
+    case4_existing_counters_preserved();
+    unified_entry_case5_source_and_linter();
+    case6_no_docs_design();
     std::println("\n=== Issue #2721: residual hard-AND inside transaction (#2699 residual) ===");
-    ac2721_1_residual_hard_and_inside_transaction();
-    ac2721_2_reject_hard_no_ticket_stamp();
-    ac2721_3_ticket_consistency();
-    ac2721_5_production_fail_closed();
-    ac2721_6_source_and_linter();
-    ac2745_1_envframe_arm_in_transaction();
-    ac2745_2_quiet_path_skips();
-    ac2745_3_prior_arms_preserved();
-    ac2745_4_source_and_no_design();
+    case1_residual_hard_and_inside_transaction();
+    case2_reject_hard_no_ticket_stamp();
+    case3_ticket_consistency();
+    case5_production_fail_closed();
+    case6_source_and_linter();
+    case1_envframe_arm_in_transaction();
+    case2_quiet_path_skips();
+    envframe_arm_case3_prior_arms_preserved();
+    case4_source_and_no_design();
     std::println("\n=== Issue #2752: try_steal_from only steal_safety_transaction ===");
-    ac2752_1_try_steal_from_only_transaction();
-    ac2752_2_no_ticket_stamp_in_worker();
-    ac2752_3_counters_additive();
-    ac2752_4_source_and_linter();
+    case1_try_steal_from_only_transaction();
+    case2_no_ticket_stamp_in_worker();
+    try_steal_transaction_case3_counters_additive();
+    try_steal_transaction_case4_source_and_linter();
     std::println("\n=== Issue #2844: steal_safety_transaction sole enqueue gate ===");
-    ac2844_1_sole_enqueue_gate();
-    ac2844_2_no_soft_enqueue_after_sample();
-    ac2844_3_counters_preserved();
-    ac2844_4_source_and_linter();
+    case1_sole_enqueue_gate();
+    case2_no_soft_enqueue_after_sample();
+    case3_counters_preserved();
+    sole_enqueue_gate_case4_source_and_linter();
     std::println("\n=== Issue #3072: stolen-fiber enqueue sole-gate static proof ===");
-    ac3072_1_linter_rejects_naked_push();
-    ac3072_2_existing_path_green();
-    ac3072_3_soft_unchanged();
-    ac3072_4_query_keys();
-    ac3072_5_source_and_linter();
+    case1_linter_rejects_naked_push();
+    case2_existing_path_green();
+    case3_soft_unchanged();
+    case4_query_keys();
+    naked_push_linter_case5_source_and_linter();
     std::println("\n=== Issue #3587: Ready-transition machine (extend #3072) ===");
-    ac3587_1_head_scan_green();
-    ac3587_2_linter_rejects_naked_ready();
-    ac3587_3_static_no_runtime();
+    case1_head_scan_green();
+    case2_linter_rejects_naked_ready();
+    case3_static_no_runtime();
     std::println("\n=== Issue #3290: residual invariant table machine-checkable ===");
-    ac3290_1_resume_no_bypass();
-    ac3290_2_arms_evaluate_and_publish();
-    ac3290_3_mailbox_shared_evaluator();
-    ac3290_4_soft_quiet_unchanged();
-    ac3290_5_source_and_linter();
+    case1_resume_no_bypass();
+    case2_arms_evaluate_and_publish();
+    case3_mailbox_shared_evaluator();
+    case4_soft_quiet_unchanged();
+    resume_no_bypass_case5_source_and_linter();
     std::println("\n=== Issue #2727: per-Fiber durable evaluator_id (#2721 residual) ===");
-    ac2727_1_evaluator_id_set_on_guard_enter();
-    ac2727_2_evaluator_id_cleared_on_guard_exit();
-    ac2727_3_soft_and_production_identical();
-    ac2727_4_gc_defer_residual_under_known_evaluator();
-    ac2727_5_source_and_linter();
+    case1_evaluator_id_set_on_guard_enter();
+    case2_evaluator_id_cleared_on_guard_exit();
+    case3_soft_and_production_identical();
+    case4_gc_defer_residual_under_known_evaluator();
+    evaluator_id_guard_case5_source_and_linter();
     std::println("\n=== Issue #2901: residual re-arm race window closed ===");
-    ac2901_1_inject_rearm_rejects_no_ticket();
-    ac2901_2_happy_path_single_complete();
-    ac2901_3_counters_additive();
-    ac2901_4_chaos_contract_source();
-    ac2901_5_source_cite();
+    case1_inject_rearm_rejects_no_ticket();
+    case2_happy_path_single_complete();
+    inject_rearm_reject_case3_counters_additive();
+    case4_chaos_contract_source();
+    case5_source_cite();
     std::println("\n=== Issue #2929: StealInvariant table + counters ===");
-    ac2929_1_invariant_table_and_counters();
-    ac2929_2_ticket_only_after_all_invariants();
-    ac2929_3_soft_metric_only_production_fail_closed();
-    ac2929_4_query_additive();
-    ac2929_5_source_and_linter();
+    case1_invariant_table_and_counters();
+    case2_ticket_only_after_all_invariants();
+    case3_soft_metric_only_production_fail_closed();
+    invariant_ticket_case4_query_additive();
+    invariant_ticket_case5_source_and_linter();
     std::println("\n=== Issue #2954: per-Fiber steal decision (no global mu) ===");
-    ac2954_1_no_process_wide_mutex();
-    ac2954_2_concurrent_multi_victim();
-    ac2954_3_rearm_still_reject_hard();
-    ac2954_4_counters_additive();
-    ac2954_5_source_and_linter();
+    case1_no_process_wide_mutex();
+    case2_concurrent_multi_victim();
+    case3_rearm_still_reject_hard();
+    case4_counters_additive();
+    multi_victim_mutex_case5_source_and_linter();
     std::println("\n=== Issue #2957: residual arm (f) LifetimeConsistencyProof ===");
-    ac2957_1_production_negative_proof_rejects();
-    ac2957_2_soft_and_quiet_no_reject();
-    ac2957_3_prior_arms_preserved();
-    ac2957_4_query_additive();
-    ac2957_5_source_and_linter();
+    case1_production_negative_proof_rejects();
+    case2_soft_and_quiet_no_reject();
+    negative_proof_reject_case3_prior_arms_preserved();
+    negative_proof_reject_case4_query_additive();
+    negative_proof_reject_case5_source_and_linter();
     std::println("\n=== Issue #3001: soak fail-closed LifetimeProofOk / EnvFrameOk ===");
-    ac3001_1_hook_inject_negative_proof_rejects();
-    ac3001_2_soft_metric_only();
-    ac3001_3_envframe_hook_and_keys();
-    ac3001_5_source_and_linter();
+    case1_hook_inject_negative_proof_rejects();
+    case2_soft_metric_only();
+    case3_envframe_hook_and_keys();
+    hook_inject_negative_case5_source_and_linter();
     std::println("\n=== Issue #3038: re-sample after clear under per-Fiber window ===");
-    ac3038_1_inject_rearm_after_clear_no_ticket();
-    ac3038_2_quiet_path_no_extra();
-    ac3038_3_same_invariant_table();
-    ac3038_4_ssot_counter();
-    ac3038_5_source_chaos_linter();
+    case1_inject_rearm_after_clear_no_ticket();
+    case2_quiet_path_no_extra();
+    case3_same_invariant_table();
+    case4_ssot_counter();
+    case5_source_chaos_linter();
     if (g_failed)
         return 1;
     std::println("\n--- #3111: mailbox held_ref post-steal revalidate ---");
@@ -2419,22 +2420,24 @@ int run_test_steal_complete_restamp_txn() {
                   mfbh.find("held_ref_stale_after_steal_total") != std::string::npos,
               "3111 AC4: new additive counters present");
         // AC5: linter + build wiring
-        const auto build3111 = read_file("build.py");
-        CHECK(build3111.find("check_mailbox_held_ref_steal_3111") != std::string::npos,
+        const auto build_held_ref_steal = read_file("build.py");
+        CHECK(build_held_ref_steal.find("check_mailbox_held_ref_steal_3111") != std::string::npos,
               "3111 AC5: build.py wires 3111 linter");
-        const auto lint3111 = read_file("scripts/coverage/manifests/serve.json");
-        CHECK(!lint3111.empty() && lint3111.find("\"issue\": 3111") != std::string::npos,
+        const auto serve_manifest = read_file("scripts/coverage/manifests/serve.json");
+        CHECK(!serve_manifest.empty() &&
+                  serve_manifest.find("\"issue\": 3111") != std::string::npos,
               "3111 AC5: 3111 linter exists");
         // AC6: no test_issue_3111.cpp, no docs/design/3111-*
-        std::ifstream inv3111("tests/serve/test_issue_3111.cpp");
-        if (!inv3111.good())
-            inv3111.open("../tests/serve/test_issue_3111.cpp");
-        CHECK(!inv3111.good(), "3111 AC6: no test_issue_3111.cpp (per #81967)");
+        std::ifstream absent_held_ref_test("tests/serve/test_issue_3111.cpp");
+        if (!absent_held_ref_test.good())
+            absent_held_ref_test.open("../tests/serve/test_issue_3111.cpp");
+        CHECK(!absent_held_ref_test.good(), "3111 AC6: no test_issue_3111.cpp (per #81967)");
         CHECK(read_file("docs/design/3111-mailbox-held-ref-steal.md").empty(),
               "3111 AC6: no docs/design/ (per #1655)");
         // No-invent: extend existing test (this file)
-        const auto t3111_self = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
-        CHECK(t3111_self.find("3111 AC1") != std::string::npos,
+        const auto held_ref_self_source =
+            read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
+        CHECK(held_ref_self_source.find("3111 AC1") != std::string::npos,
               "3111 AC6: existing test file cites #3111");
     }
 
@@ -2484,21 +2487,23 @@ int run_test_steal_complete_restamp_txn() {
                   mfbh.find("f->set_mailbox(nullptr)") != std::string::npos,
               "3369 AC5: MultiFiberMailbox::attach / detach maintain back-pointer");
         // AC6: linter wired in build.py + no docs/design/.
-        const auto build3369 = read_file("build.py");
-        CHECK(build3369.find("check_mailbox_held_ref_steal_3369") != std::string::npos,
+        const auto build_post_steal_walk = read_file("build.py");
+        CHECK(build_post_steal_walk.find("check_mailbox_held_ref_steal_3369") != std::string::npos,
               "3369 AC6: build.py wires 3369 linter");
-        const auto lint3369 = read_file("scripts/coverage/manifests/serve.json");
-        CHECK(!lint3369.empty() && lint3369.find("\"issue\": 3369") != std::string::npos,
+        const auto serve_manifest_walk = read_file("scripts/coverage/manifests/serve.json");
+        CHECK(!serve_manifest_walk.empty() &&
+                  serve_manifest_walk.find("\"issue\": 3369") != std::string::npos,
               "3369 AC6: 3369 linter exists");
         CHECK(read_file("docs/design/3369-mailbox-held-ref-walk.md").empty(),
               "3369 AC6: no docs/design/ (per #1655)");
-        std::ifstream inv3369("tests/serve/test_issue_3369.cpp");
-        if (!inv3369.good())
-            inv3369.open("../tests/serve/test_issue_3369.cpp");
-        CHECK(!inv3369.good(), "3369 AC6: no test_issue_3369.cpp (per #81967)");
+        std::ifstream absent_post_steal_test("tests/serve/test_issue_3369.cpp");
+        if (!absent_post_steal_test.good())
+            absent_post_steal_test.open("../tests/serve/test_issue_3369.cpp");
+        CHECK(!absent_post_steal_test.good(), "3369 AC6: no test_issue_3369.cpp (per #81967)");
         // No-invent: extend existing test (this file)
-        const auto t3369_self = read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
-        CHECK(t3369_self.find("3369 AC1") != std::string::npos,
+        const auto post_steal_self_source =
+            read_file("tests/serve/test_steal_complete_restamp_txn.cpp");
+        CHECK(post_steal_self_source.find("3369 AC1") != std::string::npos,
               "3369 AC6: existing test file cites #3369");
     }
 

@@ -55,28 +55,28 @@ PCV make_n(std::size_t n) {
 
 } // namespace
 
-static void ac3233_1_stale_span_next_set_child_exclusive();
-static void ac3233_2_live_span_still_cows();
-static void ac3233_3_checkpoint_rollback_still_cows();
-static void ac3233_4_soft_unchanged_source();
-static void ac3167_1_production_stale_refresh();
-static void ac3167_2_happy_path_zero_extra();
-static void ac3167_4_additive_counter_only();
-static void ac3328_1_production_held_span_refresh();
-static void ac3328_2_soft_frozen_view();
-static void ac3328_3_non_regression();
-static void ac3829_1_columnar_production_stale();
-static void ac3829_2_soft_frozen_view_unchanged();
-static void ac3829_3_pcv_path_unchanged();
-void ac3393_1_production_arms_flag();
-void ac3393_2_soft_off_does_not_arm();
-void ac3393_3_existing_ac3233_non_regress();
-void ac3393_4_no_invent();
-static void ac3429_1_unique_move_out_exclusive();
-static void ac3429_2_live_span_tls_before_heap();
-static void ac3429_3_soft_flag_off_unchanged();
-static void ac3429_4_extend_suite_no_invent();
-static void ac3429_5_no_new_query_or_ffi();
+static void case1_stale_span_next_set_child_exclusive();
+static void case2_live_span_still_cows();
+static void case3_checkpoint_rollback_still_cows();
+static void case4_soft_unchanged_source();
+static void case1_production_stale_refresh();
+static void case2_happy_path_zero_extra();
+static void case4_additive_counter_only();
+static void case1_production_held_span_refresh();
+static void case2_soft_frozen_view();
+static void case3_non_regression();
+static void case1_columnar_production_stale();
+static void case2_soft_frozen_view_unchanged();
+static void case3_pcv_path_unchanged();
+void case1_production_arms_flag();
+void case2_soft_off_does_not_arm();
+void case3_existing_prior_non_regress();
+void case4_no_invent();
+static void case1_unique_move_out_exclusive();
+static void case2_live_span_tls_before_heap();
+static void case3_soft_flag_off_unchanged();
+static void case4_extend_suite_no_invent();
+static void case5_no_new_query_or_ffi();
 
 int run_test_pcv_exclusive_with_set() {
     std::println("=== Issue #2140: PCV exclusive with_set ===");
@@ -402,38 +402,38 @@ int run_test_pcv_exclusive_with_set() {
     }
 
     std::println("\n=== Issue #3233: stale SafePCVSpan exclusive after Guard ===");
-    ac3233_1_stale_span_next_set_child_exclusive();
-    ac3233_2_live_span_still_cows();
-    ac3233_3_checkpoint_rollback_still_cows();
-    ac3233_4_soft_unchanged_source();
+    case1_stale_span_next_set_child_exclusive();
+    case2_live_span_still_cows();
+    case3_checkpoint_rollback_still_cows();
+    case4_soft_unchanged_source();
 
     std::println("\n=== Issue #3167: SafePCVSpan stale-across-guard fingerprint ===");
-    ac3167_1_production_stale_refresh();
-    ac3167_2_happy_path_zero_extra();
-    ac3167_4_additive_counter_only();
+    case1_production_stale_refresh();
+    case2_happy_path_zero_extra();
+    case4_additive_counter_only();
 
     std::println("\n=== Issue #3328: production children_stable / query re-use refresh ===");
-    ac3328_1_production_held_span_refresh();
-    ac3328_2_soft_frozen_view();
-    ac3328_3_non_regression();
+    case1_production_held_span_refresh();
+    case2_soft_frozen_view();
+    case3_non_regression();
 
     std::println("\n=== Issue #3829: children_columnar dense SafePCVSpan fingerprint ===");
-    ac3829_1_columnar_production_stale();
-    ac3829_2_soft_frozen_view_unchanged();
-    ac3829_3_pcv_path_unchanged();
+    case1_columnar_production_stale();
+    case2_soft_frozen_view_unchanged();
+    case3_pcv_path_unchanged();
 
     std::println("\n=== Issue #3393: production_defaults arms pcv_set_stale_span_exclusive ===");
-    ac3393_1_production_arms_flag();
-    ac3393_2_soft_off_does_not_arm();
-    ac3393_3_existing_ac3233_non_regress();
-    ac3393_4_no_invent();
+    case1_production_arms_flag();
+    case2_soft_off_does_not_arm();
+    case3_existing_prior_non_regress();
+    case4_no_invent();
 
     std::println("\n=== Issue #3429: shared-but-not-stale COW consumes TLS before heap ===");
-    ac3429_1_unique_move_out_exclusive();
-    ac3429_2_live_span_tls_before_heap();
-    ac3429_3_soft_flag_off_unchanged();
-    ac3429_4_extend_suite_no_invent();
-    ac3429_5_no_new_query_or_ffi();
+    case1_unique_move_out_exclusive();
+    case2_live_span_tls_before_heap();
+    case3_soft_flag_off_unchanged();
+    case4_extend_suite_no_invent();
+    case5_no_new_query_or_ffi();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
@@ -447,7 +447,7 @@ int run_test_pcv_exclusive_with_set() {
 // was missing it (production_defaults_active=1 was set but the exclusive
 // path stayed off). Source-cite the defaults path + verify Soft/Off
 // still leave flag=0 (AC2 #3233 unchanged).
-void ac3393_1_production_arms_flag() {
+void case1_production_arms_flag() {
     std::println("\n--- #3393 AC1: production_defaults arms pcv_set_stale_span_exclusive(1) ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -473,7 +473,7 @@ void ac3393_1_production_arms_flag() {
     aura::ast::pcv_set_stale_span_exclusive_enabled(false);
 }
 
-void ac3393_2_soft_off_does_not_arm() {
+void case2_soft_off_does_not_arm() {
     std::println("\n--- #3393 AC2: Soft / Off leaves pcv_stale_span_exclusive_enabled()==0 ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     apply_dev_audit_defaults();
@@ -488,7 +488,7 @@ void ac3393_2_soft_off_does_not_arm() {
     aura::ast::pcv_set_stale_span_exclusive_enabled(false);
 }
 
-void ac3393_3_existing_ac3233_non_regress() {
+void case3_existing_prior_non_regress() {
     std::println("\n--- #3393 AC3/AC4: #3233 AC1 + AC3 non-regress under production arms ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -498,7 +498,7 @@ void ac3393_3_existing_ac3233_non_regress() {
     apply_production_audit_defaults();
     CHECK(aura::ast::pcv_stale_span_exclusive_enabled(), "3393 AC3: production arms flag");
     // The actual counter bump is exercised by
-    // ac3233_1_stale_span_next_set_child_exclusive earlier in this run —
+    // case1_stale_span_next_set_child_exclusive earlier in this run —
     // here we just confirm the gate is open and the fixture drives the
     // bump under production_defaults.
     CHECK(g_pcv_hotpath_metrics().stale_span_force_exclusive_total.load() == before,
@@ -507,7 +507,7 @@ void ac3393_3_existing_ac3233_non_regress() {
     aura::ast::pcv_set_stale_span_exclusive_enabled(false);
 }
 
-void ac3393_4_no_invent() {
+void case4_no_invent() {
     std::println("\n--- #3393 AC5: no docs/design/3393-*; no tests/issues/test_issue_3393.cpp ---");
     {
         std::ifstream f("docs/design/3393-pcv-stale-span-excl-default.md");
@@ -524,7 +524,7 @@ void ac3393_4_no_invent() {
 // #2406 TLS freelist when warm. Heap only on miss. Exclusive move-out and
 // stale-exclusive are unchanged.
 
-static void ac3429_1_unique_move_out_exclusive() {
+static void case1_unique_move_out_exclusive() {
     std::println("\n--- #3429 AC1: unique move-out exclusive; no with_set COW ---");
     CHECK(kPcvSharedCowTlsIssue == 3429, "3429 AC1: issue stamp");
     set_pcv_tls_scratch_for_test(true);
@@ -559,7 +559,7 @@ static void ac3429_1_unique_move_out_exclusive() {
     clear_pcv_tls_scratch_for_test();
 }
 
-static void ac3429_2_live_span_tls_before_heap() {
+static void case2_live_span_tls_before_heap() {
     std::println("\n--- #3429 AC2: live span still COWs; TLS before heap ---");
     set_pcv_tls_scratch_for_test(true);
     pcv_set_stale_span_exclusive_enabled(false);
@@ -624,7 +624,7 @@ static void ac3429_2_live_span_tls_before_heap() {
     clear_pcv_tls_scratch_for_test();
 }
 
-static void ac3429_3_soft_flag_off_unchanged() {
+static void case3_soft_flag_off_unchanged() {
     std::println("\n--- #3429 AC3: Soft + flag==0 unchanged vs #3233 AC2 / #3393 AC2 ---");
     set_pcv_tls_scratch_for_test(true);
     pcv_set_stale_span_exclusive_enabled(false);
@@ -648,7 +648,7 @@ static void ac3429_3_soft_flag_off_unchanged() {
     clear_pcv_tls_scratch_for_test();
 }
 
-static void ac3429_4_extend_suite_no_invent() {
+static void case4_extend_suite_no_invent() {
     std::println("\n--- #3429 AC4: extend exclusive-with-set suite; no invent ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3429 AC4: build.py wires linter");
@@ -656,7 +656,7 @@ static void ac3429_4_extend_suite_no_invent() {
     CHECK(read_file("tests/issues/test_issue_3429.cpp").empty(), "3429 AC4: no issues invent");
 }
 
-static void ac3429_5_no_new_query_or_ffi() {
+static void case5_no_new_query_or_ffi() {
     std::println("\n--- #3429 AC5: no new query key / FFI / packed-children ---");
     const auto hh = read_file("src/core/persistent_child_vector.hh");
     const auto ast = read_file("src/core/ast.ixx");
@@ -688,7 +688,7 @@ int main() {
 // SafePCVSpan held across a successful Guard still aliases storage.
 // After fingerprint mismatch, next set_child_locked force-inplace exclusive.
 
-static void ac3233_1_stale_span_next_set_child_exclusive() {
+static void case1_stale_span_next_set_child_exclusive() {
     std::println("\n--- #3233 AC1: stale span across Guard → next set_child exclusive ---");
     CHECK(kPcvStaleSpanExclusiveIssue == 3233, "3233 AC1: issue constant");
     pcv_set_stale_span_exclusive_enabled(true);
@@ -723,7 +723,7 @@ static void ac3233_1_stale_span_next_set_child_exclusive() {
     pcv_set_stale_span_exclusive_enabled(false);
 }
 
-static void ac3233_2_live_span_still_cows() {
+static void case2_live_span_still_cows() {
     std::println("\n--- #3233 AC2: live non-stale SafePCVSpan still COWs ---");
     pcv_set_stale_span_exclusive_enabled(true);
     reset_pcv_hotpath_metrics_for_test();
@@ -741,7 +741,7 @@ static void ac3233_2_live_span_still_cows() {
     pcv_set_stale_span_exclusive_enabled(false);
 }
 
-static void ac3233_3_checkpoint_rollback_still_cows() {
+static void case3_checkpoint_rollback_still_cows() {
     std::println("\n--- #3233 AC3: checkpoint snapshot still COWs (rollback green) ---");
     pcv_set_stale_span_exclusive_enabled(true);
     reset_pcv_hotpath_metrics_for_test();
@@ -763,7 +763,7 @@ static void ac3233_3_checkpoint_rollback_still_cows() {
     pcv_set_stale_span_exclusive_enabled(false);
 }
 
-static void ac3233_4_soft_unchanged_source() {
+static void case4_soft_unchanged_source() {
     std::println("\n--- #3233 AC4+AC5: Soft unchanged; source-cite; no invent ---");
     pcv_set_stale_span_exclusive_enabled(false);
     reset_pcv_hotpath_metrics_for_test();
@@ -804,7 +804,7 @@ static void ac3233_4_soft_unchanged_source() {
 // spans reading pre-mutate values would be a correctness bug. Production
 // contract: stale → bump pcv_span_stale_across_guard_total + force refresh
 // via children_safe_view; Soft/Off: unchanged (COW frozen view).
-static void ac3167_1_production_stale_refresh() {
+static void case1_production_stale_refresh() {
     std::println("\n--- #3167 AC1: Production — stale span → forced refresh + counter bumped ---");
     // Light-link batch: FlatAST-only (no CompilerService).
     reset_pcv_hotpath_metrics_for_test();
@@ -837,7 +837,7 @@ static void ac3167_1_production_stale_refresh() {
     (void)pre_wrap;
 }
 
-static void ac3167_2_happy_path_zero_extra() {
+static void case2_happy_path_zero_extra() {
     std::println(
         "\n--- #3167 AC2: Happy path — no mutation between capture+refresh → zero extra ---");
     FlatAST flat;
@@ -851,7 +851,7 @@ static void ac3167_2_happy_path_zero_extra() {
     CHECK(after == before, "3167 AC2: counter unchanged on happy path");
 }
 
-static void ac3167_4_additive_counter_only() {
+static void case4_additive_counter_only() {
     std::println(
         "\n--- #3167 AC4: Additive only — pcv_pin_count + pcv_columnar_hit_rate_bp intact ---");
     FlatAST flat;
@@ -877,7 +877,7 @@ static void ac3167_4_additive_counter_only() {
 // COW view (is_stale + #3167 counter only). #2906 / #3233 mutate
 // exclusive policy is untouched (read/export face only).
 
-static void ac3328_1_production_held_span_refresh() {
+static void case1_production_held_span_refresh() {
     std::println("\n--- #3328 AC1: production held span → refreshed live children ---");
     CHECK(kPcvSpanQueryRefreshIssue == 3328, "3328 AC1: issue stamp");
     reset_pcv_hotpath_metrics_for_test();
@@ -906,7 +906,7 @@ static void ac3328_1_production_held_span_refresh() {
     CHECK(live.size() == 3, "3328 AC1: subsequent children_stable is live");
 }
 
-static void ac3328_2_soft_frozen_view() {
+static void case2_soft_frozen_view() {
     std::println("\n--- #3328 AC2: Soft / Off → frozen view, counter unchanged ---");
     reset_pcv_hotpath_metrics_for_test();
     FlatAST flat;
@@ -931,7 +931,7 @@ static void ac3328_2_soft_frozen_view() {
           "3328 AC2: happy path zero extra (counter unchanged)");
 }
 
-static void ac3328_3_non_regression() {
+static void case3_non_regression() {
     std::println("\n--- #3328 AC3+AC5: #2906/#3233 mutate exclusive non-regress; source-cite ---");
     CHECK(kPcvStaleSpanExclusiveIssue == 3233, "3328 AC3: #3233 stamp intact");
     const auto hh = read_file("src/core/persistent_child_vector.hh");
@@ -964,7 +964,7 @@ static void ac3328_3_non_regression() {
 // pin_query_children uses columnar; has_fingerprint() gates were no-ops
 // on dense spans. Capture the same fingerprint shape as children_safe_view.
 
-static void ac3829_1_columnar_production_stale() {
+static void case1_columnar_production_stale() {
     std::println(
         "\n--- #3829 AC1: columnar capture → mutate → Production is_stale / re-pin live ---");
     CHECK(aura::ast::kPcvDenseColumnarFingerprintIssue == 3829, "3829 AC1: issue stamp");
@@ -998,7 +998,7 @@ static void ac3829_1_columnar_production_stale() {
     CHECK(live.has_fingerprint(), "3829 AC1: live columnar still fingerprinted");
 }
 
-static void ac3829_2_soft_frozen_view_unchanged() {
+static void case2_soft_frozen_view_unchanged() {
     std::println("\n--- #3829 AC2: Soft frozen view unchanged (export identity) ---");
     reset_pcv_hotpath_metrics_for_test();
     FlatAST flat;
@@ -1016,7 +1016,7 @@ static void ac3829_2_soft_frozen_view_unchanged() {
           "3829 AC2: Soft does not bump counter");
 }
 
-static void ac3829_3_pcv_path_unchanged() {
+static void case3_pcv_path_unchanged() {
     std::println("\n--- #3829 AC3: fingerprinted PCV children_safe_view path unchanged ---");
     reset_pcv_hotpath_metrics_for_test();
     FlatAST flat;

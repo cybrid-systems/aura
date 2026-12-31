@@ -95,14 +95,14 @@ def main() -> int:
     must("g_steal_safety_transaction_ok_total", "AC4 txn preserved", hdr)
 
     # AC5/AC6 — tests + linter + no invent/design
-    must("ac2929_1_invariant_table_and_counters", "AC5", test)
-    must("ac2929_2_ticket_only_after_all_invariants", "AC5", test)
-    must("ac2929_3_soft_metric_only_production_fail_closed", "AC5", test)
-    must("ac2929_4_query_additive", "AC5", test)
-    must("ac2929_5_source_and_linter", "AC5", test)
+    must("case1_invariant_table_and_counters", "AC5", test)
+    must("case2_ticket_only_after_all_invariants", "AC5", test)
+    must("case3_soft_metric_only_production_fail_closed", "AC5", test)
+    must("invariant_ticket_case4_query_additive", "AC5", test)
+    must("invariant_ticket_case5_source_and_linter", "AC5", test)
     must("check_domain_compiler", "AC5", wired_text)
-    must("ac2844_1_sole_enqueue_gate", "AC5 #2844 preserved", test)
-    must("ac2721_1_residual_hard_and_inside_transaction", "AC5 #2721 preserved", test)
+    must("case1_sole_enqueue_gate", "AC5 #2844 preserved", test)
+    must("case1_residual_hard_and_inside_transaction", "AC5 #2721 preserved", test)
     if (ROOT / "tests" / "serve" / "test_issue_2929.cpp").is_file():
         fails.append("AC5: test_issue_2929.cpp present (forbidden per #81967)")
     docs = ROOT / "docs" / "design"

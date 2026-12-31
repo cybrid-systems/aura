@@ -270,7 +270,7 @@ static void ac5_source_and_gate() {
 }
 
 // ── Issue #2701 AC1+AC2: budget reject in production + Soft observe ──
-static void ac2701_1_budget_reject_production() {
+static void case1_budget_reject_production() {
     std::println("\n--- #2701 AC1+AC2: budget reject + Soft observe ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -287,7 +287,7 @@ static void ac2701_1_budget_reject_production() {
 }
 
 // ── Issue #2701 AC2: Soft path metric-only ──
-static void ac2701_2_soft_path_metric_only() {
+static void case2_soft_path_metric_only() {
     std::println("\n--- #2701 AC2: Soft path metric-only ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     CHECK(mhb.find("g_mutation_hold_budget_soft_observe_total") != std::string::npos,
@@ -297,7 +297,7 @@ static void ac2701_2_soft_path_metric_only() {
 }
 
 // ── Issue #2701 AC4: query keys + Agent-visible counters ──
-static void ac2701_4_query_keys_added() {
+static void case4_query_keys_added() {
     std::println("\n--- #2701 AC4: query keys + counters ---");
     const auto q = read_query_srcs();
     CHECK(source_has_key(q, "query:mutation-hold-budget-gate") ||
@@ -314,7 +314,7 @@ static void ac2701_4_query_keys_added() {
 }
 
 // ── Issue #2701 AC5: source-cite + linter ──
-static void ac2701_5_source_and_linter() {
+static void budget_reject_case5_source_and_linter() {
     std::println("\n--- #2701 AC5: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -328,19 +328,19 @@ static void ac2701_5_source_and_linter() {
     CHECK(emb.find("Issue #2701") != std::string::npos, "AC5: emb cites #2701");
     CHECK(source_has_key(q, "signature-mutation-hold-budget-wired-compat"),
           "AC5: q signature-mutation-hold-budget-wired-compat");
-    CHECK(t.find("ac2701_1_budget_reject_production") != std::string::npos,
-          "AC5: AC1 test present");
+    CHECK(t.find("case1_budget_reject_production") != std::string::npos, "AC5: AC1 test present");
     CHECK(t.find("ac2701_2_query_keys_added") != std::string::npos, "AC5: AC3 test present");
     CHECK(t.find("ac2701_3_order_with_security_schedule") != std::string::npos,
           "AC5: AC4 test present");
     CHECK(t.find("ac2701_4_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
-    CHECK(t.find("ac2701_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
+    CHECK(t.find("budget_reject_case6_no_docs_design") != std::string::npos,
+          "AC5: AC6 test present");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2701") != std::string::npos, "AC5: linter covers #2701");
 }
 
 // ── Issue #2701 AC6: no docs/design/ per #1655 ──
-static void ac2701_6_no_docs_design() {
+static void budget_reject_case6_no_docs_design() {
     std::println("\n--- #2701 AC6: no docs/design/2701-* per #1655 ---");
     const std::string design_path = "docs/design/2701-";
     CHECK(read_file((design_path + "hold-budget-reject.md").c_str()).empty(),
@@ -351,7 +351,7 @@ static void ac2701_6_no_docs_design() {
 // Reject *this* admit (existing #2701) AND invoke
 // aura_evaluator_force_degrade_outermost_holder(fiber_id) on the
 // recorded holder so steal/GC can progress. Default production arm.
-static void ac2720_1_force_degrade_production() {
+static void case1_force_degrade_production() {
     std::println("\n--- #2720 AC1: force-degrade holder under production ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -418,7 +418,7 @@ static void ac2720_1_force_degrade_production() {
 // Same #2701 gating: mutation_hold_budget_reject_enabled() must be true
 // (production OR AURA_MUTATION_HOLD_BUDGET_HARD=1) for the degrade path
 // to fire. Soft path falls through metric-only.
-static void ac2720_2_soft_counter_only() {
+static void force_degrade_case2_soft_counter_only() {
     std::println("\n--- #2720 AC2: Soft path → counter-only unless hard env ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     // Reuse #2701 reject_enabled decision.
@@ -439,7 +439,7 @@ static void ac2720_2_soft_counter_only() {
 // fires from try_acquire / try_acquire_for_region (outermost entry
 // gates) — never from nested Guard re-entry. The live probe itself
 // (mutation_hold_live_note_enter/exit) is outermost-only by contract.
-static void ac2720_3_nested_outermost_only() {
+static void force_degrade_case3_nested_outermost_only() {
     std::println("\n--- #2720 AC3: nested guards never touch degrade path ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     CHECK(mhb.find("Nested guards never touch the probe") != std::string::npos,
@@ -453,7 +453,7 @@ static void ac2720_3_nested_outermost_only() {
 
 // ── Issue #2720 AC4: additive observability — schema/issue sentinels +
 // holder-degrade counters; all #2701/#2313/#2517/#2587 surfaces preserved.
-static void ac2720_4_query_keys() {
+static void force_degrade_case4_query_keys() {
     std::println("\n--- #2720 AC4: additive query keys + sentinels ---");
     const auto q = read_query_srcs();
     // #2720 new keys present (format-robust vs clang-format splits).
@@ -487,7 +487,7 @@ static void ac2720_4_query_keys() {
 
 // ── Issue #2720 AC5: source-cite + linter (extend #2701 linter or new
 // check); no docs/design/* per #1655.
-static void ac2720_5_source_and_linter() {
+static void force_degrade_case5_source_and_linter() {
     std::println("\n--- #2720 AC5: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -498,17 +498,19 @@ static void ac2720_5_source_and_linter() {
     CHECK(emb.find("Issue #2720") != std::string::npos, "AC5: emb cites #2720");
     CHECK(efm.find("Issue #2720") != std::string::npos, "AC5: efm cites #2720");
     CHECK(q.find("Issue #2720") != std::string::npos, "AC5: q cites #2720");
-    CHECK(t.find("ac2720_1_force_degrade_production") != std::string::npos,
-          "AC5: AC1 test present");
-    CHECK(t.find("ac2720_2_soft_counter_only") != std::string::npos, "AC5: AC2 test present");
-    CHECK(t.find("ac2720_3_nested_outermost_only") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2720_4_query_keys") != std::string::npos, "AC5: AC4 test present");
-    CHECK(t.find("ac2720_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case1_force_degrade_production") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("force_degrade_case2_soft_counter_only") != std::string::npos,
+          "AC5: AC2 test present");
+    CHECK(t.find("force_degrade_case3_nested_outermost_only") != std::string::npos,
+          "AC5: AC3 test present");
+    CHECK(t.find("force_degrade_case4_query_keys") != std::string::npos, "AC5: AC4 test present");
+    CHECK(t.find("force_degrade_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
 }
 
 // ── Issue #2720 AC6: no docs/design/2720-* per #1655 (design rationale
 // lives in the close comment).
-static void ac2720_6_no_docs_design() {
+static void force_degrade_case6_no_docs_design() {
     std::println("\n--- #2720 AC6: no docs/design/2720-* per #1655 ---");
     const std::string design_path = "docs/design/2720-";
     CHECK(read_file((design_path + "holder-degrade.md").c_str()).empty(),
@@ -520,7 +522,7 @@ static void ac2720_6_no_docs_design() {
 // → both admits succeed concurrently. Production + overlapping regions
 // → second admit rejects with structured reason `region-overlap` and
 // counter advance.
-static void ac2724_1_disjoint_concurrent_admit() {
+static void case1_disjoint_concurrent_admit() {
     std::println("\n--- #2724 AC1: disjoint concurrent admit ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("regions_disjoint") != std::string::npos,
@@ -545,7 +547,7 @@ static void ac2724_1_disjoint_concurrent_admit() {
 // preserves the gate order (#2587 mailbox → #2701 budget → #2630/#2660
 // security-schedule) — region-overlap is an additional check after the
 // gate, before the per-region shard acquisition.
-static void ac2724_2_overlap_reject_production() {
+static void case2_overlap_reject_production() {
     std::println("\n--- #2724 AC2: overlap reject under production ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // Overlap reject path: production + not disjoint → counter bump +
@@ -569,7 +571,7 @@ static void ac2724_2_overlap_reject_production() {
 // (no production lock regression). Soft path bumps counters but does
 // NOT reject — soft callers can still admit for test ergonomics per
 // issue body AC3.
-static void ac2724_3_soft_path_metric_only() {
+static void disjoint_admit_case3_soft_path_metric_only() {
     std::println("\n--- #2724 AC3: Soft path → metric-only ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // Soft path: branch with `else if (region_key != 0)` after the
@@ -591,7 +593,7 @@ static void ac2724_3_soft_path_metric_only() {
 // Densify / ownership_rebind / restamp are inside the per-region
 // shard, so cross-region root remap races are impossible (no two
 // fibers can hold overlapping regions simultaneously).
-static void ac2724_4_densify_correctness_under_concurrent_holds() {
+static void case4_densify_correctness_under_concurrent_holds() {
     std::println("\n--- #2724 AC4: densify correctness under concurrent holds ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // region_shard_ is used for per-region mode (line ~1379).
@@ -612,7 +614,7 @@ static void ac2724_4_densify_correctness_under_concurrent_holds() {
 // mutation-region-overlap-reject-total / schema-wired-compat / signature-wired-compat
 // counters + sentinels. Counters live in mutation_hold_budget.h
 // (shared with query surface); emb remains the writer.
-static void ac2724_5_additive_observability() {
+static void disjoint_admit_case5_additive_observability() {
     std::println("\n--- #2724 AC5: additive observability ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -649,7 +651,7 @@ static void ac2724_5_additive_observability() {
 // ── Issue #2724 AC6: source-cite + extend this file per #81967 (tests
 // in src/-aligned suite, no new file) + no docs/design/2724-* per
 // #1655.
-static void ac2724_6_source_and_linter() {
+static void disjoint_admit_case6_source_and_linter() {
     std::println("\n--- #2724 AC6: source-cite + linter + no docs/design/ ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto q = read_query_srcs();
@@ -658,21 +660,22 @@ static void ac2724_6_source_and_linter() {
     CHECK(emb.find("Issue #2724") != std::string::npos, "AC6: emb cites #2724");
     CHECK(q.find("Issue #2724") != std::string::npos, "AC6: query cites #2724");
     // Test functions present.
-    CHECK(t.find("ac2724_1_disjoint_concurrent_admit") != std::string::npos,
-          "AC6: AC1 test present");
-    CHECK(t.find("ac2724_2_overlap_reject_production") != std::string::npos,
-          "AC6: AC2 test present");
-    CHECK(t.find("ac2724_3_soft_path_metric_only") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2724_4_densify_correctness_under_concurrent_holds") != std::string::npos,
+    CHECK(t.find("case1_disjoint_concurrent_admit") != std::string::npos, "AC6: AC1 test present");
+    CHECK(t.find("case2_overlap_reject_production") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("disjoint_admit_case3_soft_path_metric_only") != std::string::npos,
+          "AC6: AC3 test present");
+    CHECK(t.find("case4_densify_correctness_under_concurrent_holds") != std::string::npos,
           "AC6: AC4 test present");
-    CHECK(t.find("ac2724_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2724_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("disjoint_admit_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("disjoint_admit_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
     // #2551 / #2701 / #2720 test functions preserved (additive — this
     // file already shipped #2551 + #2701 + #2720 test functions).
-    CHECK(t.find("ac2554_pr_gate_short") != std::string::npos ||
+    CHECK(t.find("pr_gate_short") != std::string::npos ||
               t.find("ac1_production_hard_signal") != std::string::npos,
           "AC6: #2551/#2701 test functions preserved");
-    CHECK(t.find("ac2720_6_no_docs_design") != std::string::npos,
+    CHECK(t.find("force_degrade_case6_no_docs_design") != std::string::npos,
           "AC6: #2720 test functions preserved");
     // No docs/design/2724-* per #1655.
     const std::string design_path = "docs/design/2724-";
@@ -687,7 +690,7 @@ static void ac2724_6_source_and_linter() {
 // mark_outermost_mutation_failed). Within one dtor window the holder
 // exits Guard + workspace_mtx_ exclusive + GcDeferReason::MutationHold
 // released + new admits succeed (counters advance same/cross-fiber).
-static void ac2726_1_cross_fiber_real_cancel() {
+static void case1_cross_fiber_real_cancel() {
     std::println("\n--- #2726 AC1: cross-fiber force-degrade real cancel ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -740,7 +743,7 @@ static void ac2726_1_cross_fiber_real_cancel() {
 // AURA_MUTATION_HOLD_BUDGET_HARD=1. Same #2701/#2720 gating via
 // mutation_hold_budget_reject_enabled() inside the cross-fiber fire
 // path. Soft / test override callers see counter advance only.
-static void ac2726_2_soft_counter_only() {
+static void cross_fiber_cancel_case2_soft_counter_only() {
     std::println("\n--- #2726 AC2: Soft path → counter-only unless hard env ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -759,7 +762,7 @@ static void ac2726_2_soft_counter_only() {
 // outermost dtor Phase-5 exit path (is_outermost_ ctor-captured per
 // #2120); nested guards fall through to the nested depth_slot--
 // branch below without touching the flag.
-static void ac2726_3_nested_outermost_only() {
+static void cross_fiber_cancel_case3_nested_outermost_only() {
     std::println("\n--- #2726 AC3: nested guards never touch pending-cancel ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // The poll block is gated by is_outermost_ (ctor-captured, never
@@ -777,7 +780,7 @@ static void ac2726_3_nested_outermost_only() {
 // clang-format may split long string literals across lines (adjacent
 // literals concat at compile time); match without requiring a single
 // contiguous quoted key (same approach as the #2726 linter must_key).
-static void ac2726_4_query_keys() {
+static void cross_fiber_cancel_case4_query_keys() {
     std::println("\n--- #2726 AC4: additive query keys ---");
     const auto q = read_query_srcs();
     // #2726 new keys present (tolerate clang-format line splits).
@@ -806,7 +809,7 @@ static void ac2726_4_query_keys() {
 // ── Issue #2726 AC5: source-cite + linter (extend #2701/#2720/#2724
 // surface, no docs/design/* per #1655); test is in src/-aligned suite
 // per #81967 (this file, no new test_issue_2726.cpp).
-static void ac2726_5_source_and_linter() {
+static void cross_fiber_cancel_case5_source_and_linter() {
     std::println("\n--- #2726 AC5: source-cite + linter + no new test file ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -825,11 +828,15 @@ static void ac2726_5_source_and_linter() {
     CHECK(fh.find("Issue #2726") != std::string::npos, "AC5: fiber.h cites #2726");
     CHECK(fc.find("Issue #2726") != std::string::npos, "AC5: fiber.cpp cites #2726");
     // Test functions present (this file per #81967).
-    CHECK(t.find("ac2726_1_cross_fiber_real_cancel") != std::string::npos, "AC5: AC1 test present");
-    CHECK(t.find("ac2726_2_soft_counter_only") != std::string::npos, "AC5: AC2 test present");
-    CHECK(t.find("ac2726_3_nested_outermost_only") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2726_4_query_keys") != std::string::npos, "AC5: AC4 test present");
-    CHECK(t.find("ac2726_5_source_and_linter") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case1_cross_fiber_real_cancel") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("cross_fiber_cancel_case2_soft_counter_only") != std::string::npos,
+          "AC5: AC2 test present");
+    CHECK(t.find("cross_fiber_cancel_case3_nested_outermost_only") != std::string::npos,
+          "AC5: AC3 test present");
+    CHECK(t.find("cross_fiber_cancel_case4_query_keys") != std::string::npos,
+          "AC5: AC4 test present");
+    CHECK(t.find("cross_fiber_cancel_case5_source_and_linter") != std::string::npos,
+          "AC5: AC5 self-test");
     // #81967: NO new test file — extend tests/serve/test_mailbox_hold_starvation_hard.cpp only.
     CHECK(read_file("tests/serve/test_issue_2726.cpp").empty(),
           "AC5: no tests/serve/test_issue_2726.cpp per #81967");
@@ -841,7 +848,7 @@ static void ac2726_5_source_and_linter() {
 
 // ── Issue #2726 AC6: no docs/design/2726-* per #1655 (design
 // rationale lives in the close comment, not in a per-issue plan doc).
-static void ac2726_6_no_docs_design() {
+static void cross_fiber_cancel_case6_no_docs_design() {
     std::println("\n--- #2726 AC6: no docs/design/2726-* per #1655 ---");
     const std::string design_path = "docs/design/2726-";
     CHECK(read_file((design_path + "cross-fiber-hold-budget-cancel.md").c_str()).empty(),
@@ -852,7 +859,7 @@ static void ac2726_6_no_docs_design() {
 // force-safepoint at cooperative edge force outermost fail-closed and
 // release the exclusive hold (even for a non-yielding body that only
 // hits check_gc_safepoint via an explicit edge / yield).
-static void ac2932_1_force_safepoint_fail_closed() {
+static void case1_force_safepoint_fail_closed() {
     std::println("\n--- #2932 AC1: force-safepoint fail-closed under production ---");
     // Source-cite first (always available).
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -929,7 +936,7 @@ static void ac2932_1_force_safepoint_fail_closed() {
 }
 
 // ── Issue #2932 AC2: Soft / sandbox=off → metric-only; no forced fail.
-static void ac2932_2_soft_metric_only() {
+static void force_safepoint_case2_soft_metric_only() {
     std::println("\n--- #2932 AC2: Soft path metric-only ---");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(efm.find("mutation_hold_budget_reject_enabled()") != std::string::npos,
@@ -989,7 +996,7 @@ static void ac2932_2_soft_metric_only() {
 }
 
 // ── Issue #2932 AC3: nested guards never independently force-fail.
-static void ac2932_3_nested_outermost_only() {
+static void force_safepoint_case3_nested_outermost_only() {
     std::println("\n--- #2932 AC3: nested outermost-only ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1003,7 +1010,7 @@ static void ac2932_3_nested_outermost_only() {
 }
 
 // ── Issue #2932 AC4: residual closed-loop (#2846) on forced-failure exit.
-static void ac2932_4_residual_closed_loop() {
+static void case4_residual_closed_loop() {
     std::println("\n--- #2932 AC4: residual #2846 on forced-failure exit ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("Issue #2846") != std::string::npos, "AC4: emb cites #2846");
@@ -1017,7 +1024,7 @@ static void ac2932_4_residual_closed_loop() {
 }
 
 // ── Issue #2932 AC5: source-cite + linter + query keys.
-static void ac2932_5_source_and_linter() {
+static void force_safepoint_case5_source_and_linter() {
     std::println("\n--- #2932 AC5: source-cite + linter + query ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1040,12 +1047,14 @@ static void ac2932_5_source_and_linter() {
     CHECK(source_has_key(q, "schema-closed-wired-compat"), "AC5: schema-closed-wired-compat");
     CHECK(source_has_key(q, "signature-closed-wired-compat"), "AC5: signature-closed-wired-compat");
     CHECK(source_has_key(q, "schema-total-compat"), "AC5: #2726 preserved");
-    CHECK(t.find("ac2932_1_force_safepoint_fail_closed") != std::string::npos,
+    CHECK(t.find("case1_force_safepoint_fail_closed") != std::string::npos,
           "AC5: AC1 test present");
-    CHECK(t.find("ac2932_2_soft_metric_only") != std::string::npos, "AC5: AC2 test present");
-    CHECK(t.find("ac2932_3_nested_outermost_only") != std::string::npos, "AC5: AC3 test present");
-    CHECK(t.find("ac2932_4_residual_closed_loop") != std::string::npos, "AC5: AC4 test present");
-    CHECK(t.find("ac2932_5_source_and_linter") != std::string::npos, "AC5: self-test");
+    CHECK(t.find("force_safepoint_case2_soft_metric_only") != std::string::npos,
+          "AC5: AC2 test present");
+    CHECK(t.find("force_safepoint_case3_nested_outermost_only") != std::string::npos,
+          "AC5: AC3 test present");
+    CHECK(t.find("case4_residual_closed_loop") != std::string::npos, "AC5: AC4 test present");
+    CHECK(t.find("force_safepoint_case5_source_and_linter") != std::string::npos, "AC5: self-test");
     CHECK(build.find("check_hold_budget_forced_fail_closed_2932") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2932") != std::string::npos, "AC5: linter present");
@@ -1054,7 +1063,7 @@ static void ac2932_5_source_and_linter() {
 }
 
 // ── Issue #2932 AC6: no docs/design/2932-*.
-static void ac2932_6_no_docs_design() {
+static void force_safepoint_case6_no_docs_design() {
     std::println("\n--- #2932 AC6: no docs/design/2932-* per #1655 ---");
     CHECK(read_file("docs/design/2932-hold-budget-forced-fail-closed.md").empty(),
           "AC6: no docs/design/2932-* per #1655");
@@ -1063,7 +1072,7 @@ static void ac2932_6_no_docs_design() {
 // ── Issue #2999 AC1: outermost dtor consume fail-closes without
 // check_gc_safepoint (exit half of #2932). In-body still needs
 // force-safepoint to *enter* dtor.
-static void ac2999_1_dtor_consume_fail_closed() {
+static void case1_dtor_consume_fail_closed() {
     std::println("\n--- #2999 AC1: dtor consume fail-closed (no safepoint) ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("Issue #2999") != std::string::npos, "AC1: emb cites #2999");
@@ -1122,7 +1131,7 @@ static void ac2999_1_dtor_consume_fail_closed() {
 }
 
 // ── Issue #2999 AC2: Soft / sandbox=off → observe only; no consume/fail.
-static void ac2999_2_soft_observe_only() {
+static void dtor_consume_case2_soft_observe_only() {
     std::println("\n--- #2999 AC2: Soft dtor observe-only ---");
     using aura::compiler::Evaluator;
     using aura::serve::Scheduler;
@@ -1175,7 +1184,7 @@ static void ac2999_2_soft_observe_only() {
 }
 
 // ── Issue #2999 AC3: nested guards never independently consume.
-static void ac2999_3_nested_outermost_only() {
+static void dtor_consume_case3_nested_outermost_only() {
     std::println("\n--- #2999 AC3: nested dtor does not consume ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("is_outermost_") != std::string::npos, "AC3: dtor poll is outermost-only");
@@ -1221,7 +1230,7 @@ static void ac2999_3_nested_outermost_only() {
 }
 
 // ── Issue #2999 AC4: remaining in-body window documented; not claimed gone.
-static void ac2999_4_in_body_window_documented() {
+static void case4_in_body_window_documented() {
     std::println("\n--- #2999 AC4: remaining in-body window documented ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -1238,7 +1247,7 @@ static void ac2999_4_in_body_window_documented() {
 }
 
 // ── Issue #2999 AC5: additive query + extend existing suite; no invent.
-static void ac2999_5_source_and_linter() {
+static void dtor_consume_case5_source_and_linter() {
     std::println("\n--- #2999 AC5: additive query + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1257,8 +1266,8 @@ static void ac2999_5_source_and_linter() {
     CHECK(source_has_key(q, "schema-closed-wired-compat"), "AC5: #2932 schema preserved");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-fail-closed-total"),
           "AC5: #2932 total preserved");
-    CHECK(t.find("ac2999_1_dtor_consume_fail_closed") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2999_2_soft_observe_only") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case1_dtor_consume_fail_closed") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("dtor_consume_case2_soft_observe_only") != std::string::npos, "AC5: AC2 test");
     CHECK(build.find("check_hold_budget_dtor_consume_2999") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2999") != std::string::npos, "AC5: linter present");
@@ -1267,14 +1276,14 @@ static void ac2999_5_source_and_linter() {
 }
 
 // ── Issue #2999 AC6: no docs/design/2999-*.
-static void ac2999_6_no_docs_design() {
+static void dtor_consume_case6_no_docs_design() {
     std::println("\n--- #2999 AC6: no docs/design/2999-* per #1655 ---");
     CHECK(read_file("docs/design/2999-hold-budget-dtor-consume.md").empty(),
           "AC6: no docs/design/2999-* per #1655");
 }
 
 // ── Issue #3035 AC1: production cancel consume → forced unlock + dual restore.
-static void ac3035_1_forced_unlock_dual_restore() {
+static void case1_forced_unlock_dual_restore() {
     std::println("\n--- #3035 AC1: forced unlock + dual restore on cancel ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1330,7 +1339,7 @@ static void ac3035_1_forced_unlock_dual_restore() {
 }
 
 // ── Issue #3035 AC2: Soft / sandbox=off → observe only; no force-unlock.
-static void ac3035_2_soft_metric_only() {
+static void forced_unlock_restore_case2_soft_metric_only() {
     std::println("\n--- #3035 AC2: Soft observe-only (no force) ---");
     using aura::compiler::Evaluator;
     using aura::serve::Scheduler;
@@ -1378,7 +1387,7 @@ static void ac3035_2_soft_metric_only() {
 }
 
 // ── Issue #3035 AC3: happy path (no cancel) → zero force-unlock cost.
-static void ac3035_3_happy_path_zero_force() {
+static void case3_happy_path_zero_force() {
     std::println("\n--- #3035 AC3: happy path zero extra stores ---");
     using aura::compiler::Evaluator;
     using aura::serve::Scheduler;
@@ -1413,7 +1422,7 @@ static void ac3035_3_happy_path_zero_force() {
 }
 
 // ── Issue #3035 AC4: additive query keys (schema-unlock-wired-compat / forced-unlock-total).
-static void ac3035_4_query_keys() {
+static void forced_unlock_restore_case4_query_keys() {
     std::println("\n--- #3035 AC4: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-unlock-total"),
@@ -1429,7 +1438,7 @@ static void ac3035_4_query_keys() {
 }
 
 // ── Issue #3035 AC5: source-cite + coverage linter.
-static void ac3035_5_source_and_linter() {
+static void forced_unlock_restore_case5_source_and_linter() {
     std::println("\n--- #3035 AC5: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1444,11 +1453,12 @@ static void ac3035_5_source_and_linter() {
     CHECK(emb.find("Issue #3035") != std::string::npos, "AC5: emb cites #3035");
     CHECK(emb.find("forced_unlock_total") != std::string::npos, "AC5: emb bumps forced-unlock");
     CHECK(source_has_key(q, "mutation-hold-budget-forced-unlock-total"), "AC5: query key");
-    CHECK(t.find("ac3035_1_forced_unlock_dual_restore") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3035_2_soft_metric_only") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac3035_3_happy_path_zero_force") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac3035_4_query_keys") != std::string::npos, "AC5: AC4 test");
-    CHECK(chaos.find("ac3035_residual_force_unlock_cite") != std::string::npos,
+    CHECK(t.find("case1_forced_unlock_dual_restore") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("forced_unlock_restore_case2_soft_metric_only") != std::string::npos,
+          "AC5: AC2 test");
+    CHECK(t.find("case3_happy_path_zero_force") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("forced_unlock_restore_case4_query_keys") != std::string::npos, "AC5: AC4 test");
+    CHECK(chaos.find("residual_force_unlock_cite") != std::string::npos,
           "AC5: chaos residual cite");
     CHECK(build.find("check_hold_budget_forced_unlock_3035") != std::string::npos,
           "AC5: build.py wires linter");
@@ -1458,14 +1468,14 @@ static void ac3035_5_source_and_linter() {
 }
 
 // ── Issue #3035 AC6: no docs/design/3035-*.
-static void ac3035_6_no_docs_design() {
+static void forced_unlock_restore_case6_no_docs_design() {
     std::println("\n--- #3035 AC6: no docs/design/3035-* per #1655 ---");
     CHECK(read_file("docs/design/3035-hold-budget-forced-unlock.md").empty(),
           "AC6: no docs/design/3035-* per #1655");
 }
 
 // ── Issue #3071 AC1: production watchdog after cancel arm + elapsed > bound.
-static void ac3071_1_production_inbody_window() {
+static void case1_production_inbody_window() {
     std::println("\n--- #3071 AC1: production in-body window watchdog ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -1552,7 +1562,7 @@ static void ac3071_1_production_inbody_window() {
 }
 
 // ── Issue #3071 AC2: no preemptive workspace_mtx_ unlock; Soft observe only.
-static void ac3071_2_no_unlock_soft_observe() {
+static void case2_no_unlock_soft_observe() {
     std::println("\n--- #3071 AC2: no preemptive unlock + Soft observe ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     CHECK(fc.find("no workspace_mtx_ unlock") != std::string::npos ||
@@ -1618,7 +1628,7 @@ static void ac3071_2_no_unlock_soft_observe() {
 }
 
 // ── Issue #3071 AC3: nested never independently force; happy path cheap.
-static void ac3071_3_nested_and_happy() {
+static void case3_nested_and_happy() {
     std::println("\n--- #3071 AC3: nested outermost-only + happy path ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -1686,7 +1696,7 @@ static void ac3071_3_nested_and_happy() {
 }
 
 // ── Issue #3071 AC4: additive query keys.
-static void ac3071_4_query_keys() {
+static void inbody_window_case4_query_keys() {
     std::println("\n--- #3071 AC4: additive query keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query_type_stats.cpp");
     CHECK(source_has_key(q, "mutation-hold-budget-inbody-window-exceeded-total"),
@@ -1711,7 +1721,7 @@ static void ac3071_4_query_keys() {
 }
 
 // ── Issue #3071 AC5: source-cite + coverage linter.
-static void ac3071_5_source_and_linter() {
+static void inbody_window_case5_source_and_linter() {
     std::println("\n--- #3071 AC5: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -1723,11 +1733,11 @@ static void ac3071_5_source_and_linter() {
     CHECK(mhb.find("Issue #3071") != std::string::npos, "AC5: mhb cites #3071");
     CHECK(fc.find("Issue #3071") != std::string::npos, "AC5: fiber.cpp cites #3071");
     CHECK(source_has_key(q, "hold-budget-inbody-window-exceeded-total"), "AC5: query key");
-    CHECK(t.find("ac3071_1_production_inbody_window") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3071_2_no_unlock_soft_observe") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac3071_3_nested_and_happy") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac3071_4_query_keys") != std::string::npos, "AC5: AC4 test");
-    CHECK(chaos.find("ac3071_residual_inbody_window_cite") != std::string::npos,
+    CHECK(t.find("case1_production_inbody_window") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_no_unlock_soft_observe") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_nested_and_happy") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("inbody_window_case4_query_keys") != std::string::npos, "AC5: AC4 test");
+    CHECK(chaos.find("residual_inbody_window_cite") != std::string::npos,
           "AC5: chaos residual cite");
     CHECK(build.find("check_hold_budget_inbody_window_3071") != std::string::npos,
           "AC5: build.py wires linter");
@@ -1737,14 +1747,14 @@ static void ac3071_5_source_and_linter() {
 }
 
 // ── Issue #3071 AC6: no docs/design/3071-*.
-static void ac3071_6_no_docs_design() {
+static void inbody_window_case6_no_docs_design() {
     std::println("\n--- #3071 AC6: no docs/design/3071-* per #1655 ---");
     CHECK(read_file("docs/design/3071-hold-budget-inbody-window.md").empty(),
           "AC6: no docs/design/3071-* per #1655");
 }
 
 // ── Issue #3118 AC1: production cancel → lock free + depth 0 after dtor.
-static void ac3118_1_force_unlock_depth_clear() {
+static void case1_force_unlock_depth_clear() {
     std::println("\n--- #3118 AC1: production cancel force-unlock + depth clear ---");
     using aura::compiler::Evaluator;
     using aura::serve::Scheduler;
@@ -1796,7 +1806,7 @@ static void ac3118_1_force_unlock_depth_clear() {
 // Source-cite the wake-handler wire (no Fiber::resume direct; check
 // process_mutation_boundary_held_count + force-safepoint + last_yield_reason
 // pair).
-static void ac3553_1_wake_force_safepoint_source() {
+static void case1_wake_force_safepoint_source() {
     std::println("\n--- #3553 AC1: wake force-safepoint source ---");
     const auto sched = read_file("src/serve/scheduler.cpp");
     const auto fiber_h = read_file("src/serve/fiber.h");
@@ -1845,7 +1855,7 @@ static void ac3553_1_wake_force_safepoint_source() {
 
 // ── Issue #3553 AC2: no docs/design/3553-* markdown + no test_issue_3553.cpp.
 // (Agent repo philosophy: docs carried in commit + close comment.)
-static void ac3553_2_no_docs_design_no_invent() {
+static void case2_no_docs_design_no_invent() {
     std::println("\n--- #3553 AC2: no docs/design/, no invent ---");
     CHECK(read_file("docs/design/3553-*.md").empty(),
           "3553 AC2: no docs/design/3553-* (agent repo philosophy)");
@@ -1857,7 +1867,7 @@ static void ac3553_2_no_docs_design_no_invent() {
 }
 
 // ── Issue #3118 AC3: Soft — no force-release helper on observe path.
-static void ac3118_3_soft_no_force_release() {
+static void case3_soft_no_force_release() {
     std::println("\n--- #3118 AC3: Soft observe-only ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("peek_hold_budget_cancel") != std::string::npos, "3118 AC3: Soft peek");
@@ -1867,7 +1877,7 @@ static void ac3118_3_soft_no_force_release() {
 }
 
 // ── Issue #3118 AC4/AC6: source-cite + no invent.
-static void ac3118_6_source_and_linter() {
+static void force_unlock_depth_case6_source_and_linter() {
     std::println("\n--- #3118 AC6: source-cite + linter ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -1881,10 +1891,9 @@ static void ac3118_6_source_and_linter() {
     CHECK(emb.find("force_release_hold_after_cancel_") != std::string::npos, "3118 AC6: helper");
     CHECK(mhb.find("kMutationHoldBudgetCancelForceReleaseIssue = 3118") != std::string::npos,
           "3118 AC6: stamp");
-    CHECK(t.find("ac3118_1_force_unlock_depth_clear") != std::string::npos, "3118 AC6: AC1 test");
+    CHECK(t.find("case1_force_unlock_depth_clear") != std::string::npos, "3118 AC6: AC1 test");
     CHECK(ht.find("ac3118_source_cite") != std::string::npos, "3118 AC6: hard-timeout extend");
-    CHECK(chaos.find("ac3118_residual_force_release_cite") != std::string::npos,
-          "3118 AC6: chaos cite");
+    CHECK(chaos.find("residual_force_release_cite") != std::string::npos, "3118 AC6: chaos cite");
     CHECK(build.find("check_hold_budget_cancel_force_release_3118") != std::string::npos,
           "3118 AC6: build.py");
     CHECK(read_file("tests/serve/test_issue_3118.cpp").empty(),
@@ -1897,7 +1906,7 @@ static void ac3118_6_source_and_linter() {
 // concurrent admit (bump cone-admit counter). Key-disjoint fast path
 // preserved (#2724). regions_disjoint 4-arg + regions_cone_disjoint
 // helpers; TLS cone mask via parallel_task_cone_mask.
-static void ac2754_1_cone_disjoint_concurrent_admit() {
+static void case1_cone_disjoint_concurrent_admit() {
     std::println("\n--- #2754 AC1: cone-disjoint concurrent admit ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1939,7 +1948,7 @@ static void ac2754_1_cone_disjoint_concurrent_admit() {
 // ── Issue #2754 AC2: true overlapping cones still reject region-overlap
 // under production. Equal keys + overlapping masks (or mask==0 unknown)
 // → structured reject; gate order preserved.
-static void ac2754_2_true_overlap_still_rejects() {
+static void case2_true_overlap_still_rejects() {
     std::println("\n--- #2754 AC2: true overlap still rejects ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1959,7 +1968,7 @@ static void ac2754_2_true_overlap_still_rejects() {
 }
 
 // ── Issue #2754 AC3: Soft / sandbox=off → metric-only (no lock regression).
-static void ac2754_3_soft_path_metric_only() {
+static void cone_disjoint_admit_case3_soft_path_metric_only() {
     std::println("\n--- #2754 AC3: Soft path metric-only ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("#2754 AC3") != std::string::npos ||
@@ -1974,7 +1983,7 @@ static void ac2754_3_soft_path_metric_only() {
 // ── Issue #2754 AC4: densify / ownership_rebind / restamp remain correct
 // under concurrent region holds (per-region shard isolation preserved;
 // atomic_batch still falls back to GlobalExclusive per #2121).
-static void ac2754_4_densify_under_concurrent_holds() {
+static void case4_densify_under_concurrent_holds() {
     std::println("\n--- #2754 AC4: densify under concurrent region holds ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("region_shard_") != std::string::npos, "AC4: region_shard_ present");
@@ -1992,7 +2001,7 @@ static void ac2754_4_densify_under_concurrent_holds() {
 // ── Issue #2754 AC5: additive observability — all #2701/#2720/#2724/
 // #2551/#2587 counters preserved + new cone-admit / cone-wired +
 // schema-wired-compat-a / signature-wired-compat-a.
-static void ac2754_5_additive_observability() {
+static void cone_disjoint_admit_case5_additive_observability() {
     std::println("\n--- #2754 AC5: additive observability ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto q = read_query_srcs();
@@ -2023,7 +2032,7 @@ static void ac2754_5_additive_observability() {
 
 // ── Issue #2754 AC6: source-cite + extend this file per #81967 + no
 // docs/design/2754-* per #1655 + linter wired.
-static void ac2754_6_source_and_linter() {
+static void cone_disjoint_admit_case6_source_and_linter() {
     std::println("\n--- #2754 AC6: source-cite + linter + no docs/design/ ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2037,20 +2046,22 @@ static void ac2754_6_source_and_linter() {
           "AC6: emb cites #2754");
     CHECK(efm.find("Issue #2754") != std::string::npos, "AC6: efm cites #2754");
     CHECK(q.find("Issue #2754") != std::string::npos, "AC6: query cites #2754");
-    CHECK(t.find("ac2754_1_cone_disjoint_concurrent_admit") != std::string::npos,
+    CHECK(t.find("case1_cone_disjoint_concurrent_admit") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2754_2_true_overlap_still_rejects") != std::string::npos,
-          "AC6: AC2 test present");
-    CHECK(t.find("ac2754_3_soft_path_metric_only") != std::string::npos, "AC6: AC3 test present");
-    CHECK(t.find("ac2754_4_densify_under_concurrent_holds") != std::string::npos,
+    CHECK(t.find("case2_true_overlap_still_rejects") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("cone_disjoint_admit_case3_soft_path_metric_only") != std::string::npos,
+          "AC6: AC3 test present");
+    CHECK(t.find("case4_densify_under_concurrent_holds") != std::string::npos,
           "AC6: AC4 test present");
-    CHECK(t.find("ac2754_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2754_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("cone_disjoint_admit_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("cone_disjoint_admit_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
     // #81967: no new test file.
     CHECK(read_file("tests/serve/test_issue_2754.cpp").empty(),
           "AC6: no tests/serve/test_issue_2754.cpp per #81967");
     // Prior #2724 tests preserved.
-    CHECK(t.find("ac2724_1_disjoint_concurrent_admit") != std::string::npos,
+    CHECK(t.find("case1_disjoint_concurrent_admit") != std::string::npos,
           "AC6: #2724 AC1 preserved");
     CHECK(build.find("check_region_cone_disjoint_admit_2754") != std::string::npos,
           "AC6: build.py wires linter");
@@ -2065,7 +2076,7 @@ static void ac2754_6_source_and_linter() {
 // ── Issue #2757 AC1: zero keys + proven mask-AND empty intersection →
 // concurrent admit (mask-disjoint counter). Key-disjoint + equal-key
 // cone path preserved (#2724/#2754).
-static void ac2757_1_zero_key_mask_disjoint_admit() {
+static void case1_zero_key_mask_disjoint_admit() {
     std::println("\n--- #2757 AC1: zero-key + mask-AND concurrent admit ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2096,7 +2107,7 @@ static void ac2757_1_zero_key_mask_disjoint_admit() {
 
 // ── Issue #2757 AC2: overlapping masks still reject region-overlap;
 // densify isolation preserved.
-static void ac2757_2_overlap_and_densify() {
+static void case2_overlap_and_densify() {
     std::println("\n--- #2757 AC2: overlap reject + densify isolation ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("AdmissionRejected: region-overlap") != std::string::npos,
@@ -2109,7 +2120,7 @@ static void ac2757_2_overlap_and_densify() {
 }
 
 // ── Issue #2757 AC3: Soft metric-only; AC4 quiet path.
-static void ac2757_3_soft_and_quiet_path() {
+static void case3_soft_and_quiet_path() {
     std::println("\n--- #2757 AC3/AC4: Soft metric-only + quiet path ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2127,7 +2138,7 @@ static void ac2757_3_soft_and_quiet_path() {
 }
 
 // ── Issue #2757 AC5: additive observability; all #2724/#2754 preserved.
-static void ac2757_5_additive_observability() {
+static void zero_key_mask_case5_additive_observability() {
     std::println("\n--- #2757 AC5: additive observability ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto q = read_query_srcs();
@@ -2151,7 +2162,7 @@ static void ac2757_5_additive_observability() {
 }
 
 // ── Issue #2757 AC6: source-cite + linter + no docs/design/* + #81967.
-static void ac2757_6_source_and_linter() {
+static void zero_key_mask_case6_source_and_linter() {
     std::println("\n--- #2757 AC6: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2163,13 +2174,15 @@ static void ac2757_6_source_and_linter() {
           "AC6: mhb cites #2757");
     CHECK(emb.find("#2757") != std::string::npos, "AC6: emb cites #2757");
     CHECK(q.find("Issue #2757") != std::string::npos, "AC6: query cites #2757");
-    CHECK(t.find("ac2757_1_zero_key_mask_disjoint_admit") != std::string::npos,
+    CHECK(t.find("case1_zero_key_mask_disjoint_admit") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2757_2_overlap_and_densify") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2757_3_soft_and_quiet_path") != std::string::npos, "AC6: AC3/AC4 test present");
-    CHECK(t.find("ac2757_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2757_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(t.find("ac2754_1_cone_disjoint_concurrent_admit") != std::string::npos,
+    CHECK(t.find("case2_overlap_and_densify") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case3_soft_and_quiet_path") != std::string::npos, "AC6: AC3/AC4 test present");
+    CHECK(t.find("zero_key_mask_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("zero_key_mask_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
+    CHECK(t.find("case1_cone_disjoint_concurrent_admit") != std::string::npos,
           "AC6: #2754 tests preserved");
     CHECK(read_file("tests/serve/test_issue_2757.cpp").empty(),
           "AC6: no tests/serve/test_issue_2757.cpp per #81967");
@@ -2182,7 +2195,7 @@ static void ac2757_6_source_and_linter() {
 // ── Issue #2760 AC1: ImpactScope / dirty-bit mask-AND production path ──
 // effective_region_cone_mask + impact_block_to_region_mask_bit + parallel
 // :cone-masks wire so proven-disjoint cones concurrent-admit.
-static void ac2760_1_impact_mask_concurrent_admit() {
+static void case1_impact_mask_concurrent_admit() {
     std::println("\n--- #2760 AC1: ImpactScope mask-AND concurrent admit ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2218,7 +2231,7 @@ static void ac2760_1_impact_mask_concurrent_admit() {
 }
 
 // ── Issue #2760 AC2: Soft metric-only + quiet path ──
-static void ac2760_2_soft_and_quiet() {
+static void case2_soft_and_quiet() {
     std::println("\n--- #2760 AC2/AC3: Soft metric-only + quiet path ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2235,7 +2248,7 @@ static void ac2760_2_soft_and_quiet() {
 }
 
 // ── Issue #2760 AC4: densify / shard isolation preserved ──
-static void ac2760_4_densify_isolation() {
+static void case4_densify_isolation() {
     std::println("\n--- #2760 AC4: densify / ownership isolation under concurrent holds ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(emb.find("region_shard_") != std::string::npos, "AC4: region_shard_ present");
@@ -2248,7 +2261,7 @@ static void ac2760_4_densify_isolation() {
 }
 
 // ── Issue #2760 AC5: additive observability ──
-static void ac2760_5_additive_observability() {
+static void impact_mask_admit_case5_additive_observability() {
     std::println("\n--- #2760 AC5: additive observability ---");
     const auto q = read_query_srcs();
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2275,7 +2288,7 @@ static void ac2760_5_additive_observability() {
 }
 
 // ── Issue #2760 AC6: source-cite + linter + no docs/design ──
-static void ac2760_6_source_and_linter() {
+static void impact_mask_admit_case6_source_and_linter() {
     std::println("\n--- #2760 AC6: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2289,15 +2302,17 @@ static void ac2760_6_source_and_linter() {
     CHECK(agent.find("#2760") != std::string::npos, "AC6: agent cites #2760");
     CHECK(q.find("Issue #2760") != std::string::npos || q.find("#2760") != std::string::npos,
           "AC6: query cites #2760");
-    CHECK(t.find("ac2760_1_impact_mask_concurrent_admit") != std::string::npos,
+    CHECK(t.find("case1_impact_mask_concurrent_admit") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2760_2_soft_and_quiet") != std::string::npos, "AC6: AC2 test present");
-    CHECK(t.find("ac2760_4_densify_isolation") != std::string::npos, "AC6: AC4 test present");
-    CHECK(t.find("ac2760_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2760_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(t.find("ac2757_1_zero_key_mask_disjoint_admit") != std::string::npos,
+    CHECK(t.find("case2_soft_and_quiet") != std::string::npos, "AC6: AC2 test present");
+    CHECK(t.find("case4_densify_isolation") != std::string::npos, "AC6: AC4 test present");
+    CHECK(t.find("impact_mask_admit_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("impact_mask_admit_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
+    CHECK(t.find("case1_zero_key_mask_disjoint_admit") != std::string::npos,
           "AC6: #2757 tests preserved");
-    CHECK(t.find("ac2754_1_cone_disjoint_concurrent_admit") != std::string::npos,
+    CHECK(t.find("case1_cone_disjoint_concurrent_admit") != std::string::npos,
           "AC6: #2754 tests preserved");
     CHECK(read_file("tests/serve/test_issue_2760.cpp").empty(),
           "AC6: no tests/serve/test_issue_2760.cpp per #81967");
@@ -2309,7 +2324,7 @@ static void ac2760_6_source_and_linter() {
 }
 
 // ── Issue #2761 AC1: unequal keys + overlapping proven cones → reject ──
-static void ac2761_1_unequal_key_mask_overlap_reject() {
+static void case1_unequal_key_mask_overlap_reject() {
     std::println("\n--- #2761 AC1: unequal keys + overlapping cones reject ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2337,7 +2352,7 @@ static void ac2761_1_unequal_key_mask_overlap_reject() {
 }
 
 // ── Issue #2761 AC2: unequal keys + proven-disjoint masks → admit ──
-static void ac2761_2_unequal_key_mask_disjoint_admit() {
+static void case2_unequal_key_mask_disjoint_admit() {
     std::println("\n--- #2761 AC2: unequal keys + disjoint masks concurrent admit ---");
     using aura::compiler::regions_disjoint;
     using aura::compiler::regions_mask_disjoint;
@@ -2354,7 +2369,7 @@ static void ac2761_2_unequal_key_mask_disjoint_admit() {
 }
 
 // ── Issue #2761 AC3/AC4: Soft metric-only + no tree walk / quiet fallback ──
-static void ac2761_3_soft_and_hot_path() {
+static void case3_soft_and_hot_path() {
     std::println("\n--- #2761 AC3/AC4: Soft metric-only + hot path mask-AND only ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2373,7 +2388,7 @@ static void ac2761_3_soft_and_hot_path() {
 }
 
 // ── Issue #2761 AC5: additive observability ──
-static void ac2761_5_additive_observability() {
+static void unequal_key_mask_case5_additive_observability() {
     std::println("\n--- #2761 AC5: additive observability ---");
     const auto q = read_query_srcs();
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
@@ -2405,7 +2420,7 @@ static void ac2761_5_additive_observability() {
 }
 
 // ── Issue #2761 AC6: source-cite + linter + no docs/design ──
-static void ac2761_6_source_and_linter() {
+static void unequal_key_mask_case6_source_and_linter() {
     std::println("\n--- #2761 AC6: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2416,16 +2431,18 @@ static void ac2761_6_source_and_linter() {
     CHECK(mhb.find("#2761") != std::string::npos, "AC6: mhb cites #2761");
     CHECK(emb.find("#2761") != std::string::npos, "AC6: emb cites #2761");
     CHECK(q.find("#2761") != std::string::npos, "AC6: query cites #2761");
-    CHECK(t.find("ac2761_1_unequal_key_mask_overlap_reject") != std::string::npos,
+    CHECK(t.find("case1_unequal_key_mask_overlap_reject") != std::string::npos,
           "AC6: AC1 test present");
-    CHECK(t.find("ac2761_2_unequal_key_mask_disjoint_admit") != std::string::npos,
+    CHECK(t.find("case2_unequal_key_mask_disjoint_admit") != std::string::npos,
           "AC6: AC2 test present");
-    CHECK(t.find("ac2761_3_soft_and_hot_path") != std::string::npos, "AC6: AC3/AC4 test present");
-    CHECK(t.find("ac2761_5_additive_observability") != std::string::npos, "AC6: AC5 test present");
-    CHECK(t.find("ac2761_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(t.find("ac2760_1_impact_mask_concurrent_admit") != std::string::npos,
+    CHECK(t.find("case3_soft_and_hot_path") != std::string::npos, "AC6: AC3/AC4 test present");
+    CHECK(t.find("unequal_key_mask_case5_additive_observability") != std::string::npos,
+          "AC6: AC5 test present");
+    CHECK(t.find("unequal_key_mask_case6_source_and_linter") != std::string::npos,
+          "AC6: AC6 self-test");
+    CHECK(t.find("case1_impact_mask_concurrent_admit") != std::string::npos,
           "AC6: #2760 tests preserved");
-    CHECK(t.find("ac2757_1_zero_key_mask_disjoint_admit") != std::string::npos,
+    CHECK(t.find("case1_zero_key_mask_disjoint_admit") != std::string::npos,
           "AC6: #2757 tests preserved");
     CHECK(read_file("tests/serve/test_issue_2761.cpp").empty(),
           "AC6: no tests/serve/test_issue_2761.cpp per #81967");
@@ -2440,7 +2457,7 @@ static void ac2761_6_source_and_linter() {
 // mutation but shared type CS can still cross-talk. Pure gate + Soft/
 // production faces + query schema-region-type-cross-talk-wired-compat.
 
-static void ac2847_1_pure_commit_ok() {
+static void case1_pure_commit_ok() {
     std::println("\n--- #2847 AC1: pure region_type_commit_ok ---");
     using aura::compiler::typed_audit::node_id_to_region_mask_bit;
     using aura::compiler::typed_audit::region_type_commit_ok;
@@ -2462,7 +2479,7 @@ static void ac2847_1_pure_commit_ok() {
           "AC1: node bits wrap at 63");
 }
 
-static void ac2847_2_soft_observe_production_reject() {
+static void case2_soft_observe_production_reject() {
     std::println("\n--- #2847 AC2/AC3: Soft observe vs production reject ---");
     using namespace aura::compiler::typed_audit;
     clear_region_type_cross_talk_for_test();
@@ -2489,7 +2506,7 @@ static void ac2847_2_soft_observe_production_reject() {
     CHECK(!region_type_cross_talk_face_hit(), "AC2: face cleared for test");
 }
 
-static void ac2847_4_zero_cost_quiet() {
+static void case4_zero_cost_quiet() {
     std::println("\n--- #2847 AC4: mask==0 path zero-cost class ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // Gate is admitted_cone_mask_ != 0 (quiet/global skips entirely).
@@ -2504,7 +2521,7 @@ static void ac2847_4_zero_cost_quiet() {
           "AC4: pure helper short-circuits touched==0");
 }
 
-static void ac2847_5_additive_and_preserved() {
+static void case5_additive_and_preserved() {
     std::println("\n--- #2847 AC5: additive query + prior region surfaces ---");
     const auto q = read_query_srcs();
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2528,7 +2545,7 @@ static void ac2847_5_additive_and_preserved() {
           "AC5: Guard stores admitted_cone_mask_");
 }
 
-static void ac2847_6_source_and_linter() {
+static void pure_commit_case6_source_and_linter() {
     std::println("\n--- #2847 AC6: source-cite + linter + no docs/design ---");
     const auto ta = read_file("src/compiler/typed_mutation_audit.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2552,14 +2569,13 @@ static void ac2847_6_source_and_linter() {
           "AC6: Guard field in evaluator.ixx");
     CHECK(q.find("#2847") != std::string::npos || q.find("2847") != std::string::npos,
           "AC6: query cites #2847");
-    CHECK(t.find("ac2847_1_pure_commit_ok") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2847_2_soft_observe_production_reject") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2847_4_zero_cost_quiet") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2847_5_additive_and_preserved") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2761_1_unequal_key_mask_overlap_reject") != std::string::npos,
+    CHECK(t.find("case1_pure_commit_ok") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_soft_observe_production_reject") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case4_zero_cost_quiet") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_additive_and_preserved") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case1_unequal_key_mask_overlap_reject") != std::string::npos,
           "AC6: #2761 preserved");
-    CHECK(t.find("ac2724_1_disjoint_concurrent_admit") != std::string::npos,
-          "AC6: #2724 preserved");
+    CHECK(t.find("case1_disjoint_concurrent_admit") != std::string::npos, "AC6: #2724 preserved");
     CHECK(!lint.empty() && lint.find("2847") != std::string::npos, "AC6: linter present");
     CHECK(build.find("check_region_type_commit_gate_2847") != std::string::npos,
           "AC6: build.py wires linter");
@@ -2571,7 +2587,7 @@ static void ac2847_6_source_and_linter() {
 
 // Issue #4105: a 257th occurrence goal outside the admitted mask must
 // not commit. The 256 cap stays for Soft. mask==0 still skips the walk.
-static void ac4105_region_commit_over_cap() {
+static void region_commit_over_cap() {
     std::println("\n--- #4105: region commit fail-closed past 256 goals ---");
     using aura::compiler::Evaluator;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -2712,7 +2728,7 @@ static void ac4105_region_commit_over_cap() {
 //    elapsed≈0 so the 1×SLO synthetic-edge tier never fired; non-coop
 //    holders never reach their own cooperative edge, and the scheduler
 //    idle-tick is not a hard progress bound under load. Soft observe-only.
-static void ac3289_1_mailbox_slo_repoll_source() {
+static void case1_mailbox_slo_repoll_source() {
     std::println("\n--- #3289 AC1: mailbox SLO path re-polls hold-budget window ---");
     const auto mfh = read_file("src/serve/multi_fiber_mailbox.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -2762,7 +2778,7 @@ static void ac3289_1_mailbox_slo_repoll_source() {
 //    so a holder whose duration is still under hold SLO is over_budget when
 //    mailbox wait p99 is hot. try_acquire then rejects new admit + degrades
 //    the holder (existing path). Soft observe-only. No new query key.
-static void ac3485_1_p99_hot_held_over_budget() {
+static void case1_p99_hot_held_over_budget() {
     std::println("\n--- #3485 AC1: p99 hot + held → budget over ---");
     using aura::compiler::clear_mutation_hold_budget_reject_for_test;
     using aura::compiler::mutation_hold_budget_check;
@@ -2809,7 +2825,7 @@ static void ac3485_1_p99_hot_held_over_budget() {
     clear_mutation_hold_budget_reject_for_test();
 }
 
-static void ac3485_2_soft_observe_only() {
+static void p99_hot_held_case2_soft_observe_only() {
     std::println("\n--- #3485 AC2: Soft observe-only ---");
     using aura::compiler::clear_mutation_hold_budget_reject_for_test;
     using aura::compiler::mutation_hold_budget_check;
@@ -2843,7 +2859,7 @@ static void ac3485_2_soft_observe_only() {
     clear_mutation_hold_budget_reject_for_test();
 }
 
-static void ac3485_6_source_and_linter() {
+static void p99_hot_held_case6_source_and_linter() {
     std::println("\n--- #3485 AC6: source-cite + linter ---");
     const auto mhb = read_file("src/compiler/mutation_hold_budget.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -2878,7 +2894,7 @@ static void ac3485_6_source_and_linter() {
 }
 
 // ── Issue #3588: busy-path hold-budget poll (all-busy + edge-free). ──
-static void ac3588_1_busy_all_workers_edge_free() {
+static void case1_busy_all_workers_edge_free() {
     std::println("\n--- #3588 AC1: all-busy + edge-free holder cancel within 2×SLO ---");
     const auto wc = read_file("src/serve/worker.cpp");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -2963,7 +2979,7 @@ static void ac3588_1_busy_all_workers_edge_free() {
     aura::compiler::clear_mutation_hold_budget_inbody_window_for_test();
 }
 
-static void ac3588_2_happy_and_soft() {
+static void case2_happy_and_soft() {
     std::println("\n--- #3588 AC2: happy path one snapshot; Soft skip ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     CHECK(fc.find("mutation_hold_budget_reject_enabled()") != std::string::npos,
@@ -2977,7 +2993,7 @@ static void ac3588_2_happy_and_soft() {
           "3588 AC2: Soft reject_enabled false");
 }
 
-static void ac3588_3_reuse_no_new_key() {
+static void case3_reuse_no_new_key() {
     std::println("\n--- #3588 AC3: reuse inbody-window-exceeded; no new query key ---");
     const auto q = read_query_srcs();
     CHECK(source_has_key(q, "hold-budget-inbody-window-exceeded-total"),
@@ -3010,7 +3026,7 @@ static std::string read_file_c(const std::string& rel) {
 // took Mailbox under a live Workspace Guard (rank inversion Mailbox <
 // Workspace; production canary/hard aborts). Same #2849 helper, earlier —
 // moved ahead of every lock acquisition in push / broadcast_fanout.
-static void ac3613_1_holder_send_bp_before_lock() {
+static void case1_holder_send_bp_before_lock() {
     std::println("\n--- #3613 AC1: Guard-held push/fanout BP before mu_ ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::compiler::CompilerService cs;
@@ -3056,7 +3072,7 @@ static void ac3613_1_holder_send_bp_before_lock() {
     aura::compiler::Evaluator::set_query_evaluator(nullptr);
 }
 
-static void ac3613_2_peer_send_still_defers() {
+static void case2_peer_send_still_defers() {
     std::println("\n--- #3613 AC3: peer (non-holder) send still defers ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::compiler::CompilerService cs;
@@ -3105,7 +3121,7 @@ static void ac3613_2_peer_send_still_defers() {
     aura::compiler::Evaluator::set_query_evaluator(nullptr);
 }
 
-static void ac3692_peer_recv_does_not_fail_holder() {
+static void peer_recv_does_not_fail_holder() {
     std::println("\n--- #3692: peer recv ×8 does not fail-close holder Guard ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ::aura::config::test_setenv("AURA_MUTATE_MAILBOX_STRICT", "1", 1);
@@ -3164,7 +3180,7 @@ static void ac3692_peer_recv_does_not_fail_holder() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3613_3_soft_still_bp() {
+static void case3_soft_still_bp() {
     std::println("\n--- #3613 AC4: Soft still BP on live boundary (gate not weakened) ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     aura::compiler::CompilerService cs;
@@ -3193,7 +3209,7 @@ static void ac3613_3_soft_still_bp() {
     aura::compiler::Evaluator::set_query_evaluator(nullptr);
 }
 
-static void ac3613_4_source_and_linter() {
+static void case4_source_and_linter() {
     std::println("\n--- #3613 AC5/AC6: source-cite + linter + no invent ---");
     const auto mb = read_file_c("src/serve/multi_fiber_mailbox.h");
     const auto t = read_file_c("tests/serve/test_mailbox_hold_starvation_hard.cpp");
@@ -3222,7 +3238,7 @@ static void ac3613_4_source_and_linter() {
     }
     CHECK(mb.find("moved BEFORE mu_ (#3613") != std::string::npos,
           "3613 AC6: both old in-lock gates replaced");
-    CHECK(t.find("ac3613_1_holder_send_bp_before_lock") != std::string::npos,
+    CHECK(t.find("case1_holder_send_bp_before_lock") != std::string::npos,
           "3613 AC5: starvation suite extended");
     CHECK(canary.find("ac3613_canary_holder_send_no_inversion") != std::string::npos,
           "3613 AC5: lock-order canary extended");
@@ -3243,7 +3259,7 @@ static void ac3613_4_source_and_linter() {
 
 // ── Issue #3763: recv/try_pop under Guard take zero mu_ ──
 // ── Issue #3764: no-edge holder disposition (I4 residual of #3619). ──
-static void ac3764_1_same_fiber_and_source() {
+static void case1_same_fiber_and_source() {
     std::println("\n--- #3764 AC1: force_release stays same-fiber; disposition cites ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -3271,7 +3287,7 @@ static void ac3764_1_same_fiber_and_source() {
           "3764 AC1: no docs/design/");
 }
 
-static void ac3764_2_no_edge_holder_disposed() {
+static void case2_no_edge_holder_disposed() {
     std::println("\n--- #3764 AC2: after 2×SLO holder depth 0 or Done/Reclaimed; join no hang ---");
     using aura::compiler::Evaluator;
     using aura::serve::Fiber;
@@ -3350,7 +3366,7 @@ static void ac3764_2_no_edge_holder_disposed() {
     aura::compiler::clear_hold_budget_no_edge_force_for_test();
 }
 
-static void ac3764_3_mutation_hold_released() {
+static void case3_mutation_hold_released() {
     std::println("\n--- #3764 AC3: MutationHold defer clear after disposition ---");
     using aura::compiler::Evaluator;
     using aura::serve::Scheduler;
@@ -3402,7 +3418,7 @@ static void ac3764_3_mutation_hold_released() {
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
 }
 
-static void ac3764_4_soft_no_force() {
+static void case4_soft_no_force() {
     std::println("\n--- #3764 AC4: Soft / Off no force path ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
@@ -3428,7 +3444,7 @@ static void ac3764_4_soft_no_force() {
 // depth0/!held (same-fiber consume) OR Ready residual sticky + join
 // Reclaimed. After body exit MutationHold defer is clear. Mid-mutation
 // steal never Ok. Soft / !reject_enabled metric-only unchanged.
-static void ac3826_1_edge_free_peer_poll_gate() {
+static void case1_edge_free_peer_poll_gate() {
     std::println(
         "\n--- #3826 AC1: latched 6×SLO edge-free + peer poll → sticky/Reclaimed or unlock ---");
     using aura::compiler::Evaluator;
@@ -3528,7 +3544,7 @@ static void ac3826_1_edge_free_peer_poll_gate() {
     aura::compiler::clear_hold_budget_no_edge_force_for_test();
 }
 
-static void ac3826_2_defer_clear_after_body() {
+static void case2_defer_clear_after_body() {
     std::println("\n--- #3826 AC2: mutation_hold_defer_active()==0 after body exit ---");
     using aura::compiler::Evaluator;
     using aura::serve::Scheduler;
@@ -3577,7 +3593,7 @@ static void ac3826_2_defer_clear_after_body() {
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
 }
 
-static void ac3826_3_soft_and_source() {
+static void case3_soft_and_source() {
     std::println("\n--- #3826 AC3: Soft metric-only + source gate cites ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
@@ -3610,7 +3626,7 @@ static void ac3826_3_soft_and_source() {
           "3826 AC3: no docs/design/");
 }
 
-static void ac3763_2_recv_try_pop_under_guard() {
+static void case2_recv_try_pop_under_guard() {
     std::println("\n--- #3763 AC2: recv/try_pop under Guard do not take mu_ ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::compiler::CompilerService cs;
@@ -3674,7 +3690,7 @@ static void ac3763_2_recv_try_pop_under_guard() {
 // AC1: Mailbox lock-order TLS depth returns to 0 after attach/push/size/
 // empty/attacher_count/close on host AND worker TLS. A #3763 regression
 // (on_acquire without on_release) leaves sticky depth > 0 → fails closed.
-static void ac3791_1_mailbox_depth_zero_after_attach_push() {
+static void case1_mailbox_depth_zero_after_attach_push() {
     std::println("\n--- #3791 AC1: Mailbox depth 0 after attach+push (host + worker TLS) ---");
     namespace lo = aura::compiler::lock_order;
     const auto mailbox_depth = [] {
@@ -3725,7 +3741,7 @@ static void ac3791_1_mailbox_depth_zero_after_attach_push() {
 // fire BEFORE the AuditScope/mu_ region — the canary itself cannot see the
 // regression (unaudited lock, or blinded by sticky depth), so the door
 // counts lock_order acquire_total across the Guard-live window.
-static void ac3791_2_guard_live_recv_zero_mu_() {
+static void case2_guard_live_recv_zero_mu_() {
     std::println("\n--- #3791 AC2: Guard-live recv/try_pop take zero mu_ ---");
     namespace lo = aura::compiler::lock_order;
     aura::compiler::typed_audit::apply_production_audit_defaults();
@@ -3767,7 +3783,7 @@ static void ac3791_2_guard_live_recv_zero_mu_() {
 // bounded spin: Done + depth slot 0 + MutationHold GC defer released. A
 // #3764 forever-held regression (no dispose in busy-path / join) fails this
 // door while the holder is still joinable + held.
-static void ac3791_3_no_edge_holder_fail_closed() {
+static void case3_no_edge_holder_fail_closed() {
     std::println("\n--- #3791 AC3: no-edge holder past 2xSLO disposed, join no hang ---");
     using aura::serve::Fiber;
     using aura::serve::JoinStatus;
@@ -3862,7 +3878,7 @@ static void ac3791_3_no_edge_holder_fail_closed() {
 // (test-only ship); no new query key; no per-issue invent; linter
 // (build.py + allowlist) self-test; Soft companion — hard doors skip and
 // Policy A still returns empty without any force path.
-static void ac3791_4_gate_source_and_linter() {
+static void case4_gate_source_and_linter() {
     std::println("\n--- #3791 AC4: source pins + linter + Soft skip ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     std::size_t locks = 0;
@@ -3907,7 +3923,7 @@ static void ac3791_4_gate_source_and_linter() {
 // ── Issue #3951: no-edge holder cannot be unlocked from a foreign thread.
 // Ready/soak fail-closes via residual-zero (#3619 no-edge arm + #3950 Ready
 // abort). Owner-thread cooperative poll lives on native dispatch / safepoint.
-static void ac3951_1_no_edge_ready_or_owner_poll() {
+static void case1_no_edge_ready_or_owner_poll() {
     std::println("\n--- #3951: no-edge holder Ready fail-closed / owner-thread poll ---");
     const auto sh = read_file("src/serve/steal_safety.h");
     CHECK(sh.find("aura_mutation_hold_no_edge_still_held") != std::string::npos,
@@ -3964,7 +3980,7 @@ static void ac3951_1_no_edge_ready_or_owner_poll() {
 // native/eval_flat poll edges are unsupported — Ready sticky / join Reclaimed
 // (#3826/#3764); no second unlock protocol / no foreign-fiber unlock.
 // Soft/Off: zero force-unlock.
-static void ac4032_1_exotic_no_poll_ready_or_reclaimed() {
+static void case1_exotic_no_poll_ready_or_reclaimed() {
     std::println("\n--- #4032 AC1/AC2: exotic no-poll → Ready sticky / join Reclaimed; no peer "
                  "half-write ---");
     const auto mh = read_file("src/compiler/mutation_hold_budget.h");
@@ -4079,7 +4095,7 @@ static void ac4032_1_exotic_no_poll_ready_or_reclaimed() {
 
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
 
-static void ac4032_3_soft_zero_force_unlock() {
+static void case3_soft_zero_force_unlock() {
     std::println("\n--- #4032 AC3: Soft/Off zero force-unlock unchanged ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_unsetenv("AURA_MUTATION_HOLD_BUDGET_HARD");
@@ -4111,7 +4127,7 @@ static void ac4032_3_soft_zero_force_unlock() {
 // unique_lock) via the mailbox-reachable inbody-window poll face, and both
 // Guard admission chains refuse new mutates with the structured
 // edge-free-hold-unsupported reason while the face is live.
-static void ac4158_1_source_and_order() {
+static void case1_source_and_order() {
     std::println("\n--- #4158 AC1: quarantine dispose face + structured refuse ordering ---");
     const auto fc = read_file("src/serve/fiber.cpp");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -4172,7 +4188,7 @@ static void ac4158_1_source_and_order() {
           "4158 AC1: allowlist row present");
 }
 
-static void ac4158_2_quarantine_dispose_runtime() {
+static void case2_quarantine_dispose_runtime() {
     std::println("\n--- #4158 AC2: mailbox-poll face drives bounded quarantine dispose ---");
     using aura::compiler::Evaluator;
     using aura::serve::Fiber;
@@ -4302,7 +4318,7 @@ static void ac4158_2_quarantine_dispose_runtime() {
     aura::compiler::clear_hold_budget_no_edge_quarantine_for_test();
 }
 
-static void ac4158_3_admit_refuse_structured() {
+static void case3_admit_refuse_structured() {
     std::println(
         "\n--- #4158 AC3: live quarantine face denies with structured edge-free reason ---");
     using aura::compiler::Evaluator;
@@ -4416,7 +4432,7 @@ static void ac4158_3_admit_refuse_structured() {
     aura::compiler::clear_hold_budget_no_edge_quarantine_for_test();
 }
 
-static void ac4158_4_linter_selftest() {
+static void case4_linter_selftest() {
     std::println("\n--- #4158 AC4: gate linter self-test ---");
     int rc = std::system("python3 scripts/coverage_edge_free_hold.py --self-test > /dev/null 2>&1");
     if (rc != 0)
@@ -4426,7 +4442,7 @@ static void ac4158_4_linter_selftest() {
 }
 
 // ── Issue #4160: mailbox hold p99 deny face bounds the stale holder ──
-static void ac4160_1_source_and_pairing() {
+static void case1_source_and_pairing() {
     std::println("\n--- #4160 AC1: SLO face pairs urgent poll + busy-path bound + sticky tie ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto fc = read_file("src/serve/fiber.cpp");
@@ -4491,7 +4507,7 @@ static void ac4160_1_source_and_pairing() {
           "4160 AC1: allowlist row present");
 }
 
-static void ac4160_2_face_bounds_holder_runtime() {
+static void case2_face_bounds_holder_runtime() {
     std::println("\n--- #4160 AC2: mailbox SLO face drives the bounded holder dispose ---");
     using aura::compiler::Evaluator;
     using aura::serve::Fiber;
@@ -4612,7 +4628,7 @@ static void ac4160_2_face_bounds_holder_runtime() {
     aura::compiler::clear_hold_budget_no_edge_quarantine_for_test();
 }
 
-static void ac4160_3_no_latch_no_unlock_contract() {
+static void case3_no_latch_no_unlock_contract() {
     std::println(
         "\n--- #4160 AC3: latch off — face re-arms the ladder, never foreign-disposes ---");
     using aura::compiler::Evaluator;
@@ -4724,7 +4740,7 @@ static void ac4160_3_no_latch_no_unlock_contract() {
     aura::compiler::clear_hold_budget_no_edge_quarantine_for_test();
 }
 
-static void ac4160_4_quarantine_sticky_admit_tie() {
+static void case4_quarantine_sticky_admit_tie() {
     std::println("\n--- #4160 AC4: latched quarantine + hot SLO face → sticky admit deny ---");
     using aura::compiler::Evaluator;
     using aura::serve::Fiber;
@@ -4827,7 +4843,7 @@ static void ac4160_4_quarantine_sticky_admit_tie() {
     aura::compiler::clear_hold_budget_no_edge_quarantine_for_test();
 }
 
-static void ac4160_5_soft_and_linter_selftest() {
+static void case5_soft_and_linter_selftest() {
     std::println("\n--- #4160 AC5: Soft observe-only + gate linter self-test ---");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     aura::compiler::typed_audit::apply_dev_audit_defaults();
@@ -4874,7 +4890,7 @@ static void ac4160_5_soft_and_linter_selftest() {
 // relocate the AST; the budget gate used to answer an ordinary
 // (hash-set! ...) with AdmissionRejected: mutation-hold-budget, which the
 // serve loop surfaced as a fatal diagnostic.
-static void ac5274_1_heap_mutate_survives_foreign_hold() {
+static void case1_heap_mutate_survives_foreign_hold() {
     std::println("\n--- #5274: heap-slot mutate under a foreign over-budget hold ---");
     // Sandbox off keeps the capability table from denying `mutate` in this
     // unit context; production defaults (and therefore the #2701 budget
@@ -4924,161 +4940,161 @@ int run_test_mailbox_hold_starvation_hard() {
     ac4_chaos_and_query();
     ac5_source_and_gate();
     std::println("\n=== Issue #2701: mutation hold-budget reject (post-#2551) ===");
-    ac2701_1_budget_reject_production();
-    ac2701_2_soft_path_metric_only();
+    case1_budget_reject_production();
+    case2_soft_path_metric_only();
     // ac2701_3_order_with_security_schedule never authored (source-cite only
     // elsewhere); skip the undefined call so the batch still links.
-    ac2701_4_query_keys_added();
-    ac2701_5_source_and_linter();
-    ac2701_6_no_docs_design();
+    case4_query_keys_added();
+    budget_reject_case5_source_and_linter();
+    budget_reject_case6_no_docs_design();
     std::println("\n=== Issue #2720: P0 holder-degrade (#2701 residual) ===");
-    ac2720_1_force_degrade_production();
-    ac2720_2_soft_counter_only();
-    ac2720_3_nested_outermost_only();
-    ac2720_4_query_keys();
-    ac2720_5_source_and_linter();
-    ac2720_6_no_docs_design();
+    case1_force_degrade_production();
+    force_degrade_case2_soft_counter_only();
+    force_degrade_case3_nested_outermost_only();
+    force_degrade_case4_query_keys();
+    force_degrade_case5_source_and_linter();
+    force_degrade_case6_no_docs_design();
     std::println("\n=== Issue #5274: heap-slot mutate under a foreign hold ===");
-    ac5274_1_heap_mutate_survives_foreign_hold();
+    case1_heap_mutate_survives_foreign_hold();
     std::println("\n=== Issue #2724: region concurrent admit (disjoint multi-agent) ===");
-    ac2724_1_disjoint_concurrent_admit();
-    ac2724_2_overlap_reject_production();
-    ac2724_3_soft_path_metric_only();
-    ac2724_4_densify_correctness_under_concurrent_holds();
-    ac2724_5_additive_observability();
-    ac2724_6_source_and_linter();
+    case1_disjoint_concurrent_admit();
+    case2_overlap_reject_production();
+    disjoint_admit_case3_soft_path_metric_only();
+    case4_densify_correctness_under_concurrent_holds();
+    disjoint_admit_case5_additive_observability();
+    disjoint_admit_case6_source_and_linter();
     std::println("\n=== #2551 + #2701 + #2720 + #2724: {} passed, {} failed ===", g_passed,
                  g_failed);
     std::println(
         "\n=== Issue #2726: P0 cross-fiber force-degrade real cancel (#2720 residual) ===");
-    ac2726_1_cross_fiber_real_cancel();
-    ac2726_2_soft_counter_only();
-    ac2726_3_nested_outermost_only();
-    ac2726_4_query_keys();
-    ac2726_5_source_and_linter();
-    ac2726_6_no_docs_design();
+    case1_cross_fiber_real_cancel();
+    cross_fiber_cancel_case2_soft_counter_only();
+    cross_fiber_cancel_case3_nested_outermost_only();
+    cross_fiber_cancel_case4_query_keys();
+    cross_fiber_cancel_case5_source_and_linter();
+    cross_fiber_cancel_case6_no_docs_design();
     std::println("\n=== Issue #2932: hold-budget overtime forced outermost fail-closed (#2726 "
                  "residual) ===");
-    ac2932_1_force_safepoint_fail_closed();
-    ac2932_2_soft_metric_only();
-    ac2932_3_nested_outermost_only();
-    ac2932_4_residual_closed_loop();
-    ac2932_5_source_and_linter();
-    ac2932_6_no_docs_design();
+    case1_force_safepoint_fail_closed();
+    force_safepoint_case2_soft_metric_only();
+    force_safepoint_case3_nested_outermost_only();
+    case4_residual_closed_loop();
+    force_safepoint_case5_source_and_linter();
+    force_safepoint_case6_no_docs_design();
     std::println("\n=== Issue #2999: outermost dtor consume fail-closed (#2932 residual) ===");
-    ac2999_1_dtor_consume_fail_closed();
-    ac2999_2_soft_observe_only();
-    ac2999_3_nested_outermost_only();
-    ac2999_4_in_body_window_documented();
-    ac2999_5_source_and_linter();
-    ac2999_6_no_docs_design();
+    case1_dtor_consume_fail_closed();
+    dtor_consume_case2_soft_observe_only();
+    dtor_consume_case3_nested_outermost_only();
+    case4_in_body_window_documented();
+    dtor_consume_case5_source_and_linter();
+    dtor_consume_case6_no_docs_design();
     std::println("\n=== Issue #3035: force unlock + dual-topology restore on hold-budget cancel "
                  "(#2999 residual) ===");
-    ac3035_1_forced_unlock_dual_restore();
-    ac3035_2_soft_metric_only();
-    ac3035_3_happy_path_zero_force();
-    ac3035_4_query_keys();
-    ac3035_5_source_and_linter();
-    ac3035_6_no_docs_design();
+    case1_forced_unlock_dual_restore();
+    forced_unlock_restore_case2_soft_metric_only();
+    case3_happy_path_zero_force();
+    forced_unlock_restore_case4_query_keys();
+    forced_unlock_restore_case5_source_and_linter();
+    forced_unlock_restore_case6_no_docs_design();
     std::println("\n=== Issue #3071: in-body non-poll window after hold-budget cancel "
                  "(#3035 residual) ===");
-    ac3071_1_production_inbody_window();
-    ac3071_2_no_unlock_soft_observe();
-    ac3071_3_nested_and_happy();
-    ac3071_4_query_keys();
-    ac3071_5_source_and_linter();
-    ac3071_6_no_docs_design();
+    case1_production_inbody_window();
+    case2_no_unlock_soft_observe();
+    case3_nested_and_happy();
+    inbody_window_case4_query_keys();
+    inbody_window_case5_source_and_linter();
+    inbody_window_case6_no_docs_design();
     std::println("\n=== Issue #3118: production cancel force-unlock + depth clear "
                  "(#3071 residual) ===");
-    ac3118_1_force_unlock_depth_clear();
-    ac3118_3_soft_no_force_release();
-    ac3118_6_source_and_linter();
+    case1_force_unlock_depth_clear();
+    case3_soft_no_force_release();
+    force_unlock_depth_case6_source_and_linter();
     std::println(
         "\n=== Issue #2754: region concurrent cone/ImpactScope mask-AND (#2724 residual) ===");
-    ac2754_1_cone_disjoint_concurrent_admit();
-    ac2754_2_true_overlap_still_rejects();
-    ac2754_3_soft_path_metric_only();
-    ac2754_4_densify_under_concurrent_holds();
-    ac2754_5_additive_observability();
-    ac2754_6_source_and_linter();
+    case1_cone_disjoint_concurrent_admit();
+    case2_true_overlap_still_rejects();
+    cone_disjoint_admit_case3_soft_path_metric_only();
+    case4_densify_under_concurrent_holds();
+    cone_disjoint_admit_case5_additive_observability();
+    cone_disjoint_admit_case6_source_and_linter();
     std::println(
         "\n=== Issue #2757: region mask-AND disjoint (zero keys + quiet path, #2724 residual) ===");
-    ac2757_1_zero_key_mask_disjoint_admit();
-    ac2757_2_overlap_and_densify();
-    ac2757_3_soft_and_quiet_path();
-    ac2757_5_additive_observability();
-    ac2757_6_source_and_linter();
+    case1_zero_key_mask_disjoint_admit();
+    case2_overlap_and_densify();
+    case3_soft_and_quiet_path();
+    zero_key_mask_case5_additive_observability();
+    zero_key_mask_case6_source_and_linter();
     std::println("\n=== Issue #2760: ImpactScope / dirty-bit mask-AND production enablement ===");
-    ac2760_1_impact_mask_concurrent_admit();
-    ac2760_2_soft_and_quiet();
-    ac2760_4_densify_isolation();
-    ac2760_5_additive_observability();
-    ac2760_6_source_and_linter();
+    case1_impact_mask_concurrent_admit();
+    case2_soft_and_quiet();
+    case4_densify_isolation();
+    impact_mask_admit_case5_additive_observability();
+    impact_mask_admit_case6_source_and_linter();
     std::println(
         "\n=== Issue #2761: mask-AND sole authority (unequal-key cone overlap reject) ===");
-    ac2761_1_unequal_key_mask_overlap_reject();
-    ac2761_2_unequal_key_mask_disjoint_admit();
-    ac2761_3_soft_and_hot_path();
-    ac2761_5_additive_observability();
-    ac2761_6_source_and_linter();
+    case1_unequal_key_mask_overlap_reject();
+    case2_unequal_key_mask_disjoint_admit();
+    case3_soft_and_hot_path();
+    unequal_key_mask_case5_additive_observability();
+    unequal_key_mask_case6_source_and_linter();
     std::println(
         "\n=== Issue #2847: region type/occurrence commit bind (#2724/#2761 residual) ===");
-    ac2847_1_pure_commit_ok();
-    ac2847_2_soft_observe_production_reject();
-    ac2847_4_zero_cost_quiet();
-    ac2847_5_additive_and_preserved();
-    ac2847_6_source_and_linter();
-    ac4105_region_commit_over_cap();
+    case1_pure_commit_ok();
+    case2_soft_observe_production_reject();
+    case4_zero_cost_quiet();
+    case5_additive_and_preserved();
+    pure_commit_case6_source_and_linter();
+    region_commit_over_cap();
     std::println("\n=== Issue #3289: mailbox under-boundary SLO re-polls hold-budget window ===");
-    ac3289_1_mailbox_slo_repoll_source();
+    case1_mailbox_slo_repoll_source();
     std::println("\n=== Issue #3485: mailbox p99/SLO unions into hold-budget check ===");
-    ac3485_1_p99_hot_held_over_budget();
-    ac3485_2_soft_observe_only();
-    ac3485_6_source_and_linter();
+    case1_p99_hot_held_over_budget();
+    p99_hot_held_case2_soft_observe_only();
+    p99_hot_held_case6_source_and_linter();
     std::println("\n=== Issue #3588: busy-path hold-budget poll (all-busy + edge-free) ===");
-    ac3588_1_busy_all_workers_edge_free();
-    ac3588_2_happy_and_soft();
-    ac3588_3_reuse_no_new_key();
+    case1_busy_all_workers_edge_free();
+    case2_happy_and_soft();
+    case3_reuse_no_new_key();
     std::println("\n=== Issue #3613: Guard-held send BPs before mu_ (lock-order I5 residual) ===");
-    ac3613_1_holder_send_bp_before_lock();
-    ac3613_2_peer_send_still_defers();
-    ac3613_3_soft_still_bp();
-    ac3613_4_source_and_linter();
-    ac3763_2_recv_try_pop_under_guard();
+    case1_holder_send_bp_before_lock();
+    case2_peer_send_still_defers();
+    case3_soft_still_bp();
+    case4_source_and_linter();
+    case2_recv_try_pop_under_guard();
     std::println("\n=== Issue #3764: no-edge holder disposition (join / busy-path) ===");
-    ac3764_1_same_fiber_and_source();
-    ac3764_2_no_edge_holder_disposed();
-    ac3764_3_mutation_hold_released();
-    ac3764_4_soft_no_force();
+    case1_same_fiber_and_source();
+    case2_no_edge_holder_disposed();
+    case3_mutation_hold_released();
+    case4_soft_no_force();
     std::println("\n=== Issue #3826: edge-free latch gate (Ready sticky + join Reclaimed) ===");
-    ac3826_1_edge_free_peer_poll_gate();
-    ac3826_2_defer_clear_after_body();
-    ac3826_3_soft_and_source();
+    case1_edge_free_peer_poll_gate();
+    case2_defer_clear_after_body();
+    case3_soft_and_source();
     std::println(
         "\n=== Issue #3791: I5/I4 deploy door fail-closed (#3620 x #3763 x #3764 residual) ===");
-    ac3791_1_mailbox_depth_zero_after_attach_push();
-    ac3791_2_guard_live_recv_zero_mu_();
-    ac3791_3_no_edge_holder_fail_closed();
-    ac3791_4_gate_source_and_linter();
+    case1_mailbox_depth_zero_after_attach_push();
+    case2_guard_live_recv_zero_mu_();
+    case3_no_edge_holder_fail_closed();
+    case4_gate_source_and_linter();
     std::println("\n=== Issue #3692: peer recv must not fail-close holder Guard ===");
-    ac3692_peer_recv_does_not_fail_holder();
+    peer_recv_does_not_fail_holder();
     std::println("\n=== Issue #3951: no-edge holder Ready fail-closed / owner-thread poll ===");
-    ac3951_1_no_edge_ready_or_owner_poll();
+    case1_no_edge_ready_or_owner_poll();
     std::println("\n=== Issue #4032: exotic no-poll host body (Ready sticky / join Reclaimed) ===");
-    ac4032_1_exotic_no_poll_ready_or_reclaimed();
-    ac4032_3_soft_zero_force_unlock();
+    case1_exotic_no_poll_ready_or_reclaimed();
+    case3_soft_zero_force_unlock();
     std::println("\n=== Issue #4158: P0 edge-free outermost hold — bounded quarantine + structured "
                  "refuse ===");
-    ac4158_1_source_and_order();
-    ac4158_2_quarantine_dispose_runtime();
-    ac4158_3_admit_refuse_structured();
-    ac4158_4_linter_selftest();
+    case1_source_and_order();
+    case2_quarantine_dispose_runtime();
+    case3_admit_refuse_structured();
+    case4_linter_selftest();
     std::println("\n=== Issue #4160: mailbox hold p99 deny face bounds the stale holder ===");
-    ac4160_1_source_and_pairing();
-    ac4160_2_face_bounds_holder_runtime();
-    ac4160_3_no_latch_no_unlock_contract();
-    ac4160_4_quarantine_sticky_admit_tie();
-    ac4160_5_soft_and_linter_selftest();
+    case1_source_and_pairing();
+    case2_face_bounds_holder_runtime();
+    case3_no_latch_no_unlock_contract();
+    case4_quarantine_sticky_admit_tie();
+    case5_soft_and_linter_selftest();
     std::println(
         "\n=== #2551..#2761 + #2847 + #3289 + #3485 + #3588 + #3613: {} passed, {} failed ===",
         g_passed, g_failed);

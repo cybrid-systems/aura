@@ -4348,7 +4348,7 @@ static void ac3259_3_soft_zero_extra() {
     aura::core::provenance::reset_provenance_enforcement_for_test();
 }
 
-static void ac3259_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3259 AC5: source-cite + linter + nested no full triad ---");
     const auto restamp = read_file("src/core/flatast_restamp.hh");
     const auto astx = read_file("src/core/ast.ixx");
@@ -4367,7 +4367,7 @@ static void ac3259_5_source_and_linter() {
     CHECK(nwin.find("unified_restamp_after_boundary(") == std::string::npos,
           "3259 AC5: nested does not run full triad");
     CHECK(nwin.find("Issue #3312") != std::string::npos, "3259 AC5: nested thin hot-cone #3312");
-    CHECK(cap.find("ac3259_1_hot_cone_export") != std::string::npos, "3259 AC5: tenant-capture");
+    CHECK(cap.find("case1_hot_cone_export") != std::string::npos, "3259 AC5: tenant-capture");
     CHECK(!lint.empty() && lint.find("Issue #3259") != std::string::npos, "3259 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3259 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3259.cpp").empty(), "3259 AC5: no invent");
@@ -4445,7 +4445,7 @@ static void ac3167_3_non_regression() {
           "AC3/AC4: pcv-span-stale-across-guard-total additive");
 }
 
-static void ac3328_3_non_regression() {
+static void case3_non_regression() {
     std::println("\n--- #3328 AC3: #2906 exclusive + #3233 force-exclusive non-regression ---");
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define base 10)\")").has_value(), "3328 AC3: set-code");
@@ -8804,13 +8804,13 @@ int main() {
     ac3259_1_hot_cone_query_stable();
     ac3259_2_outside_cone_query_lag();
     ac3259_3_soft_zero_extra();
-    ac3259_5_source_and_linter();
+    case5_source_and_linter();
     ac3327_multi_round_held_cite();
     std::println("\n=== Issue #3167: SafePCVSpan stale-across-guard (I2 residual) ===");
     ac3167_3_non_regression();
     ac3167_6_source_and_linter();
     std::println("\n=== Issue #3328: production children_stable / query stale-span refresh ===");
-    ac3328_3_non_regression();
+    case3_non_regression();
     ac3328_5_source_and_linter();
     std::println("\n=== Issue #3468: rest remaining args not hygiene-blocked ===");
     ac3468_rest_remaining_not_hygiene_blocked();

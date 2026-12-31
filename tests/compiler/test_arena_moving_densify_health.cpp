@@ -576,15 +576,15 @@ static void ac3123_2_untracked_fail_closed_sticky() {
 static bool trivial_live_container_rewrite(void*, void*) noexcept {
     return true;
 }
-struct LiveRewriteHookGuard4662 {
+struct LiveRewriteHookGuard {
     ASTArena& arena;
-    explicit LiveRewriteHookGuard4662(ASTArena& a) noexcept
+    explicit LiveRewriteHookGuard(ASTArena& a) noexcept
         : arena(a) {
         arena.set_live_container_rewrite_hook(&trivial_live_container_rewrite, nullptr);
     }
-    ~LiveRewriteHookGuard4662() { arena.set_live_container_rewrite_hook(nullptr, nullptr); }
-    LiveRewriteHookGuard4662(const LiveRewriteHookGuard4662&) = delete;
-    LiveRewriteHookGuard4662& operator=(const LiveRewriteHookGuard4662&) = delete;
+    ~LiveRewriteHookGuard() { arena.set_live_container_rewrite_hook(nullptr, nullptr); }
+    LiveRewriteHookGuard(const LiveRewriteHookGuard&) = delete;
+    LiveRewriteHookGuard& operator=(const LiveRewriteHookGuard&) = delete;
 };
 
 static void ac3123_3_sticky_clears_only_on_healthy() {
@@ -632,7 +632,7 @@ static void ac3123_3_sticky_clears_only_on_healthy() {
         arena.register_external_root_slot_for_densify(&e2);
         // Issue #4662: hook-installed (Evaluator) face — the covered window
         // stays green and clears the sticky densify-off.
-        LiveRewriteHookGuard4662 hook(arena);
+        LiveRewriteHookGuard hook(arena);
         const auto r = arena.live_compact(aura::ast::LiveCompactMode::Moving);
         CHECK(!r.moving_blocked_precondition, "AC3: healthy window not blocked");
         CHECK(r.untracked_kept_count == 0, "AC3: zero untracked");

@@ -1200,7 +1200,7 @@ static void ac19_wal_miss_typed_correlate() {
 }
 
 // ── #3970: never-audited mid still flags wal-lookup-window-miss=1 ──
-static void ac3970_never_audited_still_miss() {
+static void never_audited_still_miss() {
     std::println("\n--- #3970: never-audited mid stays wal-lookup-window-miss=1 ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1245,7 +1245,7 @@ static void ac3970_never_audited_still_miss() {
 }
 
 // ── #3970: named wrappers + schema sentinels; no invented test file ──
-static void ac3970_source_cite() {
+static void source_cite() {
     std::println("\n--- #3970: source-cite named full-scan wrappers ---");
     const auto slo = read_file("src/core/wal_append_fail_slo.h");
     CHECK(slo.find("kWalFullScanMidIssue = 3970") != std::string::npos,
@@ -1453,13 +1453,13 @@ static void ac21_replay_mid_last_stamped() {
     aura::compiler::typed_audit::clear_type_linear_commit_proof_for_test();
     aura::core::reset_mutation_epoch_for_test();
     CompilerService cs;
-    constexpr std::uint64_t k4120Mid = 4120001;
+    constexpr std::uint64_t kReplayMid = 4120001;
 
     // Arrange (issue repro): a boundary success stamped S into the
     // last-stamped SSOT; the TypeLinear proof stamp diverged after
     // (post-abort / steal-note clear per #4098 — the proof stamp is NOT
     // the session join key, #3778). SE rows for S exist in the ring.
-    aura::compiler::typed_audit::g_last_stamped_audit_mid.store(k4120Mid,
+    aura::compiler::typed_audit::g_last_stamped_audit_mid.store(kReplayMid,
                                                                 std::memory_order_relaxed);
     aura::compiler::typed_audit::stamp_type_linear_commit_proof(999999);
     auto& ring = ::aura::core::security_event::g_security_event_ring();
@@ -1467,7 +1467,7 @@ static void ac21_replay_mid_last_stamped() {
     // denied flag at its default (true) — an allow row must carry
     // denied=false so the #3877 verdict reads Allow(1).
     append_security_event(ring, ::aura::core::security_event::SecurityEventKind::EffectAllow,
-                          /*tenant=*/42, /*mutation_id=*/k4120Mid, /*epoch=*/7,
+                          /*tenant=*/42, /*mutation_id=*/kReplayMid, /*epoch=*/7,
                           aura::compiler::security::kEffectMutate, "test:4120", "4120-allow",
                           /*denied=*/false);
 
@@ -1482,12 +1482,12 @@ static void ac21_replay_mid_last_stamped() {
     // AC1: empty / non-int args → replay-mid == last_stamped, NOT the
     // proof stamp first (old default read the proof stamp here and
     // rejoined a diverged steal/resume face — non-joinable grant/SE/trail).
-    CHECK(href_replay("replay-mid") == static_cast<std::int64_t>(k4120Mid),
+    CHECK(href_replay("replay-mid") == static_cast<std::int64_t>(kReplayMid),
           "4120 AC1: empty-arg replay-mid == last_stamped (not proof stamp)");
     auto rm_str = cs.eval(
         "(hash-ref (engine:metrics \"query:capability-effect-stats\" \"x\") \"replay-mid\")");
     CHECK(rm_str && aura::compiler::types::is_int(*rm_str) &&
-              aura::compiler::types::as_int(*rm_str) == static_cast<std::int64_t>(k4120Mid),
+              aura::compiler::types::as_int(*rm_str) == static_cast<std::int64_t>(kReplayMid),
           "4120 AC1: non-int arg defaults to last_stamped too");
 
     // AC2: typed-mid-current keeps publishing the proof stamp (typed-face
@@ -1720,8 +1720,8 @@ static void ac23_wal_miss_refuse_next() {
     // mid-scoped face misses while the refuse counter is live. The fold
     // must not report the false-green "ok" (suggested-next stays
     // inspect-deny off the all-miss arm).
-    const auto dir4142 = fresh_wal_dir_a("ac23-4142");
-    CHECK(ev.enable_security_event_wal(dir4142.string()), "4142 AC4: SE WAL enabled");
+    const auto wal_dir = fresh_wal_dir_a("ac23-4142");
+    CHECK(ev.enable_security_event_wal(wal_dir.string()), "4142 AC4: SE WAL enabled");
     for (std::uint64_t i = 0; i < 1030; ++i)
         append_security_event(ring, SecurityEventKind::EffectDeny,
                               /*tenant=*/42, /*mutation_id=*/4143000 + i, /*epoch=*/7,
@@ -1752,7 +1752,7 @@ static void ac23_wal_miss_refuse_next() {
     // Pure-fold pins: the bit alone yields InspectDeny; without it an
     // all-green fold stays Ok; mid=0 wins even with the bit set.
     ev.disable_security_event_wal();
-    std::filesystem::remove_all(dir4142);
+    std::filesystem::remove_all(wal_dir);
     ::aura::config::test_unsetenv("AURA_WAL_APPEND_FAIL_CLOSED");
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -1847,7 +1847,7 @@ static void quiet_production_admit_for() {
     aura::compiler::typed_audit::clear_boundary_audit_mid();
 }
 
-static void ac4302_completed_mid0_refuse_join() {
+static void completed_mid0_refuse_join() {
     std::println("\n--- #4302: completed mid 0 refuse joins inspect-deny ---");
     using aura::compiler::typed_audit::decide_evolution_suggested_next;
     using aura::compiler::typed_audit::EvolutionSuggestedNext;
@@ -2043,7 +2043,7 @@ static void ac4302_completed_mid0_refuse_join() {
 }
 
 // Issue #4303: reason[64] keeps 63 bytes. last-se-op publishes e.op.
-static void ac4303_last_se_op_survives_reason_cap() {
+static void last_se_op_survives_reason_cap() {
     std::println("\n--- #4303: last-se-op keeps the operator reason[64] cuts ---");
     using aura::core::security_event::append_security_event;
     using aura::core::security_event::g_security_event_ring;
@@ -2086,7 +2086,7 @@ static void ac4303_last_se_op_survives_reason_cap() {
 // 1024-slot ring wraps, last-se-op published "" while the WAL row still
 // held the operator. The durable arm must copy op like the ring arm
 // (#4303); last-se-reason stays the 63-byte cut, se-mid-miss stays 1.
-static void ac4508_durable_fill_keeps_se_op() {
+static void durable_fill_keeps_se_op() {
     std::println("\n--- #4508 AC1: SE WAL durable fill keeps the operator ---");
     using aura::core::security_event::SecurityEventKind;
     using aura::core::security_event_wal::persist_security_event;
@@ -2156,7 +2156,7 @@ static void ac4508_durable_fill_keeps_se_op() {
 // mrec hit) filled last-se-reason from mrec->op only when the reason
 // was empty and never set last-se-op. The op copy is additive: the
 // record reason stays last-se-reason even when populated.
-static void ac4508_mwal_fallback_keeps_op() {
+static void mwal_fallback_keeps_op() {
     std::println("\n--- #4508 AC2: mutation-WAL fallback keeps the operator ---");
     using aura::core::audit_wal::AuditWalRecord;
     reset_all();
@@ -2207,7 +2207,7 @@ static void ac4508_mwal_fallback_keeps_op() {
 // fail-closed emit miss) filled reason only — keep the operator too.
 // Same arming shape as AC13: Restricted + fail-closed inject lands the
 // emit on the overflow ring, then an Off evaluator queries the fold.
-static void ac4508_overflow_fill_keeps_op() {
+static void overflow_fill_keeps_op() {
     std::println("\n--- #4508 AC3: overflow fallback keeps the operator ---");
     reset_all();
     aura::core::security_event_wal::wal_overflow_ring_clear_for_test();
@@ -2283,7 +2283,7 @@ static void ac4508_overflow_fill_keeps_op() {
 // Issue #4445: hydrate must keep WAL seq on the slot it indexes.
 // A window past the 1024 ring used to land at slots [0, n) while
 // ring.seq became max(wal seq)+1, so newest-first flipped Deny to Allow.
-static void ac4445_hydrate_keeps_wal_seq() {
+static void hydrate_keeps_wal_seq() {
     std::println("\n--- #4445: hydrate places rows at their WAL seq ---");
     using aura::core::security_event::append_security_event;
     using aura::core::security_event::forensic_effect_verdict_for_mid;
@@ -2394,7 +2394,7 @@ static void ac4445_hydrate_keeps_wal_seq() {
 }
 
 // ── #4520: default retention + bounded startup replay ──────
-static void ac4520_default_retention_bounded_replay() {
+static void default_retention_bounded_replay() {
     std::println("\n--- #4520: default retention + bounded startup replay ---");
     using aura::core::security_event::kSecurityEventRingSize;
     using aura::core::security_event::SecurityEventKind;
@@ -2454,8 +2454,8 @@ static void ac4520_default_retention_bounded_replay() {
         if (!f)
             continue;
         std::fwrite(aura::core::security_event_wal::kSecurityEventWalMagic, 1, 8, f);
-        const std::uint32_t ver4520 = aura::core::security_event_wal::kSecurityEventWalVersion;
-        std::fwrite(&ver4520, sizeof(ver4520), 1, f);
+        const std::uint32_t wal_version = aura::core::security_event_wal::kSecurityEventWalVersion;
+        std::fwrite(&wal_version, sizeof(wal_version), 1, f);
         for (std::uint64_t r = 0; r < kRecsPerSeg; ++r) {
             SecurityEventWalRecord rec{};
             rec.seq = static_cast<std::uint64_t>(s) * kRecsPerSeg + r + 1;
@@ -2467,16 +2467,16 @@ static void ac4520_default_retention_bounded_replay() {
         }
         std::fclose(f);
     }
-    std::vector<SecurityEventWalRecord> replayed4520;
+    std::vector<SecurityEventWalRecord> replayed_records;
     CHECK(aura::core::security_event_wal::g_security_event_wal().enable(
-              dir2.string(), &replayed4520, kSecurityEventRingSize),
+              dir2.string(), &replayed_records, kSecurityEventRingSize),
           "4520 AC3: enable on legacy oversized dir");
-    CHECK(replayed4520.size() == kSecurityEventRingSize,
+    CHECK(replayed_records.size() == kSecurityEventRingSize,
           "4520 AC3: replay collects exactly the newest ring-size window");
-    const auto newest_seq = replayed4520.back().seq;
+    const auto newest_seq = replayed_records.back().seq;
     CHECK(newest_seq == static_cast<std::uint64_t>(kLegacySegments) * kRecsPerSeg,
           "4520 AC3: newest record replayed last (oldest→newest)");
-    CHECK(replayed4520.front().seq == newest_seq - kSecurityEventRingSize + 1,
+    CHECK(replayed_records.front().seq == newest_seq - kSecurityEventRingSize + 1,
           "4520 AC3: walk stops once ring-size records are collected");
     se_files = 0;
     for (const auto& ent : fs::directory_iterator(dir2, fs_ec))
@@ -2488,7 +2488,7 @@ static void ac4520_default_retention_bounded_replay() {
               static_cast<std::int64_t>(kLegacySegments - kWalDefaultMaxSegments),
           "4520 AC3: prune counter counts the upgrade deletions");
     // Newest ring records still hydrate (#3460 replay semantics stay).
-    aura::core::security_event_wal::hydrate_security_event_ring_from_wal_replay(replayed4520);
+    aura::core::security_event_wal::hydrate_security_event_ring_from_wal_replay(replayed_records);
     const auto newest_mid = 0x452000000000ull + newest_seq;
     bool found_newest = false;
     {
@@ -2532,11 +2532,11 @@ static void ac4520_default_retention_bounded_replay() {
     ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
 
     // Source-cite: default cap + bounded replay named at the fix sites.
-    const auto slo4520 = read_file("src/core/wal_append_fail_slo.h");
-    CHECK(slo4520.find("kWalDefaultMaxSegments = 16") != std::string::npos,
+    const auto wal_append_slo_source = read_file("src/core/wal_append_fail_slo.h");
+    CHECK(wal_append_slo_source.find("kWalDefaultMaxSegments = 16") != std::string::npos,
           "4520: default cap constant present");
-    const auto sew4520 = read_file("src/core/security_event_wal.hh");
-    CHECK(sew4520.find("bounded startup replay") != std::string::npos,
+    const auto security_event_wal_source = read_file("src/core/security_event_wal.hh");
+    CHECK(security_event_wal_source.find("bounded startup replay") != std::string::npos,
           "4520: bounded replay cited at the enable path");
     CHECK(read_file("tests/core/test_issue_4520.cpp").empty(), "4520: no test_issue_4520.cpp");
     CHECK(read_file("docs/design/4520-wal-default-retention.md").empty(), "4520: no design doc");
@@ -2547,7 +2547,7 @@ static void ac4520_default_retention_bounded_replay() {
 // denial class. (2) a truncated startup replay must not claim recovery
 // success, the dropped mid must still join via scan-all, and the
 // mutation-WAL → SE rebuild must still run. No new query key.
-static void ac4695_se_wal_miss_class_and_truncated_replay() {
+static void se_wal_miss_class_and_truncated_replay() {
     std::println("\n--- #4695: overflow deny class + truncated replay honesty ---");
     using aura::core::security_event::forensic_effect_verdict_for_mid;
     using aura::core::security_event::ForensicEffectVerdict;
@@ -2775,7 +2775,7 @@ static void ac4695_se_wal_miss_class_and_truncated_replay() {
 // Issue #4766: a replayed head is bounded by the rows the window carries.
 // A foreign / poisoned WAL seq must never become ring.seq, and after a
 // replay the head may only count what the ring actually holds.
-static void ac4766_replay_seq_sanity() {
+static void replay_seq_sanity() {
     std::println("\n--- #4766: replayed ring head is sanity-bounded ---");
     using aura::core::security_event::append_security_event;
     using aura::core::security_event::g_security_event_ring;
@@ -2884,21 +2884,21 @@ int run_test_audit_replay_join() {
     ac17_pre_persist_wal_miss_fail_closed();
     ac18_last_se_wins_wal_miss();
     ac19_wal_miss_typed_correlate();
-    ac3970_never_audited_still_miss();
-    ac3970_source_cite();
+    never_audited_still_miss();
+    source_cite();
     ac20_se_wal_overflow_mid_join();
     ac21_replay_mid_last_stamped();
     ac22_grant_node_join_after_wrap();
     ac23_wal_miss_refuse_next();
-    ac4302_completed_mid0_refuse_join();
-    ac4303_last_se_op_survives_reason_cap();
-    ac4508_durable_fill_keeps_se_op();
-    ac4508_mwal_fallback_keeps_op();
-    ac4508_overflow_fill_keeps_op();
-    ac4445_hydrate_keeps_wal_seq();
-    ac4520_default_retention_bounded_replay();
-    ac4695_se_wal_miss_class_and_truncated_replay();
-    ac4766_replay_seq_sanity();
+    completed_mid0_refuse_join();
+    last_se_op_survives_reason_cap();
+    durable_fill_keeps_se_op();
+    mwal_fallback_keeps_op();
+    overflow_fill_keeps_op();
+    hydrate_keeps_wal_seq();
+    default_retention_bounded_replay();
+    se_wal_miss_class_and_truncated_replay();
+    replay_seq_sanity();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

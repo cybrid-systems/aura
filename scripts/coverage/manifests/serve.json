@@ -19,7 +19,7 @@
           "ac": "AC1",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac2347_soft_only_soft_counter",
+            "soft_only_soft_counter",
             "AC1 Soft"
           ]
         },
@@ -37,7 +37,7 @@
           "ac": "AC2",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac2347_strict_hard_counter",
+            "strict_hard_counter",
             "AC2 Strict"
           ]
         },
@@ -84,7 +84,7 @@
           "ac": "AC3",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac2347_threshold_force_rollback",
+            "threshold_force_rollback",
             "AC3:"
           ]
         },
@@ -92,7 +92,7 @@
           "ac": "AC4",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac2347_happy_path_no_hard",
+            "happy_path_no_hard",
             "AC4:"
           ]
         },
@@ -126,7 +126,7 @@
           "ac": "AC5",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac2347_schema_and_contract"
+            "schema_and_contract"
           ]
         }
       ]
@@ -1152,10 +1152,10 @@
           "ac": "AC5",
           "path": "tests/serve/test_steal_safety_ticket.cpp",
           "contains": [
-            "ac2779_1_sum_equals_components",
-            "ac2779_2_each_fence_bumps_aggregate",
-            "ac2779_3_query_keys",
-            "ac2779_4_source_and_no_design",
+            "case1_sum_equals_components",
+            "case2_each_fence_bumps_aggregate",
+            "case3_query_keys",
+            "case4_source_and_no_design",
             "2779"
           ]
         },
@@ -1312,11 +1312,11 @@
           "ac": "AC5",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac2903_1_wait_recorded_after_exit_deliver",
-            "ac2903_2_no_defer_zero_extra",
-            "ac2903_3_schema_query_additive",
-            "ac2903_4_chaos_lite_long_vs_short_hold",
-            "ac2903_5_source_cite_no_docs_design"
+            "case1_wait_recorded_after_exit_deliver",
+            "case2_no_defer_zero_extra",
+            "case3_schema_query_additive",
+            "case4_chaos_lite_long_vs_short_hold",
+            "case5_source_cite_no_docs_design"
           ]
         },
         {
@@ -1403,12 +1403,12 @@
           "ac": "AC7",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac2932_1_force_safepoint_fail_closed",
-            "ac2932_2_soft_metric_only",
-            "ac2932_3_nested_outermost_only",
-            "ac2932_4_residual_closed_loop",
-            "ac2932_5_source_and_linter",
-            "ac2932_6_no_docs_design"
+            "case1_force_safepoint_fail_closed",
+            "force_safepoint_case2_soft_metric_only",
+            "force_safepoint_case3_nested_outermost_only",
+            "case4_residual_closed_loop",
+            "force_safepoint_case5_source_and_linter",
+            "force_safepoint_case6_no_docs_design"
           ]
         },
         {
@@ -1474,11 +1474,11 @@
           "ac": "AC4",
           "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
           "contains": [
-            "ac2957_1_production_negative_proof_rejects",
-            "ac2957_2_soft_and_quiet_no_reject",
-            "ac2957_3_prior_arms_preserved",
-            "ac2957_4_query_additive",
-            "ac2957_5_source_and_linter"
+            "case1_production_negative_proof_rejects",
+            "case2_soft_and_quiet_no_reject",
+            "negative_proof_reject_case3_prior_arms_preserved",
+            "negative_proof_reject_case4_query_additive",
+            "negative_proof_reject_case5_source_and_linter"
           ]
         },
         {
@@ -1559,7 +1559,7 @@
             "schema-steal-decision-per-fiber-wired-compat",
             "ac3001_1_lifetime_envframe_fail_closed",
             "ac3001_2_inject_negative_proof_reject_hard",
-            "ac3001_5_source_and_linter"
+            "hook_inject_negative_case5_source_and_linter"
           ]
         },
         {
@@ -1567,9 +1567,9 @@
           "path": "tests/serve/test_steal_complete_restamp_txn.cpp",
           "contains": [
             "g_steal_safety_between_clear_and_hard_and_hook",
-            "ac3001_1_hook_inject_negative_proof_rejects",
-            "ac3001_2_soft_metric_only",
-            "ac3001_5_source_and_linter"
+            "case1_hook_inject_negative_proof_rejects",
+            "case2_soft_metric_only",
+            "hook_inject_negative_case5_source_and_linter"
           ]
         },
         {
@@ -1625,11 +1625,11 @@
           "ac": "AC2",
           "path": "tests/serve/test_mailbox_recv_mutation_boundary.cpp",
           "contains": [
-            "ac3036_1_production_residual_hard_bp",
-            "ac3036_2_soft_observe_only",
-            "ac3036_3_shared_steal_bits",
-            "ac3036_4_schema",
-            "ac3036_5_source_linter_chaos"
+            "case1_production_residual_hard_bp",
+            "case2_soft_observe_only",
+            "case3_shared_steal_bits",
+            "case4_schema",
+            "case5_source_linter_chaos"
           ]
         },
         {
@@ -1664,7 +1664,7 @@
           "path": "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp",
           "contains": [
             "apply_production_audit_defaults",
-            "ac3036_mailbox_residual_prod_fail_closed_cite"
+            "mailbox_residual_prod_fail_closed_cite"
           ]
         },
         {
@@ -2166,7 +2166,7 @@
           "ac": "AC1-test",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac3588_1_busy_all_workers_edge_free",
+            "case1_busy_all_workers_edge_free",
             "all-busy + edge-free holder cancel within 2×SLO"
           ]
         },
@@ -2182,7 +2182,7 @@
           "ac": "AC2-test",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac3588_2_happy_and_soft",
+            "case2_happy_and_soft",
             "one snapshot"
           ]
         },
@@ -2190,7 +2190,7 @@
           "ac": "AC3",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac3588_3_reuse_no_new_key",
+            "case3_reuse_no_new_key",
             "no schema-3588"
           ]
         },
@@ -2234,8 +2234,8 @@
           "ac": "AC2-oracles",
           "path": "tests/serve/test_mailbox_hold_starvation_hard.cpp",
           "contains": [
-            "ac3764_2_no_edge_holder_disposed",
-            "ac3826_1_edge_free_peer_poll_gate"
+            "case2_no_edge_holder_disposed",
+            "case1_edge_free_peer_poll_gate"
           ]
         },
         {
@@ -2272,7 +2272,7 @@
           "contains": [
             "3899 AC1: single-worker Ready asserts the hot-contract arm",
             "3899 AC2: Soft/sandbox=off early-out unchanged",
-            "ac3899_single_worker_hot_contracts_source_cite"
+            "single_worker_hot_contracts_source_cite"
           ]
         },
         {

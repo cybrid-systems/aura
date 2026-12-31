@@ -90,7 +90,7 @@ def main() -> int:
     must("g_unified_restamp_torn_visible_total" in fwin, "G4b: reuses existing torn-visible bus (no new key)")
 
     must(
-        "ac3287_1_residual_lag_deny_surface" in test and "Issue #3287" in test,
+        "case1_residual_lag_deny_surface" in test and "Issue #3287" in test,
         "G5: test ACs in #3259 suite home cite #3287",
     )
     must("check_domain_compiler.py" in wired_text, "G6: run_checks.py gates linter")

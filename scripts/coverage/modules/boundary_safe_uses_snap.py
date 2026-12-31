@@ -54,15 +54,15 @@ def main() -> int:
     must("is_at_mutation_boundary_safe(snap)", "AC1 snap overload", win)
     if "is_at_mutation_boundary_safe()" in ss:
         fails.append("AC1: steal_safety.cpp still has parameterless is_at_mutation_boundary_safe()")
-    must("ac3659_1_boundary_safe_uses_snap", "AC1 test", t)
+    must("case1_boundary_safe_uses_snap", "AC1 test", t)
 
-    must("ac3659_2_held_snap_rejects_after_clear", "AC2 test", t)
+    must("case2_held_snap_rejects_after_clear", "AC2 test", t)
     must("set_resume_safety_ticket(snap.ticket)", "AC2 stamp still Ok-only", ss)
 
-    must("ac3659_3_clean_snap_ok_victim_id", "AC3 test", t)
+    must("case3_clean_snap_ok_victim_id", "AC3 test", t)
     must("aura_fiber_evaluator_id_for_steal_safety(stolen)", "AC3 victim id", ss)
 
-    must("ac3659_4_soft_unchanged", "AC4 test", t)
+    must("case4_soft_unchanged", "AC4 test", t)
     must("Soft: skip entirely (no loads)", "AC4 Lifetime Soft skip", ss)
 
     must("check_domain_misc", "AC5 wiring", wired_text)
@@ -74,7 +74,7 @@ def main() -> int:
         wired_text,
     )
     must("check_domain_misc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("ac3621_1_depth_victim_storage_identity", "AC5 #3621 stays", inv)
+    must("case1_depth_victim_storage_identity", "AC5 #3621 stays", inv)
     if _read("tests/serve/test_issue_3659.cpp"):
         fails.append("AC5: test_issue_3659.cpp present")
     if _read("docs/design/3659-boundary-safe-snap.md"):

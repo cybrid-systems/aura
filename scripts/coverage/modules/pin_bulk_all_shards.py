@@ -100,7 +100,7 @@ def main() -> int:
     must("invalidate_all_pins_for_arena(0)" in gc, "AC5: GC invalidate_all(0)")
 
     # Unit test
-    must("ac2375_all_shards_on_arena_zero" in test, "AC4: ac2375 test present")
+    must("all_shards_on_arena_zero" in test, "AC4: ac2375 test present")
     must("AC1: restamp_all(0) visits" in test or "AC1: restamp_all(0)" in test, "AC4: AC1 restamp")
     must("AC1: invalidate_all(0)" in test, "AC4: AC1 invalidate")
     must("AC2: restamp_all(3)" in test or "AC2: arena-3 pin" in test, "AC4: AC2 single-shard")

@@ -96,8 +96,8 @@ def main() -> int:
 
     must("ac16_zero_move_publish_still_refuse();", "AC2 densify-stale suite", survive)
     must("zero-move publish still refuses densify-old flat*", "AC2 refuse AC", survive)
-    must("ac3848_1_source_cite_no_moved_early_return();", "AC2 fail_closed suite", failc)
-    must("ac3848_2_zero_move_publish_keeps_tombstones();", "AC2 tombstone AC", failc)
+    must("case1_source_cite_no_moved_early_return();", "AC2 fail_closed suite", failc)
+    must("case2_zero_move_publish_keeps_tombstones();", "AC2 tombstone AC", failc)
     must("production + empty remap still recover", "AC2 Soft/empty recover", survive)
 
     must(LINTER, "AC3 build registration", wired_text)

@@ -158,11 +158,11 @@ def main() -> int:
         if "maybe_note_allocate_intermediate_(ptr, size, cover_slot, cover_reason)" not in after:
             fails.append("AC2: pmr / large allocate does not call maybe_note")
 
-    must("ac3214_1_nonsmall_allocate_blocks", "AC3 fail_closed", fail_closed)
-    must("ac3214_2_nonsmall_slot_cover_allows", "AC3 fail_closed slot", fail_closed)
-    must("ac3214_3_soft_nonsmall_zero_cost", "AC3 fail_closed Soft", fail_closed)
-    must("ac3214_nonsmall_allocate_notes_cover", "AC3 required-cover suite", cover)
-    must("ac3214_coverage_gate_cite", "AC3 coverage-gate", gate)
+    must("case1_nonsmall_allocate_blocks", "AC3 fail_closed", fail_closed)
+    must("case2_nonsmall_slot_cover_allows", "AC3 fail_closed slot", fail_closed)
+    must("case3_soft_nonsmall_zero_cost", "AC3 fail_closed Soft", fail_closed)
+    must("nonsmall_allocate_notes_cover", "AC3 required-cover suite", cover)
+    must("nonsmall_cover_coverage_gate_cite", "AC3 coverage-gate", gate)
     must("check_domain_gc", "AC3 wiring", wired_text)
 
     if "g_moving_pin_registry_3214" in arena or "class DensifyPinRegistry" in arena:

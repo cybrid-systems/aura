@@ -85,12 +85,12 @@ def main() -> int:
     must("mailbox-deferred-mutation-hold-total", "AC5", q)
     must("schema-mailbox-handoff-ref-gate-wired-compat", "AC5", q)
     must("signature-mailbox-handoff-ref-gate-wired-compat", "AC5", q)
-    must("ac2700_1_push_under_guard_rejects", "AC5", t)
-    must("ac2700_2_broadcast_fanout_under_guard_rejects", "AC5", t)
-    must("ac2700_3_after_guard_exit_handoff_push_succeeds", "AC5", t)
-    must("ac2700_4_zero_cost_on_string_payload", "AC5", t)
-    must("ac2700_5_query_keys_and_source_cite", "AC5", t)
-    must("ac2700_6_no_docs_design", "AC5", t)
+    must("case1_push_under_guard_rejects", "AC5", t)
+    must("case2_broadcast_fanout_under_guard_rejects", "AC5", t)
+    must("case3_after_guard_exit_handoff_push_succeeds", "AC5", t)
+    must("case4_zero_cost_on_string_payload", "AC5", t)
+    must("case5_query_keys_and_source_cite", "AC5", t)
+    must("case6_no_docs_design", "AC5", t)
     must("check_domain_serve", "AC5", wired_text)
 
     # AC6 — no docs/design/2700-* on disk

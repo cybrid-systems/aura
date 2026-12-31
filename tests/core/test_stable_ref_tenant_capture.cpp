@@ -139,7 +139,7 @@ void seed_over_budget_and_hot_cone(FlatAST& ws) {
     (void)ws.restamp_hot_cone_after_budget(restamp_hot_cone_budget(4));
 }
 
-void ac3259_1_hot_cone_export() {
+void case1_hot_cone_export() {
     std::println("\n--- #3259 AC1: production over-budget hot cone exports post-mutate gen ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::kRestampHotConeBudgetIssue;
@@ -184,7 +184,7 @@ void ac3259_1_hot_cone_export() {
     reset_all();
 }
 
-void ac3259_2_outside_cone_restamp_lag() {
+void case2_outside_cone_restamp_lag() {
     std::println("\n--- #3259 AC2: node outside hot cone still restamp-lag ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::restamp_hot_cone_budget;
@@ -224,7 +224,7 @@ void ac3259_2_outside_cone_restamp_lag() {
     reset_all();
 }
 
-void ac3259_3_soft_gen0_zero_extra() {
+void case3_soft_gen0_zero_extra() {
     std::println("\n--- #3259 AC3: Soft / budget==0 zero extra ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::restamp_hot_cone_budget;
@@ -255,7 +255,7 @@ void ac3259_3_soft_gen0_zero_extra() {
           "3259 AC3: hot-cone only under production");
 }
 
-void ac3259_4_torn_counters_accurate() {
+void case4_torn_counters_accurate() {
     std::println("\n--- #3259 AC4: torn counters remain accurate after hot cone ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::restamp_hot_cone_budget;
@@ -295,7 +295,7 @@ void ac3259_4_torn_counters_accurate() {
     reset_all();
 }
 
-void ac3259_5_source_and_linter() {
+void case5_source_and_linter() {
     std::println("\n--- #3259 AC5: nested no hot-cone; linter; no invent ---");
     const auto restamp = read_src("src/core/flatast_restamp.hh");
     const auto astx = read_src("src/core/ast.ixx");
@@ -346,7 +346,7 @@ void ac3259_5_source_and_linter() {
 
 } // namespace
 
-void ac3287_1_residual_lag_deny_surface() {
+void case1_residual_lag_deny_surface() {
     std::println(
         "\n--- #3287 AC1: residual-lag deny on query:stable-ref-provenance + boundary ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
@@ -418,7 +418,7 @@ void ac3287_1_residual_lag_deny_surface() {
     reset_all();
 }
 
-void ac3327_1_held_set_export() {
+void case1_held_set_export() {
     std::println("\n--- #3327 AC1: held QueryResult/export node in hot-cone stays exportable ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::clear_restamp_hot_cone_held_for_test;
@@ -463,7 +463,7 @@ void ac3327_1_held_set_export() {
     reset_all();
 }
 
-void ac3327_2_held_set_larger_than_cap() {
+void case2_held_set_larger_than_cap() {
     std::println("\n--- #3327 AC2: held set larger than hot-cone frac still fail-closed ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::clear_restamp_hot_cone_held_for_test;
@@ -511,7 +511,7 @@ void ac3327_2_held_set_larger_than_cap() {
     reset_all();
 }
 
-void ac3327_3_soft_no_held_walk() {
+void case3_soft_no_held_walk() {
     std::println("\n--- #3327 AC3: Soft / budget==0 does not consult Agent-held set ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::restamp_hot_cone_budget;
@@ -536,7 +536,7 @@ void ac3327_3_soft_no_held_walk() {
           "3327 AC3: hot-cone only under production");
 }
 
-void ac3327_4_source_and_linter() {
+void case4_source_and_linter() {
     std::println("\n--- #3327 AC4/AC5: source-cite + linter + no invent ---");
     const auto restamp = read_src("src/core/flatast_restamp.hh");
     const auto impl = read_src("src/core/ast_impl.cpp");
@@ -554,7 +554,7 @@ void ac3327_4_source_and_linter() {
     CHECK(fiber.find("Issue #3327") != std::string::npos, "3327 AC5: pin dump cite");
     CHECK(sec.find("note_restamp_hot_cone_held_node") != std::string::npos,
           "3327 AC5: last-export notes held");
-    CHECK(t.find("ac3327_1_held_set_export") != std::string::npos, "3327 AC4: AC1 test");
+    CHECK(t.find("case1_held_set_export") != std::string::npos, "3327 AC4: AC1 test");
     CHECK(hyg.find("ac3327_") != std::string::npos || hyg.find("Issue #3327") != std::string::npos,
           "3327 AC4: hygiene suite cites #3327");
     CHECK(!lint.empty() && lint.find("3327") != std::string::npos, "3327 AC5: linter");
@@ -571,7 +571,7 @@ void ac3327_4_source_and_linter() {
 }
 
 // ─── #3388: FlatAST::is_valid(NodeId) observe-only oracle (no write-up) ───
-void ac3388_1_ac1_nodeid_lagging_gen_returns_false_no_writeup() {
+void case1_ac1_nodeid_lagging_gen_returns_false_no_writeup() {
     std::println(
         "\n--- #3388 AC1: is_valid(NodeId) on lagging live slot returns false, no write-up ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
@@ -618,7 +618,7 @@ void ac3388_1_ac1_nodeid_lagging_gen_returns_false_no_writeup() {
     reset_all();
 }
 
-void ac3388_2_ac2_production_stable_export_via_layout_stamp() {
+void case2_ac2_production_stable_export_via_layout_stamp() {
     std::println(
         "\n--- #3388 AC2: production stable export either restamps via layout or denies ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
@@ -670,7 +670,7 @@ void ac3388_2_ac2_production_stable_export_via_layout_stamp() {
     reset_all();
 }
 
-void ac3388_3_ac3_soft_no_change() {
+void case3_ac3_soft_no_change() {
     std::println("\n--- #3388 AC3: Soft / align-flag off / is_valid(StableNodeRef) unchanged ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -701,7 +701,7 @@ void ac3388_3_ac3_soft_no_change() {
     reset_all();
 }
 
-void ac3388_4_ac4_source_cite() {
+void case4_ac4_source_cite() {
     std::println("\n--- #3388 AC4: source-cite — is_valid(NodeId) body has no node_gen_[id] = "
                  "generation_ ---");
     const auto astx = read_src("src/core/ast.ixx");
@@ -741,7 +741,7 @@ void ac3388_4_ac4_source_cite() {
     }
 }
 
-void ac3989_1_leftover_query_result_and_resolve_deny() {
+void case1_leftover_query_result_and_resolve_deny() {
     std::println("\n--- #3989 AC1: production leftover QR / StableNodeRef resolve deny ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::kRestampLeftoverQueryFreshIssue;
@@ -786,7 +786,7 @@ void ac3989_1_leftover_query_result_and_resolve_deny() {
     reset_all();
 }
 
-void ac3989_2_hot_cone_query_result_and_resolve_fresh() {
+void case2_hot_cone_query_result_and_resolve_fresh() {
     std::println("\n--- #3989 AC2: production hot-cone QR / StableNodeRef resolve Fresh ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -820,7 +820,7 @@ void ac3989_2_hot_cone_query_result_and_resolve_fresh() {
     reset_all();
 }
 
-void ac3989_3_soft_unchanged() {
+void case3_soft_unchanged() {
     std::println("\n--- #3989 AC3: Soft / Off leftover stays Fresh (no extra stale) ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -855,7 +855,7 @@ void ac3989_3_soft_unchanged() {
     reset_all();
 }
 
-void ac3989_4_source_cite() {
+void case4_source_cite() {
     std::println("\n--- #3989 AC4: source-cite leftover-unless-eager; no invent ---");
     const auto restamp = read_src("src/core/flatast_restamp.hh");
     const auto dec = read_src("src/compiler/query_result_decode.hh");
@@ -1165,28 +1165,28 @@ int run_test_stable_ref_tenant_capture() {
     }
 
     std::println("\n=== Issue #3259: production over-budget hot-cone restamp ===");
-    ac3259_1_hot_cone_export();
-    ac3259_2_outside_cone_restamp_lag();
-    ac3259_3_soft_gen0_zero_extra();
-    ac3259_4_torn_counters_accurate();
-    ac3259_5_source_and_linter();
-    ac3287_1_residual_lag_deny_surface();
+    case1_hot_cone_export();
+    case2_outside_cone_restamp_lag();
+    case3_soft_gen0_zero_extra();
+    case4_torn_counters_accurate();
+    case5_source_and_linter();
+    case1_residual_lag_deny_surface();
     std::println("\n=== Issue #3327: hot-cone includes Agent-held QueryResult / export set ===");
-    ac3327_1_held_set_export();
-    ac3327_2_held_set_larger_than_cap();
-    ac3327_3_soft_no_held_walk();
-    ac3327_4_source_and_linter();
+    case1_held_set_export();
+    case2_held_set_larger_than_cap();
+    case3_soft_no_held_walk();
+    case4_source_and_linter();
     std::println(
         "\n=== Issue #3388: is_valid(NodeId) observe-only oracle (no node_gen_ write-up) ===");
-    ac3388_1_ac1_nodeid_lagging_gen_returns_false_no_writeup();
-    ac3388_2_ac2_production_stable_export_via_layout_stamp();
-    ac3388_3_ac3_soft_no_change();
-    ac3388_4_ac4_source_cite();
+    case1_ac1_nodeid_lagging_gen_returns_false_no_writeup();
+    case2_ac2_production_stable_export_via_layout_stamp();
+    case3_ac3_soft_no_change();
+    case4_ac4_source_cite();
     std::println("\n=== Issue #3989: leftover-unless-eager QueryResult / StableNodeRef ===");
-    ac3989_1_leftover_query_result_and_resolve_deny();
-    ac3989_2_hot_cone_query_result_and_resolve_fresh();
-    ac3989_3_soft_unchanged();
-    ac3989_4_source_cite();
+    case1_leftover_query_result_and_resolve_deny();
+    case2_hot_cone_query_result_and_resolve_fresh();
+    case3_soft_unchanged();
+    case4_source_cite();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

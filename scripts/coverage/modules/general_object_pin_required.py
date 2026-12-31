@@ -105,9 +105,9 @@ def main() -> int:
                 fails.append(f"AC4: {fname} bare wire_general_object_create_pair call")
 
     # AC5 — test extension + linter wiring + no docs/design/invent
-    must("ac2891_1_set_code_and_check_form_wire", "AC5", test)
-    must("ac2891_2_soft_observe_only", "AC5", test)
-    must("ac2891_3_no_void_cast_linter", "AC5", test)
+    must("case1_set_code_and_check_form_wire", "AC5", test)
+    must("case2_soft_observe_only", "AC5", test)
+    must("case3_no_void_cast_linter", "AC5", test)
     must("check_domain_misc", "AC5", wired_text)
     if (ROOT / "tests" / "core" / "test_issue_2891.cpp").is_file():
         fails.append("AC5: test_issue_2891.cpp present (forbidden per #81967)")

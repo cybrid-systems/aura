@@ -71,7 +71,7 @@ static void ac5_no_spurious_boost(CompilerService& cs) {
 //      bump steal_score_selected_total + bucket histogram on success.
 // AC4: runtime — set_last_hold_us stores a recent hold so a subsequent
 //      steal can read last_hold_us() and apply the -40 penalty.
-void ac2253_score_based_steal_ranking() {
+void score_based_steal_ranking() {
     std::println("\n--- AC #2253: score-based steal ranking ---");
     auto worker = read_file("src/serve/worker.cpp");
     auto fiber_h = read_file("src/serve/fiber.h");
@@ -116,7 +116,7 @@ int main() {
     ac3_primitive_shape(cs);
     ac2_fresh_counters_zero(cs);
     ac5_no_spurious_boost(cs);
-    ac2253_score_based_steal_ranking();
+    score_based_steal_ranking();
     std::println("\nsteal_boost + #2253: {} passed, {} failed", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

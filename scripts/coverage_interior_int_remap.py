@@ -150,9 +150,9 @@ def main() -> int:
     # AC4: runtime ACs dispatched in the existing batch member.
     test = _read("tests/core/test_moving_densify_fail_closed.cpp")
     for fn in (
-        "ac4244_1_int_float_pattern_cover_rewrites_on_moving();",
-        "ac4244_2_resolve_oracle_tombstone_and_non_arena();",
-        "ac4244_3_soft_off_and_source();",
+        "case1_int_float_pattern_cover_rewrites_on_moving();",
+        "case2_resolve_oracle_tombstone_and_non_arena();",
+        "case3_soft_off_and_source();",
     ):
         must(fn, "AC4 dispatch", test)
     runb = test.find("int run_test_moving_densify_fail_closed()")
@@ -160,7 +160,7 @@ def main() -> int:
     if runb == -1 or res == -1:
         fails.append("AC4 dispatch: runner / Results line not found")
     else:
-        for fn in ("ac4244_1_", "ac4244_2_", "ac4244_3_"):
+        for fn in ("case1_", "case2_", "case3_"):
             seg = test[runb:res]
             if fn not in seg:
                 fails.append(f"AC4 dispatch: {fn} not before the Results line")

@@ -122,17 +122,17 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # Test extension: AC1 production stale/refresh + AC2 happy path
     (
         "tests/core/test_pcv_exclusive_with_set.cpp",
-        r"ac3167_1_production_stale_refresh",
+        r"case1_production_stale_refresh",
         "test: AC1 production stale refresh",
     ),
     (
         "tests/core/test_pcv_exclusive_with_set.cpp",
-        r"ac3167_2_happy_path_zero_extra",
+        r"case2_happy_path_zero_extra",
         "test: AC2 happy path zero extra",
     ),
     (
         "tests/core/test_pcv_exclusive_with_set.cpp",
-        r"ac3167_4_additive_counter_only",
+        r"case4_additive_counter_only",
         "test: AC4 additive counter only",
     ),
     # Test extension: AC3 #2906 non-regression + AC5/AC6 source/lint
@@ -215,9 +215,9 @@ def _self_test() -> int:
     pcv_span_stale_across_guard_total();
     // Issue #3167: capture FlatAST node_id + generation_
     // tests/core/test_pcv_exclusive_with_set.cpp
-    ac3167_1_production_stale_refresh();
-    ac3167_2_happy_path_zero_extra();
-    ac3167_4_additive_counter_only();
+    case1_production_stale_refresh();
+    case2_happy_path_zero_extra();
+    case4_additive_counter_only();
     // tests/compiler/test_hygiene_mutate_closed_loop.cpp
     ac3167_3_non_regression();
     ac3167_6_source_and_linter();

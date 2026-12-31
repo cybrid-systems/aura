@@ -97,8 +97,8 @@ def _rows(mb: str, test: str, canary: str, build: str, query: str, obs: str) -> 
     must_not("schema-3613", "AC4 no new query key", query)
 
     # AC5: test rows present; no invent.
-    must("ac3613_1_holder_send_bp_before_lock", "AC5 starvation AC1", test)
-    must("ac3613_4_source_and_linter", "AC5 starvation source", test)
+    must("case1_holder_send_bp_before_lock", "AC5 starvation AC1", test)
+    must("case4_source_and_linter", "AC5 starvation source", test)
     must("ac3613_canary_holder_send_no_inversion", "AC5 canary row", canary)
     must("Issue #3613", "AC5 test cite", test)
     for rel in (
@@ -137,7 +137,7 @@ def main() -> int:
         )
         ok_fails = _rows(
             sample_mb,
-            "ac3613_1_holder_send_bp_before_lock ac3613_4_source_and_linter Issue #3613",
+            "case1_holder_send_bp_before_lock case4_source_and_linter Issue #3613",
             "ac3613_canary_holder_send_no_inversion",
             "check_domain_serve",
             "clean",

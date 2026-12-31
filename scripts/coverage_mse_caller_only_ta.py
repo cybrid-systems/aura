@@ -78,11 +78,11 @@ def ac3_caller_only_alignment() -> bool:
 def ac4_test_wired() -> bool:
     text = TEST.read_text()
     fns = [
-        "ac4133_1_target_ta_non_ta_caller_denied",
-        "ac4133_2_caller_ta_mint_foreign_target_lands",
-        "ac4133_3_soft_off_zero_cost_unchanged",
-        "ac4133_4_concurrent_ta_revoke_mint_deny_table_unchanged",
-        "ac4133_5_prim_mse_seed_refuses_with_base_grant",
+        "case1_target_ta_non_ta_caller_denied",
+        "case2_caller_ta_mint_foreign_target_lands",
+        "case3_soft_off_zero_cost_unchanged",
+        "case4_concurrent_ta_revoke_mint_deny_table_unchanged",
+        "case5_prim_mse_seed_refuses_with_base_grant",
     ]
     ok = all(f in text for f in fns) and all(f"#4133 AC{n}" in text for n in range(1, 6))
     ok = ok and "#4133 AC1" in MSE_TEST.read_text()

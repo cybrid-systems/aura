@@ -45,18 +45,18 @@ def main() -> int:
     must("kGeneralObjectPinAllocateResidualIssue = 3053", "AC1 stamp", lp)
     must("maybe_note_allocate_intermediate_", "AC1 helper", arena)
     must("Issue #3053", "AC1 arena", arena)
-    must("ac3053_1_allocate_path_auto_wires_and_blocks", "AC1 test", test)
+    must("case1_allocate_path_auto_wires_and_blocks", "AC1 test", test)
 
-    must("ac3053_2_value_only_still_not_cover", "AC2 test", test)
+    must("case2_value_only_still_not_cover", "AC2 test", test)
     must("value-only", "AC2 comment", arena)
 
     must("general_object_pin_required_active()", "AC3 load", arena)
-    must("ac3053_3_soft_allocate_zero_cost", "AC3 test", test)
+    must("case3_soft_allocate_zero_cost", "AC3 test", test)
 
     must("kGeneralObjectPinAdoptSiteCount = 7", "AC4 floor", lp)
     must("do not bump", "AC4 no hand-bump", lp)
 
-    must("ac3053_4_mutate_densify_allocate_soak", "AC5 soak", test)
+    must("case4_mutate_densify_allocate_soak", "AC5 soak", test)
     must("3053", "AC5 coverage-gate", gate)
     must("check_domain_misc", "AC5 build", wired_text)
 

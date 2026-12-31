@@ -175,7 +175,7 @@ static void ac5_happy_path_cost() {
 
 } // namespace
 
-static void ac3659_1_boundary_safe_uses_snap() {
+static void case1_boundary_safe_uses_snap() {
     std::println("\n--- #3659 AC1: BoundarySafe uses snap, no parameterless resample ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     CHECK(ss.find("is_at_mutation_boundary_safe(snap)") != std::string::npos,
@@ -185,7 +185,7 @@ static void ac3659_1_boundary_safe_uses_snap() {
           "3659 AC1: steal_safety.cpp has no parameterless is_at_mutation_boundary_safe()");
 }
 
-static void ac3659_2_held_snap_rejects_after_clear() {
+static void case2_held_snap_rejects_after_clear() {
     std::println("\n--- #3659 AC2: held snap + later held_mirror==0 → RejectHard, no ticket ---");
     Fiber fiber(+[] {}, 64 * 1024);
     fiber.set_yield_reason(YieldReason::MutationBoundary);
@@ -207,7 +207,7 @@ static void ac3659_2_held_snap_rejects_after_clear() {
     CHECK(!fiber.has_resume_safety_ticket(), "3659 AC2: no set_resume_safety_ticket");
 }
 
-static void ac3659_3_clean_snap_ok_victim_id() {
+static void case3_clean_snap_ok_victim_id() {
     std::println("\n--- #3659 AC3: clean snap Ok + ticket==snap.ticket; victim eval id ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     CHECK(ss.find("set_resume_safety_ticket(snap.ticket)") != std::string::npos,
@@ -232,7 +232,7 @@ static void ac3659_3_clean_snap_ok_victim_id() {
     CHECK(fiber.resume_safety_ticket() == snap.ticket, "3659 AC3: ticket==snap.ticket");
 }
 
-static void ac3659_4_soft_unchanged() {
+static void case4_soft_unchanged() {
     std::println("\n--- #3659 AC4: Soft/single-worker not forced; Hard still RejectHard ---");
     const auto ss = read_file("src/serve/steal_safety.cpp");
     CHECK(ss.find("Soft: skip entirely (no loads)") != std::string::npos,
@@ -248,13 +248,13 @@ static void ac3659_4_soft_unchanged() {
           "3659 AC4: held snap still BoundarySafe fail (not Soft-erased)");
 }
 
-static void ac3659_5_linter_no_invent() {
+static void case5_linter_no_invent() {
     std::println("\n--- #3659 AC5: linter + no invent / no query-key rewrite ---");
     const auto t = read_file("tests/serve/test_is_stealable_snapshot_gate.cpp");
     const auto inv = read_file("tests/serve/test_steal_snapshot_hard_invariant.cpp");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3659_1_boundary_safe_uses_snap") != std::string::npos, "3659 AC5: AC1");
-    CHECK(inv.find("ac3621_1_depth_victim_storage_identity") != std::string::npos,
+    CHECK(t.find("case1_boundary_safe_uses_snap") != std::string::npos, "3659 AC5: AC1");
+    CHECK(inv.find("case1_depth_victim_storage_identity") != std::string::npos,
           "3659 AC5: #3621 TLS enum stays");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3659 AC5: build.py");
     CHECK(read_file("tests/serve/test_issue_3659.cpp").empty(), "3659 AC5: no invent");
@@ -269,11 +269,11 @@ int run_test_is_stealable_snapshot_gate() {
     ac4_source_cite_and_gate();
     ac5_happy_path_cost();
     std::println("\n=== Issue #3659: BoundarySafe uses transaction snap ===");
-    ac3659_1_boundary_safe_uses_snap();
-    ac3659_2_held_snap_rejects_after_clear();
-    ac3659_3_clean_snap_ok_victim_id();
-    ac3659_4_soft_unchanged();
-    ac3659_5_linter_no_invent();
+    case1_boundary_safe_uses_snap();
+    case2_held_snap_rejects_after_clear();
+    case3_clean_snap_ok_victim_id();
+    case4_soft_unchanged();
+    case5_linter_no_invent();
     std::println("\n=== #2549/#3659: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

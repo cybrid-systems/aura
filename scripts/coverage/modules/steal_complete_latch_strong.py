@@ -70,7 +70,7 @@ def main() -> int:
     must("aura_abi_strong_steal_complete_v", "AC5 weak marker source", fb)
     must("3483 AC5: this binary links strong steal-complete", "AC5 runtime", t)
     must("aura_test_call_steal_complete", "AC5 test seam", t)
-    must("ac3483_1_runtime_latch_strong_only", "AC5 AC1 runtime", t)
+    must("case1_runtime_latch_strong_only", "AC5 AC1 runtime", t)
 
     must("check_domain_compiler", "AC6 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

@@ -81,7 +81,7 @@ def main() -> int:
     must("3485 AC1: p99 hot + held → over_budget", "AC5 runtime", t)
     must("3485 AC2: Soft does not reject", "AC5 Soft", t)
     must("3485 AC4: p99==0 + short hold is not over-budget", "AC4 quiet", t)
-    must("ac3485_1_p99_hot_held_over_budget", "AC5 fn", t)
+    must("case1_p99_hot_held_over_budget", "AC5 fn", t)
 
     must("check_domain_serve", "AC6 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):

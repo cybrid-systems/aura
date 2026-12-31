@@ -94,9 +94,9 @@ def main() -> int:
     must("aura_fiber_request_hold_budget_cancel", "AC3588 #2726 cancel", fc)
     must("mutation_hold_budget_reject_enabled()", "AC3588 Soft gate", fc)
     must("aura_hold_budget_poll_busy_path", "AC3588 ABI", fh)
-    must("ac3588_1_busy_all_workers_edge_free", "AC3588 test", starve)
-    must("ac3588_2_happy_and_soft", "AC3588 Soft test", starve)
-    must("ac3588_3_reuse_no_new_key", "AC3588 no new key", starve)
+    must("case1_busy_all_workers_edge_free", "AC3588 test", starve)
+    must("case2_happy_and_soft", "AC3588 Soft test", starve)
+    must("case3_reuse_no_new_key", "AC3588 no new key", starve)
     if (ROOT / "scripts" / "coverage" / "checks" / "check_hold_budget_busy_path_3588.py").is_file():
         fails.append("AC3588: invented check_hold_budget_busy_path_3588.py")
     if (ROOT / "tests" / "serve" / "test_issue_3588.cpp").is_file():

@@ -58,7 +58,7 @@ def main() -> int:
     must("AURA_RESTAMP_HOT_CONE_FRAC", "AC1 env", restamp)
     must("restamp_hot_cone_after_budget", "AC1 FlatAST", astx)
     must("restamp_hot_cone_after_budget", "AC1 impl", impl)
-    must("ac3259_1_hot_cone_export", "AC1 tenant-capture", cap)
+    must("case1_hot_cone_export", "AC1 tenant-capture", cap)
     must("ac3259_1_hot_cone_query_stable", "AC1 hygiene", t)
 
     lu = fiber.find("if (r.budget_exceeded)")
@@ -67,19 +67,19 @@ def main() -> int:
     must("Issue #3259", "AC1 unified cite", lu_win)
     must("if (production)", "AC1 production gate", lu_win)
 
-    must("ac3259_2_outside_cone_restamp_lag", "AC2 tenant-capture", cap)
+    must("case2_outside_cone_restamp_lag", "AC2 tenant-capture", cap)
     must("ac3259_2_outside_cone_query_lag", "AC2 hygiene", t)
     must("never green a pre-mutate gen", "AC2 fail-closed", fiber)
     must("Issue #3259", "AC2 stamp/allow", sec)
 
-    must("ac3259_3_soft_gen0_zero_extra", "AC3 tenant-capture", cap)
+    must("case3_soft_gen0_zero_extra", "AC3 tenant-capture", cap)
     must("ac3259_3_soft_zero_extra", "AC3 hygiene", t)
     must("if (budget == 0)", "AC3 cap zero", restamp)
     must("return 0", "AC3 cap no-op", restamp)
 
     must("g_unified_restamp_torn_visible_total", "AC4 torn-visible", lu_win)
     must("force_query_epoch_stale_from_restamp_budget", "AC4 query-epoch", lu_win)
-    must("ac3259_4_torn_counters_accurate", "AC4 tenant-capture", cap)
+    must("case4_torn_counters_accurate", "AC4 tenant-capture", cap)
     must("restamp_over_budget_torn", "AC4 helper kept", restamp)
 
     nest = emb.find("if (workspace_flat_ && !stack.empty())")
@@ -89,13 +89,13 @@ def main() -> int:
         fails.append("AC5: nested must not call unified_restamp_after_boundary")
     must("Issue #3259", "AC5 nested cite", nwin)
     must("Issue #3312", "AC5 nested thin hot-cone", nwin)
-    must("ac3259_5_source_and_linter", "AC5 tenant-capture", cap)
+    must("case5_source_and_linter", "AC5 tenant-capture", cap)
     must("check_domain_compiler", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_core", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
     must("check_domain_compiler", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)
-    must("3259", "AC5 extend 3000 linter", l3000)
+    must("case1_hot_cone_export", "AC5 extend 3000 linter", l3000)
     must("3259", "AC5 extend 3230 linter", linter_src)
 
     if (ROOT / "tests" / "issues" / "test_issue_3259.cpp").is_file():

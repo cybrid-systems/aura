@@ -106,7 +106,7 @@ struct MovingFlagGuard {
 // AC4: metrics + query surface (compact_count_total /
 //      bytes_reclaimed_total / pin_hits_total / remap_us_total).
 // AC5: 10k-mutation soak with Moving on shows bounded fragmentation.
-void ac2256_moving_compact_production_default() {
+void moving_compact_production_default() {
     std::println("\n--- AC #2256: Moving-compact production default ---");
     auto arena_h = read_file("src/core/arena.ixx");
     auto pin_h = read_file("src/core/lifetime_pin.hh");
@@ -170,7 +170,7 @@ void ac2256_moving_compact_production_default() {
 // _pin_count() + pin_registry_total_pinned_count() return non-negative
 // values; reads are process-level atomic for the counter, lock-shard
 // for per-shard pin count.
-void ac2342_1_shard_constants_and_accessors() {
+void case1_shard_constants_and_accessors() {
     std::println("\n--- AC_2342_1: sharded registry constants + accessors ---");
     using aura::core::lifetime::kPinRegistryShardCount;
     using aura::core::lifetime::pin_registry_shard_max_pin_count;
@@ -198,7 +198,7 @@ void ac2342_1_shard_constants_and_accessors() {
 // a few LifetimePin instances with arena_id=0 (default shard 0) and
 // verify live_pin_count == pin_registry_total_pinned_count (both
 // iterate the new sharded registry).
-void ac2342_2_ctor_dtor_routes_to_shard_zero() {
+void case2_ctor_dtor_routes_to_shard_zero() {
     std::println("\n--- AC_2342_2: pin ctor/dtor routes to shard 0 ---");
     using aura::core::lifetime::LifetimePin;
     using aura::core::lifetime::live_pin_count;
@@ -221,7 +221,7 @@ void ac2342_2_ctor_dtor_routes_to_shard_zero() {
 // Issue #2342 AC_2342_3: pin_registry_lock_wait_us_total counter bumps
 // on shard lock acquisition. Each pin ctor/dtor acquires a shard lock
 // once, so creating + destroying pins should bump the counter.
-void ac2342_3_lock_wait_us_total() {
+void case3_lock_wait_us_total() {
     std::println("\n--- AC_2342_3: pin_registry_lock_wait_us_total counter ---");
     using aura::core::lifetime::LifetimePin;
     using aura::core::lifetime::pin_registry_lock_wait_us_total;
@@ -239,7 +239,7 @@ void ac2342_3_lock_wait_us_total() {
 // Issue #2342 AC_2342_4: query:lifetime-contract-snapshot extends with
 // #2342 keys. kebab + snake aliases per axis; wired sentinel;
 // schema/issue sentinels.
-void ac2342_4_query_schema(CompilerService& cs) {
+void case4_query_schema(CompilerService& cs) {
     std::println("\n--- AC_2342_4: query:lifetime-contract-snapshot #2342 surface ---");
     CHECK(href(cs, "query:lifetime-contract-snapshot", "pin-registry-shard-count") == 16,
           "AC_2342_4.1: pin-registry-shard-count == 16 (kebab)");
@@ -267,7 +267,7 @@ void ac2342_4_query_schema(CompilerService& cs) {
 // must contain the Issue #2342 cite + the contract surface (shard
 // infrastructure + shard_index_ + ctor/dtor/move/pin shard routing +
 // compact function shard iteration + query keys).
-void ac2342_5_source_cite() {
+void case5_source_cite() {
     std::println("\n--- AC_2342_5: Issue #2342 source-cite ---");
     auto check = [](const std::filesystem::path& p, std::initializer_list<const char*> needles,
                     std::string_view tag) {
@@ -299,7 +299,7 @@ void ac2342_5_source_cite() {
 
 // Issue #2375: (restamp|invalidate)_all_pins_for_arena(0) must visit ALL
 // shards (boundary-wide / GC sweep contract). arena_id != 0 still single-shard.
-void ac2375_all_shards_on_arena_zero() {
+void all_shards_on_arena_zero() {
     std::println("\n--- AC_2375: restamp/invalidate_all_pins_for_arena(0) all shards ---");
     using aura::core::lifetime::g_lifetime_pin_stats;
     using aura::core::lifetime::invalidate_all_pins_for_arena;
@@ -393,7 +393,7 @@ void ac2375_all_shards_on_arena_zero() {
 // Issue #4020: remap_misses counts orphan remaps (no pin for old_ptr),
 // not every nonmatch pin during the registry walk. Moving gate remains
 // on verify_pins / pin_contract_held / publish — not remap_misses.
-void ac4020_remap_misses_orphan_not_nonmatch() {
+void remap_misses_orphan_not_nonmatch() {
     std::println("\n--- #4020: remap_misses = orphan (not nonmatch pins) ---");
 
     int a = 1, b = 2, c = 3, neu = 99;
@@ -455,7 +455,7 @@ void ac4020_remap_misses_orphan_not_nonmatch() {
 // must rebase a pin on A exactly once, whatever order the pairs are walked
 // in. Before the fix, walking A->B first moved the pin to B and then B->C
 // moved it again to C.
-void ac4936_remap_chain_rebases_once() {
+void remap_chain_rebases_once() {
     std::println("\n--- #4936: chained remap A->B, B->C rebases a pin once ---");
     alignas(8) int a = 1, b = 2, c = 3;
     const std::uint64_t arena_id = 4936;
@@ -497,7 +497,7 @@ void ac4936_remap_chain_rebases_once() {
 // silent dangling pin). Base-address pins keep the exact-match remap;
 // old_size == 0 (every legacy caller) keeps exact-match-only; #4020 miss
 // accounting is unchanged for out-of-range addresses.
-void ac4663_interior_pin_range_remap() {
+void interior_pin_range_remap() {
     std::println("\n--- #4663: interior pin range remap ---");
 
     // Backing stores emulate a moved arena object of sizeof(Pod16) bytes:
@@ -607,7 +607,7 @@ int run_test_moving_compact() {
     CHECK(moving_compact_enabled() == 0, "default test pref OFF");
     // Restore for AC #2256 check (which inspects production default).
     set_moving_compact_enabled(-1); // -1 = env/default
-    ac2256_moving_compact_production_default();
+    moving_compact_production_default();
 
     // ── AC_M1: Moving off → Force non-moving ──
     {
@@ -824,10 +824,10 @@ int run_test_moving_compact() {
         ASTArena arena(64 * 1024);
         // Issue #4662: bind the Evaluator-face rewrite hook — hookless moved
         // windows fail closed, and this AC's subject is the pin contract.
-        struct Hook4662 {
+        struct LiveRewriteHook {
             static bool rewrite(void*, void*) noexcept { return true; }
         };
-        arena.set_live_container_rewrite_hook(&Hook4662::rewrite, nullptr);
+        arena.set_live_container_rewrite_hook(&LiveRewriteHook::rewrite, nullptr);
         auto* p0 = arena.create<Pod16>(7, 8, 9, 10);
         auto* p1 = arena.create<Pod16>(17, 18, 19, 20);
         auto* p2 = arena.create<Pod16>(27, 28, 29, 30);
@@ -914,10 +914,10 @@ int run_test_moving_compact() {
         ASTArena arena(64 * 1024);
         // Issue #4662: bind the Evaluator-face rewrite hook — hookless moved
         // windows fail closed, and this AC's subject is linear-root rewrite.
-        struct Hook4662 {
+        struct LiveRewriteHook {
             static bool rewrite(void*, void*) noexcept { return true; }
         };
-        arena.set_live_container_rewrite_hook(&Hook4662::rewrite, nullptr);
+        arena.set_live_container_rewrite_hook(&LiveRewriteHook::rewrite, nullptr);
         auto* p0 = arena.create<Pod16>(10, 20, 30, 40);
         auto* p1 = arena.create<Pod16>(11, 21, 31, 41);
         auto* p2 = arena.create<Pod16>(12, 22, 32, 42);
@@ -986,11 +986,11 @@ int run_test_moving_compact() {
               "3469: no test_issue_3469.cpp per #81967");
         // Issue #3781: rewrite consumers must not fold the full tombstone
         // table — resolve remains the #3469 refuse path.
-        const auto ar3781 = read_file("src/core/arena.ixx");
-        CHECK(ar3781.find("Issue #3781") != std::string::npos, "3781: arena cites #3781");
-        CHECK(ar3781.find("this_window_remap") != std::string::npos,
+        const auto arena_source = read_file("src/core/arena.ixx");
+        CHECK(arena_source.find("Issue #3781") != std::string::npos, "3781: arena cites #3781");
+        CHECK(arena_source.find("this_window_remap") != std::string::npos,
               "3781: this_window_remap splits rewrite from resolve");
-        CHECK(ar3781.find("this_window_remap.find(*slot)") != std::string::npos,
+        CHECK(arena_source.find("this_window_remap.find(*slot)") != std::string::npos,
               "3781: slot rewrite this-window only");
     }
 
@@ -1031,18 +1031,18 @@ int run_test_moving_compact() {
     // preference). Runs last so the global stats counters are stable
     // for ac2342_1 / ac2342_3 (the prior AC_M* tests bump pins +
     // dtors which contribute to lock_wait_us_total + total_pinned).
-    ac2342_1_shard_constants_and_accessors();
-    ac2342_2_ctor_dtor_routes_to_shard_zero();
-    ac2342_3_lock_wait_us_total();
+    case1_shard_constants_and_accessors();
+    case2_ctor_dtor_routes_to_shard_zero();
+    case3_lock_wait_us_total();
     {
         CompilerService cs;
-        ac2342_4_query_schema(cs);
+        case4_query_schema(cs);
     }
-    ac2342_5_source_cite();
-    ac2375_all_shards_on_arena_zero();
-    ac4020_remap_misses_orphan_not_nonmatch();
-    ac4936_remap_chain_rebases_once();
-    ac4663_interior_pin_range_remap();
+    case5_source_cite();
+    all_shards_on_arena_zero();
+    remap_misses_orphan_not_nonmatch();
+    remap_chain_rebases_once();
+    interior_pin_range_remap();
 
     std::println("\n=== #2166 + #2342 + #2375 + #4020 + #4663: {} passed, {} failed ===", g_passed,
                  g_failed);

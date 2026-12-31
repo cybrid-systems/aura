@@ -46,7 +46,7 @@ def main() -> int:
     must("mailbox_deferred_depth", "AC1", mb)
     must("mailbox_deferred_depth_high_water", "AC1", mb)
     must("Issue #2378", "AC1", mb)
-    must("ac2378_defer_depth", "AC1", test)
+    must("defer_depth", "AC1", test)
 
     # AC2
     must("note_mailbox_outermost_exit_drain", "AC2", mb)
@@ -56,11 +56,11 @@ def main() -> int:
     # #2511 wraps note_mailbox_outermost_exit_drain inside drain_deferred_under_budget.
     if "note_mailbox_outermost_exit_drain" not in emb and "drain_deferred_under_budget" not in emb:
         fails.append("AC2: missing note_mailbox_outermost_exit_drain or drain_deferred_under_budget in Guard dtor")
-    must("ac2378_flush_latency_after_exit", "AC2", test)
+    must("flush_latency_after_exit", "AC2", test)
 
     # AC3
     must("depth == 0", "AC3", mb)
-    must("ac2378_happy_path_zero_extra", "AC3", test)
+    must("happy_path_zero_extra", "AC3", test)
 
     # AC4 query
     must("schema-mutation-region-overlap-hard-reject-wired-v-read-compat", "AC4", epm)
@@ -71,13 +71,13 @@ def main() -> int:
     must("mailbox-defer-drain-sla-wired", "AC4", epm)
     if "FlatHashTable::create(128)" not in epm and "FlatHashTable::create(256)" not in epm:
         fails.append("AC4: missing FlatHashTable::create(128|256)")
-    must("ac2378_query_schema", "AC4", test)
+    must("query_schema", "AC4", test)
 
     # AC5
     must("mailbox_defer_starvation_total", "AC5", mb)
     must("check_domain_serve.py", "AC5", wired_text)
     must("check_domain_serve.py", "AC5", wired_text)
-    must("ac2378_source_cite", "AC5", test)
+    must("source_cite", "AC5", test)
     must("Issue #2378", "AC5", emb)
 
     if fails:

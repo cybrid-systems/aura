@@ -191,25 +191,25 @@ def main() -> int:
 
     # ── AC4: runtime ACs dispatched; no new test file / design doc.
     for fn in (
-        "static void ac4242_1_quarantine_recycle_never_lands_on_key()",
-        "static void ac4242_2_bind_live_key_guard()",
-        "static void ac4242_3_dead_dest_never_rewritten()",
-        "static void ac4242_4_multi_window_refuse_retained()",
-        "static void ac4242_5_soft_off_noop_and_source()",
+        "static void case1_quarantine_recycle_never_lands_on_key()",
+        "static void case2_bind_live_key_guard()",
+        "static void case3_dead_dest_never_rewritten()",
+        "static void case4_multi_window_refuse_retained()",
+        "static void case5_soft_off_noop_and_source()",
     ):
         must(fn, "AC4 test definition", test_src)
     for call in (
-        "ac4242_1_quarantine_recycle_never_lands_on_key();",
-        "ac4242_2_bind_live_key_guard();",
-        "ac4242_3_dead_dest_never_rewritten();",
-        "ac4242_4_multi_window_refuse_retained();",
-        "ac4242_5_soft_off_noop_and_source();",
+        "case1_quarantine_recycle_never_lands_on_key();",
+        "case2_bind_live_key_guard();",
+        "case3_dead_dest_never_rewritten();",
+        "case4_multi_window_refuse_retained();",
+        "case5_soft_off_noop_and_source();",
     ):
         must(call, "AC4 dispatcher call", test_src)
     # Calls must run before the Results line so a failure flips the tally.
     results_pos = test_src.find("=== Results: {} passed, {} failed ===")
     last_call_pos = test_src.find(
-        "ac4242_5_soft_off_noop_and_source();", test_src.find("int run_test_moving_densify_fail_closed()")
+        "case5_soft_off_noop_and_source();", test_src.find("int run_test_moving_densify_fail_closed()")
     )
     if results_pos == -1 or last_call_pos == -1 or last_call_pos > results_pos:
         fails.append("AC4: ac4242_* calls must precede the Results line")

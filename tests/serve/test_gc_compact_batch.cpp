@@ -242,12 +242,12 @@ static void run_compiler_service() {
 }
 
 // ── Issue #1362 — compact mutation_log ──
-struct Fixture1362 {
+struct CompactFixture {
     aura::ast::ASTArena arena;
     FlatAST flat;
     aura::ast::NodeId lit = aura::ast::NULL_NODE;
 
-    Fixture1362()
+    CompactFixture()
         : flat(arena.allocator()) {
         lit = flat.add_literal(1);
         flat.root = lit;
@@ -270,7 +270,7 @@ struct Fixture1362 {
 
 static void run_no_op_small() {
     std::println("\n--- AC1 (#1362): compact no-op when small ---");
-    Fixture1362 f;
+    CompactFixture f;
     f.add_committed(50);
     CHECK(f.flat.mutation_count() == 50, "50 committed");
     auto d = f.flat.compact_mutation_log(1000, true);
@@ -280,7 +280,7 @@ static void run_no_op_small() {
 
 static void run_10k_to_1k() {
     std::println("\n--- AC2 (#1362): 10K committed → compact(1000) → size ~1000 ---");
-    Fixture1362 f;
+    CompactFixture f;
     f.add_committed(10000);
     CHECK(f.flat.mutation_count() == 10000, "10K before compact");
     const auto ops0 = f.flat.mutation_log_compact_ops();
@@ -295,7 +295,7 @@ static void run_10k_to_1k() {
 
 static void run_keep_rolledback() {
     std::println("\n--- AC3 (#1362): keep RolledBack when keep_all_rolledback=true ---");
-    Fixture1362 f;
+    CompactFixture f;
     f.add_committed(5000);
     f.add_then_rollback(1000);
     f.add_committed(1000);
@@ -317,7 +317,7 @@ static void run_keep_rolledback() {
 
 static void run_drop_rolledback() {
     std::println("\n--- AC4 (#1362): keep_all_rolledback=false drops RolledBack too ---");
-    Fixture1362 f;
+    CompactFixture f;
     f.add_committed(2000);
     f.add_then_rollback(500);
     f.add_committed(500);
@@ -328,7 +328,7 @@ static void run_drop_rolledback() {
 
 static void run_auto_compact() {
     std::println("\n--- AC5 (#1362): auto-compact at threshold ---");
-    Fixture1362 f;
+    CompactFixture f;
     f.add_committed(static_cast<int>(FlatAST::kMutationLogAutoCompactThreshold) + 50);
     CHECK(f.flat.mutation_count() <= FlatAST::kMutationLogAutoCompactKeepRecent + 50,
           "auto-compact bounded log after >10K adds");
@@ -338,7 +338,7 @@ static void run_auto_compact() {
 
 static void run_many_cycles() {
     std::println("\n--- AC6 (#1362): many cycles stay bounded ---");
-    Fixture1362 f;
+    CompactFixture f;
     for (int cycle = 0; cycle < 50; ++cycle) {
         f.add_committed(500);
         (void)f.flat.compact_mutation_log(200, true);

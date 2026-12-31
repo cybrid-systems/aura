@@ -397,7 +397,7 @@ static void ac18_source_cite() {
 // AC5: source-cite Phase 5 gate (moving_blocked_precondition propagation
 //       into densify_consistency.overall_ok()).
 // AC6: coverage linter check_domain_tests wired into build.py gate.
-static void ac2664_1_production_default_hard_fail() {
+static void case1_production_default_hard_fail() {
     std::println("\n--- #2664 AC1: production-default hard-fail (close false-safety) ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("Issue #2664") != std::string::npos,
@@ -407,7 +407,7 @@ static void ac2664_1_production_default_hard_fail() {
           "production-default via #2596)");
 }
 
-static void ac2664_2_hard_fail_counter() {
+static void case2_hard_fail_counter() {
     std::println("\n--- #2664 AC2: Agent-visible hard-fail counter ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("g_moving_incomplete_remap_densify_hard_fail_total") != std::string::npos,
@@ -417,14 +417,14 @@ static void ac2664_2_hard_fail_counter() {
           "2664 AC2: counter bumped on hard-fail branch (Agent-visible)");
 }
 
-static void ac2664_3_soft_observe_only() {
+static void case3_soft_observe_only() {
     std::println("\n--- #2664 AC3: Soft + env unset retains observe-only ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("Soft / dev_off / tests retain observe-only") != std::string::npos,
           "2664 AC3: Soft path comment documents observe-only retention");
 }
 
-static void ac2664_4_env_hard_still_aborts() {
+static void case4_env_hard_still_aborts() {
     std::println("\n--- #2664 AC4: AURA_MOVING_UNTRACKED=hard still aborts ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("hard_pref > 0") != std::string::npos,
@@ -434,7 +434,7 @@ static void ac2664_4_env_hard_still_aborts() {
           "2664 AC4: counter bumps in the same branch as env=hard");
 }
 
-static void ac2664_5_phase5_gate_source_cite() {
+static void case5_phase5_gate_source_cite() {
     std::println("\n--- #2664 AC5: Phase 5 gate source-cite ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(
@@ -442,7 +442,7 @@ static void ac2664_5_phase5_gate_source_cite() {
         "2664 AC5: arena.ixx has moving_blocked_precondition field (aggregates into Phase 5 gate)");
 }
 
-static void ac2664_6_coverage_linter_wired() {
+static void case6_coverage_linter_wired() {
     std::println("\n--- #2664 AC6: coverage linter check_domain_tests wired ---");
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_tests") != std::string::npos,
@@ -473,10 +473,10 @@ struct Pod16 {
 // kept-large entry. Tracked + address-stable; must NOT feed the
 // incomplete-remap gate (mixed-size arena publishes green Moving windows
 // when every moved referent has slot/pin/RootRemap cover).
-struct PodLarge3600 {
+struct PodLarge {
     std::uint64_t v[16] = {}; // 128 bytes > kMaxSmallSize
-    PodLarge3600() = default;
-    explicit PodLarge3600(std::uint64_t seed) noexcept {
+    PodLarge() = default;
+    explicit PodLarge(std::uint64_t seed) noexcept {
         for (auto& x : v)
             x = seed;
     }
@@ -511,19 +511,19 @@ static bool trivial_live_container_rewrite(void*, void*) noexcept {
 // Raw-arena stand-in for the Evaluator binding: a hook that reports the
 // live-container rewrite done. Green-window ACs bind this to exercise
 // the hook-installed face production runs under.
-struct LiveRewriteHookGuard4662 {
+struct LiveRewriteHookGuard {
     ASTArena& arena;
-    explicit LiveRewriteHookGuard4662(ASTArena& a) noexcept
+    explicit LiveRewriteHookGuard(ASTArena& a) noexcept
         : arena(a) {
         arena.set_live_container_rewrite_hook(&trivial_live_container_rewrite, nullptr);
     }
-    ~LiveRewriteHookGuard4662() { arena.set_live_container_rewrite_hook(nullptr, nullptr); }
-    LiveRewriteHookGuard4662(const LiveRewriteHookGuard4662&) = delete;
-    LiveRewriteHookGuard4662& operator=(const LiveRewriteHookGuard4662&) = delete;
+    ~LiveRewriteHookGuard() { arena.set_live_container_rewrite_hook(nullptr, nullptr); }
+    LiveRewriteHookGuard(const LiveRewriteHookGuard&) = delete;
+    LiveRewriteHookGuard& operator=(const LiveRewriteHookGuard&) = delete;
 };
 
 // AC1: registered void** slot remapped after Moving densify.
-static void ac2837_1_slot_remapped() {
+static void case1_slot_remapped() {
     std::println("\n--- #2837 AC1: external-root slot remapped after densify ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed); // Soft
@@ -553,7 +553,7 @@ static void ac2837_1_slot_remapped() {
 }
 
 // AC2: value-only prep register (no slot) → stale unremapped + incomplete.
-static void ac2837_2_value_only_stale_fail_closed() {
+static void case2_value_only_stale_fail_closed() {
     std::println("\n--- #2837 AC2: value-only prep → stale fail-closed ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
@@ -579,7 +579,7 @@ static void ac2837_2_value_only_stale_fail_closed() {
 }
 
 // AC3: production hard incomplete → sticky densify-off.
-static void ac2837_3_sticky_densify_off_under_hard() {
+static void case3_sticky_densify_off_under_hard() {
     std::println("\n--- #2837 AC3: production hard → sticky densify-off ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -613,7 +613,7 @@ static void ac2837_3_sticky_densify_off_under_hard() {
 }
 
 // AC4: Soft / hard_pref<=0 does not arm sticky densify-off.
-static void ac2837_4_soft_no_sticky() {
+static void case4_soft_no_sticky() {
     std::println("\n--- #2837 AC4: Soft incomplete does not arm sticky ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -634,7 +634,7 @@ static void ac2837_4_soft_no_sticky() {
 }
 
 // AC5: Soft / no-move → zero extra slot work (source-cite gate).
-static void ac2837_5_soft_no_move_zero_cost() {
+static void case5_soft_no_move_zero_cost() {
     std::println("\n--- #2837 AC5: Soft / no-move zero extra slot work ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("result.objects_moved > 0 && !external_root_slots_for_densify_.empty()") !=
@@ -645,7 +645,7 @@ static void ac2837_5_soft_no_move_zero_cost() {
 }
 
 // AC6: Agent surface + source-cite + linter + no invent file / design doc.
-static void ac2837_6_source_cite_and_surface() {
+static void case6_source_cite_and_surface() {
     std::println("\n--- #2837 AC6: source-cite + Agent surface + linter ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -694,7 +694,7 @@ static void ac2837_6_source_cite_and_surface() {
 //   AC4: query:arena-moving-densify-health additive keys +
 //   schema-known-roots-auto-register-wired-compat. AC5: linter wired in build.py + no docs/design/
 //   per #1655.
-static void ac2889_1_auto_register_walk_source() {
+static void case1_auto_register_walk_source() {
     std::println("\n--- #2889 AC1: densify entry auto-register walk ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto arena = read_file("src/core/arena.ixx");
@@ -719,7 +719,7 @@ static void ac2889_1_auto_register_walk_source() {
           "AC1: RootRemap slot snapshot accessor present");
 }
 
-static void ac2889_2_counter_additive() {
+static void case2_counter_additive() {
     std::println("\n--- #2889 AC2: additive known-roots counter ---");
     const auto h = read_file("src/core/densify_consistency_report.h");
     CHECK(h.find("g_moving_known_roots_auto_registered_total") != std::string::npos,
@@ -737,7 +737,7 @@ static void ac2889_2_counter_additive() {
           "AC2: #2749 still-untracked preserved");
 }
 
-static void ac2889_3_fail_closed_preserved() {
+static void case3_fail_closed_preserved() {
     std::println("\n--- #2889 AC3: fail-closed for unknown roots preserved ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -753,7 +753,7 @@ static void ac2889_3_fail_closed_preserved() {
           "AC3: Phase 5 still tracks untracked_kept");
 }
 
-static void ac2889_4_query_keys() {
+static void case4_query_keys() {
     std::println("\n--- #2889 AC4: additive query keys ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     CHECK(obs.find("known-roots-auto-registered-total") != std::string::npos,
@@ -784,7 +784,7 @@ static void ac2889_4_query_keys() {
 // AC4 re-register + clean Moving restores enabled without manual clear
 // AC5 Phase-5 source-cite + no docs/design
 
-static void ac2905_1_clean_moving_clears_sticky() {
+static void case1_clean_moving_clears_sticky() {
     std::println("\n--- #2905 AC1: clean Moving densify clears sticky densify-off ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -829,7 +829,7 @@ static void ac2905_1_clean_moving_clears_sticky() {
     (void)p2;
 }
 
-static void ac2905_2_query_sticky_surface() {
+static void case2_query_sticky_surface() {
     std::println("\n--- #2905 AC2: query surface sticky flag + total ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
     const auto eval = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -855,7 +855,7 @@ static void ac2905_2_query_sticky_surface() {
           "AC2: schema-moving-densify-health-wired-compat-b preserved");
 }
 
-static void ac2905_3_hard_arms_soft_never() {
+static void case3_hard_arms_soft_never() {
     std::println("\n--- #2905 AC3: production hard arms sticky; Soft never ---");
     // Hard path (reuse #2837 AC3 mechanics).
     MovingFlagGuard on(1);
@@ -898,7 +898,7 @@ static void ac2905_3_hard_arms_soft_never() {
           "AC3: Soft/hard arm path source-cited");
 }
 
-static void ac2905_4_reregister_clean_restores_without_manual_clear() {
+static void case4_reregister_clean_restores_without_manual_clear() {
     std::println(
         "\n--- #2905 AC4: re-register + clean Moving restores densify without manual clear ---");
     MovingFlagGuard on(1);
@@ -938,7 +938,7 @@ static void ac2905_4_reregister_clean_restores_without_manual_clear() {
     (void)p2;
 }
 
-static void ac2905_5_source_cite_phase5_no_design() {
+static void case5_source_cite_phase5_no_design() {
     std::println("\n--- #2905 AC5: source-cite + Phase-5 + linter + no design ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -958,24 +958,24 @@ static void ac2905_5_source_cite_phase5_no_design() {
     CHECK(build.find("check_moving_sticky_densify_off_2905") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2905") != std::string::npos, "AC5: linter present");
-    CHECK(t.find("ac2905_1_clean_moving_clears_sticky") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2905_4_reregister_clean_restores_without_manual_clear") != std::string::npos,
+    CHECK(t.find("case1_clean_moving_clears_sticky") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case4_reregister_clean_restores_without_manual_clear") != std::string::npos,
           "AC5: AC4 test");
     CHECK(read_file("docs/design/2905-sticky-densify-off.md").empty(),
           "AC5: no docs/design/2905-* per #1655");
     CHECK(read_file("tests/core/test_issue_2905.cpp").empty(), "AC5: no new test file per #81967");
 }
 
-static void ac2889_5_linter_and_no_design() {
+static void case5_linter_and_no_design() {
     std::println("\n--- #2889 AC5: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto lint = read_file("scripts/coverage/modules/moving_known_roots_auto_register.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2889_1_auto_register_walk_source") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2889_2_counter_additive") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2889_3_fail_closed_preserved") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2889_4_query_keys") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2889_5_linter_and_no_design") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case1_auto_register_walk_source") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_counter_additive") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_fail_closed_preserved") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_query_keys") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case5_linter_and_no_design") != std::string::npos, "AC5: AC5 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2889") != std::string::npos,
           "AC5: coverage linter present and cites #2889");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC5: build.py gate entry");
@@ -1002,7 +1002,7 @@ static void ac2889_5_linter_and_no_design() {
 //        moving_compact_enabled block; recovery densify gated).
 //   AC6: tests + coverage linter + no docs/design/.
 
-static void ac2935_1_full_inventory_and_shared_helper() {
+static void case1_full_inventory_and_shared_helper() {
     std::println("\n--- #2935 AC1: full known-root inventory + shared register helper ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto ev = read_file("src/compiler/evaluator.ixx");
@@ -1034,7 +1034,7 @@ static void ac2935_1_full_inventory_and_shared_helper() {
           "AC1: densify-entry register still inside moving_compact_enabled()");
 }
 
-static void ac2935_2_hard_arms_soft_never_preserved() {
+static void case2_hard_arms_soft_never_preserved() {
     std::println("\n--- #2935 AC2: hard sticky arm preserved; Soft never arms ---");
     // Runtime: reuse #2905/#2837 mechanics.
     MovingFlagGuard on(1);
@@ -1076,7 +1076,7 @@ static void ac2935_2_hard_arms_soft_never_preserved() {
           "AC2: Soft/hard arm path source-cited");
 }
 
-static void ac2935_3_agent_recovery_path() {
+static void case3_agent_recovery_path() {
     std::println(
         "\n--- #2935 AC3: Agent recovery re-register + clear sticky + optional densify ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1115,7 +1115,7 @@ static void ac2935_3_agent_recovery_path() {
           "AC3: moving_compact_enabled restored after sticky clear");
 }
 
-static void ac2935_4_additive_metrics_and_schema() {
+static void case4_additive_metrics_and_schema() {
     std::println(
         "\n--- #2935 AC4: additive recovery counters + schema-sticky-recovery-wired-compat ---");
     const auto h = read_file("src/core/densify_consistency_report.h");
@@ -1154,7 +1154,7 @@ static void ac2935_4_additive_metrics_and_schema() {
           "AC4: schema-external-root-remap-wired-compat preserved");
 }
 
-static void ac2935_5_soft_zero_work_and_moving_off() {
+static void case5_soft_zero_work_and_moving_off() {
     std::println("\n--- #2935 AC5: Soft / Moving-off zero densify work preserved ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     // Densify-entry register still gated by moving_compact_enabled (AC5 of #2889).
@@ -1172,18 +1172,18 @@ static void ac2935_5_soft_zero_work_and_moving_off() {
           "AC5: Soft never arms sticky source-cited");
 }
 
-static void ac2935_6_linter_and_no_design() {
+static void full_inventory_helper_case6_linter_and_no_design() {
     std::println("\n--- #2935 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto lint = read_file("scripts/coverage/modules/moving_known_roots_sticky_recovery.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2935_1_full_inventory_and_shared_helper") != std::string::npos,
-          "AC6: AC1 test");
-    CHECK(t.find("ac2935_2_hard_arms_soft_never_preserved") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2935_3_agent_recovery_path") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2935_4_additive_metrics_and_schema") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2935_5_soft_zero_work_and_moving_off") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2935_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_full_inventory_and_shared_helper") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_hard_arms_soft_never_preserved") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_agent_recovery_path") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_additive_metrics_and_schema") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_soft_zero_work_and_moving_off") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("full_inventory_helper_case6_linter_and_no_design") != std::string::npos,
+          "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2935") != std::string::npos,
           "AC6: coverage linter present and cites #2935");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
@@ -1246,7 +1246,7 @@ struct RequiredPinGuard {
     return p;
 }
 
-static void ac2971_1_production_default_and_create_auto_wire() {
+static void case1_production_default_and_create_auto_wire() {
     std::println("\n--- #2971 AC1: production default + create auto-wire ---");
     const auto hh = read_file("src/compiler/security_defaults.hh");
     const auto arena = read_file("src/core/arena.ixx");
@@ -1267,7 +1267,7 @@ static void ac2971_1_production_default_and_create_auto_wire() {
           "AC1: create auto-wire helper");
 }
 
-static void ac2971_2_pre_move_densify_gate() {
+static void case2_pre_move_densify_gate() {
     std::println("\n--- #2971 AC2: unpinned intermediates block Moving before relocate ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1311,7 +1311,7 @@ static void ac2971_2_pre_move_densify_gate() {
           "AC2: zero residual drop — intermediates still live + tracked");
 }
 
-static void ac2971_3_slot_covered_allows_densify() {
+static void case3_slot_covered_allows_densify() {
     std::println("\n--- #2971 AC3: slot-covered intermediates allow densify ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1322,7 +1322,7 @@ static void ac2971_3_slot_covered_allows_densify() {
         aura::core::lifetime::general_object_pin_pre_move_unpinned_block_total_v_read();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* s0 = nullptr;
     void* s1 = nullptr;
     void* s2 = nullptr;
@@ -1344,7 +1344,7 @@ static void ac2971_3_slot_covered_allows_densify() {
     (void)r;
 }
 
-static void ac2971_4_observability_schema() {
+static void pre_move_densify_case4_observability_schema() {
     std::println("\n--- #2971 AC4: additive schema keys ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto health = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -1383,7 +1383,7 @@ static void ac2971_4_observability_schema() {
           "AC4: pre-move counter declared");
 }
 
-static void ac2971_5_soft_zero_cost() {
+static void pre_move_densify_case5_soft_zero_cost() {
     std::println("\n--- #2971 AC5: Soft / unset zero extra create work ---");
     RequiredPinGuard off(0);
     const auto wire0 = aura::core::lifetime::general_object_pin_auto_wire_total_v_read();
@@ -1411,18 +1411,20 @@ static void ac2971_5_soft_zero_cost() {
     (void)p2;
 }
 
-static void ac2971_6_linter_and_no_design() {
+static void pre_move_densify_case6_linter_and_no_design() {
     std::println("\n--- #2971 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto lint = read_file("scripts/coverage/modules/general_object_pin_create_densify.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2971_1_production_default_and_create_auto_wire") != std::string::npos,
+    CHECK(t.find("case1_production_default_and_create_auto_wire") != std::string::npos,
           "AC6: AC1 test");
-    CHECK(t.find("ac2971_2_pre_move_densify_gate") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2971_3_slot_covered_allows_densify") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2971_4_observability_schema") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2971_5_soft_zero_cost") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2971_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case2_pre_move_densify_gate") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_slot_covered_allows_densify") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("pre_move_densify_case4_observability_schema") != std::string::npos,
+          "AC6: AC4 test");
+    CHECK(t.find("pre_move_densify_case5_soft_zero_cost") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("pre_move_densify_case6_linter_and_no_design") != std::string::npos,
+          "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2971") != std::string::npos,
           "AC6: coverage linter present and cites #2971");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
@@ -1449,7 +1451,7 @@ static void ac2971_6_linter_and_no_design() {
 //   recovery primitive still the recovery surface (source-cite). AC6: linter + no docs/design/ / no
 //   invent file.
 
-static void ac2973_1_hard_blocks_before_move() {
+static void case1_hard_blocks_before_move() {
     std::println("\n--- #2973 AC1: production hard blocks BEFORE remap ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1478,7 +1480,7 @@ static void ac2973_1_hard_blocks_before_move() {
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
 }
 
-static void ac2973_2_soft_still_observe_only() {
+static void case2_soft_still_observe_only() {
     std::println("\n--- #2973 AC2: Soft remains post-move observe-only ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1501,7 +1503,7 @@ static void ac2973_2_soft_still_observe_only() {
     (void)p2;
 }
 
-static void ac2973_3_slot_covered_passes() {
+static void case3_slot_covered_passes() {
     std::println("\n--- #2973 AC3: slot-covered declared roots pass pre-check ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1509,7 +1511,7 @@ static void ac2973_3_slot_covered_passes() {
     const auto rej0 = aura::core::densify_consistency::moving_pre_densify_reject_total_v_read();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     auto* p2 = arena.create<Pod16>(9, 10, 11, 12);
@@ -1529,7 +1531,7 @@ static void ac2973_3_slot_covered_passes() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac2973_4_observability_schema() {
+static void hard_blocks_before_move_case4_observability_schema() {
     std::println("\n--- #2973 AC4: additive schema keys ---");
     const auto h = read_file("src/core/densify_consistency_report.h");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
@@ -1557,7 +1559,7 @@ static void ac2973_4_observability_schema() {
           "AC4: schema-moving-densify-health-wired-compat preserved");
 }
 
-static void ac2973_5_recovery_and_soft_zero() {
+static void case5_recovery_and_soft_zero() {
     std::println("\n--- #2973 AC5: recovery surface + Soft / Moving-off zero work ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto arena = read_file("src/core/arena.ixx");
@@ -1573,17 +1575,19 @@ static void ac2973_5_recovery_and_soft_zero() {
           "AC5: relocate still present (defense-in-depth after pre-check)");
 }
 
-static void ac2973_6_linter_and_no_design() {
+static void hard_blocks_before_move_case6_linter_and_no_design() {
     std::println("\n--- #2973 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto lint = read_file("scripts/coverage/modules/moving_pre_densify_completeness.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac2973_1_hard_blocks_before_move") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2973_2_soft_still_observe_only") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2973_3_slot_covered_passes") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2973_4_observability_schema") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2973_5_recovery_and_soft_zero") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac2973_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_hard_blocks_before_move") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_soft_still_observe_only") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_slot_covered_passes") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("hard_blocks_before_move_case4_observability_schema") != std::string::npos,
+          "AC6: AC4 test");
+    CHECK(t.find("case5_recovery_and_soft_zero") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("hard_blocks_before_move_case6_linter_and_no_design") != std::string::npos,
+          "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #2973") != std::string::npos,
           "AC6: coverage linter present and cites #2973");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
@@ -1611,7 +1615,7 @@ static void ac2973_6_linter_and_no_design() {
 //   AC5: Soft / Off zero extra cost (no value-only-not-cover bump).
 //   AC6: linter + no docs/design/ / no invent file.
 
-static void ac3017_1_audit_value_only_not_cover() {
+static void case1_audit_value_only_not_cover() {
     std::println("\n--- #3017 AC1: value-only prep is not safe cover ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -1632,7 +1636,7 @@ static void ac3017_1_audit_value_only_not_cover() {
           "AC1: lint classifies value-only as not cover");
 }
 
-static void ac3017_2_untracked_inject_canary() {
+static void case2_untracked_inject_canary() {
     std::println("\n--- #3017 AC2: untracked inject canary (value-only) ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1662,7 +1666,7 @@ static void ac3017_2_untracked_inject_canary() {
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
 }
 
-static void ac3017_3_mutate_densify_soak() {
+static void case3_mutate_densify_soak() {
     std::println("\n--- #3017 AC3: mutate × densify soak (slot-covered) ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1672,7 +1676,7 @@ static void ac3017_3_mutate_densify_soak() {
         aura::core::densify_consistency::moving_value_only_not_cover_total_v_read();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     auto* p2 = arena.create<Pod16>(9, 10, 11, 12);
@@ -1705,14 +1709,14 @@ static void ac3017_3_mutate_densify_soak() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3017_4_sticky_recover_after_inject() {
+static void case4_sticky_recover_after_inject() {
     std::println("\n--- #3017 AC4: sticky recover after untracked inject ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face for the recovery window.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     auto* p2 = arena.create<Pod16>(9, 10, 11, 12);
@@ -1745,7 +1749,7 @@ static void ac3017_4_sticky_recover_after_inject() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3017_5_soft_zero_cost() {
+static void value_only_not_cover_case5_soft_zero_cost() {
     std::println("\n--- #3017 AC5: Soft / Off zero extra cost ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -1773,17 +1777,19 @@ static void ac3017_5_soft_zero_cost() {
     (void)p2;
 }
 
-static void ac3017_6_linter_and_no_design() {
+static void value_only_not_cover_case6_linter_and_no_design() {
     std::println("\n--- #3017 AC6: linter + no docs/design/ ---");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto lint = read_file("scripts/coverage/modules/moving_incomplete_remap.py");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3017_1_audit_value_only_not_cover") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac3017_2_untracked_inject_canary") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac3017_3_mutate_densify_soak") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac3017_4_sticky_recover_after_inject") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac3017_5_soft_zero_cost") != std::string::npos, "AC6: AC5 test");
-    CHECK(t.find("ac3017_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
+    CHECK(t.find("case1_audit_value_only_not_cover") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_untracked_inject_canary") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_mutate_densify_soak") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_sticky_recover_after_inject") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("value_only_not_cover_case5_soft_zero_cost") != std::string::npos,
+          "AC6: AC5 test");
+    CHECK(t.find("value_only_not_cover_case6_linter_and_no_design") != std::string::npos,
+          "AC6: AC6 self-test");
     CHECK(!lint.empty() && lint.find("Issue #3017") != std::string::npos,
           "AC6: coverage linter present and cites #3017");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC6: build.py gate entry");
@@ -1797,7 +1803,7 @@ static void ac3017_6_linter_and_no_design() {
 }
 
 // ── Issue #3053: allocate / pool+flat residual on required pin cover ──
-static void ac3053_1_allocate_path_auto_wires_and_blocks() {
+static void case1_allocate_path_auto_wires_and_blocks() {
     std::println("\n--- #3053 AC1: try_allocate / allocate_checked join pre-move gate ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1830,7 +1836,7 @@ static void ac3053_1_allocate_path_auto_wires_and_blocks() {
           "AC1: pre-move block counter");
 }
 
-static void ac3053_2_value_only_still_not_cover() {
+static void case2_value_only_still_not_cover() {
     std::println("\n--- #3053 AC2: value-only register is not cover ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1845,7 +1851,7 @@ static void ac3053_2_value_only_still_not_cover() {
     CHECK(r.moving_blocked_precondition, "AC2: still blocked");
 }
 
-static void ac3053_3_soft_allocate_zero_cost() {
+static void case3_soft_allocate_zero_cost() {
     std::println("\n--- #3053 AC3: Soft allocate is a single required-active load ---");
     RequiredPinGuard off(0);
     const auto wire0 = aura::core::lifetime::general_object_pin_auto_wire_total_v_read();
@@ -1862,7 +1868,7 @@ static void ac3053_3_soft_allocate_zero_cost() {
           "AC3: Soft skip is required_active load");
 }
 
-static void ac3053_4_mutate_densify_allocate_soak() {
+static void case4_mutate_densify_allocate_soak() {
     std::println("\n--- #3053 AC5: mutate×densify soak with synthetic allocate ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1870,7 +1876,7 @@ static void ac3053_4_mutate_densify_allocate_soak() {
     aura::core::lifetime::clear_general_object_pin_required_breach();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* s0 = nullptr;
     void* s1 = nullptr;
     auto* p0 = arena.create_with_cover<Pod16>(&s0, nullptr, 1, 2, 3, 4);
@@ -1893,7 +1899,7 @@ static void ac3053_4_mutate_densify_allocate_soak() {
     }
 }
 
-static void ac3053_5_source_cite_no_invent() {
+static void allocate_auto_wire_case5_source_cite_no_invent() {
     std::println("\n--- #3053 AC4/AC6: source-cite + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -1905,7 +1911,7 @@ static void ac3053_5_source_cite_no_invent() {
     CHECK(arena.find("Issue #3053") != std::string::npos, "AC6: arena cites #3053");
     CHECK(arena.find("maybe_note_allocate_intermediate_") != std::string::npos,
           "AC6: allocate helper");
-    CHECK(t.find("ac3053_1_allocate_path_auto_wires_and_blocks") != std::string::npos,
+    CHECK(t.find("case1_allocate_path_auto_wires_and_blocks") != std::string::npos,
           "AC6: AC1 test");
     CHECK(gate.find("#3053") != std::string::npos || gate.find("3053") != std::string::npos,
           "AC6: coverage-gate suite cites #3053");
@@ -1924,9 +1930,9 @@ static void ac3053_5_source_cite_no_invent() {
 // kMaxSmallSize and !owns(ptr), so large / non-create / pool-exhausted
 // intermediates never entered intermediate_creates_ and could bypass
 // the pre-move pin contract.
-static constexpr std::size_t kAc3214NonsmallBytes = 128;
+static constexpr std::size_t kNonsmallBytes = 128;
 
-static void ac3214_1_nonsmall_allocate_blocks() {
+static void case1_nonsmall_allocate_blocks() {
     std::println("\n--- #3214 AC1: non-small allocate under required + no cover blocks Moving ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1936,11 +1942,11 @@ static void ac3214_1_nonsmall_allocate_blocks() {
     const auto block0 =
         aura::core::lifetime::general_object_pin_pre_move_unpinned_block_total_v_read();
     ASTArena arena(64 * 1024);
-    void* raw = arena.try_allocate(kAc3214NonsmallBytes);
+    void* raw = arena.try_allocate(kNonsmallBytes);
     CHECK(raw == nullptr, "3420: default try_allocate(128) refuses under required");
-    auto checked = arena.allocate_checked(kAc3214NonsmallBytes);
+    auto checked = arena.allocate_checked(kNonsmallBytes);
     CHECK(!checked.has_value(), "3420: default allocate_checked(128) refuses under required");
-    void* leftover = try_allocate_uncovered_leftover(arena, kAc3214NonsmallBytes);
+    void* leftover = try_allocate_uncovered_leftover(arena, kNonsmallBytes);
     CHECK(leftover, "AC1: leftover non-small allocate");
     CHECK(arena.intermediate_create_auto_wire_count() >= 1,
           "AC1: non-small leftover inventoried under required");
@@ -1955,7 +1961,7 @@ static void ac3214_1_nonsmall_allocate_blocks() {
           "AC1: pre-move block counter");
 }
 
-static void ac3214_2_nonsmall_slot_cover_allows() {
+static void case2_nonsmall_slot_cover_allows() {
     std::println("\n--- #3214 AC2: slot-covered non-small allocate is not an unpinned block ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -1964,9 +1970,9 @@ static void ac3214_2_nonsmall_slot_cover_allows() {
     aura::core::lifetime::reset_general_object_pin_pre_move_block_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* extra = nullptr;
-    extra = arena.try_allocate(kAc3214NonsmallBytes, &extra, nullptr);
+    extra = arena.try_allocate(kNonsmallBytes, &extra, nullptr);
     CHECK(extra, "AC2: covered non-small allocate");
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::lifetime::clear_general_object_pin_required_breach();
@@ -1975,16 +1981,16 @@ static void ac3214_2_nonsmall_slot_cover_allows() {
     CHECK(!r.moving_blocked_precondition, "AC2: not a pre-move unpinned block");
 }
 
-static void ac3214_3_soft_nonsmall_zero_cost() {
+static void case3_soft_nonsmall_zero_cost() {
     std::println("\n--- #3214 AC3: Soft non-small allocate is a single required-active load ---");
     RequiredPinGuard off(0);
     ASTArena arena(64 * 1024);
-    void* raw = arena.try_allocate(kAc3214NonsmallBytes);
+    void* raw = arena.try_allocate(kNonsmallBytes);
     CHECK(raw, "AC3: Soft non-small allocate ok");
     CHECK(arena.intermediate_create_auto_wire_count() == 0, "AC3: no inventory on Soft");
 }
 
-static void ac3214_4_source_cite_no_invent() {
+static void nonsmall_cover_case4_source_cite_no_invent() {
     std::println("\n--- #3214 AC4: source-cite + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -1999,8 +2005,9 @@ static void ac3214_4_source_cite_no_invent() {
     CHECK(arena.find("Issue #3214") != std::string::npos, "AC4: arena cites #3214");
     CHECK(arena.find("non-small / pmr-fallback densify-tracked allocate") != std::string::npos,
           "AC4: maybe_note non-small branch");
-    CHECK(t.find("ac3214_1_nonsmall_allocate_blocks") != std::string::npos, "AC4: AC1 test");
-    CHECK(cover.find("ac3214_") != std::string::npos, "AC4: required-cover suite cites #3214");
+    CHECK(t.find("case1_nonsmall_allocate_blocks") != std::string::npos, "AC4: AC1 test");
+    CHECK(cover.find("nonsmall_allocate_notes_cover") != std::string::npos,
+          "AC4: required-cover suite cites #3214");
     CHECK(gate.find("3214") != std::string::npos, "AC4: coverage-gate suite cites #3214");
     CHECK(build.find("check_domain_gc") != std::string::npos, "AC4: build.py wires linter");
     CHECK(read_file("docs/design/3214-densify-allocate-cover.md").empty(),
@@ -2016,7 +2023,7 @@ static void ac3214_4_source_cite_no_invent() {
 // + sticky). create_with_cover / try_allocate cover args declare slot or
 // EXEMPT at the allocate site so uncovered_under_required does not grow
 // and sticky is not armed solely by that allocate.
-static void ac3326_1_create_without_cover_fail_closed() {
+static void case1_create_without_cover_fail_closed() {
     std::println("\n--- #3326/#3420 AC1: default create refuses under required ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -2040,7 +2047,7 @@ static void ac3326_1_create_without_cover_fail_closed() {
     (void)r;
 }
 
-static void ac3326_2_create_with_cover_no_uncovered_sticky() {
+static void case2_create_with_cover_no_uncovered_sticky() {
     std::println("\n--- #3326 AC2: create_with_cover slot does not sticky-off ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -2054,7 +2061,7 @@ static void ac3326_2_create_with_cover_no_uncovered_sticky() {
         std::memory_order_relaxed);
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* slot = nullptr;
     auto* p0 = arena.create_with_cover<Pod16>(&slot, nullptr, 1, 2, 3, 4);
     CHECK(p0 != nullptr, "3326 AC2: create_with_cover succeeded");
@@ -2076,7 +2083,7 @@ static void ac3326_2_create_with_cover_no_uncovered_sticky() {
     }
 }
 
-static void ac3326_3_try_allocate_cover_and_soft() {
+static void case3_try_allocate_cover_and_soft() {
     std::println("\n--- #3326 AC3/AC4: try_allocate cover + Soft zero extra pin ---");
     {
         MovingFlagGuard on(1);
@@ -2123,7 +2130,7 @@ static void ac3326_3_try_allocate_cover_and_soft() {
 // Issue #4021: allocate_checked must write *cover_slot + re-register like
 // try_allocate / create_with_cover after success (API parity). No-cover
 // Evaluator path and factory refuse remain unchanged; Soft≠vuln.
-static void ac4021_allocate_checked_writes_cover_slot() {
+static void allocate_checked_writes_cover_slot() {
     std::println("\n--- #4021: allocate_checked writes cover_slot under Moving ---");
     {
         MovingFlagGuard on(1);
@@ -2208,7 +2215,7 @@ static void ac4021_allocate_checked_writes_cover_slot() {
           "4021 AC4: no standalone test_issue_4021.cpp (extend existing)");
 }
 
-static void ac3326_4_source_cite_no_invent() {
+static void create_cover_case4_source_cite_no_invent() {
     std::println("\n--- #3326 AC5/AC6: source-cite + linter + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -2221,11 +2228,12 @@ static void ac3326_4_source_cite_no_invent() {
     CHECK(arena.find("create_with_cover") != std::string::npos, "3326 AC1: create_with_cover API");
     CHECK(arena.find("try_allocate(std::size_t size, void** cover_slot") != std::string::npos,
           "3326 AC1: try_allocate cover args");
-    CHECK(t.find("ac3326_1_create_without_cover_fail_closed") != std::string::npos,
+    CHECK(t.find("case1_create_without_cover_fail_closed") != std::string::npos,
           "3326 AC6: AC1 test");
-    CHECK(t.find("ac3326_2_create_with_cover_no_uncovered_sticky") != std::string::npos,
+    CHECK(t.find("case2_create_with_cover_no_uncovered_sticky") != std::string::npos,
           "3326 AC6: AC2 test");
-    CHECK(cover.find("ac3326_") != std::string::npos, "3326 AC6: required-cover suite cites #3326");
+    CHECK(cover.find("factory_cover_surface") != std::string::npos,
+          "3326 AC6: required-cover suite cites #3326");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3326 AC6: build.py wires linter");
     CHECK(arena.find("g_3326_") == std::string::npos, "3326 AC5: no new g_3326_* counter");
     CHECK(read_file("docs/design/3326-factory-default-cover.md").empty(),
@@ -2236,7 +2244,7 @@ static void ac3326_4_source_cite_no_invent() {
 }
 
 // ── Issue #3420: refuse-at-factory under production required ──
-static void ac3420_1_factory_refuses_both_null() {
+static void case1_factory_refuses_both_null() {
     std::println("\n--- #3420 AC1: factory both-null refuses (no live uncovered object) ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -2258,7 +2266,7 @@ static void ac3420_1_factory_refuses_both_null() {
     (void)r;
 }
 
-static void ac3420_3_cover_compliant_soak() {
+static void case3_cover_compliant_soak() {
     std::println("\n--- #3420 AC4: cover-compliant mutate×densify soak ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -2283,7 +2291,7 @@ static void ac3420_3_cover_compliant_soak() {
           "3420 AC4: uncovered stable on cover-compliant traffic");
 }
 
-static void ac3420_5_source_cite_no_invent() {
+static void factory_null_refuse_case5_source_cite_no_invent() {
     std::println("\n--- #3420 AC5–AC7: source-cite + sites + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -2306,8 +2314,9 @@ static void ac3420_5_source_cite_no_invent() {
           "3420 AC3: mutate replace-pattern migrated off default create");
     CHECK(zc.find("Issue #3420 residual") != std::string::npos,
           "3420 AC3: zero_copy_output listed residual (vector fallback)");
-    CHECK(t.find("ac3420_1_factory_refuses_both_null") != std::string::npos, "3420 AC7: AC1 test");
-    CHECK(cover.find("ac3420_") != std::string::npos, "3420 AC7: required-cover suite cites #3420");
+    CHECK(t.find("case1_factory_refuses_both_null") != std::string::npos, "3420 AC7: AC1 test");
+    CHECK(cover.find("factory_refuse_surface") != std::string::npos,
+          "3420 AC7: required-cover suite cites #3420");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3420 AC7: build.py wires linter");
     CHECK(arena.find("g_3420_") == std::string::npos, "3420 AC6: no new g_3420_*");
     CHECK(read_file("docs/design/3420-factory-refuse.md").empty(),
@@ -2318,7 +2327,7 @@ static void ac3420_5_source_cite_no_invent() {
 }
 
 // ── Issue #3055: post-Moving last_object_remap_ residual ──
-static void ac3055_1_slot_covered_no_canary_holds() {
+static void case1_slot_covered_no_canary_holds() {
     std::println("\n--- #3055 AC1: slot-covered move, no residual canary ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2326,7 +2335,7 @@ static void ac3055_1_slot_covered_no_canary_holds() {
     aura::core::densify_consistency::reset_moving_post_moving_stale_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     void* s0 = p0;
@@ -2343,7 +2352,7 @@ static void ac3055_1_slot_covered_no_canary_holds() {
     }
 }
 
-static void ac3055_2_unregistered_canary_fail_closed() {
+static void case2_unregistered_canary_fail_closed() {
     std::println("\n--- #3055 AC2/AC6: synthetic non-registered live ptr ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2374,7 +2383,7 @@ static void ac3055_2_unregistered_canary_fail_closed() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3055_3_soft_no_scan() {
+static void case3_soft_no_scan() {
     std::println("\n--- #3055 AC3: Soft / no-move does not scan ---");
     RequiredPinGuard off(0);
     aura::core::densify_consistency::reset_moving_post_moving_stale_for_test();
@@ -2396,7 +2405,7 @@ static void ac3055_3_soft_no_scan() {
           "AC3: scan gated on move + remap");
 }
 
-static void ac3055_4_no_second_remap() {
+static void case4_no_second_remap() {
     std::println("\n--- #3055 AC4: slot + pin + RootRemapPass only ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto ev = read_file("src/compiler/evaluator.ixx");
@@ -2411,7 +2420,7 @@ static void ac3055_4_no_second_remap() {
           "AC4: Evaluator documents no second registry");
 }
 
-static void ac3055_5_envframe_hold_depth_unchanged() {
+static void case5_envframe_hold_depth_unchanged() {
     std::println("\n--- #3055 AC5: EnvFrame hold-depth + scan_skip_freed ---");
     const auto efl = read_file("src/core/envframe_lifetime.ixx");
     CHECK(efl.find("scan_skip_freed") != std::string::npos, "AC5: scan_skip_freed");
@@ -2421,7 +2430,7 @@ static void ac3055_5_envframe_hold_depth_unchanged() {
     CHECK(efl.find("Issue #3055") != std::string::npos, "AC5: envframe cites #3055");
 }
 
-static void ac3055_6_source_cite_no_invent() {
+static void pin_coverage_cite_ffi_case6_source_cite_no_invent() {
     std::println("\n--- #3055 AC6: source-cite + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto dc = read_file("src/core/densify_consistency_report.h");
@@ -2440,14 +2449,14 @@ static void ac3055_6_source_cite_no_invent() {
 }
 
 // ── Issue #3057: FFI opaque alias pin / slot / EXEMPT (close #3022) ──
-static void ac3057_1_ffi_alias_slot_remaps() {
+static void case1_ffi_alias_slot_remaps() {
     std::println("\n--- #3057 AC1: densify-tracked FFI alias remaps via slot ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     void* s0 = p0;
@@ -2469,7 +2478,7 @@ static void ac3057_1_ffi_alias_slot_remaps() {
     }
 }
 
-static void ac3057_2_uncovered_ffi_alias_fail_closed() {
+static void case2_uncovered_ffi_alias_fail_closed() {
     std::println("\n--- #3057 AC1: uncovered FFI alias fail-closed ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2496,7 +2505,7 @@ static void ac3057_2_uncovered_ffi_alias_fail_closed() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3057_3_soft_no_walk() {
+static void case3_soft_no_walk() {
     std::println("\n--- #3057 AC2: Soft / no Moving skips opaque walk ---");
     RequiredPinGuard off(0);
     ASTArena arena(64 * 1024);
@@ -2512,7 +2521,7 @@ static void ac3057_3_soft_no_walk() {
           "AC2: known-root walk gated on Moving");
 }
 
-static void ac3057_4_exempt_reason_no_second_registry() {
+static void case4_exempt_reason_no_second_registry() {
     std::println("\n--- #3057 AC3/AC4: EXEMPT reason + no second registry ---");
     const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -2529,7 +2538,7 @@ static void ac3057_4_exempt_reason_no_second_registry() {
           "AC4: reuse external-root-slot");
 }
 
-static void ac3057_5_source_cite_no_invent() {
+static void ffi_alias_slot_case5_source_cite_no_invent() {
     std::println("\n--- #3057 AC5: source-cite + no invent ---");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto build = read_file("build.py");
@@ -2546,7 +2555,7 @@ static void ac3057_5_source_cite_no_invent() {
 } // namespace
 
 // ── Issue #3128: production auto-recover under sticky densify-off ──
-static void ac3128_auto_recover_under_sticky() {
+static void auto_recover_under_sticky() {
     std::println("\n--- #3128: production auto-recover under sticky densify-off ---");
 
     // AC1: source-cite — Phase-5 fail residual in evaluator_mutation_boundary.cpp
@@ -2569,11 +2578,11 @@ static void ac3128_auto_recover_under_sticky() {
     // AC2: existing #2935 / #2837 / #2905 tests stay green (no removed ACs).
     {
         const auto test_src = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-        CHECK(test_src.find("ac2935_3_agent_recovery_path") != std::string::npos,
+        CHECK(test_src.find("case3_agent_recovery_path") != std::string::npos,
               "AC2: existing #2935 agent recovery path AC preserved");
-        CHECK(test_src.find("ac2837_3_sticky_densify_off_under_hard") != std::string::npos,
+        CHECK(test_src.find("case3_sticky_densify_off_under_hard") != std::string::npos,
               "AC2: existing #2837 sticky-densify-off AC preserved");
-        CHECK(test_src.find("ac2905_4_reregister_clean_restores_without_manual_clear") !=
+        CHECK(test_src.find("case4_reregister_clean_restores_without_manual_clear") !=
                   std::string::npos,
               "AC2: existing #2905 auto-clear path AC preserved");
     }
@@ -2625,7 +2634,7 @@ static void ac3128_auto_recover_under_sticky() {
 // without folding it into r.pin_contract_held. Source-cite only — extends existing
 // #2495 / #81967 src/-aligned suite (no tests/issues/test_issue_3182.cpp).
 
-static void ac3182_1_aggregate_field() {
+static void case1_aggregate_field() {
     std::println("\n--- #3182 AC1: AdaptiveCompactResult.post_moving_stale_count_total field ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("post_moving_stale_count_total = 0;") != std::string::npos,
@@ -2643,7 +2652,7 @@ static void ac3182_1_aggregate_field() {
     }
 }
 
-static void ac3182_2_aggregation() {
+static void case2_aggregation() {
     std::println(
         "\n--- #3182 AC2: compact_all_moving_pinned aggregates post_moving_stale_count ---");
     const auto arena = read_file("src/core/arena.ixx");
@@ -2661,7 +2670,7 @@ static void ac3182_2_aggregation() {
     }
 }
 
-static void ac3182_3_hard_gate() {
+static void case3_hard_gate() {
     std::println("\n--- #3182 AC3: objects_moved>0 + stale>0 → pin_contract_held=false ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto pos =
@@ -2678,7 +2687,7 @@ static void ac3182_3_hard_gate() {
     }
 }
 
-static void ac3182_4_empty_considers() {
+static void case4_empty_considers() {
     std::println("\n--- #3182 AC4: AdaptiveCompactResult::empty() considers new field ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto acr_pos = arena.find("export struct AdaptiveCompactResult {");
@@ -2694,7 +2703,7 @@ static void ac3182_4_empty_considers() {
     }
 }
 
-static void ac3182_5_soft_no_extra_walk() {
+static void case5_soft_no_extra_walk() {
     std::println("\n--- #3182 AC5: Soft path no extra walk (AC3) ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto ev = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2707,7 +2716,7 @@ static void ac3182_5_soft_no_extra_walk() {
           "AC5: Phase 5 calls compact_all_moving_pinned (Moving path only)");
 }
 
-static void ac3182_6_envframe_protocol_unchanged() {
+static void case6_envframe_protocol_unchanged() {
     std::println("\n--- #3182 AC6: EnvFrameLifetimeGuard protocol unchanged (AC4) ---");
     const auto envframe = read_file("src/core/envframe_lifetime.ixx");
     CHECK(envframe.find("scan_skip_freed") != std::string::npos,
@@ -2723,7 +2732,7 @@ static void ac3182_6_envframe_protocol_unchanged() {
           "AC6: no second pin registry introduced (single pin_contract_held gate)");
 }
 
-static void ac3182_7_no_invent() {
+static void case7_no_invent() {
     std::println("\n--- #3182 AC7: no new tests/issues/, no docs/design/ (#1655) ---");
     // No new test_issue_3182.cpp (per #81934 — extend src/-aligned suite).
     // This test file IS the extension.
@@ -2735,7 +2744,7 @@ static void ac3182_7_no_invent() {
 // misses stack/temp holders. Prefer slot elevation where a stable void**
 // exists; otherwise TemporaryMovingLivePtrCanary → post_moving_live_canaries_.
 
-static void ac3210_1_injected_unregistered_temp_fail_closed() {
+static void case1_injected_unregistered_temp_fail_closed() {
     std::println("\n--- #3210 AC1: injected unregistered temp EnvFrame/Closure/JIT ptr ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2772,7 +2781,7 @@ static void ac3210_1_injected_unregistered_temp_fail_closed() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3210_2_healthy_window_stale_zero() {
+static void case2_healthy_window_stale_zero() {
     std::println("\n--- #3210 AC2: healthy window including new canary sources ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2781,7 +2790,7 @@ static void ac3210_2_healthy_window_stale_zero() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     void* s0 = p0;
@@ -2802,7 +2811,7 @@ static void ac3210_2_healthy_window_stale_zero() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3210_3_elevate_temp_to_slot() {
+static void case3_elevate_temp_to_slot() {
     std::println("\n--- #3210 AC2: prefer slot elevation where stable void** exists ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2819,7 +2828,7 @@ static void ac3210_3_elevate_temp_to_slot() {
     void* temp = p0; // stable stack void** — elevate to slot, not canary
     arena.register_external_root_slot_for_densify(&temp);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     const auto r = arena.live_compact(LiveCompactMode::Moving);
     CHECK(r.post_moving_stale_count == 0, "AC2: slotted temp is not a stale canary");
     if (r.objects_moved > 0) {
@@ -2831,7 +2840,7 @@ static void ac3210_3_elevate_temp_to_slot() {
     }
 }
 
-static void ac3210_4_soak_unregistered_temp() {
+static void case4_soak_unregistered_temp() {
     std::println("\n--- #3210 AC4: soak mutate × densify with unregistered temp ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2867,7 +2876,7 @@ static void ac3210_4_soak_unregistered_temp() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3210_5_soft_zero_extra() {
+static void case5_soft_zero_extra() {
     std::println("\n--- #3210 AC3: Soft / Off zero extra ---");
     RequiredPinGuard off(0);
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
@@ -2891,7 +2900,7 @@ static void ac3210_5_soft_zero_extra() {
           "AC3: drain empty-list early return");
 }
 
-static void ac3210_6_source_cite_no_invent() {
+static void unregistered_temp_case6_source_cite_no_invent() {
     std::println("\n--- #3210 AC5: source-cite + inventory + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -2933,7 +2942,7 @@ static void ac3210_6_source_cite_no_invent() {
 // relocate. Post-relocate re-drain feeds the #3055/#3182 stale gate for
 // apply-start races.
 
-static void ac3857_1_entry_gate_blocks_then_releases() {
+static void case1_entry_gate_blocks_then_releases() {
     std::println("\n--- #3857 AC1: entry gate blocks peer Moving, releases on unnote ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -2982,7 +2991,7 @@ static void ac3857_1_entry_gate_blocks_then_releases() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3857_2_soft_off_unchanged() {
+static void case2_soft_off_unchanged() {
     std::println("\n--- #3857 AC2: Soft / Off unchanged — gate never fires ---");
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::densify_consistency::reset_moving_post_moving_stale_for_test();
@@ -3007,7 +3016,7 @@ static void ac3857_2_soft_off_unchanged() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3857_3_late_redrain_wiring() {
+static void case3_late_redrain_wiring() {
     std::println("\n--- #3857 AC3: post-relocate re-drain feeds stale gate ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto dc = read_file("src/core/densify_consistency_report.h");
@@ -3029,7 +3038,7 @@ static void ac3857_3_late_redrain_wiring() {
           "AC3: additive counters at header end");
 }
 
-static void ac3857_4_soak_block_release_compose() {
+static void case4_soak_block_release_compose() {
     std::println("\n--- #3857 AC4: soak note × blocked-window × unnote × healthy ---");
     MovingFlagGuard on(1);
     RequiredPinGuard off(0);
@@ -3073,7 +3082,7 @@ static void ac3857_4_soak_block_release_compose() {
     (void)saw_move;
 }
 
-static void ac3857_5_source_cite_no_invent() {
+static void entry_gate_release_case5_source_cite_no_invent() {
     std::println("\n--- #3857 AC5: source-cite + SSOT + no second model ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto apply = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -3102,7 +3111,7 @@ static void ac3857_5_source_cite_no_invent() {
 // and steal_complete must re-consult the LCP atomics and refuse/soft-degrade
 // publish if last densify had objects_moved > 0 AND LCP says deny.
 // Closes the interleaving residual after #3210/#3182/#3055.
-static void ac3308_1_densify_lcp_stamp_before_canary_clear() {
+static void case1_densify_lcp_stamp_before_canary_clear() {
     std::println("\n--- #3308 AC1: densify success path stamps LCP BEFORE canary clear ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto clear_pos = arena.find("post_moving_live_canaries_.clear();");
@@ -3119,14 +3128,14 @@ static void ac3308_1_densify_lcp_stamp_before_canary_clear() {
           "(closes canary race window)");
 }
 
-static void ac3308_2_lcp_include_added() {
+static void case2_lcp_include_added() {
     std::println("\n--- #3308 AC2: arena.ixx includes core/lifetime_consistency_proof.hh ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("#include \"core/lifetime_consistency_proof.hh\"") != std::string::npos,
           "3308 AC2: arena.ixx includes core/lifetime_consistency_proof.hh for the LCP stamp call");
 }
 
-static void ac3308_3_proof_would_allow_commit_reflects_state() {
+static void case3_proof_would_allow_commit_reflects_state() {
     std::println("\n--- #3308 AC3: proof.would_allow_commit reflects incomplete state ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto stamp_pos = arena.find("stamp_lifetime_consistency_proof");
@@ -3145,7 +3154,7 @@ static void ac3308_3_proof_would_allow_commit_reflects_state() {
           "3308 AC3: proof.would_allow_commit checks result.post_moving_stale_count");
 }
 
-static void ac3308_4_steal_complete_reconsult_lcp() {
+static void case4_steal_complete_reconsult_lcp() {
     std::println("\n--- #3308 AC4: steal_complete re-consults LCP atomics ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     // The fix may live in the strong def aura_evaluator_on_steal_complete OR
@@ -3160,14 +3169,15 @@ static void ac3308_4_steal_complete_reconsult_lcp() {
     // Re-consult must come BEFORE the Issue #2888 stamp helper (which
     // overwrites the densify state).
     const auto reconsult_pos = fiber.find("g_lcp_last_would_allow_commit");
-    const auto stamp2888_pos = fiber.find("Issue #2888: stamp unified LifetimeConsistencyProof");
-    if (reconsult_pos > 0 && stamp2888_pos > 0 && reconsult_pos > stamp2888_pos) {
+    const auto lifetime_stamp_pos =
+        fiber.find("Issue #2888: stamp unified LifetimeConsistencyProof");
+    if (reconsult_pos > 0 && lifetime_stamp_pos > 0 && reconsult_pos > lifetime_stamp_pos) {
         CHECK(false, "3308 AC4: re-consult must come BEFORE the Issue #2888 stamp helper "
                      "(otherwise densify state is overwritten)");
     }
 }
 
-static void ac3308_5_refuse_under_densify_incomplete() {
+static void case5_refuse_under_densify_incomplete() {
     std::println("\n--- #3308 AC5: steal_complete refuses/soft-degrades on densify incomplete ---");
     const auto fiber = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(fiber.find("last_epoch != 0 && !last_would_allow") != std::string::npos,
@@ -3177,7 +3187,7 @@ static void ac3308_5_refuse_under_densify_incomplete() {
           "3308 AC5: refuse/soft-degrade bumps g_moving_post_moving_stale_total");
 }
 
-static void ac3308_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println(
         "\n--- #3308 AC6: no docs/design/3308-*; no test_issue_3308.cpp; linter present ---");
     // No docs/design/3308-* (per #1655).
@@ -3210,7 +3220,7 @@ static void ac3308_6_source_and_linter() {
 }
 
 // ── Issue #3356: densify success cone-limited pin/EnvFrame/JIT rewrite ──
-static void ac3356_1_cone_limited_rewrite() {
+static void case1_cone_limited_rewrite() {
     std::println("\n--- #3356 AC1: densify success + dirty cone → cone-limited rewrite ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto svc = aura_test::service_module_source();
@@ -3235,7 +3245,7 @@ static void ac3356_1_cone_limited_rewrite() {
           "3356 AC1: cone rewrite finish_dirty_sync");
 }
 
-static void ac3356_2_empty_cone_skip() {
+static void case2_empty_cone_skip() {
     std::println("\n--- #3356 AC2: empty cone / objects_moved==0 → zero extra IR restamp ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto svc = aura_test::service_module_source();
@@ -3246,7 +3256,7 @@ static void ac3356_2_empty_cone_skip() {
           "3356 AC2: skip outside cone");
 }
 
-static void ac3356_3_pin_fail_closed() {
+static void case3_pin_fail_closed() {
     std::println("\n--- #3356 AC3: production pin rewrite-miss fail-closed ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto svc = aura_test::service_module_source();
@@ -3256,7 +3266,7 @@ static void ac3356_3_pin_fail_closed() {
           "3356 AC3: hook cites pin fail-closed");
 }
 
-static void ac3356_4_existing_suite() {
+static void case4_existing_suite() {
     std::println("\n--- #3356 AC4: existing densify suite + #3350 retained ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
@@ -3266,19 +3276,20 @@ static void ac3356_4_existing_suite() {
           "3356 AC4: existing #2495 suite retained");
 }
 
-static void ac3356_5_source_and_linter() {
+static void cone_limited_rewrite_case5_source_and_linter() {
     std::println("\n--- #3356 AC5: source-cite + linter + no invent ---");
     const auto hh = read_file("src/core/post_compact_lifecycle.hh");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/densify_cone_rewrite.py");
     CHECK(hh.find("#3356") != std::string::npos, "3356 AC5: lifecycle cites #3356");
-    CHECK(t.find("ac3356_1_cone_limited_rewrite") != std::string::npos, "3356 AC5: AC1 test");
+    CHECK(t.find("case1_cone_limited_rewrite") != std::string::npos, "3356 AC5: AC1 test");
     CHECK(!lint.empty() && lint.find("Issue #3356") != std::string::npos, "3356 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3356 AC5: build.py wires linter");
-    const auto p3350 = build.find("check_linear_root_moving_remap_3350");
-    const auto p3356 = build.find("check_densify_cone_rewrite_3356");
-    CHECK(p3350 != std::string::npos && p3356 != std::string::npos && p3356 > p3350,
+    const auto linear_root_check_pos = build.find("check_linear_root_moving_remap_3350");
+    const auto moving_check_pos = build.find("check_densify_cone_rewrite_3356");
+    CHECK(linear_root_check_pos != std::string::npos && moving_check_pos != std::string::npos &&
+              moving_check_pos > linear_root_check_pos,
           "3356 AC5: linter AFTER #3350");
     CHECK(hh.find("schema-3356") == std::string::npos, "3356 AC5: no schema-3356");
     CHECK(hh.find("g_3356_") == std::string::npos, "3356 AC5: no g_3356_*");
@@ -3294,7 +3305,7 @@ static void ac3356_5_source_and_linter() {
 // Arena-tracked + EXEMPT + no slot + no canary under required+Moving
 // must fail-closed. opaque_heap_ remains FFI cover SSOT.
 
-static void ac3443_1_uncovered_ffi_required_fail_closed() {
+static void case1_uncovered_ffi_required_fail_closed() {
     std::println("\n--- #3443 AC1/AC6: arena-tracked FFI ptr not in opaque_heap_ ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -3331,7 +3342,7 @@ static void ac3443_1_uncovered_ffi_required_fail_closed() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3443_2_opaque_heap_slot_still_green() {
+static void case2_opaque_heap_slot_still_green() {
     std::println("\n--- #3443 AC2/AC6: opaque_heap_ slot still remaps green ---");
     MovingFlagGuard on(1);
     RequiredPinGuard req(1);
@@ -3339,7 +3350,7 @@ static void ac3443_2_opaque_heap_slot_still_green() {
     aura::core::densify_consistency::reset_moving_post_moving_stale_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* s0 = nullptr;
     void* s1 = nullptr;
     auto* p0 = arena.create_with_cover<Pod16>(&s0, nullptr, 1, 2, 3, 4);
@@ -3358,7 +3369,7 @@ static void ac3443_2_opaque_heap_slot_still_green() {
     }
 }
 
-static void ac3443_3_soft_zero_extra() {
+static void case3_soft_zero_extra() {
     std::println("\n--- #3443 AC5: Soft / Off / no Moving zero extra ---");
     RequiredPinGuard off(0);
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
@@ -3382,7 +3393,7 @@ static void ac3443_3_soft_zero_extra() {
           "3443 AC5: required gate on pointer-form EXEMPT");
 }
 
-static void ac3443_4_modules_slot_walk() {
+static void case4_modules_slot_walk() {
     std::println("\n--- #3443 AC4: JIT/module cached Env* are lasting slots ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto ev = read_file("src/compiler/evaluator.ixx");
@@ -3400,7 +3411,7 @@ static void ac3443_4_modules_slot_walk() {
           "3443 AC4: inst-env EXEMPT of moving Env* removed");
 }
 
-static void ac3443_5_exempt_taxonomy_unchanged() {
+static void case5_exempt_taxonomy_unchanged() {
     std::println("\n--- #3443 AC3: EXEMPT reason taxonomy unchanged ---");
     const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -3413,7 +3424,7 @@ static void ac3443_5_exempt_taxonomy_unchanged() {
           "3443 AC3: lifetime_pin taxonomy kept");
 }
 
-static void ac3443_6_source_cite_no_invent() {
+static void uncovered_ffi_required_case6_source_cite_no_invent() {
     std::println("\n--- #3443 AC6: source-cite + no invent ---");
     const auto dc = read_file("src/core/densify_consistency_report.h");
     CHECK(dc.find("kFfiJitLivePtrInventoryIssue = 3443") != std::string::npos,
@@ -3432,7 +3443,7 @@ static void ac3443_6_source_cite_no_invent() {
 }
 
 // ── Issue #3473: slotted FFI cover must register, not metric-only ──
-static void ac3473_1_helper_registers_non_opaque_heap_slot() {
+static void case1_helper_registers_non_opaque_heap_slot() {
     std::println("\n--- #3473 AC1/AC5: helper registers a non-opaque_heap_ slot ---");
     using aura::core::densify_consistency::ffi_opaque_alias_slot_cover_total_v_read;
     using aura::core::densify_consistency::moving_temporary_canary_noted_total_v_read;
@@ -3449,7 +3460,7 @@ static void ac3473_1_helper_registers_non_opaque_heap_slot() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* s0 = nullptr;
     void* s1 = nullptr;
     auto* p0 = arena.create_with_cover<Pod16>(&s0, nullptr, 1, 2, 3, 4);
@@ -3474,7 +3485,7 @@ static void ac3473_1_helper_registers_non_opaque_heap_slot() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3473_3_noslot_canary_unchanged() {
+static void case3_noslot_canary_unchanged() {
     std::println("\n--- #3473 AC3: no-slot path still #3210 canary ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto fn = arena.find("export inline void note_ffi_opaque_alias_densify_cover");
@@ -3484,7 +3495,7 @@ static void ac3473_3_noslot_canary_unchanged() {
           "3473 AC3: no-slot still canaries");
 }
 
-static void ac3473_4_soft_exempt() {
+static void case4_soft_exempt() {
     std::println("\n--- #3473 AC4: Soft / Off / !Moving — one exempt bump ---");
     using aura::core::densify_consistency::ffi_opaque_alias_slot_cover_total_v_read;
     using aura::core::densify_consistency::moving_temporary_canary_noted_total_v_read;
@@ -3511,7 +3522,7 @@ static void ac3473_4_soft_exempt() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3473_5_source_cite_no_invent() {
+static void non_opaque_heap_slot_case5_source_cite_no_invent() {
     std::println("\n--- #3473 AC5: source-cite + no invent ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto fn = arena.find("export inline void note_ffi_opaque_alias_densify_cover");
@@ -3536,14 +3547,14 @@ static void ac3473_5_source_cite_no_invent() {
 // at old + bump untracked so caller folds into moving_incomplete_remap +
 // pin_contract_held=false + production sticky-off.
 static std::atomic<std::int32_t> g_dtor_count{0};
-struct DtorCount3435 {
+struct DtorCount {
     std::int32_t a = 0;
-    ~DtorCount3435() { g_dtor_count.fetch_add(1, std::memory_order_relaxed); }
+    ~DtorCount() { g_dtor_count.fetch_add(1, std::memory_order_relaxed); }
 };
 
 // AC1: injected alloc-fail after recycle → no dangling dtors_ hole; the
 // failed object stays tracked at old (all dtors still run exactly once).
-static void ac3435_1_inject_alloc_fail_no_hole() {
+static void case1_inject_alloc_fail_no_hole() {
     std::println("\n--- #3435 AC1: inject alloc-fail → no dtors_ hole ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0,
@@ -3552,9 +3563,9 @@ static void ac3435_1_inject_alloc_fail_no_hole() {
     g_dtor_count.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
-        auto* p0 = arena.create<DtorCount3435>(1);
-        auto* p1 = arena.create<DtorCount3435>(2);
-        auto* p2 = arena.create<DtorCount3435>(3);
+        auto* p0 = arena.create<DtorCount>(1);
+        auto* p1 = arena.create<DtorCount>(2);
+        auto* p2 = arena.create<DtorCount>(3);
         CHECK(p0 && p1 && p2, "3435 AC1: create ok");
         // First post-recycle allocation fails (after recycle already freed
         // the old slot) → restore-to-old path must keep the object tracked.
@@ -3570,7 +3581,7 @@ static void ac3435_1_inject_alloc_fail_no_hole() {
 
 // AC2: production hard → moving_blocked_precondition + sticky densify-off
 // (reuses the existing #2495 fail-closed face; no new counter/query key).
-static void ac3435_2_production_hard_sticky() {
+static void case2_production_hard_sticky() {
     std::println("\n--- #3435 AC2: production hard → blocked + sticky ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -3595,14 +3606,14 @@ static void ac3435_2_production_hard_sticky() {
 
 // AC3: success path unchanged — remap entries only for moved addresses;
 // objects_moved == count of neu != old.
-static void ac3435_3_success_remap_only_moved() {
+static void case3_success_remap_only_moved() {
     std::println("\n--- #3435 AC3: success remap only for moved ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     auto* p2 = arena.create<Pod16>(9, 10, 11, 12);
@@ -3629,7 +3640,7 @@ static void ac3435_3_success_remap_only_moved() {
 }
 
 // AC4: Soft / no-move path unchanged (zero extra walk).
-static void ac3435_4_soft_zero_extra() {
+static void case4_soft_zero_extra() {
     std::println("\n--- #3435 AC4: Soft / no-move unchanged ---");
     // Production default Moving is ON (#2256). Force the Soft/no-move
     // window so this AC does not inherit process pref/env.
@@ -3650,7 +3661,7 @@ static void ac3435_4_soft_zero_extra() {
 }
 
 // AC5: source-cite + linter + no invent.
-static void ac3435_5_source_and_linter() {
+static void inject_alloc_fail_case5_source_and_linter() {
     std::println("\n--- #3435 AC5: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/core/arena.ixx");
     const auto test = read_file("tests/core/test_moving_densify_fail_closed.cpp");
@@ -3664,7 +3675,7 @@ static void ac3435_5_source_and_linter() {
     CHECK(ixx.find("last_object_remap_[p.old] = neu") != std::string::npos,
           "3435 AC5: remap still only on successful relocate");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3435 AC5: build.py wires linter");
-    CHECK(test.find("ac3435_1_inject_alloc_fail_no_hole") != std::string::npos,
+    CHECK(test.find("case1_inject_alloc_fail_no_hole") != std::string::npos,
           "3435 AC5: test cites AC1");
     std::ifstream invent("tests/core/test_issue_3435.cpp");
     if (!invent.good())
@@ -3688,7 +3699,7 @@ static void ac3435_5_source_and_linter() {
 // write a second DtorEntry at that same address → alias. Fix: drop
 // the duplicate in relocate_tracked_objects_for_moving_ when the
 // same-window kept or remap table already owns p.old.
-static void ac3464_5_collision_avoided_dtors_unique() {
+static void case5_collision_avoided_dtors_unique() {
     std::println("\n--- #3464 AC5: ≥2 overlapping small-pool + inject → dtors_ unique ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0,
@@ -3698,12 +3709,12 @@ static void ac3464_5_collision_avoided_dtors_unique() {
     {
         ASTArena arena(64 * 1024);
         // 3 densify-tracked small-pool objects of overlapping tier
-        // (same DtorCount3435 size class). On ascending-size allocate,
+        // (same DtorCount size class). On ascending-size allocate,
         // a later pending's try_allocate is likely to return an
         // earlier pending's recycled slot.
-        auto* p0 = arena.create<DtorCount3435>(1);
-        auto* p1 = arena.create<DtorCount3435>(2);
-        auto* p2 = arena.create<DtorCount3435>(3);
+        auto* p0 = arena.create<DtorCount>(1);
+        auto* p1 = arena.create<DtorCount>(2);
+        auto* p2 = arena.create<DtorCount>(3);
         CHECK(p0 && p1 && p2, "3464 AC5: create ok");
         // Arm inject: the first post-recycle allocation fails. The
         // earlier pending's p.old may then be returned as a later
@@ -3722,15 +3733,16 @@ static void ac3464_5_collision_avoided_dtors_unique() {
           "3464 AC5: 3 objects destroyed exactly once — no dtors_ alias");
 
     // Source-cite: arena.ixx !neu branch has the collision check.
-    const auto arena3464 = read_file("src/core/arena.ixx");
-    CHECK(arena3464.find("Issue #3464") != std::string::npos, "3464 AC5: arena.ixx cites #3464");
-    CHECK(arena3464.find("collided") != std::string::npos,
+    const auto arena_source_text = read_file("src/core/arena.ixx");
+    CHECK(arena_source_text.find("Issue #3464") != std::string::npos,
+          "3464 AC5: arena.ixx cites #3464");
+    CHECK(arena_source_text.find("collided") != std::string::npos,
           "3464 AC5: arena.ixx has collision check");
     // #81967 (no invent) + #1655 (no docs/design/) still hold.
-    std::ifstream invent3464("tests/core/test_issue_3464.cpp");
-    if (!invent3464.good())
-        invent3464.open("../tests/core/test_issue_3464.cpp");
-    CHECK(!invent3464.good(), "3464 AC5: no test_issue_3464.cpp (per #81967)");
+    std::ifstream absent_cover_test("tests/core/test_issue_3464.cpp");
+    if (!absent_cover_test.good())
+        absent_cover_test.open("../tests/core/test_issue_3464.cpp");
+    CHECK(!absent_cover_test.good(), "3464 AC5: no test_issue_3464.cpp (per #81967)");
     const std::filesystem::path docs_design_i = "docs/design";
     std::error_code ec_i;
     if (std::filesystem::is_directory(docs_design_i, ec_i)) {
@@ -3747,7 +3759,7 @@ static void ac3464_5_collision_avoided_dtors_unique() {
 // Moving windows when every moved referent has slot/pin/RootRemap cover;
 // kept-large stays on dtors_ at the old address and is NOT an external miss.
 
-static void ac3600_1_mixed_size_green_window() {
+static void case1_mixed_size_green_window() {
     std::println("\n--- #3600 AC1: mixed-size arena, covered smalls → green Moving window ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -3756,10 +3768,10 @@ static void ac3600_1_mixed_size_green_window() {
     {
         ASTArena arena(64 * 1024);
         // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-        LiveRewriteHookGuard4662 hook(arena);
+        LiveRewriteHookGuard hook(arena);
         auto* s0 = arena.create<Pod16>(1, 2, 3, 4);
         auto* s1 = arena.create<Pod16>(5, 6, 7, 8);
-        auto* l0 = arena.create<PodLarge3600>(7);
+        auto* l0 = arena.create<PodLarge>(7);
         CHECK(s0 && s1 && l0, "3600 AC1: creates ok");
         // Issue #3633: moved smalls need real cover — slot-registered so the
         // moved-vs-covered reconciliation reads this window as green (the
@@ -3786,7 +3798,7 @@ static void ac3600_1_mixed_size_green_window() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3600_2_external_only_still_red() {
+static void case2_external_only_still_red() {
     std::println("\n--- #3600 AC2: mixed-size + alloc-fail → external bucket only, red ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -3797,7 +3809,7 @@ static void ac3600_2_external_only_still_red() {
         auto* s0 = arena.create<Pod16>(1, 2, 3, 4);
         auto* s1 = arena.create<Pod16>(5, 6, 7, 8);
         auto* s2 = arena.create<Pod16>(9, 10, 11, 12);
-        auto* l0 = arena.create<PodLarge3600>(9);
+        auto* l0 = arena.create<PodLarge>(9);
         CHECK(s0 && s1 && s2 && l0, "3600 AC2: creates ok");
         aura::ast::g_relocate_alloc_fail_inject_remaining.store(1, std::memory_order_relaxed);
         const auto r = arena.live_compact(LiveCompactMode::Moving);
@@ -3813,7 +3825,7 @@ static void ac3600_2_external_only_still_red() {
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
 }
 
-static void ac3600_3_soft_mixed_no_sticky() {
+static void case3_soft_mixed_no_sticky() {
     std::println("\n--- #3600 AC3: Soft mixed-size window — no sticky arm ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -3821,12 +3833,12 @@ static void ac3600_3_soft_mixed_no_sticky() {
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     // Two smalls so freelist LIFO swaps their slots (a single pending
     // reallocates its own slot -> objects_moved == 0).
     auto* s0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* s1 = arena.create<Pod16>(5, 6, 7, 8);
-    auto* l0 = arena.create<PodLarge3600>(3);
+    auto* l0 = arena.create<PodLarge>(3);
     CHECK(s0 && s1 && l0, "3600 AC3: creates ok");
     // Issue #3633: slot cover for the moved smalls (see AC1).
     void* e0 = s0;
@@ -3841,7 +3853,7 @@ static void ac3600_3_soft_mixed_no_sticky() {
           "3600 AC3: Soft never arms sticky");
 }
 
-static void ac3600_4_source_and_linter() {
+static void mixed_size_window_case4_source_and_linter() {
     std::println("\n--- #3600 AC4: source-cite + linter + no invent ---");
     const auto arena_src = read_file("src/core/arena.ixx");
     CHECK(arena_src.find("Issue #3600") != std::string::npos, "3600 AC4: arena.ixx cites #3600");
@@ -3854,16 +3866,16 @@ static void ac3600_4_source_and_linter() {
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3600 AC4: build.py wires linter");
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    CHECK(t.find("ac3600_1_mixed_size_green_window") != std::string::npos, "3600 AC4: AC1 present");
+    CHECK(t.find("case1_mixed_size_green_window") != std::string::npos, "3600 AC4: AC1 present");
     CHECK(read_file("docs/design/3600-moving-untracked-split.md").empty(),
           "3600 AC4: no docs/design/ per #1655");
-    std::ifstream invent3600("tests/core/test_issue_3600.cpp");
-    if (!invent3600.good())
-        invent3600.open("../tests/core/test_issue_3600.cpp");
-    CHECK(!invent3600.good(), "3600 AC4: no test_issue_3600.cpp per #81967");
+    std::ifstream absent_pod_test("tests/core/test_issue_3600.cpp");
+    if (!absent_pod_test.good())
+        absent_pod_test.open("../tests/core/test_issue_3600.cpp");
+    CHECK(!absent_pod_test.good(), "3600 AC4: no test_issue_3600.cpp per #81967");
 }
 
-static void ac3533_1_required_no_slot_refuses() {
+static void case1_required_no_slot_refuses() {
     std::println("\n--- #3533 AC1: production required + no slot refuses ---");
     RequiredPinGuard req(1);
     aura::core::densify_consistency::reset_opaque_heap_pin_required_fail_for_test();
@@ -3877,7 +3889,7 @@ static void ac3533_1_required_no_slot_refuses() {
           "3533 AC1: required breach sticky");
 }
 
-static void ac3533_2_required_slot_covers() {
+static void case2_required_slot_covers() {
     std::println("\n--- #3533 AC2: required + live slot covers (no fail) ---");
     RequiredPinGuard req(1);
     MovingFlagGuard mv(1);
@@ -3893,14 +3905,14 @@ static void ac3533_2_required_slot_covers() {
           "3533 AC2: fail_total stays 0");
 }
 
-static void ac3533_3_chaos_create_densify() {
+static void case3_chaos_create_densify() {
     std::println("\n--- #3533 AC3: 1000 create + Moving densify remaps slots ---");
     RequiredPinGuard req(1);
     MovingFlagGuard mv(1);
     aura::core::lifetime::clear_general_object_pin_required_breach();
     ASTArena arena;
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     std::vector<void*> opaque_heap;
     opaque_heap.reserve(1000);
     bool covered = true;
@@ -3922,7 +3934,7 @@ static void ac3533_3_chaos_create_densify() {
     }
 }
 
-static void ac3533_4_soft_zero_cost() {
+static void case4_soft_zero_cost() {
     std::println("\n--- #3533 AC4: Soft no-slot does not fail-close ---");
     RequiredPinGuard req(0);
     aura::core::densify_consistency::reset_opaque_heap_pin_required_fail_for_test();
@@ -3940,7 +3952,7 @@ static void ac3533_4_soft_zero_cost() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac3533_5_source_cite_no_invent() {
+static void required_slot_cover_case5_source_cite_no_invent() {
     std::println("\n--- #3533 AC5: source-cite + no invent ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto arena = read_file("src/core/arena.ixx");
@@ -3992,7 +4004,7 @@ static void ac3533_5_source_cite_no_invent() {
 //        live_compact(Moving) and slot still rewritten (#2837 intact).
 //   AC5: source-cite (window-end consume call + header counter).
 
-static void ac3569_1_consume_empties_queue() {
+static void case1_consume_empties_queue() {
     std::println("\n--- #3569 AC1: consume empties queue ---");
     MovingFlagGuard on(1);
     aura::ast::reset_ffi_alias_slots_for_densify_for_test();
@@ -4010,7 +4022,7 @@ static void ac3569_1_consume_empties_queue() {
           "3569 AC1: counter bumps by consumed entries");
 }
 
-static void ac3569_2_midwindow_entry_retained() {
+static void case2_midwindow_entry_retained() {
     std::println("\n--- #3569 AC2: mid-window registration retained ---");
     MovingFlagGuard on(1);
     aura::ast::reset_ffi_alias_slots_for_densify_for_test();
@@ -4032,7 +4044,7 @@ static void ac3569_2_midwindow_entry_retained() {
     CHECK(aura::ast::snapshot_ffi_alias_slots_for_densify(snap) == 0, "3569 AC2: queue empty");
 }
 
-static void ac3569_3_idempotent_and_empty() {
+static void case3_idempotent_and_empty() {
     std::println("\n--- #3569 AC3: idempotent + empty no-op ---");
     MovingFlagGuard on(1);
     aura::ast::reset_ffi_alias_slots_for_densify_for_test();
@@ -4051,7 +4063,7 @@ static void ac3569_3_idempotent_and_empty() {
           "3569 AC3: counter only moved once");
 }
 
-static void ac3569_4_moving_window_drains_queue() {
+static void case4_moving_window_drains_queue() {
     std::println("\n--- #3569 AC4: Moving window drains process queue ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed); // Soft
@@ -4085,7 +4097,7 @@ static void ac3569_4_moving_window_drains_queue() {
     (void)p2;
 }
 
-static void ac3569_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #3569 AC5: source-cite ---");
     const auto ixx = read_file("src/core/arena.ixx");
     CHECK(ixx.find("(void)consume_ffi_alias_slots_for_densify(alias_slots);") != std::string::npos,
@@ -4120,7 +4132,7 @@ static void ac3569_5_source_cite() {
 //   AC2: guard released → Moving proceeds (green window unchanged).
 //   AC3: source-cite (arena.ixx commit check + header counter).
 
-static void ac3571_1_guard_live_blocks_moving() {
+static void case1_guard_live_blocks_moving() {
     std::println("\n--- #3571 AC1: guard live blocks Moving at commit ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
@@ -4155,7 +4167,7 @@ static void ac3571_1_guard_live_blocks_moving() {
     (void)p2;
 }
 
-static void ac3571_2_source_cite() {
+static void case2_source_cite() {
     std::println("\n--- #3571 AC3: source-cite ---");
     const auto ixx = read_file("src/core/arena.ixx");
     CHECK(ixx.find("Issue #3571: commit-time envframe hold-pin re-check") != std::string::npos,
@@ -4201,7 +4213,7 @@ static void ac3571_2_source_cite() {
 //   AC6: Hard face — uncovered + pref=1 → blocked_precondition +
 //        soft_gated + #2664 hard-fail counter + #2837 sticky densify-off.
 
-static void ac3633_1_source_cite_reconciliation() {
+static void case1_source_cite_reconciliation() {
     std::println("\n--- #3633 AC1: reconciliation before publish consumption ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("Issue #3633: window-exit moved-vs-covered reconciliation") !=
@@ -4231,7 +4243,7 @@ static void ac3633_1_source_cite_reconciliation() {
           "AC1: failure arms the existing #2837 sticky densify-off");
 }
 
-static void ac3633_2_unregistered_alias_fail_closed() {
+static void case2_unregistered_alias_fail_closed() {
     std::println("\n--- #3633 AC2: unregistered raw alias fail-closes the window ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -4258,14 +4270,14 @@ static void ac3633_2_unregistered_alias_fail_closed() {
     (void)p2;
 }
 
-static void ac3633_3_covered_window_stays_green() {
+static void case3_covered_window_stays_green() {
     std::println("\n--- #3633 AC3: covered window stays green (no false-fail) ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     auto* p2 = arena.create<Pod16>(9, 10, 11, 12);
@@ -4291,7 +4303,7 @@ static void ac3633_3_covered_window_stays_green() {
         "AC3: dedup = membership union by old address");
 }
 
-static void ac3633_4_soft_off_zero_cost() {
+static void unregistered_alias_case4_soft_off_zero_cost() {
     std::println("\n--- #3633 AC4: Soft / Off — no Moving window, zero extra atomics ---");
     MovingFlagGuard on(0); // feature off — no Moving window at all
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
@@ -4320,7 +4332,7 @@ static void ac3633_4_soft_off_zero_cost() {
           "AC4: reconciliation gated inside the moved_live_objects block");
 }
 
-static void ac3633_5_linter_locks_call_site() {
+static void case5_linter_locks_call_site() {
     std::println("\n--- #3633 AC5: source-cite linter locks the call site ---");
     const auto lint = read_file("scripts/coverage_moving_cover_reconciliation.py");
     CHECK(!lint.empty(), "AC5: linter exists");
@@ -4337,7 +4349,7 @@ static void ac3633_5_linter_locks_call_site() {
           "AC5: probe header present (thread_local scratch)");
 }
 
-static void ac3633_6_hard_face_sticky_block() {
+static void case6_hard_face_sticky_block() {
     std::println("\n--- #3633 AC6: hard face — uncovered move blocks + sticky-off ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -4368,7 +4380,7 @@ static void ac3633_6_hard_face_sticky_block() {
 // Node-stable stand-in for a Closure body: arena-allocated, member slots
 // are lasting void** — the exact storage shape the #3647 walk registers
 // (&cl.flat / &cl.pool from unordered_map nodes).
-struct ClosureBodySlots3647 {
+struct ClosureBodySlots {
     void* flat = nullptr;
     void* pool = nullptr;
 };
@@ -4382,7 +4394,7 @@ struct ClosureBodySlots3647 {
 // must not rewrite a recycled addr holding a new unmoved object Y to the
 // prior-window destination (silent UAF). Soft/Off unchanged.
 
-static void ac3781_1_source_cite_this_window_rewrite() {
+static void case1_source_cite_this_window_rewrite() {
     std::println("\n--- #3781 AC1: rewrite paths use this_window_remap ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("Issue #3781") != std::string::npos, "AC1: arena cites #3781");
@@ -4411,7 +4423,7 @@ static void ac3781_1_source_cite_this_window_rewrite() {
     }
 }
 
-static void ac3781_2_resolve_keeps_multi_window_tombstones() {
+static void case2_resolve_keeps_multi_window_tombstones() {
     std::println("\n--- #3781 AC2: resolve_object_remap still hits after A→B→C ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -4443,7 +4455,7 @@ static void ac3781_2_resolve_keeps_multi_window_tombstones() {
     CHECK(arena.resolve_object_remap(B) != nullptr, "AC2: resolve(B) still hits");
 }
 
-static void ac3781_3_recycled_addr_slot_not_rewritten() {
+static void case3_recycled_addr_slot_not_rewritten() {
     std::println(
         "\n--- #3781 AC3: recycled addr Y unmoved — slot not rewritten to tombstone B ---");
     MovingFlagGuard on(1);
@@ -4511,7 +4523,7 @@ static void ac3781_3_recycled_addr_slot_not_rewritten() {
           "AC3: resolve(A) still hits (#3469 refuse path intact)");
 }
 
-static void ac3781_4_soft_off_zero_cost() {
+static void multi_window_tombstone_case4_soft_off_zero_cost() {
     std::println("\n--- #3781 AC4: Soft/Off — this_window_remap empty, no rewrite ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("this_window_remap.clear()") != std::string::npos, "AC4: clear each window");
@@ -4528,7 +4540,7 @@ static void ac3781_4_soft_off_zero_cost() {
     CHECK(a.resolve_object_remap(p0) == nullptr, "AC4: Soft leaves remap empty");
 }
 
-static void ac3781_5_no_second_registry_or_issue_test() {
+static void case5_no_second_registry_or_issue_test() {
     std::println("\n--- #3781 AC5: no second pin registry / no test_issue_3781 ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("class DensifyClosurePinRegistry") == std::string::npos,
@@ -4546,7 +4558,7 @@ static void ac3781_5_no_second_registry_or_issue_test() {
 }
 
 // ── Issue #3782: densify-entry LCP skip-compact (no relocate-then-poison) ──
-static void ac3782_1_phase5_skips_compact_on_lcp_reject() {
+static void case1_phase5_skips_compact_on_lcp_reject() {
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mut.find("Issue #3782") != std::string::npos, "ac3782_1: mut cites #3782");
     CHECK(mut.find("if (!densify_entry_lcp_blocked)") != std::string::npos,
@@ -4565,7 +4577,7 @@ static void ac3782_1_phase5_skips_compact_on_lcp_reject() {
           "ac3782_1: blocked window publish uses densify_entry_lcp_blocked");
 }
 
-static void ac3782_2_sticky_recovery_same_skip_order() {
+static void case2_sticky_recovery_same_skip_order() {
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto anchor = mut.find("Issue #3185 AC1: same surface as Phase-5 densify entry");
     CHECK(anchor != std::string::npos, "ac3782_2: sticky-recovery #3185 anchor present");
@@ -4584,7 +4596,7 @@ static void ac3782_2_sticky_recovery_same_skip_order() {
           "ac3782_2: recovery compact only after LCP skip branch");
 }
 
-static void ac3782_3_eval_keyed_consult_and_soft_off() {
+static void case3_eval_keyed_consult_and_soft_off() {
     const auto lcp = read_file("src/core/lifetime_consistency_proof.hh");
     const auto gc = read_file("src/compiler/evaluator_gc.cpp");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -4621,7 +4633,7 @@ static void ac3782_3_eval_keyed_consult_and_soft_off() {
 // Issue #4143 supersedes the #3884 clear→re-arm cycle: sticky is never
 // cleared at entry, so the LCP-deny path has nothing to re-arm — the trap
 // stays armed continuously and the Moving-admit window cannot open.
-static void ac3884_1_recover_rearms_sticky_on_lcp_reject() {
+static void case1_recover_rearms_sticky_on_lcp_reject() {
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mut.find("Issue #3884") != std::string::npos, "ac3884_1: mut cites #3884");
     const auto anchor = mut.find("Issue #3185 AC1: same surface as Phase-5 densify entry");
@@ -4645,7 +4657,7 @@ static void ac3884_1_recover_rearms_sticky_on_lcp_reject() {
           "ac3884_1: sticky clear follows the retry compact (#4143 ordering)");
 }
 
-static void ac3884_2_auto_arm_consults_lcp_before_moving() {
+static void case2_auto_arm_consults_lcp_before_moving() {
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("Issue #3884") != std::string::npos, "ac3884_2: arena cites #3884");
     const auto arm = arena.find("should_production_auto_arm_moving(frag_before)");
@@ -4667,7 +4679,7 @@ static void ac3884_2_auto_arm_consults_lcp_before_moving() {
 // Recover entry (#3128/#3884) is not a hot-path success guarantee. Soak
 // proves LCP-deny recover keeps sticky, never publishes green+moved, and
 // Guard abort restores linear_roots. No new query key / pin registry.
-static void ac3974_1_abort_restore_canary() {
+static void case1_abort_restore_canary() {
     std::println("\n--- #3974 AC1: Guard abort × sticky × retry_densify × LCP deny ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::MutationConcurrencyHealthSnapshot clean_health;
@@ -4739,7 +4751,7 @@ static void ac3974_1_abort_restore_canary() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac3974_2_incomplete_remap_soak() {
+static void case2_incomplete_remap_soak() {
     std::println("\n--- #3974 AC2: mutate×densify soak never green+moved on incomplete ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
@@ -4792,7 +4804,7 @@ static void ac3974_2_incomplete_remap_soak() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3974_3_soft_off_and_pin_required() {
+static void case3_soft_off_and_pin_required() {
     std::println("\n--- #3974 AC3: Soft zero-cost LCP consult + pin-required fail-closed ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     aura::core::lifetime_consistency_proof::reset_densify_entry_lcp_blocked_for_test();
@@ -4836,7 +4848,7 @@ static void ac3974_3_soft_off_and_pin_required() {
     aura::core::lifetime_consistency_proof::reset_lifetime_consistency_proof_for_test();
 }
 
-static void ac3974_4_source_cite_no_invent() {
+static void abort_restore_canary_case4_source_cite_no_invent() {
     std::println("\n--- #3974 AC4: source-cite + no invent ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #3974") != std::string::npos, "3974 AC4: recover cites #3974");
@@ -4849,7 +4861,7 @@ static void ac3974_4_source_cite_no_invent() {
           "3974 AC4: no docs/design/3974-*");
 }
 
-static void ac3884_3_soft_off_and_no_invent() {
+static void recover_rearm_sticky_case3_soft_off_and_no_invent() {
     const auto arena = read_file("src/core/arena.ixx");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(arena.find("should_production_auto_arm_moving") != std::string::npos,
@@ -4866,7 +4878,7 @@ static void ac3884_3_soft_off_and_no_invent() {
 // true while cover was still incomplete; #4143 keeps the trap armed through
 // the retry (the recovery entrant gates on the feature flag) and clears
 // only after the published window is unified-green.
-static void ac4143_1_deny_recover_never_drops_sticky() {
+static void case1_deny_recover_never_drops_sticky() {
     std::println("\n--- #4143 AC1: LCP-deny recover keeps sticky armed (no clear→re-arm) ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::core::moving_densify_health::clear_agent_throttle_for_moving_densify();
@@ -4907,7 +4919,7 @@ static void ac4143_1_deny_recover_never_drops_sticky() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac4143_2_green_retry_clears_post_publish() {
+static void case2_green_retry_clears_post_publish() {
     std::println("\n--- #4143 AC2: retry clears sticky only after a green publish ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::core::moving_densify_health::clear_agent_throttle_for_moving_densify();
@@ -4945,7 +4957,7 @@ static void ac4143_2_green_retry_clears_post_publish() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac4143_3_source_cite_clear_after_retry() {
+static void case3_source_cite_clear_after_retry() {
     std::println("\n--- #4143 AC3: recovery body clears sticky after the retry compact ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #4143") != std::string::npos, "4143 AC3: recover cites #4143");
@@ -4994,7 +5006,7 @@ static void ac4143_3_source_cite_clear_after_retry() {
           "4287: no docs/design");
 }
 
-static void ac4287_blocked_retry_publish_closes_window() {
+static void blocked_retry_publish_closes_window() {
     std::println("\n--- #4287: temp-canary soft-gate retry does not vacuous-green would_allow ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::core::moving_densify_health::clear_agent_throttle_for_moving_densify();
@@ -5027,7 +5039,7 @@ static void ac4287_blocked_retry_publish_closes_window() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac4288_phase5_blocked_publish_closes_window() {
+static void phase5_blocked_publish_closes_window() {
     std::println("\n--- #4288: Phase-5 soft-gate publish does not vacuous-green would_allow ---");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mut.find("Issue #4288") != std::string::npos, "4288: Phase-5 publish cites blocked");
@@ -5102,7 +5114,7 @@ static void ac4288_phase5_blocked_publish_closes_window() {
 
 // ── Issue #4928: a relocation refused before it moved anything is red for
 // mutate admit (#4288) but no stale-ref evidence for the apply refuse ──
-static void ac4928_relocate_refused_window_not_apply_red() {
+static void relocate_refused_window_not_apply_red() {
     std::println("\n--- #4928: refused-before-move window is not apply-red ---");
     namespace mdh = aura::core::moving_densify_health;
     mdh::reset_moving_densify_health_for_test();
@@ -5237,7 +5249,7 @@ static void ac_canary_refuse_versus_fail_closed() {
 // sticky trap under a live temporary canary (measured below with a bare
 // Evaluator, whose ArenaGroup has no module arena registered — the
 // deterministic has_arena=0 face #4288 instrumented).
-static void ac4751_zero_arena_retry_folds_canary_gate() {
+static void zero_arena_retry_folds_canary_gate() {
     std::println("\n--- #4751: zero-arena recovery retry does not vacuous-green ---");
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
@@ -5332,7 +5344,7 @@ static void ac4751_zero_arena_retry_folds_canary_gate() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
-static void ac4143_4_wiring_no_invent() {
+static void case4_wiring_no_invent() {
     std::println("\n--- #4143 AC4: wiring + no invented model ---");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mut.find("Issue #4143") != std::string::npos, "4143 AC4: mut cites #4143");
@@ -5358,7 +5370,7 @@ static void ac4143_4_wiring_no_invent() {
 // alias in the frame until the next steal. #4144 registers &fr.pool_ as a
 // lasting window slot (deque element stability + window-end slot consume),
 // so a green Moving window remaps the frame with it.
-static void ac4144_1_pool_slot_registered_and_remapped() {
+static void case1_pool_slot_registered_and_remapped() {
     std::println(
         "\n--- #4144 AC1: frame pool_ slot registers and remaps across a green Moving window ---");
     aura::core::densify_consistency::reset_moving_envframe_pool_slots_registered_for_test();
@@ -5435,7 +5447,7 @@ static void ac4144_1_pool_slot_registered_and_remapped() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4144_2_no_dual_note_slot_xor() {
+static void case2_no_dual_note_slot_xor() {
     std::println("\n--- #4144 AC2: slot XOR canary — pool slots are the cover, no dual-note ---");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fn = mut.find("std::size_t Evaluator::register_known_moving_densify_root_slots()");
@@ -5464,7 +5476,7 @@ static void ac4144_2_no_dual_note_slot_xor() {
           "4144 AC2: dead frames (INVALID_VERSION) skipped in the walk");
 }
 
-static void ac4144_3_source_cite_and_wiring() {
+static void case3_source_cite_and_wiring() {
     std::println("\n--- #4144 AC3: SSOT preserved + wiring ---");
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mut.find("Issue #4144") != std::string::npos, "4144 AC3: mut cites #4144");
@@ -5502,7 +5514,7 @@ static void ac4144_3_source_cite_and_wiring() {
 // recovery). #4145 arms the helper itself: under required it fail-closes
 // into the same #3156 uncovered inventory and never touches the value-only
 // arm. Soft / Off keeps the zero-cost auto-wire contract.
-static void ac4145_1_required_value_only_unreachable_fail_closed() {
+static void case1_required_value_only_unreachable_fail_closed() {
     std::println("\n--- #4145 AC1: under required, no value-only growth; uncovered "
                  "leftover fail-closes the pre-move gate ---");
     MovingFlagGuard on(1);
@@ -5534,7 +5546,7 @@ static void ac4145_1_required_value_only_unreachable_fail_closed() {
           "4145 AC1: value-only total still did not grow through the blocked window");
 }
 
-static void ac4145_2_soft_value_only_contract_retained() {
+static void case2_soft_value_only_contract_retained() {
     std::println("\n--- #4145 AC2: Soft / Off keeps the value-only auto-wire contract ---");
     RequiredPinGuard pins_off(0);
     ASTArena arena(64 * 1024);
@@ -5556,7 +5568,7 @@ static void ac4145_2_soft_value_only_contract_retained() {
           "4145 AC2: face separation — uncovered arm silent on Soft");
 }
 
-static void ac4145_3_guard_source_cite_unreachable() {
+static void case3_guard_source_cite_unreachable() {
     std::println("\n--- #4145 AC3: auto_wire_ guard ordered before the value-only arm ---");
     const auto ixx = read_file("src/core/arena.ixx");
     const auto fn = ixx.find("void note_intermediate_create_auto_wire_(void* p) noexcept");
@@ -5588,7 +5600,7 @@ static void ac4145_3_guard_source_cite_unreachable() {
           "4145 AC3: value-only bump is behind the guard (Soft-only)");
 }
 
-static void ac4145_4_single_residual_site_and_wiring() {
+static void case4_single_residual_site_and_wiring() {
     std::println("\n--- #4145 AC4: single Soft residual call site + SSOT + wiring ---");
     const auto ixx = read_file("src/core/arena.ixx");
     std::string code_only;
@@ -5628,7 +5640,7 @@ static void ac4145_4_single_residual_site_and_wiring() {
 }
 
 // ── Issue #3783: alloc-path auto-arm Moving publishes densify health ──
-static void ac3783_1_auto_arm_publishes_before_soft_fallback() {
+static void case1_auto_arm_publishes_before_soft_fallback() {
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("Issue #3783") != std::string::npos, "ac3783_1: arena cites #3783");
     const auto arm = arena.find("should_production_auto_arm_moving(frag_before)");
@@ -5645,7 +5657,7 @@ static void ac3783_1_auto_arm_publishes_before_soft_fallback() {
           "ac3783_1: publish before Soft fallback after Moving");
 }
 
-static void ac3783_2_phase5_passes_real_blocked_precondition() {
+static void case2_phase5_passes_real_blocked_precondition() {
     const auto mut = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(mut.find("Issue #3783") != std::string::npos, "ac3783_2: mut cites #3783");
@@ -5661,7 +5673,7 @@ static void ac3783_2_phase5_passes_real_blocked_precondition() {
           "ac3783_2: AdaptiveCompactResult aggregates blocked");
 }
 
-static void ac3783_3_soft_off_and_no_invent() {
+static void auto_arm_publish_case3_soft_off_and_no_invent() {
     const auto arena = read_file("src/core/arena.ixx");
     // Soft/Off never take production auto-arm Moving arm.
     CHECK(arena.find("Soft/sandbox never takes this arm") != std::string::npos ||
@@ -5671,7 +5683,7 @@ static void ac3783_3_soft_off_and_no_invent() {
           "ac3783_3: no invented issue test path");
 }
 
-static void ac3647_1_closure_body_slots_registered() {
+static void case1_closure_body_slots_registered() {
     std::println("\n--- #3647 AC1: closure body slots enter known-root inventory ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto hdr = read_file("src/core/densify_consistency_report.h");
@@ -5699,7 +5711,7 @@ static void ac3647_1_closure_body_slots_registered() {
 // cl.flat / cl.pool get from the #3647 walk) and the window stays green —
 // no canary dual-note interference (#3368). A sibling value-only ptr is
 // still stale fail-closed (canary-only path unchanged).
-static void ac3647_2_slot_rewrite_green_and_value_only_red() {
+static void case2_slot_rewrite_green_and_value_only_red() {
     std::println("\n--- #3647 AC2: closure-body slot rewrite green; value-only still red ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -5707,14 +5719,14 @@ static void ac3647_2_slot_rewrite_green_and_value_only_red() {
     {
         ASTArena arena(64 * 1024);
         // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-        LiveRewriteHookGuard4662 hook(arena);
+        LiveRewriteHookGuard hook(arena);
         auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
         auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
         // Stack-allocated body mirrors the real Closure storage premise:
         // closures_ nodes are libc-heap stable, NOT arena-moved. Member
         // slots must outlive the densify window — an arena-allocated body
         // would itself relocate and dangle the registered &body.flat.
-        ClosureBodySlots3647 body;
+        ClosureBodySlots body;
         body.flat = p0;
         body.pool = p1;
         arena.register_external_root_slot_for_densify(&body.flat);
@@ -5755,13 +5767,13 @@ static void ac3647_2_slot_rewrite_green_and_value_only_red() {
 // Moving windows (Phase-5 flush inside moving_compact_enabled(),
 // known-roots hook inside the production auto-arm Moving arm, recovery
 // behind the same gate).
-static void ac3647_3_soft_zero_work_and_gating() {
+static void case3_soft_zero_work_and_gating() {
     std::println("\n--- #3647 AC3: Soft / no-move zero closure-slot work ---");
     MovingFlagGuard off(0);
     {
         ASTArena arena(64 * 1024);
         auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
-        ClosureBodySlots3647 body;
+        ClosureBodySlots body;
         body.flat = p0;
         arena.register_external_root_slot_for_densify(&body.flat);
         void* before = body.flat;
@@ -5791,7 +5803,7 @@ static void ac3647_3_soft_zero_work_and_gating() {
 // AC4: no new pin / GC in the walk; slot XOR canary preserved (#3368) —
 // the only canary injection in the register helper remains the temporary
 // inventory drain (comment-stripped body check).
-static void ac3647_4_no_pin_no_dual_note() {
+static void case4_no_pin_no_dual_note() {
     std::println("\n--- #3647 AC4: no new pin/GC; no canary dual-note (#3368) ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto begin = mb.find("std::size_t Evaluator::register_known_moving_densify_root_slots()");
@@ -5832,7 +5844,7 @@ static void ac3647_4_no_pin_no_dual_note() {
 // AC5: soak — repeated Moving windows with covered closure-body slots stay
 // green (no stale residual accumulates from now-covered slots); suite
 // wiring locked (no test_issue_N file, no design doc).
-static void ac3647_5_soak_windows_and_wiring() {
+static void case5_soak_windows_and_wiring() {
     std::println("\n--- #3647 AC5: two-window soak stays green; suite wiring ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -5840,10 +5852,10 @@ static void ac3647_5_soak_windows_and_wiring() {
     {
         ASTArena arena(64 * 1024);
         // Issue #4662: hook-installed (Evaluator) face — covered windows stay green.
-        LiveRewriteHookGuard4662 hook(arena);
+        LiveRewriteHookGuard hook(arena);
         auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
         auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
-        ClosureBodySlots3647 body;
+        ClosureBodySlots body;
         body.flat = p0;
         body.pool = p1;
         arena.register_external_root_slot_for_densify(&body.flat);
@@ -5876,11 +5888,11 @@ static void ac3647_5_soak_windows_and_wiring() {
     }
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     const auto t = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-    CHECK(t.find("ac3647_1_closure_body_slots_registered();") != std::string::npos &&
-              t.find("ac3647_2_slot_rewrite_green_and_value_only_red();") != std::string::npos &&
-              t.find("ac3647_3_soft_zero_work_and_gating();") != std::string::npos &&
-              t.find("ac3647_4_no_pin_no_dual_note();") != std::string::npos &&
-              t.find("ac3647_5_soak_windows_and_wiring();") != std::string::npos,
+    CHECK(t.find("case1_closure_body_slots_registered();") != std::string::npos &&
+              t.find("case2_slot_rewrite_green_and_value_only_red();") != std::string::npos &&
+              t.find("case3_soft_zero_work_and_gating();") != std::string::npos &&
+              t.find("case4_no_pin_no_dual_note();") != std::string::npos &&
+              t.find("case5_soak_windows_and_wiring();") != std::string::npos,
           "3647 AC5: runner wired");
     const std::string issue_artifact = std::string("test_issue_") + "3647";
     CHECK(t.find(issue_artifact) == std::string::npos, "3647 AC5: no tests/issues file");
@@ -5890,7 +5902,7 @@ static void ac3647_5_soak_windows_and_wiring() {
 // while last_object_remap_ still holds densify-old tombstones. Extends this
 // fail-closed suite (source-cite + remap persistence) per #81967; apply
 // refuse behavioral coverage lives in test_setcode_rebind_survive.
-static void ac3848_1_source_cite_no_moved_early_return() {
+static void case1_source_cite_no_moved_early_return() {
     std::println("\n--- #3848 AC1: no objects_moved==0 early return in densify refuse ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3848") != std::string::npos, "3848 AC1: eval_flat cites #3848");
@@ -5913,7 +5925,7 @@ static void ac3848_1_source_cite_no_moved_early_return() {
           "3848 AC1: no second pin registry");
 }
 
-static void ac3848_2_zero_move_publish_keeps_tombstones() {
+static void case2_zero_move_publish_keeps_tombstones() {
     std::println("\n--- #3848 AC2: zero-move publish leaves densify-old remap keys ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -5945,7 +5957,7 @@ static void ac3848_2_zero_move_publish_keeps_tombstones() {
     (void)p1;
 }
 
-static void ac3848_3_wiring_no_invent() {
+static void zero_move_publish_case3_wiring_no_invent() {
     std::println("\n--- #3848 AC3: suite + linter wiring; no invent ---");
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
     CHECK(survive.find("ac16_zero_move_publish_still_refuse();") != std::string::npos,
@@ -5968,7 +5980,7 @@ static void ac3848_3_wiring_no_invent() {
 // Issue #3849: happy-path apply_closure must consult densify hard-refuse
 // before eval_flat. Extends fail_closed (source-cite + wiring) per #81967;
 // behavioral cover lives in test_setcode_rebind_survive.
-static void ac3849_1_happy_path_refuse_source_cite() {
+static void case1_happy_path_refuse_source_cite() {
     std::println("\n--- #3849 AC1: happy-path densify refuse before eval_flat ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #3849") != std::string::npos, "3849 AC1: eval_flat cites #3849");
@@ -5990,7 +6002,7 @@ static void ac3849_1_happy_path_refuse_source_cite() {
     CHECK(flat.find("g_3849_") == std::string::npos, "3849 AC1: no invented counter");
 }
 
-static void ac3849_2_wiring_no_invent() {
+static void happy_path_refuse_case2_wiring_no_invent() {
     std::println("\n--- #3849 AC2: suite + linter wiring; no invent ---");
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
     CHECK(survive.find("ac17_happy_path_densify_refuse();") != std::string::npos,
@@ -6013,7 +6025,7 @@ static void ac3849_2_wiring_no_invent() {
 // Issue #4006: apply densify-stale refuse seq-match skip. Extends this
 // fail-closed suite (source-cite); QPS live cover is in
 // test_setcode_rebind_survive. Do not drop the refuse or invent a second Arena.
-static void ac4006_1_seq_skip_source_cite() {
+static void case1_seq_skip_source_cite() {
     std::println("\n--- #4006 AC1: seq-match skip source-cite ---");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     const auto mdh = read_file("src/core/moving_densify_health.hh");
@@ -6044,7 +6056,7 @@ static void ac4006_1_seq_skip_source_cite() {
           "4006 AC1: no second pin registry");
 }
 
-static void ac4006_2_wiring_no_invent() {
+static void seq_skip_case2_wiring_no_invent() {
     std::println("\n--- #4006 AC2: suite wiring; no invent ---");
     const auto survive = read_file("tests/compiler/test_setcode_rebind_survive.cpp");
     CHECK(survive.find("ac22_seq_skip_quiet_apply();") != std::string::npos,
@@ -6057,7 +6069,7 @@ static void ac4006_2_wiring_no_invent() {
 // Issue #3850: Moving densify entry OR-gates live PanicCheckpoint probe
 // (align compact_sweep). Soft leftover observe-only; production steal
 // clears CP before defer. Extends fail_closed per #81967.
-static void ac3850_1_live_cp_blocks_moving() {
+static void case1_live_cp_blocks_moving() {
     std::println("\n--- #3850 AC1: live PanicCheckpoint probe blocks Moving densify ---");
     // Drain any leaked depth from prior tests.
     while (aura::gc_hooks::g_live_panic_checkpoint_depth.load(std::memory_order_relaxed) > 0)
@@ -6084,7 +6096,7 @@ static void ac3850_1_live_cp_blocks_moving() {
     aura::ast::set_moving_compact_enabled(0);
 }
 
-static void ac3850_2_source_cite_gate_and_residual() {
+static void case2_source_cite_gate_and_residual() {
     std::println("\n--- #3850 AC2: source-cite Moving gate + panic_residual_ok ---");
     const auto arena = read_file("src/core/arena.ixx");
     CHECK(arena.find("evaluator_has_panic_checkpoint_probe()") != std::string::npos,
@@ -6101,10 +6113,10 @@ static void ac3850_2_source_cite_gate_and_residual() {
           "3850 AC2: probe in gc_hooks");
 }
 
-static void ac3850_3_wiring_no_invent() {
+static void live_checkpoint_blocks_case3_wiring_no_invent() {
     std::println("\n--- #3850 AC3: suite + linter wiring; no invent ---");
     const auto steal = read_file("tests/serve/test_steal_complete_gc_defer.cpp");
-    CHECK(steal.find("ac3850_1_soft_leftover_probe_blocks_moving();") != std::string::npos,
+    CHECK(steal.find("case1_soft_leftover_probe_blocks_moving();") != std::string::npos,
           "3850 AC3: steal suite extended");
     const auto lint = read_file("scripts/coverage/modules/steal_panic_moving_gate.py");
     CHECK(!lint.empty() && lint.find("Issue #3850") != std::string::npos, "3850 AC3: linter");
@@ -6121,7 +6133,7 @@ static void ac3850_3_wiring_no_invent() {
     CHECK(read_file("docs/design/3850-steal-panic-moving.md").empty(), "3850 AC3: no docs/design");
 }
 
-static void ac3955_sticky_recover_lock_held() {
+static void sticky_recover_lock_held() {
     std::println("\n--- #3955: sticky recover densify keeps workspace lock ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #3955") != std::string::npos, "3955: Phase-5 cites");
@@ -6154,7 +6166,7 @@ static void ac3955_sticky_recover_lock_held() {
     CHECK(read_file("docs/design/3955-sticky-recover-lock.md").empty(), "3955: no docs/design");
 }
 
-static void ac3956_admit_densify_gates() {
+static void admit_densify_gates() {
     std::println("\n--- #3956/#3958: try_acquire densify-in-flight + throttle ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #3956") != std::string::npos, "3956: cite");
@@ -6183,7 +6195,7 @@ static void ac3956_admit_densify_gates() {
     CHECK(read_file("docs/design/3956-region-densify.md").empty(), "3956: no docs/design");
 }
 
-static void ac3894_phase5_lock_held_densify() {
+static void phase5_lock_held_densify() {
     std::println("\n--- #3894 AC1: Phase-5 compact under lock + densify-in-flight ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto cite = mb.find("Issue #3894: compact under workspace_mtx_");
@@ -6222,7 +6234,7 @@ static void ac3894_phase5_lock_held_densify() {
 
 // Issue #3947: c-struct-set! interior opaque memcpy joins the existing
 // slot / canary / required-fail triad (opaque_heap_element_cover_or_required_fail).
-static void ac3947_1_source_cite_interior_triad() {
+static void case1_source_cite_interior_triad() {
     std::println("\n--- #3947 AC3: interior store uses cover helper ---");
     const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
     const auto setb = ffi.find("add(\"c-struct-set!\"");
@@ -6236,7 +6248,7 @@ static void ac3947_1_source_cite_interior_triad() {
     CHECK(body.find("void** interior") != std::string::npos, "3947 AC3: interior void** slot");
 }
 
-static void ac3947_2_interior_slot_rewrites_on_moving() {
+static void case2_interior_slot_rewrites_on_moving() {
     std::println("\n--- #3947 AC1: interior slot remaps on Moving ---");
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
@@ -6263,7 +6275,7 @@ static void ac3947_2_interior_slot_rewrites_on_moving() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac3947_3_soft_zero_and_no_invent() {
+static void case3_soft_zero_and_no_invent() {
     std::println("\n--- #3947 AC4/AC5: Soft zero extra + no invent ---");
     const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
     CHECK(ffi.find("Issue #3947") != std::string::npos, "3947: ffi cites");
@@ -6275,7 +6287,7 @@ static void ac3947_3_soft_zero_and_no_invent() {
 
 // Issue #4068: struct-interior cover must survive consume and be rewritten
 // on the next Moving window. The ephemeral FFI queue is one window only.
-static void ac4068_second_window_rewrites_interior() {
+static void second_window_rewrites_interior() {
     std::println("\n--- #4068: second Moving window rewrites the interior word ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -6337,7 +6349,7 @@ static void ac4068_second_window_rewrites_interior() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4068_soft_and_source() {
+static void second_window_rewrite_soft_and_source() {
     std::println("\n--- #4068: Soft does not queue; no second registry ---");
     aura::ast::reset_ffi_alias_slots_for_densify_for_test();
     {
@@ -6370,7 +6382,7 @@ static void ac4068_soft_and_source() {
 // densify-old (UAF / wrong object on the native read). AC1: under Moving a
 // resolving pattern joins the durable interior-slot inventory (#4068 re-arm)
 // and the window rewrites the word to the post-move address.
-static void ac4244_1_int_float_pattern_cover_rewrites_on_moving() {
+static void case1_int_float_pattern_cover_rewrites_on_moving() {
     std::println(
         "\n--- #4244 AC1: int/float interior pattern joins durable slots, rewritten on Moving ---");
     MovingFlagGuard on(1);
@@ -6444,7 +6456,7 @@ static void ac4244_1_int_float_pattern_cover_rewrites_on_moving() {
 // (still a #3469 tombstone key) resolves via last_object_remap_; the
 // post-move live address resolves via dtor_index_; a non-arena int never
 // resolves (plain memcpy face in every mode).
-static void ac4244_2_resolve_oracle_tombstone_and_non_arena() {
+static void case2_resolve_oracle_tombstone_and_non_arena() {
     std::println("\n--- #4244 AC2: resolve oracle — tombstone key arm, dtor_index_ arm, non-arena "
                  "negative ---");
     MovingFlagGuard on(1);
@@ -6480,7 +6492,7 @@ static void ac4244_2_resolve_oracle_tombstone_and_non_arena() {
 // Issue #4244 AC3: Off face — Moving disabled never resolves (zero extra
 // remap), and the source contract: BOTH prim arms call the cover helper,
 // the arena module cites the issue, no second registry / docs / issue test.
-static void ac4244_3_soft_off_and_source() {
+static void case3_soft_off_and_source() {
     std::println("\n--- #4244 AC3: Off plain-memcpy face + source contract ---");
     {
         MovingFlagGuard off(0);
@@ -6521,10 +6533,10 @@ static void ac4244_3_soft_off_and_source() {
 // check-then-act; the inventory mutex stays held from the live==0 re-read
 // through small_pool_.recycle. bind_temporary_moving_live_ptr blocks on
 // that mutex, then notes the post-remap address.
-std::atomic<int> g_ac4066_stage{0};
+std::atomic<int> g_noted_before_recycle_stage{0};
 
-void ac4066_before_recycle_hook() noexcept {
-    g_ac4066_stage.store(1, std::memory_order_release);
+void noted_before_recycle_before_recycle_hook() noexcept {
+    g_noted_before_recycle_stage.store(1, std::memory_order_release);
     for (int i = 0; i < 8000000 &&
                     aura::ast::g_moving_canary_lock_waiters.load(std::memory_order_acquire) == 0;
          ++i)
@@ -6533,7 +6545,7 @@ void ac4066_before_recycle_hook() noexcept {
         std::this_thread::yield();
 }
 
-static void ac4066_peer_sees_unrecycled_or_remapped() {
+static void peer_sees_unrecycled_or_remapped() {
     std::println("\n--- #4066: peer bind blocks across recycle and reads its payload ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -6542,7 +6554,7 @@ static void ac4066_peer_sees_unrecycled_or_remapped() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
     aura::ast::g_moving_canary_before_recycle_hook.store(nullptr, std::memory_order_release);
     aura::ast::g_moving_canary_lock_waiters.store(0, std::memory_order_relaxed);
-    g_ac4066_stage.store(0, std::memory_order_relaxed);
+    g_noted_before_recycle_stage.store(0, std::memory_order_relaxed);
 
     ASTArena arena(64 * 1024);
     auto* a = arena.create<Pod16>(0x4066, 1, 2, 3);
@@ -6560,10 +6572,11 @@ static void ac4066_peer_sees_unrecycled_or_remapped() {
     std::atomic<void*> got{nullptr};
     std::atomic<int> payload{-1};
     std::thread peer([&] {
-        for (int i = 0; i < 8000000 && g_ac4066_stage.load(std::memory_order_acquire) == 0; ++i)
+        for (int i = 0;
+             i < 8000000 && g_noted_before_recycle_stage.load(std::memory_order_acquire) == 0; ++i)
             std::this_thread::yield();
-        if (g_ac4066_stage.load(std::memory_order_acquire) != 1) {
-            g_ac4066_stage.store(9, std::memory_order_release);
+        if (g_noted_before_recycle_stage.load(std::memory_order_acquire) != 1) {
+            g_noted_before_recycle_stage.store(9, std::memory_order_release);
             return;
         }
         bool noted = false;
@@ -6572,16 +6585,16 @@ static void ac4066_peer_sees_unrecycled_or_remapped() {
         payload.store(p ? static_cast<Pod16*>(p)->a : -1, std::memory_order_release);
         if (noted)
             aura::ast::unnote_temporary_moving_live_ptr(p);
-        g_ac4066_stage.store(2, std::memory_order_release);
+        g_noted_before_recycle_stage.store(2, std::memory_order_release);
     });
 
-    aura::ast::g_moving_canary_before_recycle_hook.store(&ac4066_before_recycle_hook,
+    aura::ast::g_moving_canary_before_recycle_hook.store(&noted_before_recycle_before_recycle_hook,
                                                          std::memory_order_release);
     const auto r = arena.live_compact(LiveCompactMode::Moving);
     aura::ast::g_moving_canary_before_recycle_hook.store(nullptr, std::memory_order_release);
     peer.join();
 
-    CHECK(g_ac4066_stage.load() == 2, "4066: peer ran inside the pre-recycle hold");
+    CHECK(g_noted_before_recycle_stage.load() == 2, "4066: peer ran inside the pre-recycle hold");
     CHECK(payload.load() == 0x4066, "4066: peer read its own payload, not a freelist sibling");
     void* seen = got.load();
     if (r.objects_moved > 0 && seen != raw) {
@@ -6596,7 +6609,7 @@ static void ac4066_peer_sees_unrecycled_or_remapped() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4066_noted_before_recycle_does_not_move() {
+static void noted_before_recycle_does_not_move() {
     std::println("\n--- #4066: live canary before recycle soft-gates the window ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -6621,7 +6634,7 @@ static void ac4066_noted_before_recycle_does_not_move() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4066_soft_and_source() {
+static void noted_before_recycle_soft_and_source() {
     std::println("\n--- #4066: Soft bind is a no-op; no second registry ---");
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
@@ -6664,10 +6677,10 @@ static void ac4066_soft_and_source() {
 // it (soft-gate, no recycle).
 extern "C" void* aura_bind_temporary_moving_live_ptr_any_arena(void* p) noexcept;
 
-std::atomic<int> g_ac4124_stage{0};
+std::atomic<int> g_bind_any_recycle_stage{0};
 
-void ac4124_before_recycle_hook() noexcept {
-    g_ac4124_stage.store(1, std::memory_order_release);
+void bind_any_recycle_before_recycle_hook() noexcept {
+    g_bind_any_recycle_stage.store(1, std::memory_order_release);
     for (int i = 0; i < 8000000 &&
                     aura::ast::g_moving_canary_lock_waiters.load(std::memory_order_acquire) == 0;
          ++i)
@@ -6676,7 +6689,7 @@ void ac4124_before_recycle_hook() noexcept {
         std::this_thread::yield();
 }
 
-static void ac4124_bind_any_blocks_then_remapped() {
+static void bind_any_blocks_then_remapped() {
     std::println("\n--- #4124 AC1: any-arena bind blocks across recycle and reads its payload ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -6685,7 +6698,7 @@ static void ac4124_bind_any_blocks_then_remapped() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
     aura::ast::g_moving_canary_before_recycle_hook.store(nullptr, std::memory_order_release);
     aura::ast::g_moving_canary_lock_waiters.store(0, std::memory_order_relaxed);
-    g_ac4124_stage.store(0, std::memory_order_relaxed);
+    g_bind_any_recycle_stage.store(0, std::memory_order_relaxed);
 
     ASTArena arena(64 * 1024);
     auto* a = arena.create<Pod16>(0x4124, 1, 2, 3);
@@ -6704,10 +6717,11 @@ static void ac4124_bind_any_blocks_then_remapped() {
     std::atomic<int> payload{-1};
     std::atomic<bool> noted_flag{false};
     std::thread peer([&] {
-        for (int i = 0; i < 8000000 && g_ac4124_stage.load(std::memory_order_acquire) == 0; ++i)
+        for (int i = 0;
+             i < 8000000 && g_bind_any_recycle_stage.load(std::memory_order_acquire) == 0; ++i)
             std::this_thread::yield();
-        if (g_ac4124_stage.load(std::memory_order_acquire) != 1) {
-            g_ac4124_stage.store(9, std::memory_order_release);
+        if (g_bind_any_recycle_stage.load(std::memory_order_acquire) != 1) {
+            g_bind_any_recycle_stage.store(9, std::memory_order_release);
             return;
         }
         bool noted = false;
@@ -6718,16 +6732,16 @@ static void ac4124_bind_any_blocks_then_remapped() {
         payload.store(bound ? static_cast<Pod16*>(bound)->a : -1, std::memory_order_release);
         if (noted)
             aura::ast::unnote_temporary_moving_live_ptr(bound);
-        g_ac4124_stage.store(2, std::memory_order_release);
+        g_bind_any_recycle_stage.store(2, std::memory_order_release);
     });
 
-    aura::ast::g_moving_canary_before_recycle_hook.store(&ac4124_before_recycle_hook,
+    aura::ast::g_moving_canary_before_recycle_hook.store(&bind_any_recycle_before_recycle_hook,
                                                          std::memory_order_release);
     const auto r = arena.live_compact(LiveCompactMode::Moving);
     aura::ast::g_moving_canary_before_recycle_hook.store(nullptr, std::memory_order_release);
     peer.join();
 
-    CHECK(g_ac4124_stage.load() == 2, "4124 AC1: peer bound inside the pre-recycle hold");
+    CHECK(g_bind_any_recycle_stage.load() == 2, "4124 AC1: peer bound inside the pre-recycle hold");
     CHECK(noted_flag.load(), "4124 AC1: bind noted under Moving");
     CHECK(payload.load() == 0x4124, "4124 AC1: peer read its own payload, not a freelist sibling");
     void* seen = got.load();
@@ -6752,7 +6766,7 @@ static void ac4124_bind_any_blocks_then_remapped() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4124_bind_any_before_window_soft_gates() {
+static void bind_any_before_window_soft_gates() {
     std::println("\n--- #4124 AC4: bind-any before the window fail-closes it ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -6777,7 +6791,7 @@ static void ac4124_bind_any_before_window_soft_gates() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4124_arm_observe_soft_only() {
+static void arm_observe_soft_only() {
     std::println("\n--- #4124 AC2: arm_observe never notes under production Moving ---");
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
@@ -6810,7 +6824,7 @@ static void ac4124_arm_observe_soft_only() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac4124_soft_and_source() {
+static void bind_any_recycle_soft_and_source() {
     std::println("\n--- #4124 AC3/AC5: Soft zero-cost preserved; bind-only source contract ---");
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
@@ -6851,7 +6865,7 @@ static void ac4124_soft_and_source() {
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
 }
 
-static void ac4067_reset_face() {
+static void reset_face() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
     aura::compiler::MutationConcurrencyHealthSnapshot clean;
     aura::compiler::set_mutation_concurrency_health_admit_snapshot_for_test(clean);
@@ -6865,9 +6879,9 @@ static void ac4067_reset_face() {
     aura::ast::set_moving_compact_enabled(0);
 }
 
-static void ac4067_admit_clean_retry_clears_throttle() {
+static void admit_clean_retry_clears_throttle() {
     std::println("\n--- #4067: next admit runs recover; clean retry clears throttle ---");
-    ac4067_reset_face();
+    reset_face();
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::ast::set_moving_compact_enabled(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
@@ -6915,12 +6929,12 @@ static void ac4067_admit_clean_retry_clears_throttle() {
         CHECK(true, "4067: admit entered the guard after recover");
         g.value().reset();
     }
-    ac4067_reset_face();
+    reset_face();
 }
 
-static void ac4067_lcp_deny_keeps_closed_window() {
+static void lcp_deny_keeps_closed_window() {
     std::println("\n--- #4067: recover failure keeps a closed window and sticky ---");
-    ac4067_reset_face();
+    reset_face();
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::ast::set_moving_compact_enabled(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
@@ -6950,11 +6964,11 @@ static void ac4067_lcp_deny_keeps_closed_window() {
     CHECK(aura::core::moving_densify_health::g_last_window_seq.load(std::memory_order_relaxed) >
               seq0,
           "4067: failed recover advances g_last_window_seq");
-    ac4067_reset_face();
+    reset_face();
     aura::core::lifetime_consistency_proof::reset_lifetime_consistency_proof_for_test();
 }
 
-static void ac4067_source_cite() {
+static void admit_clean_retry_source_cite() {
     std::println("\n--- #4067: admit calls recover; retry publish is on the compact arm ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #4067") != std::string::npos, "4067: cites");
@@ -6993,7 +7007,7 @@ static void ac4067_source_cite() {
 // into external_root_slots_for_densify_. Those locals die at return.
 // The next Moving rewrite dereferences every slot. EXEMPT keeps the
 // frame address out of the vector on Soft and on pin-required.
-static void ac4070_eval_drops_stack_densify_slots() {
+static void eval_drops_stack_densify_slots() {
     std::println("\n--- #4070: eval must not leave stack void** in densify slots ---");
     const auto service = aura_test::service_module_source();
     CHECK(service.find("Issue #4070") != std::string::npos, "4070: service cites");
@@ -7069,9 +7083,9 @@ static void ac4070_eval_drops_stack_densify_slots() {
 // already consults (#3948); the ACs drive that same face.
 extern "C" int aura_production_densify_stale_refuse(void* eval_id) noexcept;
 
-std::atomic<int> g_ac4125_stage{0};
+std::atomic<int> g_admit_steal_dispatch_stage{0};
 
-static void ac4125_green_face_for(CompilerService& cs) {
+static void green_face_for(CompilerService& cs) {
     aura::compiler::typed_audit::apply_production_audit_defaults();
     aura::core::moving_densify_health::publish_last_moving_densify_window(
         /*had_moving_densify=*/true, /*pin_contract_held=*/true,
@@ -7086,11 +7100,11 @@ static void ac4125_green_face_for(CompilerService& cs) {
 // #4125 AC1: production apply/native-dispatch entry refuses while an
 // outermost densify is in flight on the same Evaluator; the refuse clears
 // when the arm drops; a warm #4006 seq-skip TLS cannot bypass it.
-static void ac4125_apply_dispatch_inflight_refuse() {
+static void apply_dispatch_inflight_refuse() {
     std::println("\n--- #4125 AC1: in-flight refuses apply/native dispatch entry ---");
-    ac4067_reset_face();
+    reset_face();
     CompilerService cs;
-    ac4125_green_face_for(cs);
+    green_face_for(cs);
     auto& ev = cs.evaluator();
     // Baseline: healthy window + green LCP + no in-flight — the shared face
     // allows (and warms the seq-skip TLS on this consult).
@@ -7105,14 +7119,14 @@ static void ac4125_apply_dispatch_inflight_refuse() {
     }
     CHECK(aura_production_densify_stale_refuse(&ev) == 0,
           "4125 AC1: refuse clears when the arm drops");
-    ac4067_reset_face();
+    reset_face();
 }
 
 // #4125 AC2: Soft/Off — the production gate is the first load in the shared
 // predicate, so an armed in-flight slot never adds a consult on Soft.
-static void ac4125_soft_off_zero_extra() {
+static void soft_off_zero_extra() {
     std::println("\n--- #4125 AC2: Soft/Off gate-first, zero extra ---");
-    ac4067_reset_face();
+    reset_face();
     CompilerService cs;
     auto& ev = cs.evaluator();
     {
@@ -7139,17 +7153,17 @@ static void ac4125_soft_off_zero_extra() {
         CHECK(spos == std::string::npos || ipos < spos,
               "4125 AC2: consult before the #4006 seq-skip");
     }
-    ac4067_reset_face();
+    reset_face();
 }
 
 // #4125 AC3: try_acquire + steal_safety behavior unchanged — admit still
 // probes the slot directly (#3956 shape, same refuse reason) and the steal
 // victim hard-AND stays.
-static void ac4125_admit_steal_unchanged() {
+static void admit_steal_unchanged() {
     std::println("\n--- #4125 AC3: try_acquire + steal_safety unchanged ---");
-    ac4067_reset_face();
+    reset_face();
     CompilerService cs;
-    ac4125_green_face_for(cs);
+    green_face_for(cs);
     auto& ev = cs.evaluator();
     bool ok = true;
     {
@@ -7171,32 +7185,35 @@ static void ac4125_admit_steal_unchanged() {
     const auto steal = read_file("src/serve/steal_safety.cpp");
     CHECK(steal.find("densify_in_flight_for(victim_eval_id)") != std::string::npos,
           "4125 AC3: steal victim hard-AND intact");
-    ac4067_reset_face();
+    reset_face();
 }
 
 // #4125 AC4: soak — outermost densify-in-flight + concurrent dispatch on a
 // peer worker thread, same Evaluator: every entry observation is refused
 // (never silent), and the abort-restore canary surface stays untouched.
-static void ac4125_peer_worker_soak() {
+static void peer_worker_soak() {
     std::println("\n--- #4125 AC4: peer-worker soak never silent while in-flight ---");
-    ac4067_reset_face();
+    reset_face();
     CompilerService cs;
-    ac4125_green_face_for(cs);
+    green_face_for(cs);
     auto& ev = cs.evaluator();
-    g_ac4125_stage.store(0, std::memory_order_relaxed);
+    g_admit_steal_dispatch_stage.store(0, std::memory_order_relaxed);
     std::atomic<int> peer_silent{0};
     {
         aura::core::densify_consistency::DensifyInFlightGuard g(static_cast<const void*>(&ev));
-        g_ac4125_stage.store(1, std::memory_order_release);
+        g_admit_steal_dispatch_stage.store(1, std::memory_order_release);
         std::thread peer([&] {
-            for (int i = 0; i < 8000000 && g_ac4125_stage.load(std::memory_order_acquire) != 1; ++i)
+            for (int i = 0;
+                 i < 8000000 && g_admit_steal_dispatch_stage.load(std::memory_order_acquire) != 1;
+                 ++i)
                 std::this_thread::yield();
             for (int i = 0; i < 64; ++i)
                 if (aura_production_densify_stale_refuse(&ev) == 0)
                     peer_silent.store(1, std::memory_order_release);
-            g_ac4125_stage.store(2, std::memory_order_release);
+            g_admit_steal_dispatch_stage.store(2, std::memory_order_release);
         });
-        for (int i = 0; i < 8000000 && g_ac4125_stage.load(std::memory_order_acquire) != 2; ++i)
+        for (int i = 0;
+             i < 8000000 && g_admit_steal_dispatch_stage.load(std::memory_order_acquire) != 2; ++i)
             std::this_thread::yield();
         peer.join();
         CHECK(peer_silent.load(std::memory_order_acquire) == 0,
@@ -7209,12 +7226,12 @@ static void ac4125_peer_worker_soak() {
     CHECK(aura::ast::g_moving_canary_lock_waiters.load(std::memory_order_relaxed) == 0,
           "4125 AC4: abort-restore canary surface untouched (no waiters)");
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
-    ac4067_reset_face();
+    reset_face();
 }
 
 // #4125 AC5: source-cite + wiring — shared-predicate consult, all arms
 // unchanged, no second model, no docs/design, no invented test file.
-static void ac4125_source_cite_and_wiring() {
+static void source_cite_and_wiring() {
     std::println("\n--- #4125 AC5: source-cite + wiring, no second model ---");
     const auto apply = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(apply.find("Issue #4125") != std::string::npos, "4125: cite in the shared face");
@@ -7251,7 +7268,7 @@ static void ac4125_source_cite_and_wiring() {
 // destination is still tracked. (#3469 multi-window refuse retained;
 // Soft/Off one-load no-op.)
 
-static void ac4242_1_quarantine_recycle_never_lands_on_key() {
+static void case1_quarantine_recycle_never_lands_on_key() {
     std::println("\n--- #4242 AC1: recycled tombstone-key slots are quarantined ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -7305,7 +7322,7 @@ static void ac4242_1_quarantine_recycle_never_lands_on_key() {
     CHECK(arena.resolve_object_remap(A) == B, "4242 AC1: tombstone A→B retained for refuse");
 }
 
-static void ac4242_2_bind_live_key_guard() {
+static void case2_bind_live_key_guard() {
     std::println("\n--- #4242 AC2: bind never chases a current tracked identity ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -7338,7 +7355,7 @@ static void ac4242_2_bind_live_key_guard() {
     CHECK(static_cast<Pod16*>(A)->a == 0x4242, "4242 AC2: Y payload intact at A");
 }
 
-static void ac4242_3_dead_dest_never_rewritten() {
+static void case3_dead_dest_never_rewritten() {
     std::println("\n--- #4242 AC3: bind never rewrites onto a freed destination ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -7381,7 +7398,7 @@ static void ac4242_3_dead_dest_never_rewritten() {
     CHECK(d1 == d0 + 1, "4242 AC3: dead-destination keep counter bumped");
 }
 
-static void ac4242_4_multi_window_refuse_retained() {
+static void case4_multi_window_refuse_retained() {
     std::println("\n--- #4242 AC4: #3469 chain retained; live Y never retargeted ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -7431,7 +7448,7 @@ static void ac4242_4_multi_window_refuse_retained() {
         aura::ast::unnote_temporary_moving_live_ptr(bound);
 }
 
-static void ac4242_5_soft_off_noop_and_source() {
+static void case5_soft_off_noop_and_source() {
     std::println("\n--- #4242 AC5: Soft/Off one-load no-op; slot recycle unchanged ---");
     MovingFlagGuard off(0);
     RequiredPinGuard pins_off(0);
@@ -7492,7 +7509,7 @@ static void ac4242_5_soft_off_noop_and_source() {
 // AC1: alloc-fail relocate with no live pin — fail-closed and no identity
 // dropped (every object destroyed exactly once; a dropped identity would
 // skip its dtor).
-static void ac4243_1_alloc_fail_never_drops_identity() {
+static void case1_alloc_fail_never_drops_identity() {
     std::println("\n--- #4243 AC1: alloc-fail relocate never drops identity (no live pin) ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0,
@@ -7501,13 +7518,13 @@ static void ac4243_1_alloc_fail_never_drops_identity() {
     g_dtor_count.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
-        // Same-tier tracked objects (DtorCount3435 → 16B class). No
+        // Same-tier tracked objects (DtorCount → 16B class). No
         // LifetimePin: production Moving is fail-closed while any pin is
         // live (src/core/arena.ixx pin_block), so the relocate path is
         // driven exactly like #3435 AC1 / #3464 AC5 — no pins in the window.
-        auto* p0 = arena.create<DtorCount3435>(1);
-        auto* p1 = arena.create<DtorCount3435>(2);
-        auto* p2 = arena.create<DtorCount3435>(3);
+        auto* p0 = arena.create<DtorCount>(1);
+        auto* p1 = arena.create<DtorCount>(2);
+        auto* p2 = arena.create<DtorCount>(3);
         CHECK(p0 && p1 && p2, "4243 AC1: create ok");
         aura::ast::g_relocate_alloc_fail_inject_remaining.store(1, std::memory_order_relaxed);
         const auto r = arena.live_compact(LiveCompactMode::Moving);
@@ -7523,14 +7540,14 @@ static void ac4243_1_alloc_fail_never_drops_identity() {
 // every relocated identity resolves; a pin attached after the window at the
 // resolved home validates against the post-window generation (no aliased /
 // dangling identity left behind by the fail-closed relocate).
-static void ac4243_2_no_pin_window_green() {
+static void case2_no_pin_window_green() {
     std::println("\n--- #4243 AC2: no-pin Moving window green; remap resolves ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
     aura::ast::reset_relocate_alloc_fail_inject_for_test();
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     auto* p0 = arena.create<Pod16>(7, 8, 9, 10);
     auto* p1 = arena.create<Pod16>(17, 18, 19, 20);
     auto* p2 = arena.create<Pod16>(27, 28, 29, 30);
@@ -7563,7 +7580,7 @@ static void ac4243_2_no_pin_window_green() {
 // (membership-only skipping) is deliberately unchanged; the signature cannot
 // express "ptr-in-set without a rewrite is not skip cover", so the fix lives
 // at the call site.
-static void ac4243_3_invalidate_skip_set_is_rewritten() {
+static void case3_invalidate_skip_set_is_rewritten() {
     std::println("\n--- #4243 AC3: invalidate skip set = actually-rewritten destinations ---");
     const auto ixx = read_file("src/core/arena.ixx");
     CHECK(ixx.find("pins_rewritten_new") != std::string::npos,
@@ -7581,7 +7598,7 @@ static void ac4243_3_invalidate_skip_set_is_rewritten() {
 }
 
 // AC4: source-cite + linter + wiring + no invent.
-static void ac4243_4_source_and_linter() {
+static void alloc_fail_identity_case4_source_and_linter() {
     std::println("\n--- #4243 AC4: source-cite + linter + no invent ---");
     const auto ixx = read_file("src/core/arena.ixx");
     const auto build = read_file("build.py");
@@ -7608,7 +7625,7 @@ static void ac4243_4_source_and_linter() {
     CHECK(ixx.find("g_relocate_alloc_fail_inject_index_for_test") != std::string::npos,
           "4243 AC4: index-targeted inject seam present (#4329 collision reach)");
     CHECK(build.find("check_domain_misc") != std::string::npos, "4243 AC4: build.py wires linter");
-    CHECK(test.find("ac4243_1_alloc_fail_never_drops_identity") != std::string::npos,
+    CHECK(test.find("case1_alloc_fail_never_drops_identity") != std::string::npos,
           "4243 AC4: test cites AC1");
     std::ifstream invent("tests/core/test_issue_4243.cpp");
     if (!invent.good())
@@ -7632,13 +7649,13 @@ static void ac4243_4_source_and_linter() {
 // p.old double-fired the winner. The index-targeted inject reaches the
 // arm deterministically (first-failure inject can never collide).
 static std::atomic<std::int32_t> g_dtor_count_a{0};
-struct Payload4329 {
+struct DtorPayload {
     std::int64_t magic = 0;
     std::int64_t pad = 0;
-    ~Payload4329() { g_dtor_count_a.fetch_add(1, std::memory_order_relaxed); }
+    ~DtorPayload() { g_dtor_count_a.fetch_add(1, std::memory_order_relaxed); }
 };
 
-static void ac4329_1_collision_fresh_restore_payload_remap() {
+static void case1_collision_fresh_restore_payload_remap() {
     std::println("\n--- #4329 AC1: collision fresh restore carries payload + publishes chase ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
@@ -7646,10 +7663,10 @@ static void ac4329_1_collision_fresh_restore_payload_remap() {
     g_dtor_count_a.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
-        auto* p0 = arena.create<Payload4329>();
-        auto* p1 = arena.create<Payload4329>();
-        auto* p2 = arena.create<Payload4329>();
-        auto* p3 = arena.create<Payload4329>();
+        auto* p0 = arena.create<DtorPayload>();
+        auto* p1 = arena.create<DtorPayload>();
+        auto* p2 = arena.create<DtorPayload>();
+        auto* p3 = arena.create<DtorPayload>();
         CHECK(p0 && p1 && p2 && p3, "4329 AC1: create ok");
         p0->magic = 0x43290001;
         p1->magic = 0x43290002;
@@ -7670,7 +7687,7 @@ static void ac4329_1_collision_fresh_restore_payload_remap() {
         CHECK(loser_home != nullptr, "4329 AC1: loser resolves after collision restore");
         CHECK(loser_home != e2, "4329 AC1: loser moved to a fresh slot (not aliased at old)");
         if (loser_home) {
-            CHECK(static_cast<const Payload4329*>(loser_home)->magic == 0x43290003,
+            CHECK(static_cast<const DtorPayload*>(loser_home)->magic == 0x43290003,
                   "4329 AC1: restored address holds the payload magic (memcpy, not bare entry)");
         }
         const std::pair<void*, std::int64_t> homes[4] = {
@@ -7679,7 +7696,7 @@ static void ac4329_1_collision_fresh_restore_payload_remap() {
             void* home = arena.resolve_object_remap(old);
             if (!home)
                 home = old;
-            CHECK(static_cast<const Payload4329*>(home)->magic == magic,
+            CHECK(static_cast<const DtorPayload*>(home)->magic == magic,
                   "4329 AC1: payload intact at every resolved home");
         }
     } // ~ASTArena runs the dtor entries
@@ -7687,7 +7704,7 @@ static void ac4329_1_collision_fresh_restore_payload_remap() {
           "4329 AC1: exactly one dtor per identity (no alias double-fire, no skip)");
 }
 
-static void ac4329_2_collision_no_slot_mirror_destroy() {
+static void case2_collision_no_slot_mirror_destroy() {
     std::println(
         "\n--- #4329 AC2: collision with no fresh slot destroys on the mirror (no alias) ---");
     MovingFlagGuard on(1);
@@ -7696,10 +7713,10 @@ static void ac4329_2_collision_no_slot_mirror_destroy() {
     g_dtor_count_a.store(0, std::memory_order_relaxed);
     {
         ASTArena arena(64 * 1024);
-        auto* p0 = arena.create<Payload4329>();
-        auto* p1 = arena.create<Payload4329>();
-        auto* p2 = arena.create<Payload4329>();
-        auto* p3 = arena.create<Payload4329>();
+        auto* p0 = arena.create<DtorPayload>();
+        auto* p1 = arena.create<DtorPayload>();
+        auto* p2 = arena.create<DtorPayload>();
+        auto* p3 = arena.create<DtorPayload>();
         CHECK(p0 && p1 && p2 && p3, "4329 AC2: create ok");
         aura::ast::g_relocate_alloc_fail_inject_index_for_test.store(2, std::memory_order_relaxed);
         aura::ast::g_relocate_collision_fresh_fail_inject_remaining.store(
@@ -7720,7 +7737,7 @@ static void ac4329_2_collision_no_slot_mirror_destroy() {
 // existing in-flight bit before that publish (Phase-5 and auto-arm) so
 // compact_env_frames cannot move-assign the deque mid-Moving. Recover
 // is unchanged. No new pin, query key, or moving-window-green edit.
-static void ac4576_inflight_blocks_env_compact() {
+static void inflight_blocks_env_compact() {
     std::println("\n--- #4576: in-flight bit blocks env-frame compact ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto cite = mb.find("Issue #3894: compact under workspace_mtx_");
@@ -7803,7 +7820,7 @@ static void ac4576_inflight_blocks_env_compact() {
 // publish. FFI refuse reads densify_in_flight_for before seq-skip.
 // Soft/Off still returns at the production gate. Recover's happy-path
 // publish stays inside DensifyInFlightGuard densify_inflight.
-static void ac4304_phase5_inflight_spans_publish() {
+static void phase5_inflight_spans_publish() {
     std::println("\n--- #4304: Phase-5 in-flight spans publish; FFI reads it ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto cite = mb.find("Issue #3894: compact under workspace_mtx_");
@@ -7896,7 +7913,7 @@ static void ac4304_phase5_inflight_spans_publish() {
 
 // Issue #4386: sibling realloc / closure:free! during the Moving window must
 // not leave a live container holding a this-window moved-old address.
-static void ac4386_sibling_realloc_rewrites_moved() {
+static void sibling_realloc_rewrites_moved() {
     std::println("\n--- #4386: sibling push/erase during Moving rewrites old pointers ---");
     MovingFlagGuard on(1);
     RequiredPinGuard pins_off(0);
@@ -8003,7 +8020,7 @@ static void ac4386_sibling_realloc_rewrites_moved() {
 
 // Issue #4396: c-struct refuses a densify-old opaque under production, and
 // live containers are rewritten before the canary mutex drops.
-struct Ac4396Face {
+struct StructRefFace {
     std::uint8_t mode = 0;
     int pin = -1;
     int moving = -1;
@@ -8012,7 +8029,7 @@ struct Ac4396Face {
     bool was_mt = false;
     bool had_sandbox_env = false;
     std::string sandbox_env;
-    Ac4396Face() {
+    StructRefFace() {
         mode = aura::core::sandbox::g_sandbox_mode_atomic().load(std::memory_order_acquire);
         pin = aura::core::lifetime::g_general_object_pin_required_pref.load(
             std::memory_order_relaxed);
@@ -8025,7 +8042,7 @@ struct Ac4396Face {
             sandbox_env = e;
         }
     }
-    ~Ac4396Face() {
+    ~StructRefFace() {
         if (had_sandbox_env)
             ::aura::config::test_setenv("AURA_SANDBOX", sandbox_env.c_str(), 1);
         aura::core::sandbox::set_mode(static_cast<aura::core::sandbox::SandboxMode>(mode));
@@ -8056,8 +8073,7 @@ struct Ac4396Face {
     }
 };
 
-static bool ac4396_int_is(CompilerService& cs, const char* expr, std::int64_t want,
-                          const char* label) {
+static bool int_is(CompilerService& cs, const char* expr, std::int64_t want, const char* label) {
     auto r = cs.eval(expr);
     if (!r || !aura::compiler::types::is_int(*r) || aura::compiler::types::as_int(*r) != want) {
         const std::string got = r ? aura::compiler::types::format_value(*r) : std::string("empty");
@@ -8068,9 +8084,9 @@ static bool ac4396_int_is(CompilerService& cs, const char* expr, std::int64_t wa
     return true;
 }
 
-static void ac4396_c_struct_refuses_inflight_and_red_window() {
+static void c_struct_refuses_inflight_and_red_window() {
     std::println("\n--- #4396: production c-struct refuses in-flight and a red window ---");
-    Ac4396Face face;
+    StructRefFace face;
     face.latch_production();
     CHECK(aura::compiler::typed_audit::production_defaults_active(),
           "4396: production_defaults_active latched");
@@ -8101,38 +8117,38 @@ static void ac4396_c_struct_refuses_inflight_and_red_window() {
     reset_window();
     CHECK(cs.eval("(c-struct-set! p 0 42)").has_value(), "4396: baseline set");
     reset_window();
-    if (!ac4396_int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: baseline ref is 42"))
+    if (!int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: baseline ref is 42"))
         return;
     {
         aura::core::densify_consistency::DensifyInFlightGuard inflight(&ev);
         CHECK(aura::core::densify_consistency::densify_in_flight_for(&ev),
               "4396: guard arms the evaluator id");
-        if (!ac4396_int_is(cs, "(c-struct-ref p 0 0)", 0, "4396: in-flight ref is 0"))
+        if (!int_is(cs, "(c-struct-ref p 0 0)", 0, "4396: in-flight ref is 0"))
             return;
         CHECK(cs.eval("(c-struct-set! p 0 99)").has_value(),
               "4396: refused set still returns void");
     }
     reset_window();
-    if (!ac4396_int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: in-flight set did not memcpy"))
+    if (!int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: in-flight set did not memcpy"))
         return;
     aura::core::moving_densify_health::publish_last_moving_densify_window(
         /*had_moving_densify=*/true, /*pin_contract_held=*/false,
         /*moving_incomplete_remap=*/true, /*objects_moved=*/1, /*untracked_kept=*/0,
         /*root_remap_fail_total=*/0);
-    if (!ac4396_int_is(cs, "(c-struct-ref p 0 0)", 0, "4396: red window ref is 0"))
+    if (!int_is(cs, "(c-struct-ref p 0 0)", 0, "4396: red window ref is 0"))
         return;
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
-    if (!ac4396_int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: green window ref is 42"))
+    if (!int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: green window ref is 42"))
         return;
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CHECK(!aura::compiler::typed_audit::production_defaults_active(),
           "4396: Soft drops production");
     aura::core::moving_densify_health::publish_last_moving_densify_window(true, false, true, 1, 0,
                                                                           0);
-    ac4396_int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: Soft red window still returns 42");
+    int_is(cs, "(c-struct-ref p 0 0)", 42, "4396: Soft red window still returns 42");
 }
 
-static void ac4396_heap_rewritten_before_commit() {
+static void heap_rewritten_before_commit() {
     std::println("\n--- #4396: opaque_heap_ is rewritten when live_compact returns ---");
     const int saved_hard =
         aura::ast::g_moving_untracked_hard_abort_pref.load(std::memory_order_relaxed);
@@ -8196,7 +8212,7 @@ static void ac4396_heap_rewritten_before_commit() {
     CHECK(commit_ok, "4396: later commit still accepts the rewritten containers");
 }
 
-static void ac4396_inflight_refcount() {
+static void inflight_refcount() {
     std::println("\n--- #4396: nested densify-in-flight refcount ---");
     int token = 0;
     const void* id = &token;
@@ -8215,7 +8231,7 @@ static void ac4396_inflight_refcount() {
           "4396: outer clear drops it");
 }
 
-static void ac4396_source_cite() {
+static void c_struct_inflight_source_cite() {
     std::println("\n--- #4396: source cite ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto rel = arena.find("relocate_tracked_objects_for_moving_(&untracked_kept_local)");
@@ -8286,13 +8302,13 @@ static void ac4396_source_cite() {
 // allocate_raw. A missed lock does not recycle and does not hand the
 // slot out. Soft / Off take no mutex. No new pin registry, and
 // moving-window-green is untouched.
-struct ProdFace4415 {
+struct ProdRecycleFace {
     int prev_pin = -1;
     int prev_arm = -1;
     int prev_moving = -1;
     int prev_hard = -1;
     std::uint64_t prev_value_only = 0;
-    explicit ProdFace4415(bool arm) {
+    explicit ProdRecycleFace(bool arm) {
         prev_pin = aura::core::lifetime::g_general_object_pin_required_pref.load(
             std::memory_order_relaxed);
         prev_arm = aura::ast::g_production_auto_arm_moving_pref.load(std::memory_order_relaxed);
@@ -8310,7 +8326,7 @@ struct ProdFace4415 {
         aura::ast::set_moving_compact_enabled(arm ? 1 : 0);
         aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
     }
-    ~ProdFace4415() {
+    ~ProdRecycleFace() {
         aura::ast::reset_moving_freelist_exclusion_for_test();
         aura::core::lifetime::g_general_object_pin_required_pref.store(prev_pin,
                                                                        std::memory_order_release);
@@ -8324,19 +8340,19 @@ struct ProdFace4415 {
     }
 };
 
-static void ac4415_held_hook(void* raw) noexcept {
+static void held_hook(void* raw) noexcept {
     auto* phase = static_cast<std::atomic<int>*>(raw);
     phase->store(1, std::memory_order_release);
     for (int i = 0; i < 50000000 && phase->load(std::memory_order_acquire) == 1; ++i)
         std::this_thread::yield();
 }
 
-static void ac4415_peer_misses_recycled_slot() {
+static void peer_misses_recycled_slot() {
     std::println("\n--- #4415: peer allocate_raw does not take a slot under recycle ---");
-    ProdFace4415 face(true);
+    ProdRecycleFace face(true);
     ASTArena arena(64 * 1024);
     // Issue #4662: hook-installed (Evaluator) face — covered window stays green.
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     void* s0 = nullptr;
     void* s1 = nullptr;
     auto* p0 = arena.create_with_cover<Pod16>(&s0, nullptr, 1, 2, 3, 4);
@@ -8368,7 +8384,7 @@ static void ac4415_peer_misses_recycled_slot() {
         aura::core::arena_policy::exit_render_hotpath();
         phase.store(2, std::memory_order_release);
     });
-    aura::ast::g_moving_freelist_held_hook.store(&ac4415_held_hook, std::memory_order_relaxed);
+    aura::ast::g_moving_freelist_held_hook.store(&held_hook, std::memory_order_relaxed);
     aura::ast::g_moving_freelist_held_hook_ctx.store(&phase, std::memory_order_relaxed);
     const auto attempts_before =
         aura::ast::g_moving_freelist_lock_attempts.load(std::memory_order_relaxed);
@@ -8398,9 +8414,9 @@ static void ac4415_peer_misses_recycled_slot() {
     }
 }
 
-static void ac4415_missed_lock_does_not_recycle() {
+static void missed_lock_does_not_recycle() {
     std::println("\n--- #4415: missed exclusion recycles nothing ---");
-    ProdFace4415 face(true);
+    ProdRecycleFace face(true);
     ASTArena arena(64 * 1024);
     void* s0 = nullptr;
     auto* p0 = arena.create_with_cover<Pod16>(&s0, nullptr, 1, 2, 3, 4);
@@ -8419,10 +8435,10 @@ static void ac4415_missed_lock_does_not_recycle() {
     CHECK(p0->a == 1, "4415: live object bytes survive the later allocate");
 }
 
-static void ac4415_soft_off_takes_no_lock() {
+static void soft_off_takes_no_lock() {
     std::println("\n--- #4415: Soft / Off take no freelist lock ---");
     {
-        ProdFace4415 off(false);
+        ProdRecycleFace off(false);
         aura::ast::g_moving_freelist_lock_attempts.store(0, std::memory_order_relaxed);
         ASTArena arena(64 * 1024);
         auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
@@ -8433,7 +8449,7 @@ static void ac4415_soft_off_takes_no_lock() {
               "4415: feature-off Moving takes no freelist lock");
     }
     {
-        ProdFace4415 pin_off(false);
+        ProdRecycleFace pin_off(false);
         aura::ast::set_moving_compact_enabled(1);
         aura::ast::g_production_auto_arm_moving_pref.store(1, std::memory_order_release);
         aura::ast::g_moving_freelist_lock_attempts.store(0, std::memory_order_relaxed);
@@ -8446,7 +8462,7 @@ static void ac4415_soft_off_takes_no_lock() {
     }
 }
 
-static void ac4415_source_cite() {
+static void missed_lock_recycle_source_cite() {
     std::println("\n--- #4415: source cite, no new registry, green predicate untouched ---");
     const auto arena = read_file("src/core/arena.ixx");
     const auto health = read_file("src/core/moving_densify_health.hh");
@@ -8482,36 +8498,36 @@ static void ac4415_source_cite() {
 // Issue #4416: after the #4396 refuse returns, c-struct must not memcpy a
 // local opaque base. Production notes that address on the #3210 canary
 // until memcpy returns, or fail-closes when the note cannot be taken.
-std::atomic<int> g_ac4416_stage{0};
-std::atomic<int> g_ac4416_saw_waiter{0};
-std::atomic<const void*> g_ac4416_eval{nullptr};
+std::atomic<int> g_bind_during_recycle_stage{0};
+std::atomic<int> g_saw_waiter{0};
+std::atomic<const void*> g_eval{nullptr};
 
-void ac4416_before_recycle_hook() noexcept {
-    g_ac4416_stage.store(1, std::memory_order_release);
+void bind_during_recycle_before_recycle_hook() noexcept {
+    g_bind_during_recycle_stage.store(1, std::memory_order_release);
     for (int i = 0; i < 8000000; ++i) {
         if (aura::ast::g_moving_canary_lock_waiters.load(std::memory_order_acquire) > 0) {
-            g_ac4416_saw_waiter.store(1, std::memory_order_release);
+            g_saw_waiter.store(1, std::memory_order_release);
             break;
         }
         std::this_thread::yield();
     }
     for (int i = 0; i < 64; ++i)
         std::this_thread::yield();
-    if (g_ac4416_saw_waiter.load(std::memory_order_acquire) != 0) {
-        if (const void* id = g_ac4416_eval.load(std::memory_order_acquire))
+    if (g_saw_waiter.load(std::memory_order_acquire) != 0) {
+        if (const void* id = g_eval.load(std::memory_order_acquire))
             aura::core::densify_consistency::arm_densify_in_flight(id);
     }
 }
 
-struct Ac4416HookGuard {
-    ~Ac4416HookGuard() {
+struct RecycleHookGuard {
+    ~RecycleHookGuard() {
         aura::ast::g_moving_canary_before_recycle_hook.store(nullptr, std::memory_order_release);
         aura::ast::g_moving_canary_lock_waiters.store(0, std::memory_order_relaxed);
-        g_ac4416_eval.store(nullptr, std::memory_order_release);
+        g_eval.store(nullptr, std::memory_order_release);
     }
 };
 
-static bool ac4416_install_ffi(CompilerService& cs) {
+static bool install_ffi(CompilerService& cs) {
     auto& ev = cs.evaluator();
     auto inst = ev.ensure_std_host_prims("std/ffi");
     if (aura::compiler::types::is_error(inst)) {
@@ -8521,16 +8537,16 @@ static bool ac4416_install_ffi(CompilerService& cs) {
     return !aura::compiler::types::is_error(inst);
 }
 
-static void ac4416_green_notes_then_releases() {
+static void green_notes_then_releases() {
     std::println("\n--- #4416: production c-struct notes across memcpy, then drops the canary ---");
-    Ac4396Face face;
+    StructRefFace face;
     face.latch_production();
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
     CompilerService cs;
-    CHECK(ac4416_install_ffi(cs), "4416: std/ffi installed");
-    if (!ac4416_install_ffi(cs))
+    CHECK(install_ffi(cs), "4416: std/ffi installed");
+    if (!install_ffi(cs))
         return;
     CHECK(aura::compiler::typed_audit::production_defaults_active(), "4416: production latched");
     CHECK(aura::ast::moving_compact_enabled() != 0, "4416: canary note is enabled");
@@ -8573,16 +8589,16 @@ static void ac4416_green_notes_then_releases() {
     CHECK(r.objects_moved > 0, "4416: Moving still relocates after c-struct returns");
 }
 
-static void ac4416_soft_does_not_note() {
+static void soft_does_not_note() {
     std::println("\n--- #4416: Soft/Off c-struct does not take the canary ---");
-    Ac4396Face face;
+    StructRefFace face;
     face.latch_production();
     aura::ast::set_moving_compact_enabled(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
     CompilerService cs;
-    CHECK(ac4416_install_ffi(cs), "4416: std/ffi installed for Soft");
-    if (!ac4416_install_ffi(cs))
+    CHECK(install_ffi(cs), "4416: std/ffi installed for Soft");
+    if (!install_ffi(cs))
         return;
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CHECK(!aura::compiler::typed_audit::production_defaults_active(),
@@ -8609,15 +8625,15 @@ static void ac4416_soft_does_not_note() {
           "4416: Soft set/ref does not note");
 }
 
-static void ac4416_sticky_without_note_does_not_memcpy() {
+static void sticky_without_note_does_not_memcpy() {
     std::println("\n--- #4416: sticky Moving cannot note, so c-struct does not memcpy ---");
-    Ac4396Face face;
+    StructRefFace face;
     face.latch_production();
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
     CompilerService cs;
-    CHECK(ac4416_install_ffi(cs), "4416: std/ffi installed for sticky");
-    if (!ac4416_install_ffi(cs))
+    CHECK(install_ffi(cs), "4416: std/ffi installed for sticky");
+    if (!install_ffi(cs))
         return;
     auto& ev = cs.evaluator();
     auto alloc = ev.primitives().lookup("c-alloc");
@@ -8648,12 +8664,12 @@ static void ac4416_sticky_without_note_does_not_memcpy() {
     CHECK(is_int(got) && as_int(got) == 42, "4416: sticky set did not memcpy");
 }
 
-static void ac4416_bind_during_recycle_does_not_memcpy(bool as_ref) {
+static void bind_during_recycle_does_not_memcpy(bool as_ref) {
     std::println("{}", as_ref ? "\n--- #4416: c-struct-ref blocked in bind does not read the "
                                 "recycled base ---"
                               : "\n--- #4416: c-struct-set! blocked in bind does not memcpy the "
                                 "recycled base ---");
-    Ac4396Face face;
+    StructRefFace face;
     face.latch_production();
     const int prev_arm =
         aura::ast::g_production_auto_arm_moving_pref.load(std::memory_order_relaxed);
@@ -8667,9 +8683,9 @@ static void ac4416_bind_during_recycle_does_not_memcpy(bool as_ref) {
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
     aura::ast::reset_moving_freelist_exclusion_for_test();
     aura::ast::reset_temporary_moving_live_ptrs_for_test();
-    Ac4416HookGuard hook_guard;
+    RecycleHookGuard hook_guard;
     CompilerService cs;
-    if (!ac4416_install_ffi(cs)) {
+    if (!install_ffi(cs)) {
         CHECK(false, "4416: std/ffi installed for the recycle race");
         aura::ast::g_production_auto_arm_moving_pref.store(prev_arm, std::memory_order_release);
         aura::ast::g_intermediate_create_value_only_total.store(prev_value_only,
@@ -8715,17 +8731,18 @@ static void ac4416_bind_during_recycle_does_not_memcpy(bool as_ref) {
     aura::core::moving_densify_health::reset_moving_densify_health_for_test();
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::core::densify_consistency::clear_densify_in_flight(&ev);
-    g_ac4416_stage.store(0, std::memory_order_relaxed);
-    g_ac4416_saw_waiter.store(0, std::memory_order_relaxed);
-    g_ac4416_eval.store(&ev, std::memory_order_release);
+    g_bind_during_recycle_stage.store(0, std::memory_order_relaxed);
+    g_saw_waiter.store(0, std::memory_order_relaxed);
+    g_eval.store(&ev, std::memory_order_release);
     std::atomic<std::int64_t> ref_got{-1};
     const auto noted0 =
         aura::core::densify_consistency::moving_temporary_canary_noted_total_v_read();
     std::thread peer([&] {
-        for (int i = 0; i < 8000000 && g_ac4416_stage.load(std::memory_order_acquire) == 0; ++i)
+        for (int i = 0;
+             i < 8000000 && g_bind_during_recycle_stage.load(std::memory_order_acquire) == 0; ++i)
             std::this_thread::yield();
-        if (g_ac4416_stage.load(std::memory_order_acquire) != 1) {
-            g_ac4416_stage.store(9, std::memory_order_release);
+        if (g_bind_during_recycle_stage.load(std::memory_order_acquire) != 1) {
+            g_bind_during_recycle_stage.store(9, std::memory_order_release);
             return;
         }
         using aura::compiler::types::as_int;
@@ -8739,19 +8756,20 @@ static void ac4416_bind_during_recycle_does_not_memcpy(bool as_ref) {
         } else {
             (void)prim({make_opaque(oi), make_int(0), make_int(0x4416)});
         }
-        g_ac4416_stage.store(2, std::memory_order_release);
+        g_bind_during_recycle_stage.store(2, std::memory_order_release);
     });
-    aura::ast::g_moving_canary_before_recycle_hook.store(&ac4416_before_recycle_hook,
+    aura::ast::g_moving_canary_before_recycle_hook.store(&bind_during_recycle_before_recycle_hook,
                                                          std::memory_order_release);
     const auto r = arena.live_compact(LiveCompactMode::Moving);
-    if (g_ac4416_stage.load(std::memory_order_acquire) == 0)
-        g_ac4416_stage.store(3, std::memory_order_release);
+    if (g_bind_during_recycle_stage.load(std::memory_order_acquire) == 0)
+        g_bind_during_recycle_stage.store(3, std::memory_order_release);
     peer.join();
     aura::ast::g_moving_canary_before_recycle_hook.store(nullptr, std::memory_order_release);
     aura::core::densify_consistency::clear_densify_in_flight(&ev);
-    CHECK(g_ac4416_saw_waiter.load(std::memory_order_acquire) == 1,
+    CHECK(g_saw_waiter.load(std::memory_order_acquire) == 1,
           "4416: c-struct reached bind while Moving held the canary mutex");
-    CHECK(g_ac4416_stage.load(std::memory_order_acquire) == 2, "4416: peer finished the primitive");
+    CHECK(g_bind_during_recycle_stage.load(std::memory_order_acquire) == 2,
+          "4416: peer finished the primitive");
     CHECK(r.objects_moved > 0, "4416: Moving recycled while c-struct was inside bind");
     void* neu = arena.resolve_object_remap(p0);
     CHECK(neu != nullptr && neu != p0, "4416: pod moved off the recycled address");
@@ -8781,7 +8799,7 @@ static void ac4416_bind_during_recycle_does_not_memcpy(bool as_ref) {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
 }
 
-static void ac4416_source_cite() {
+static void bind_during_recycle_source_cite() {
     std::println("\n--- #4416: source cite, no new query, green predicate untouched ---");
     const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
     const auto health = read_file("src/core/moving_densify_health.hh");
@@ -8855,7 +8873,7 @@ static void ac4416_source_cite() {
 // AC1: no hook + Moving that moves objects → pin contract fails, remap
 // incomplete, window refuses the next mutate. Same outcome after a
 // bind-then-clear (the ~Evaluator teardown face).
-static void ac4662_1_no_hook_fail_closed() {
+static void case1_no_hook_fail_closed() {
     std::println("\n--- #4662 AC1: no-hook Moving that moves objects fail-closes ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed); // Soft
@@ -8908,7 +8926,7 @@ static void ac4662_1_no_hook_fail_closed() {
 
 // AC2: hook installed (the normal-Evaluator face) → moved window stays
 // green, exactly as before the fix.
-static void ac4662_2_hook_installed_green() {
+static void case2_hook_installed_green() {
     std::println("\n--- #4662 AC2: hook installed keeps the moved window green ---");
     MovingFlagGuard on(1);
     aura::ast::g_moving_untracked_hard_abort_pref.store(0, std::memory_order_relaxed);
@@ -8919,7 +8937,7 @@ static void ac4662_2_hook_installed_green() {
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
     auto* p2 = arena.create<Pod16>(9, 10, 11, 12);
     CHECK(p0 && p1 && p2, "4662 AC2: create ok");
-    LiveRewriteHookGuard4662 hook(arena);
+    LiveRewriteHookGuard hook(arena);
     // Issue #3633: moved referents need cover for the moved-vs-covered
     // reconciliation — production windows carry it (opaque_heap_ slots /
     // pins / RootRemap), so bind slots here alongside the hook.
@@ -8943,7 +8961,7 @@ static void ac4662_2_hook_installed_green() {
 
 // AC3: Off window and no-move window unchanged (invoke is not consulted
 // when objects_moved == 0).
-static void ac4662_3_off_and_no_move_unchanged() {
+static void case3_off_and_no_move_unchanged() {
     std::println("\n--- #4662 AC3: Off / no-move windows unchanged ---");
     MovingFlagGuard off(0);
     ASTArena arena(64 * 1024);
@@ -9006,100 +9024,100 @@ int run_test_moving_densify_fail_closed() {
     ac16_production_only_envframe_scan_block();
     ac17_envframe_densify_ownership_deny_reason();
     ac18_source_cite();
-    ac2664_1_production_default_hard_fail();
-    ac2664_2_hard_fail_counter();
-    ac2664_3_soft_observe_only();
-    ac2664_4_env_hard_still_aborts();
-    ac2664_5_phase5_gate_source_cite();
-    ac2664_6_coverage_linter_wired();
-    ac2837_1_slot_remapped();
-    ac2837_2_value_only_stale_fail_closed();
-    ac2837_3_sticky_densify_off_under_hard();
-    ac2837_4_soft_no_sticky();
-    ac2837_5_soft_no_move_zero_cost();
-    ac2837_6_source_cite_and_surface();
+    case1_production_default_hard_fail();
+    case2_hard_fail_counter();
+    case3_soft_observe_only();
+    case4_env_hard_still_aborts();
+    case5_phase5_gate_source_cite();
+    case6_coverage_linter_wired();
+    case1_slot_remapped();
+    case2_value_only_stale_fail_closed();
+    case3_sticky_densify_off_under_hard();
+    case4_soft_no_sticky();
+    case5_soft_no_move_zero_cost();
+    case6_source_cite_and_surface();
     // Issue #2889: auto-register known intermediate + compiler external roots
     // into the Moving densify window (extends #2495 test file per #81967).
-    ac2889_1_auto_register_walk_source();
-    ac2889_2_counter_additive();
-    ac2889_3_fail_closed_preserved();
-    ac2889_4_query_keys();
-    ac2889_5_linter_and_no_design();
+    case1_auto_register_walk_source();
+    case2_counter_additive();
+    case3_fail_closed_preserved();
+    case4_query_keys();
+    case5_linter_and_no_design();
     // Issue #2905: sticky densify-off auto-clear + Agent pending visibility.
-    ac2905_1_clean_moving_clears_sticky();
-    ac2905_2_query_sticky_surface();
-    ac2905_3_hard_arms_soft_never();
-    ac2905_4_reregister_clean_restores_without_manual_clear();
-    ac2905_5_source_cite_phase5_no_design();
+    case1_clean_moving_clears_sticky();
+    case2_query_sticky_surface();
+    case3_hard_arms_soft_never();
+    case4_reregister_clean_restores_without_manual_clear();
+    case5_source_cite_phase5_no_design();
     // Issue #2935: known-root coverage + sticky-off Agent recovery
     // (extends #2495 test file per #81967).
-    ac2935_1_full_inventory_and_shared_helper();
-    ac2935_2_hard_arms_soft_never_preserved();
-    ac2935_3_agent_recovery_path();
-    ac2935_4_additive_metrics_and_schema();
-    ac2935_5_soft_zero_work_and_moving_off();
-    ac2935_6_linter_and_no_design();
+    case1_full_inventory_and_shared_helper();
+    case2_hard_arms_soft_never_preserved();
+    case3_agent_recovery_path();
+    case4_additive_metrics_and_schema();
+    case5_soft_zero_work_and_moving_off();
+    full_inventory_helper_case6_linter_and_no_design();
     // Issue #2971: production-required create auto-wire + pre-move densify
     // gate (extends #2495 test file per #81967).
-    ac2971_1_production_default_and_create_auto_wire();
-    ac2971_2_pre_move_densify_gate();
-    ac2971_3_slot_covered_allows_densify();
-    ac2971_4_observability_schema();
-    ac2971_5_soft_zero_cost();
-    ac2971_6_linter_and_no_design();
+    case1_production_default_and_create_auto_wire();
+    case2_pre_move_densify_gate();
+    case3_slot_covered_allows_densify();
+    pre_move_densify_case4_observability_schema();
+    pre_move_densify_case5_soft_zero_cost();
+    pre_move_densify_case6_linter_and_no_design();
     // Issue #2973: production hard pre-densify external-root completeness
     // (extends #2495 test file per #81967).
-    ac2973_1_hard_blocks_before_move();
-    ac2973_2_soft_still_observe_only();
-    ac2973_3_slot_covered_passes();
-    ac2973_4_observability_schema();
-    ac2973_5_recovery_and_soft_zero();
-    ac2973_6_linter_and_no_design();
+    case1_hard_blocks_before_move();
+    case2_soft_still_observe_only();
+    case3_slot_covered_passes();
+    hard_blocks_before_move_case4_observability_schema();
+    case5_recovery_and_soft_zero();
+    hard_blocks_before_move_case6_linter_and_no_design();
     // Issue #3017: value-only / un-slotted incomplete-remap residual
     // (extends #2495 test file per #81967).
-    ac3017_1_audit_value_only_not_cover();
-    ac3017_2_untracked_inject_canary();
-    ac3017_3_mutate_densify_soak();
-    ac3017_4_sticky_recover_after_inject();
-    ac3017_5_soft_zero_cost();
-    ac3017_6_linter_and_no_design();
+    case1_audit_value_only_not_cover();
+    case2_untracked_inject_canary();
+    case3_mutate_densify_soak();
+    case4_sticky_recover_after_inject();
+    value_only_not_cover_case5_soft_zero_cost();
+    value_only_not_cover_case6_linter_and_no_design();
     // Issue #3053: allocate / pool+flat residual (extends this suite).
-    ac3053_1_allocate_path_auto_wires_and_blocks();
-    ac3053_2_value_only_still_not_cover();
-    ac3053_3_soft_allocate_zero_cost();
-    ac3053_4_mutate_densify_allocate_soak();
-    ac3053_5_source_cite_no_invent();
+    case1_allocate_path_auto_wires_and_blocks();
+    case2_value_only_still_not_cover();
+    case3_soft_allocate_zero_cost();
+    case4_mutate_densify_allocate_soak();
+    allocate_auto_wire_case5_source_cite_no_invent();
     // Issue #3214: all densify-tracked allocate sizes/paths (extends this suite).
-    ac3214_1_nonsmall_allocate_blocks();
-    ac3214_2_nonsmall_slot_cover_allows();
-    ac3214_3_soft_nonsmall_zero_cost();
-    ac3214_4_source_cite_no_invent();
+    case1_nonsmall_allocate_blocks();
+    case2_nonsmall_slot_cover_allows();
+    case3_soft_nonsmall_zero_cost();
+    nonsmall_cover_case4_source_cite_no_invent();
     // Issue #3326: factory-default create<T> / try_allocate cover.
-    ac3326_1_create_without_cover_fail_closed();
-    ac3326_2_create_with_cover_no_uncovered_sticky();
-    ac3326_3_try_allocate_cover_and_soft();
-    ac4021_allocate_checked_writes_cover_slot();
-    ac3326_4_source_cite_no_invent();
+    case1_create_without_cover_fail_closed();
+    case2_create_with_cover_no_uncovered_sticky();
+    case3_try_allocate_cover_and_soft();
+    allocate_checked_writes_cover_slot();
+    create_cover_case4_source_cite_no_invent();
     // Issue #3420: refuse-at-factory under production required.
-    ac3420_1_factory_refuses_both_null();
-    ac3420_3_cover_compliant_soak();
-    ac3420_5_source_cite_no_invent();
+    case1_factory_refuses_both_null();
+    case3_cover_compliant_soak();
+    factory_null_refuse_case5_source_cite_no_invent();
     // Issue #3055: post-Moving last_object_remap_ residual (extends this suite).
-    ac3055_1_slot_covered_no_canary_holds();
-    ac3055_2_unregistered_canary_fail_closed();
-    ac3055_3_soft_no_scan();
-    ac3055_4_no_second_remap();
-    ac3055_5_envframe_hold_depth_unchanged();
-    ac3055_6_source_cite_no_invent();
+    case1_slot_covered_no_canary_holds();
+    case2_unregistered_canary_fail_closed();
+    case3_soft_no_scan();
+    case4_no_second_remap();
+    case5_envframe_hold_depth_unchanged();
+    pin_coverage_cite_ffi_case6_source_cite_no_invent();
     // Issue #3057: FFI opaque_heap_ slot cover (extends this suite).
-    ac3057_1_ffi_alias_slot_remaps();
-    ac3057_2_uncovered_ffi_alias_fail_closed();
-    ac3057_3_soft_no_walk();
-    ac3057_4_exempt_reason_no_second_registry();
-    ac3057_5_source_cite_no_invent();
+    case1_ffi_alias_slot_remaps();
+    case2_uncovered_ffi_alias_fail_closed();
+    case3_soft_no_walk();
+    case4_exempt_reason_no_second_registry();
+    ffi_alias_slot_case5_source_cite_no_invent();
     // Issue #3128: production auto-recover under sticky densify-off
     // (extends this suite per #81967).
-    ac3128_auto_recover_under_sticky();
+    auto_recover_under_sticky();
     // ac19_build_gate_wiring_source_cite was referenced but never defined
     // (pre-existing incomplete AC); skip until implemented.
 
@@ -9107,33 +9125,33 @@ int run_test_moving_densify_fail_closed() {
     // (refines #3055 / #3092 — aggregate field + AC2 hard gate at the
     // AdaptiveCompactResult level, surface to Phase-5 pin_contract_held).
     std::println("\n=== Issue #3182: post-Moving stale canary → production hard gate ===");
-    ac3182_1_aggregate_field();
-    ac3182_2_aggregation();
-    ac3182_3_hard_gate();
-    ac3182_4_empty_considers();
-    ac3182_5_soft_no_extra_walk();
-    ac3182_6_envframe_protocol_unchanged();
-    ac3182_7_no_invent();
+    case1_aggregate_field();
+    case2_aggregation();
+    case3_hard_gate();
+    case4_empty_considers();
+    case5_soft_no_extra_walk();
+    case6_envframe_protocol_unchanged();
+    case7_no_invent();
 
     // Issue #3210: exhaustive post-Moving canary + known-root for temporary
     // EnvFrame/Closure/JIT/FFI live ptrs (residual of #3055/#2935/#3182).
     std::println("\n=== Issue #3210: temporary EnvFrame/Closure/JIT/FFI live-ptr canary ===");
-    ac3210_1_injected_unregistered_temp_fail_closed();
-    ac3210_2_healthy_window_stale_zero();
-    ac3210_3_elevate_temp_to_slot();
-    ac3210_4_soak_unregistered_temp();
-    ac3210_5_soft_zero_extra();
-    ac3210_6_source_cite_no_invent();
+    case1_injected_unregistered_temp_fail_closed();
+    case2_healthy_window_stale_zero();
+    case3_elevate_temp_to_slot();
+    case4_soak_unregistered_temp();
+    case5_soft_zero_extra();
+    unregistered_temp_case6_source_cite_no_invent();
 
     // Issue #3857: Moving entry soft-gate on live #3210 temp canaries
     // (apply_closure×densify UAF residual). Additive to this file per
     // #81934 (no new test_issue_3857.cpp).
     std::println("\n=== Issue #3857: Moving entry temp-canary gate ===");
-    ac3857_1_entry_gate_blocks_then_releases();
-    ac3857_2_soft_off_unchanged();
-    ac3857_3_late_redrain_wiring();
-    ac3857_4_soak_block_release_compose();
-    ac3857_5_source_cite_no_invent();
+    case1_entry_gate_blocks_then_releases();
+    case2_soft_off_unchanged();
+    case3_late_redrain_wiring();
+    case4_soak_block_release_compose();
+    entry_gate_release_case5_source_cite_no_invent();
 
     // Issue #3092: wire production EnvFrame/Closure/FFI/JIT live ptrs into
     // note_post_moving_live_ptr_canary (#3055 gate was blind). Additive to
@@ -9357,7 +9375,7 @@ int run_test_moving_densify_fail_closed() {
             aura::ast::reset_temporary_moving_live_ptrs_for_test();
             ASTArena arena(64 * 1024);
             // Issue #4662: hook-installed (Evaluator) face — covered stays green.
-            LiveRewriteHookGuard4662 hook(arena);
+            LiveRewriteHookGuard hook(arena);
             auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
             auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
             void* s0 = p0;
@@ -9566,29 +9584,29 @@ int run_test_moving_densify_fail_closed() {
 
     // ── Issue #3443: FFI/JIT live ptrs outside opaque_heap_ ──
     std::println("\n=== Issue #3443: FFI/JIT live ptrs outside opaque_heap_ ===");
-    ac3443_1_uncovered_ffi_required_fail_closed();
-    ac3443_2_opaque_heap_slot_still_green();
-    ac3443_3_soft_zero_extra();
-    ac3443_4_modules_slot_walk();
-    ac3443_5_exempt_taxonomy_unchanged();
-    ac3443_6_source_cite_no_invent();
+    case1_uncovered_ffi_required_fail_closed();
+    case2_opaque_heap_slot_still_green();
+    case3_soft_zero_extra();
+    case4_modules_slot_walk();
+    case5_exempt_taxonomy_unchanged();
+    uncovered_ffi_required_case6_source_cite_no_invent();
     std::println("\n=== Issue #3473: slotted FFI cover registers for rewrite ===");
-    ac3473_1_helper_registers_non_opaque_heap_slot();
-    ac3473_3_noslot_canary_unchanged();
-    ac3473_4_soft_exempt();
-    ac3473_5_source_cite_no_invent();
+    case1_helper_registers_non_opaque_heap_slot();
+    case3_noslot_canary_unchanged();
+    case4_soft_exempt();
+    non_opaque_heap_slot_case5_source_cite_no_invent();
 
     // clang-format off
     (void)R"(EnvFrame densify ownership scan fail enters outermost commit barrier (extends #2495 test file per #81967))";
     // clang-format on
     // ── Issue #3308: post-Moving canary × steal×compact race ──
     std::println("\n=== Issue #3308: post-Moving canary × steal×compact LCP re-consult ===");
-    ac3308_1_densify_lcp_stamp_before_canary_clear();
-    ac3308_2_lcp_include_added();
-    ac3308_3_proof_would_allow_commit_reflects_state();
-    ac3308_4_steal_complete_reconsult_lcp();
-    ac3308_5_refuse_under_densify_incomplete();
-    ac3308_6_source_and_linter();
+    case1_densify_lcp_stamp_before_canary_clear();
+    case2_lcp_include_added();
+    case3_proof_would_allow_commit_reflects_state();
+    case4_steal_complete_reconsult_lcp();
+    case5_refuse_under_densify_incomplete();
+    case6_source_and_linter();
     std::println("\n=== Issue #3372: Phase-5 densify fail-window vacuous axes ===");
     {
         // AC1/AC2: had_moving_densify && !pin_contract_held must NOT publish
@@ -9630,253 +9648,253 @@ int run_test_moving_densify_fail_closed() {
                   ev_mut.find("note_last_densify_dual_epoch_ok(") != std::string::npos,
               "3372 AC4/AC5: last-call helpers still feed Agent poll");
         // AC5: build.py wires the linter.
-        const auto build3372 = read_file("build.py");
-        CHECK(build3372.find("check_densify_fail_window_vacuous_axes_3372") != std::string::npos &&
-                  build3372.find("Issue #3372") != std::string::npos,
+        const auto build_text = read_file("build.py");
+        CHECK(build_text.find("check_densify_fail_window_vacuous_axes_3372") != std::string::npos &&
+                  build_text.find("Issue #3372") != std::string::npos,
               "3372 AC5: build.py wires 3372 linter");
         // No-invent: extend existing test (this file) + no test_issue_3372.cpp.
-        std::ifstream inv3372("tests/core/test_issue_3372.cpp");
-        if (!inv3372.good())
-            inv3372.open("../tests/core/test_issue_3372.cpp");
-        CHECK(!inv3372.good(), "3372 AC5: no test_issue_3372.cpp (per #81967)");
+        std::ifstream absent_issue_test("tests/core/test_issue_3372.cpp");
+        if (!absent_issue_test.good())
+            absent_issue_test.open("../tests/core/test_issue_3372.cpp");
+        CHECK(!absent_issue_test.good(), "3372 AC5: no test_issue_3372.cpp (per #81967)");
         CHECK(read_file("docs/design/3372-densify-fail-window.md").empty(),
               "3372 AC5: no docs/design/3372-* (per #1655)");
-        const auto t3372_self = read_file("tests/core/test_moving_densify_fail_closed.cpp");
-        CHECK(t3372_self.find("3372 AC") != std::string::npos,
+        const auto self_source = read_file("tests/core/test_moving_densify_fail_closed.cpp");
+        CHECK(self_source.find("3372 AC") != std::string::npos,
               "3372 AC5: existing test file cites #3372");
     }
 
     std::println("\n=== Issue #3356: densify success cone-limited rewrite ===");
-    ac3356_1_cone_limited_rewrite();
-    ac3356_2_empty_cone_skip();
-    ac3356_3_pin_fail_closed();
-    ac3356_4_existing_suite();
-    ac3356_5_source_and_linter();
+    case1_cone_limited_rewrite();
+    case2_empty_cone_skip();
+    case3_pin_fail_closed();
+    case4_existing_suite();
+    cone_limited_rewrite_case5_source_and_linter();
 
     std::println("\n=== Issue #3435: relocate !neu after recycle restores tracking ===");
-    ac3435_1_inject_alloc_fail_no_hole();
-    ac3435_2_production_hard_sticky();
-    ac3435_3_success_remap_only_moved();
-    ac3435_4_soft_zero_extra();
-    ac3435_5_source_and_linter();
+    case1_inject_alloc_fail_no_hole();
+    case2_production_hard_sticky();
+    case3_success_remap_only_moved();
+    case4_soft_zero_extra();
+    inject_alloc_fail_case5_source_and_linter();
 
     std::println("\n=== Issue #3464: relocate !neu collision avoids dtors_ alias ===");
-    ac3464_5_collision_avoided_dtors_unique();
+    case5_collision_avoided_dtors_unique();
 
     std::println("\n=== Issue #3533: opaque_heap_ create-time required pin/slot ---");
-    ac3533_1_required_no_slot_refuses();
-    ac3533_2_required_slot_covers();
-    ac3533_3_chaos_create_densify();
-    ac3533_4_soft_zero_cost();
-    ac3533_5_source_cite_no_invent();
+    case1_required_no_slot_refuses();
+    case2_required_slot_covers();
+    case3_chaos_create_densify();
+    case4_soft_zero_cost();
+    required_slot_cover_case5_source_cite_no_invent();
     std::println("\n=== Issue #3569: FFI alias slot queue consumed per Moving window ===");
-    ac3569_1_consume_empties_queue();
-    ac3569_2_midwindow_entry_retained();
-    ac3569_3_idempotent_and_empty();
-    ac3569_4_moving_window_drains_queue();
-    ac3569_5_source_cite();
+    case1_consume_empties_queue();
+    case2_midwindow_entry_retained();
+    case3_idempotent_and_empty();
+    case4_moving_window_drains_queue();
+    case5_source_cite();
     std::println("\n=== Issue #3571: commit-time envframe hold-pin re-check ===");
-    ac3571_1_guard_live_blocks_moving();
-    ac3571_2_source_cite();
+    case1_guard_live_blocks_moving();
+    case2_source_cite();
     std::println("\n=== Issue #3600: untracked_kept no longer aliases kept-large ===");
-    ac3600_1_mixed_size_green_window();
-    ac3600_2_external_only_still_red();
-    ac3600_3_soft_mixed_no_sticky();
-    ac3600_4_source_and_linter();
+    case1_mixed_size_green_window();
+    case2_external_only_still_red();
+    case3_soft_mixed_no_sticky();
+    mixed_size_window_case4_source_and_linter();
     std::println("\n=== Issue #3633: window-exit moved-vs-covered reconciliation "
                  "(extends #2495 test file per #81967) ===");
-    ac3633_1_source_cite_reconciliation();
-    ac3633_2_unregistered_alias_fail_closed();
-    ac3633_3_covered_window_stays_green();
-    ac3633_4_soft_off_zero_cost();
-    ac3633_5_linter_locks_call_site();
-    ac3633_6_hard_face_sticky_block();
+    case1_source_cite_reconciliation();
+    case2_unregistered_alias_fail_closed();
+    case3_covered_window_stays_green();
+    unregistered_alias_case4_soft_off_zero_cost();
+    case5_linter_locks_call_site();
+    case6_hard_face_sticky_block();
     // Issue #3647: known Closure body slots (cl.flat / cl.pool) into the
     // densify slot SSOT (#3055 residual).
-    ac3647_1_closure_body_slots_registered();
-    ac3647_2_slot_rewrite_green_and_value_only_red();
-    ac3647_3_soft_zero_work_and_gating();
-    ac3647_4_no_pin_no_dual_note();
-    ac3647_5_soak_windows_and_wiring();
+    case1_closure_body_slots_registered();
+    case2_slot_rewrite_green_and_value_only_red();
+    case3_soft_zero_work_and_gating();
+    case4_no_pin_no_dual_note();
+    case5_soak_windows_and_wiring();
     std::println("\n=== Issue #3781: densify rewrite this-window pairs only "
                  "(#3469 residual; extends fail_closed per #81967) ===");
-    ac3781_1_source_cite_this_window_rewrite();
-    ac3781_2_resolve_keeps_multi_window_tombstones();
-    ac3781_3_recycled_addr_slot_not_rewritten();
-    ac3781_4_soft_off_zero_cost();
-    ac3781_5_no_second_registry_or_issue_test();
+    case1_source_cite_this_window_rewrite();
+    case2_resolve_keeps_multi_window_tombstones();
+    case3_recycled_addr_slot_not_rewritten();
+    multi_window_tombstone_case4_soft_off_zero_cost();
+    case5_no_second_registry_or_issue_test();
 
     std::println("\n=== Issue #3782: densify-entry LCP skip-compact "
                  "(#3185 residual; extends fail_closed per #81967) ===");
-    ac3782_1_phase5_skips_compact_on_lcp_reject();
-    ac3782_2_sticky_recovery_same_skip_order();
-    ac3782_3_eval_keyed_consult_and_soft_off();
+    case1_phase5_skips_compact_on_lcp_reject();
+    case2_sticky_recovery_same_skip_order();
+    case3_eval_keyed_consult_and_soft_off();
 
     std::println("\n=== Issue #3884: sticky recover re-arm + auto-arm LCP consult "
                  "(#3782 residual; extends fail_closed per #81967) ===");
-    ac3884_1_recover_rearms_sticky_on_lcp_reject();
-    ac3884_2_auto_arm_consults_lcp_before_moving();
-    ac3884_3_soft_off_and_no_invent();
+    case1_recover_rearms_sticky_on_lcp_reject();
+    case2_auto_arm_consults_lcp_before_moving();
+    recover_rearm_sticky_case3_soft_off_and_no_invent();
 
     std::println("\n=== Issue #3974: sticky recover abort-restore canary + soak "
                  "(#3884 residual; extends fail_closed per #81967) ===");
-    ac3974_1_abort_restore_canary();
-    ac3974_2_incomplete_remap_soak();
-    ac3974_3_soft_off_and_pin_required();
-    ac3974_4_source_cite_no_invent();
+    case1_abort_restore_canary();
+    case2_incomplete_remap_soak();
+    case3_soft_off_and_pin_required();
+    abort_restore_canary_case4_source_cite_no_invent();
 
     std::println("\n=== Issue #3783: auto-arm Moving densify health publish "
                  "(#3739 residual; extends fail_closed per #81967) ===");
-    ac3783_1_auto_arm_publishes_before_soft_fallback();
-    ac3783_2_phase5_passes_real_blocked_precondition();
-    ac3783_3_soft_off_and_no_invent();
+    case1_auto_arm_publishes_before_soft_fallback();
+    case2_phase5_passes_real_blocked_precondition();
+    auto_arm_publish_case3_soft_off_and_no_invent();
 
     std::println("\n=== Issue #3848: densify-stale refuse survives zero-move publish "
                  "(#3421/#3648 residual; extends fail_closed per #81967) ===");
-    ac3848_1_source_cite_no_moved_early_return();
-    ac3848_2_zero_move_publish_keeps_tombstones();
-    ac3848_3_wiring_no_invent();
+    case1_source_cite_no_moved_early_return();
+    case2_zero_move_publish_keeps_tombstones();
+    zero_move_publish_case3_wiring_no_invent();
 
     std::println("\n=== Issue #3849: happy-path apply_closure densify refuse "
                  "(#3421 residual; extends fail_closed per #81967) ===");
-    ac3849_1_happy_path_refuse_source_cite();
-    ac3849_2_wiring_no_invent();
+    case1_happy_path_refuse_source_cite();
+    happy_path_refuse_case2_wiring_no_invent();
 
     std::println("\n=== Issue #4006: apply densify-stale seq-match skip "
                  "(#3849 residual; extends fail_closed per #81967) ===");
-    ac4006_1_seq_skip_source_cite();
-    ac4006_2_wiring_no_invent();
+    case1_seq_skip_source_cite();
+    seq_skip_case2_wiring_no_invent();
 
     std::println("\n=== Issue #3850: steal defer × Moving panic CP gate "
                  "(extends fail_closed per #81967) ===");
-    ac3850_1_live_cp_blocks_moving();
-    ac3850_2_source_cite_gate_and_residual();
-    ac3850_3_wiring_no_invent();
+    case1_live_cp_blocks_moving();
+    case2_source_cite_gate_and_residual();
+    live_checkpoint_blocks_case3_wiring_no_invent();
 
     std::println("\n=== Issue #3947: c-struct-set! interior opaque slot cover ===");
-    ac3947_1_source_cite_interior_triad();
-    ac3947_2_interior_slot_rewrites_on_moving();
-    ac3947_3_soft_zero_and_no_invent();
+    case1_source_cite_interior_triad();
+    case2_interior_slot_rewrites_on_moving();
+    case3_soft_zero_and_no_invent();
 
     std::println("\n=== Issue #4068: struct-interior slot survives the next Moving ===");
-    ac4068_second_window_rewrites_interior();
-    ac4068_soft_and_source();
+    second_window_rewrites_interior();
+    second_window_rewrite_soft_and_source();
 
     std::println("\n=== Issue #4244: c-struct-set! int/float interior pattern remap ===");
-    ac4244_1_int_float_pattern_cover_rewrites_on_moving();
-    ac4244_2_resolve_oracle_tombstone_and_non_arena();
-    ac4244_3_soft_off_and_source();
+    case1_int_float_pattern_cover_rewrites_on_moving();
+    case2_resolve_oracle_tombstone_and_non_arena();
+    case3_soft_off_and_source();
 
     std::println("\n=== Issue #4066: Moving canary hold through recycle ===");
-    ac4066_peer_sees_unrecycled_or_remapped();
-    ac4066_noted_before_recycle_does_not_move();
-    ac4066_soft_and_source();
+    peer_sees_unrecycled_or_remapped();
+    noted_before_recycle_does_not_move();
+    noted_before_recycle_soft_and_source();
 
     std::println("\n=== Issue #4124: temp canary must bind (remap+note under mutex) ===");
-    ac4124_bind_any_blocks_then_remapped();
-    ac4124_bind_any_before_window_soft_gates();
-    ac4124_arm_observe_soft_only();
-    ac4124_soft_and_source();
+    bind_any_blocks_then_remapped();
+    bind_any_before_window_soft_gates();
+    arm_observe_soft_only();
+    bind_any_recycle_soft_and_source();
 
     std::println("\n=== Issue #4067: densify-throttle admit runs recover ===");
-    ac4067_admit_clean_retry_clears_throttle();
-    ac4067_lcp_deny_keeps_closed_window();
-    ac4067_source_cite();
+    admit_clean_retry_clears_throttle();
+    lcp_deny_keeps_closed_window();
+    admit_clean_retry_source_cite();
 
     std::println("\n=== Issue #4070: eval stack cover must not outlive the frame ===");
-    ac4070_eval_drops_stack_densify_slots();
+    eval_drops_stack_densify_slots();
 
     std::println("\n=== Issue #4125: apply/JIT consult densify-in-flight "
                  "(#3894/#3955 residual; extends fail_closed per #81967) ===");
-    ac4125_apply_dispatch_inflight_refuse();
-    ac4125_soft_off_zero_extra();
-    ac4125_admit_steal_unchanged();
-    ac4125_peer_worker_soak();
-    ac4125_source_cite_and_wiring();
+    apply_dispatch_inflight_refuse();
+    soft_off_zero_extra();
+    admit_steal_unchanged();
+    peer_worker_soak();
+    source_cite_and_wiring();
 
     std::println("\n=== Issue #4143: sticky recovery clears only after green publish "
                  "(#3884/#3974 residual; extends fail_closed per #81967) ===");
-    ac4143_1_deny_recover_never_drops_sticky();
-    ac4143_2_green_retry_clears_post_publish();
-    ac4143_3_source_cite_clear_after_retry();
-    ac4143_4_wiring_no_invent();
-    ac4287_blocked_retry_publish_closes_window();
-    ac4288_phase5_blocked_publish_closes_window();
-    ac4928_relocate_refused_window_not_apply_red();
+    case1_deny_recover_never_drops_sticky();
+    case2_green_retry_clears_post_publish();
+    case3_source_cite_clear_after_retry();
+    case4_wiring_no_invent();
+    blocked_retry_publish_closes_window();
+    phase5_blocked_publish_closes_window();
+    relocate_refused_window_not_apply_red();
     ac_canary_refuse_versus_fail_closed();
 
     std::println("\n=== Issue #4751: zero-arena sticky-recovery retry folds "
                  "the canary gate (#4288 sibling; extends fail_closed per #81967) ===");
-    ac4751_zero_arena_retry_folds_canary_gate();
+    zero_arena_retry_folds_canary_gate();
 
     std::println("\n=== Issue #4144: EnvFrame pool_ aliases get lasting slot remap "
                  "(#3647 sibling; extends fail_closed per #81967) ===");
-    ac4144_1_pool_slot_registered_and_remapped();
-    ac4144_2_no_dual_note_slot_xor();
-    ac4144_3_source_cite_and_wiring();
+    case1_pool_slot_registered_and_remapped();
+    case2_no_dual_note_slot_xor();
+    case3_source_cite_and_wiring();
 
     std::println("\n=== Issue #4145: Soft value-only auto-wire unreachable under "
                  "production required (#3156/#3306 dual-track allocate residual) ===");
-    ac4145_1_required_value_only_unreachable_fail_closed();
-    ac4145_2_soft_value_only_contract_retained();
-    ac4145_3_guard_source_cite_unreachable();
-    ac4145_4_single_residual_site_and_wiring();
+    case1_required_value_only_unreachable_fail_closed();
+    case2_soft_value_only_contract_retained();
+    case3_guard_source_cite_unreachable();
+    case4_single_residual_site_and_wiring();
 
     std::println("\n=== Issue #4242: bind/resolve must not chase a #3469 tombstone onto a "
                  "recycled live address (apply UAF; extends fail_closed per #81967) ===");
-    ac4242_1_quarantine_recycle_never_lands_on_key();
-    ac4242_2_bind_live_key_guard();
-    ac4242_3_dead_dest_never_rewritten();
-    ac4242_4_multi_window_refuse_retained();
-    ac4242_5_soft_off_noop_and_source();
+    case1_quarantine_recycle_never_lands_on_key();
+    case2_bind_live_key_guard();
+    case3_dead_dest_never_rewritten();
+    case4_multi_window_refuse_retained();
+    case5_soft_off_noop_and_source();
 
     std::println("\n=== Issue #4243: relocate alloc-fail collision never drops the loser "
                  "identity (#3464 residual; extends fail_closed per #81967) ===");
-    ac4243_1_alloc_fail_never_drops_identity();
-    ac4243_2_no_pin_window_green();
-    ac4243_3_invalidate_skip_set_is_rewritten();
-    ac4243_4_source_and_linter();
+    case1_alloc_fail_never_drops_identity();
+    case2_no_pin_window_green();
+    case3_invalidate_skip_set_is_rewritten();
+    alloc_fail_identity_case4_source_and_linter();
     std::println("\n=== Issue #4329: collision-arm restore carries payload + chase ===");
-    ac4329_1_collision_fresh_restore_payload_remap();
-    ac4329_2_collision_no_slot_mirror_destroy();
+    case1_collision_fresh_restore_payload_remap();
+    case2_collision_no_slot_mirror_destroy();
 
     std::println("\n=== Issue #4304: Phase-5 in-flight spans publish; FFI reads it ===");
-    ac4304_phase5_inflight_spans_publish();
+    phase5_inflight_spans_publish();
     std::println("\n=== Issue #4576: arm densify-in-flight before pool_ publish ===");
-    ac4576_inflight_blocks_env_compact();
+    inflight_blocks_env_compact();
 
     std::println("\n=== Issue #4386: unstable densify slots remap under the writer locks ===");
-    ac4386_sibling_realloc_rewrites_moved();
+    sibling_realloc_rewrites_moved();
 
     std::println("\n=== Issue #4415: Moving freelist excludes peer allocate_raw ===");
-    ac4415_peer_misses_recycled_slot();
-    ac4415_missed_lock_does_not_recycle();
-    ac4415_soft_off_takes_no_lock();
-    ac4415_source_cite();
+    peer_misses_recycled_slot();
+    missed_lock_does_not_recycle();
+    soft_off_takes_no_lock();
+    missed_lock_recycle_source_cite();
 
     std::println("\n=== Issue #4416: c-struct holds its base across Moving memcpy ===");
-    ac4416_green_notes_then_releases();
-    ac4416_soft_does_not_note();
-    ac4416_sticky_without_note_does_not_memcpy();
-    ac4416_bind_during_recycle_does_not_memcpy(false);
-    ac4416_bind_during_recycle_does_not_memcpy(true);
-    ac4416_source_cite();
+    green_notes_then_releases();
+    soft_does_not_note();
+    sticky_without_note_does_not_memcpy();
+    bind_during_recycle_does_not_memcpy(false);
+    bind_during_recycle_does_not_memcpy(true);
+    bind_during_recycle_source_cite();
 
     std::println("\n=== Issue #4396: c-struct refuses densify-old during Moving recycle ===");
-    ac4396_c_struct_refuses_inflight_and_red_window();
-    ac4396_heap_rewritten_before_commit();
-    ac4396_inflight_refcount();
-    ac4396_source_cite();
+    c_struct_refuses_inflight_and_red_window();
+    heap_rewritten_before_commit();
+    inflight_refcount();
+    c_struct_inflight_source_cite();
 
     std::println("\n=== Issue #4662: hookless Moving window fail-closes on move ===");
-    ac4662_1_no_hook_fail_closed();
-    ac4662_2_hook_installed_green();
-    ac4662_3_off_and_no_move_unchanged();
+    case1_no_hook_fail_closed();
+    case2_hook_installed_green();
+    case3_off_and_no_move_unchanged();
 
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
-    ac3894_phase5_lock_held_densify();
-    ac3955_sticky_recover_lock_held();
-    ac3956_admit_densify_gates();
+    phase5_lock_held_densify();
+    sticky_recover_lock_held();
+    admit_densify_gates();
     return g_failed ? 1 : 0;
 }
 // production default AURA_MOVING_UNTRACKED=hard (extends #2495 test file per #81967)

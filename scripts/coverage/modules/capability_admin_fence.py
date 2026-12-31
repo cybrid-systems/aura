@@ -115,7 +115,7 @@ def main() -> int:
         fails.append("AC5: revoke_effect_capability still has unlocked has_capability fence")
 
     # AC6 — tests extension + existing #2490 / #2529 surface preserved.
-    must("ac3126_admin_fence_locked", "AC6", test_iso)
+    must("admin_fence_locked", "AC6", test_iso)
     must("Issue #3126", "AC6 test source-cite", test_iso)
     must("effects_for_locked", "AC6 test cite", test_iso)
     must("grant_locked", "AC6 test cite", test_iso)

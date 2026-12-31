@@ -61,14 +61,14 @@ def main() -> int:
         fails.append("AC1: children_columnar must capture generation_/wrap_epoch_/node_gen_")
     if "SafePCVSpan<NodeId>(std::span<const NodeId>(child_data_.data() + begin, count));" in col_body:
         fails.append("AC1: children_columnar still uses 1-arg SafePCVSpan (no fingerprint)")
-    must("ac3829_1_columnar_production_stale", "AC1 test", t)
+    must("case1_columnar_production_stale", "AC1 test", t)
 
     must("if (!production)", "AC2 Soft identity helper", ast)
-    must("ac3829_2_soft_frozen_view_unchanged", "AC2 test", t)
+    must("case2_soft_frozen_view_unchanged", "AC2 test", t)
     must("pcv_span_for_agent_export", "AC2 export helper", ast)
 
     must("children_safe_view", "AC3 PCV path", ast)
-    must("ac3829_3_pcv_path_unchanged", "AC3 test", t)
+    must("case3_pcv_path_unchanged", "AC3 test", t)
     must("Issue #3829", "AC3 pin_query_children cite", qws)
     must("check_domain_misc", "AC3 wiring", wired_text)
     must("kPcvSpanStaleAcrossGuardIssue = 3167", "AC3 #3167 lineage", hh)

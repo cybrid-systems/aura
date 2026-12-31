@@ -233,19 +233,19 @@ def main() -> int:
     )
 
     # ── AC7: test extension ──
-    ac7_ac1 = "ac3182_1_aggregate_field" in test
-    ac7_ac3 = "ac3182_3_hard_gate" in test
-    ac7_ac7 = "ac3182_7_no_invent" in test
-    ac7_calls_in_run = "ac3182_1_aggregate_field();" in test
+    ac7_ac1 = "case1_aggregate_field" in test
+    ac7_ac3 = "case3_hard_gate" in test
+    ac7_ac7 = "case7_no_invent" in test
+    ac7_calls_in_run = "case1_aggregate_field();" in test
     ac7_ok = ac7_ac1 and ac7_ac3 and ac7_ac7 and ac7_calls_in_run
     if not ac7_ac1:
-        fails.append("AC7: test file missing ac3182_1_aggregate_field")
+        fails.append("AC7: test file missing case1_aggregate_field")
     if not ac7_ac3:
-        fails.append("AC7: test file missing ac3182_3_hard_gate")
+        fails.append("AC7: test file missing case3_hard_gate")
     if not ac7_ac7:
-        fails.append("AC7: test file missing ac3182_7_no_invent")
+        fails.append("AC7: test file missing case7_no_invent")
     if not ac7_calls_in_run:
-        fails.append("AC7: test file missing call to ac3182_1_aggregate_field() in run_test")
+        fails.append("AC7: test file missing call to case1_aggregate_field() in run_test")
     rows.append(
         {
             "ac": "AC7_test_extension",

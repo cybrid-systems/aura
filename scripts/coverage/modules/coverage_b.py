@@ -79,12 +79,12 @@ def main() -> int:
     must("moving_blocked_precondition", "AC5", arena)
 
     # AC6 — test file extension
-    must("ac2664_1_production_default_hard_fail", "AC6", test)
-    must("ac2664_2_hard_fail_counter", "AC6", test)
-    must("ac2664_3_soft_observe_only", "AC6", test)
-    must("ac2664_4_env_hard_still_aborts", "AC6", test)
-    must("ac2664_5_phase5_gate_source_cite", "AC6", test)
-    must("ac2664_6_coverage_linter_wired", "AC6", test)
+    must("case1_production_default_hard_fail", "AC6", test)
+    must("case2_hard_fail_counter", "AC6", test)
+    must("case3_soft_observe_only", "AC6", test)
+    must("case4_env_hard_still_aborts", "AC6", test)
+    must("case5_phase5_gate_source_cite", "AC6", test)
+    must("case6_coverage_linter_wired", "AC6", test)
     must("Issue #2664", "AC6", test)
 
     # AC7 — run_checks.py gates the linter

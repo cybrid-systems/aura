@@ -151,7 +151,7 @@ static void run_matrix(CompilerService& cs) {
     return n.find(key) != std::string::npos;
 }
 
-static void ac2765_1_guard_success_wires_validate() {
+static void case1_guard_success_wires_validate() {
     std::println("\n--- #2765 AC1: Guard success wires reflect validate ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -172,7 +172,7 @@ static void ac2765_1_guard_success_wires_validate() {
           "AC1: hygiene_validate / MutationReflectHealth integrated");
 }
 
-static void ac2765_2_happy_path_bumps_total() {
+static void case2_happy_path_bumps_total() {
     std::println("\n--- #2765 AC2: happy-path mutate bumps guard-reflect-validate-total ---");
     CompilerService cs;
     CHECK(setup_workspace(cs), "AC2: workspace");
@@ -194,7 +194,7 @@ static void ac2765_2_happy_path_bumps_total() {
     CHECK(hash_int(cs, "guard-reflect-validate-enabled") == 1, "AC2: enabled key");
 }
 
-static void ac2765_3_flag_off_skips() {
+static void case3_flag_off_skips() {
     std::println("\n--- #2765 AC3: flag off → skip (zero validate cost) ---");
     CompilerService cs;
     CHECK(setup_workspace(cs), "AC3: workspace");
@@ -216,7 +216,7 @@ static void ac2765_3_flag_off_skips() {
     CHECK(hash_int(cs, "guard-reflect-validate-skipped-total") >= 1, "AC3: skip key");
 }
 
-static void ac2765_4_macro_provenance_integration() {
+static void case4_macro_provenance_integration() {
     std::println("\n--- #2765 AC4: MacroIntroduced / provenance path preserved ---");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(efl.find("is_macro_introduced") != std::string::npos ||
@@ -243,7 +243,7 @@ static void ac2765_4_macro_provenance_integration() {
           "AC4: restamp path preserved alongside validate");
 }
 
-static void ac2765_5_observability() {
+static void case5_observability() {
     std::println("\n--- #2765 AC5: schema-guard-reflect-validate-wired-compat + additive keys ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     const auto met = read_file("src/compiler/observability_metrics.h");
@@ -274,7 +274,7 @@ static void ac2765_5_observability() {
           "AC5: last-ok 0/1");
 }
 
-static void ac2765_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2765 AC6: source-cite + linter ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto eix = read_file("src/compiler/evaluator.ixx");
@@ -284,9 +284,9 @@ static void ac2765_6_source_and_linter() {
     CHECK(emb.find("#2765") != std::string::npos, "AC6: boundary cites #2765");
     CHECK(eix.find("#2765") != std::string::npos, "AC6: evaluator cites #2765");
     CHECK(eix.find("guard_reflect_validate_enabled_") != std::string::npos, "AC6: flag member");
-    CHECK(t.find("ac2765_1_guard_success_wires_validate") != std::string::npos, "AC6: AC1");
-    CHECK(t.find("ac2765_2_happy_path_bumps_total") != std::string::npos, "AC6: AC2");
-    CHECK(t.find("ac2765_5_observability") != std::string::npos, "AC6: AC5");
+    CHECK(t.find("case1_guard_success_wires_validate") != std::string::npos, "AC6: AC1");
+    CHECK(t.find("case2_happy_path_bumps_total") != std::string::npos, "AC6: AC2");
+    CHECK(t.find("case5_observability") != std::string::npos, "AC6: AC5");
     CHECK(build.find("check_guard_reflect_validate_2765") != std::string::npos,
           "AC6: build.py wires linter");
     CHECK(!lint.empty(), "AC6: linter present");
@@ -302,12 +302,12 @@ int main() {
     aura::compiler::CompilerService cs;
     aura_detail_ao::run_matrix(cs);
     std::println("\n=== Issue #2765: Guard success-path reflect validate ===");
-    aura_detail_ao::ac2765_1_guard_success_wires_validate();
-    aura_detail_ao::ac2765_2_happy_path_bumps_total();
-    aura_detail_ao::ac2765_3_flag_off_skips();
-    aura_detail_ao::ac2765_4_macro_provenance_integration();
-    aura_detail_ao::ac2765_5_observability();
-    aura_detail_ao::ac2765_6_source_and_linter();
+    aura_detail_ao::case1_guard_success_wires_validate();
+    aura_detail_ao::case2_happy_path_bumps_total();
+    aura_detail_ao::case3_flag_off_skips();
+    aura_detail_ao::case4_macro_provenance_integration();
+    aura_detail_ao::case5_observability();
+    aura_detail_ao::case6_source_and_linter();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

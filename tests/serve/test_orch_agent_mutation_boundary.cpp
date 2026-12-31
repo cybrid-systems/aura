@@ -203,7 +203,7 @@ static void ac4_query() {
 // then both try_acquire a Guard. The second blocks on the mutex; while
 // it waits, a depth-0 sender's mailbox push is Backpressure and
 // GCCollector::request defers because MutationHold is armed.
-static void ac4085_soft_boundary_real_write_takes_workspace() {
+static void soft_boundary_real_write_takes_workspace() {
     std::println("\n--- #4085: soft boundary does not hide the workspace lock ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "4085: eval warm");
@@ -336,7 +336,7 @@ static void ac4085_soft_boundary_real_write_takes_workspace() {
 //        body polls instead of blocking.
 //   AC4: a REAL Guard still defers both faces (push Backpressure, recv
 //        empty) — this_fiber_real() / real_depth keep #2188/#2849 intact.
-static void ac4721_soft_window_mailbox_usable() {
+static void soft_window_mailbox_usable() {
     std::println("\n--- #4721 AC1-AC4: soft body window mailbox usable ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "4721: eval warm");
@@ -533,7 +533,7 @@ static void ac4721_soft_window_mailbox_usable() {
     io.join();
 }
 
-static void ac4721_source() {
+static void agent_boundary_source() {
     std::println("\n--- #4721 AC5: source wiring ---");
     auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -578,9 +578,9 @@ int run_test_orch_agent_mutation_boundary() {
     ac2_pure_reasoning_zero_cost();
     ac3_nested_no_leak();
     ac4_query();
-    ac4085_soft_boundary_real_write_takes_workspace();
-    ac4721_soft_window_mailbox_usable();
-    ac4721_source();
+    soft_boundary_real_write_takes_workspace();
+    soft_window_mailbox_usable();
+    agent_boundary_source();
     ac5_source();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

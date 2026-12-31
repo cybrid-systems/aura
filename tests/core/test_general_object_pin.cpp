@@ -298,7 +298,7 @@ static void ac8_source_cite() {
 // Issue #3022: FFI opaque/native create is pin / slot / EXEMPT, not
 // create-point observe. FfiOwned blocks reclaim. Soft extra cost is
 // one exempt counter, no extra pin.
-static void ac3022_ffi_handoff_inventory() {
+static void ffi_handoff_inventory() {
     std::println("\n--- #3022: FFI handoff inventory pin/slot/EXEMPT ---");
     const auto ffi = read_file("src/compiler/ffi_primitives_impl.cpp");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
@@ -321,7 +321,7 @@ static void ac3022_ffi_handoff_inventory() {
           "AC3022: no second pin registry");
 }
 
-static void ac3022_ffi_owned_blocks_reclaim() {
+static void ffi_owned_blocks_reclaim() {
     std::println("\n--- #3022: FfiOwned blocks reclaim canary ---");
     MovingFlagGuard on(1);
     ASTArena arena(64 * 1024);
@@ -342,7 +342,7 @@ static void ac3022_ffi_owned_blocks_reclaim() {
     CHECK(!pin.blocks_arena_reclaim(), "AC3022: release_ffi clears reclaim block");
 }
 
-static void ac3022_pin_required_and_soak() {
+static void pin_required_and_soak() {
     std::println("\n--- #3022: pin-required fail-closed + FFI densify soak ---");
     CHECK(aura::core::lifetime::general_object_pin_required_breach_active() ==
               aura::core::lifetime::general_object_pin_required_breach_active(),
@@ -368,7 +368,7 @@ static void ac3022_pin_required_and_soak() {
           "AC3022: schema-ffi-opaque-pin-or-remap queryable or hash-ref skip");
 }
 
-static void ac3057_ffi_opaque_slot_cover() {
+static void ffi_opaque_slot_cover() {
     std::println("\n--- #3057: densify-tracked FFI alias is slot-covered ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -385,7 +385,7 @@ static void ac3057_ffi_opaque_slot_cover() {
           "AC3057: schema-ffi-opaque-pin-or-remap-residual queryable or hash-ref skip");
 }
 
-static void ac3533_opaque_heap_required_query() {
+static void opaque_heap_required_query() {
     std::println("\n--- #3533: opaque-heap-pin-required additive query ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -402,7 +402,7 @@ static void ac3533_opaque_heap_required_query() {
     CHECK(wired == 1 || wired == -1, "3533: wired sentinel");
 }
 
-static void ac3534_gop_inventory_query() {
+static void gop_inventory_query() {
     std::println("\n--- #3534: GOP runtime inventory additive query ---");
     const auto lp = read_file("src/core/lifetime_pin.hh");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -435,12 +435,12 @@ int run_test_general_object_pin() {
     ac6_wire_counter_initialized();
     ac7_schema_sentinels();
     ac8_source_cite();
-    ac3022_ffi_handoff_inventory();
-    ac3022_ffi_owned_blocks_reclaim();
-    ac3022_pin_required_and_soak();
-    ac3057_ffi_opaque_slot_cover();
-    ac3533_opaque_heap_required_query();
-    ac3534_gop_inventory_query();
+    ffi_handoff_inventory();
+    ffi_owned_blocks_reclaim();
+    pin_required_and_soak();
+    ffi_opaque_slot_cover();
+    opaque_heap_required_query();
+    gop_inventory_query();
     std::println("\n=== #2298 + #2337 + #3022 + #3057 + #3533 + #3534: {} passed, {} failed ===",
                  g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

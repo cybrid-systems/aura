@@ -209,12 +209,12 @@ def main() -> int:
         print(f"coverage_pin_stable_refs_provenance: {TEST} missing")
         return 1
     for fn in (
-        "ac4696_1_prod_raw_id_pin_rejected",
-        "ac4696_2_prod_with_pinned_raw_id_rejected",
-        "ac4696_3_prod_packed_ref_still_pins",
-        "ac4696_4_soft_raw_id_still_promotes",
-        "ac4696_5_prod_expired_packed_ref_not_remade",
-        "ac4696_6_no_docs_linter_wired",
+        "case1_prod_raw_id_pin_rejected",
+        "case2_prod_with_pinned_raw_id_rejected",
+        "case3_prod_packed_ref_still_pins",
+        "case4_soft_raw_id_still_promotes",
+        "case5_prod_expired_packed_ref_not_remade",
+        "case6_no_docs_linter_wired",
     ):
         must(f"static void {fn}(", "AC7", test)
         must(f"{fn}();", "AC7", test)

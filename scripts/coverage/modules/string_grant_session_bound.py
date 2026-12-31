@@ -101,7 +101,7 @@ def main() -> int:
     must("3839 AC2", "AC2 fixture AC2", test)
     must("3839 AC3", "AC2 fixture AC3", test)
     must("3839 AC4", "AC2 fixture AC4", test)
-    must("ac3839_1_string_high_risk_session_revoked", "AC2 fixture fn", test)
+    must("case1_string_high_risk_session_revoked", "AC2 fixture fn", test)
     must("self-evo session_bound", "AC2 self-evo align", test)
     must(
         "AC1: string path session-binds high-risk under Restricted (#3839)",

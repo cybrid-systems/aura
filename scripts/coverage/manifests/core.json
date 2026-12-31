@@ -3402,13 +3402,13 @@
           "ac": "AC6",
           "path": "tests/core/test_dirty_column_lock.cpp",
           "contains": [
-            "ac2904_1_columnar_default_no_legacy_walk",
-            "ac2904_2_scan_dirty_columns_only",
-            "ac2904_3_rollback_restores_dirty",
-            "ac2904_4_impact_scope_mask",
-            "ac2904_5_query_and_atomics",
-            "ac2904_6_sparse_early_exit",
-            "ac2904_7_no_docs_design_source_cite"
+            "case1_columnar_default_no_legacy_walk",
+            "case2_scan_dirty_columns_only",
+            "case3_rollback_restores_dirty",
+            "case4_impact_scope_mask",
+            "case5_query_and_atomics",
+            "case6_sparse_early_exit",
+            "case7_no_docs_design_source_cite"
           ]
         },
         {
@@ -3476,11 +3476,11 @@
           "ac": "AC5",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac2905_4_reregister_clean_restores_without_manual_clear",
-            "ac2905_1_clean_moving_clears_sticky",
-            "ac2905_2_query_sticky_surface",
-            "ac2905_3_hard_arms_soft_never",
-            "ac2905_5_source_cite_phase5_no_design"
+            "case4_reregister_clean_restores_without_manual_clear",
+            "case1_clean_moving_clears_sticky",
+            "case2_query_sticky_surface",
+            "case3_hard_arms_soft_never",
+            "case5_source_cite_phase5_no_design"
           ]
         },
         {
@@ -3707,7 +3707,7 @@
           "ac": "AC8",
           "path": "tests/core/test_restamp_sla_observability.cpp",
           "contains": [
-            "ac2934_1_budget_soft_degrade"
+            "case1_budget_soft_degrade"
           ]
         },
         {
@@ -4297,8 +4297,8 @@
           "ac": "AC5",
           "path": "tests/core/test_has_on_compact_hook_lock.cpp",
           "contains": [
-            "ac3124_1_no_std_function_api",
-            "ac3124_2_two_slots_fire"
+            "case1_no_std_function_api",
+            "case2_two_slots_fire"
           ]
         }
       ]
@@ -4363,7 +4363,7 @@
           "ac": "AC6",
           "path": "tests/core/test_tenant_isolation_enforcement.cpp",
           "contains": [
-            "ac3126_admin_fence_locked",
+            "admin_fence_locked",
             "effects_for_locked",
             "grant_locked",
             "revoke_locked"
@@ -4592,10 +4592,10 @@
           "ac": "AC5-3142-test",
           "path": "tests/core/test_capability_single_use_consume.cpp",
           "contains": [
-            "ac3142_1_nested_abort_cascade_revoke",
-            "ac3142_2_steal_marks_no_double_consume",
-            "ac3142_3_long_run_no_leak",
-            "ac3142_4_additive_metrics_and_source_cite"
+            "case1_nested_abort_cascade_revoke",
+            "case2_steal_marks_no_double_consume",
+            "case3_long_run_no_leak",
+            "case4_additive_metrics_and_source_cite"
           ]
         },
         {
@@ -4659,10 +4659,10 @@
           "ac": "AC5-3144-test",
           "path": "tests/core/test_capability_single_use_consume.cpp",
           "contains": [
-            "ac3144_1_production_wildcard_only_strip",
-            "ac3144_2_explicit_tenant_admin_no_strip",
-            "ac3144_3_soft_off_no_strip",
-            "ac3144_4_additive_counter_and_source_cite"
+            "case1_production_wildcard_only_strip",
+            "case2_explicit_tenant_admin_no_strip",
+            "case3_soft_off_no_strip",
+            "case4_additive_counter_and_source_cite"
           ]
         },
         {
@@ -4756,8 +4756,8 @@
           "ac": "AC5_no_invent",
           "path": "tests/core/test_arena_required_cover_no_value_only.cpp",
           "contains": [
-            "ac3180_cover_param_threading",
-            "ac3180_hot_path_cover_declarations"
+            "cover_param_threading",
+            "hot_path_cover_declarations"
           ]
         },
         {
@@ -4812,9 +4812,9 @@
           "ac": "AC5-3207-test",
           "path": "tests/core/test_capability_single_use_consume.cpp",
           "contains": [
-            "ac3207_1_sequential_cascade_then_require_effect_deny",
-            "ac3207_2_dual_evaluator_concurrent_chaos",
-            "ac3207_3_soft_off_zero_cost"
+            "case1_sequential_cascade_then_require_effect_deny",
+            "case2_dual_evaluator_concurrent_chaos",
+            "case3_soft_off_zero_cost"
           ]
         },
         {
@@ -4848,9 +4848,9 @@
           "ac": "AC5-3209-test",
           "path": "tests/core/test_capability_single_use_consume.cpp",
           "contains": [
-            "ac3209_1_outermost_exit_success_and_fail",
-            "ac3209_3_steal_no_double_consume",
-            "ac3209_4_composed_chaos"
+            "case1_outermost_exit_success_and_fail",
+            "case3_steal_no_double_consume",
+            "case4_composed_chaos"
           ]
         }
       ]
@@ -4965,10 +4965,10 @@
           "ac": "AC3",
           "path": "tests/core/test_pcv_exclusive_with_set.cpp",
           "contains": [
-            "ac3233_1_stale_span_next_set_child_exclusive",
-            "ac3233_2_live_span_still_cows",
-            "ac3233_3_checkpoint_rollback_still_cows",
-            "ac3233_4_soft_unchanged_source"
+            "case1_stale_span_next_set_child_exclusive",
+            "case2_live_span_still_cows",
+            "case3_checkpoint_rollback_still_cows",
+            "case4_soft_unchanged_source"
           ]
         },
         {
@@ -5388,8 +5388,8 @@
           "ac": "AC6-tests",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac3781_1_source_cite_this_window_rewrite",
-            "ac3781_3_recycled_addr_slot_not_rewritten"
+            "case1_source_cite_this_window_rewrite",
+            "case3_recycled_addr_slot_not_rewritten"
           ]
         },
         {
@@ -5520,15 +5520,15 @@
           "ac": "AC2",
           "path": "tests/core/test_pcv_exclusive_with_set.cpp",
           "contains": [
-            "ac3829_2_soft_frozen_view_unchanged"
+            "case2_soft_frozen_view_unchanged"
           ]
         },
         {
           "ac": "AC3",
           "path": "tests/core/test_pcv_exclusive_with_set.cpp",
           "contains": [
-            "ac3829_3_pcv_path_unchanged",
-            "ac3829_1_columnar_production_stale"
+            "case3_pcv_path_unchanged",
+            "case1_columnar_production_stale"
           ]
         },
         {
@@ -5682,18 +5682,18 @@
           "ac": "AC3-steal-test",
           "path": "tests/serve/test_steal_complete_gc_defer.cpp",
           "contains": [
-            "ac3850_1_soft_leftover_probe_blocks_moving",
-            "ac3850_2_production_clears_cp_before_defer",
-            "ac3850_3_panic_residual_ok_keys_off_has_cp"
+            "case1_soft_leftover_probe_blocks_moving",
+            "case2_production_clears_cp_before_defer",
+            "case3_panic_residual_ok_keys_off_has_cp"
           ]
         },
         {
           "ac": "AC3-fail-closed",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac3850_1_live_cp_blocks_moving",
-            "ac3850_2_source_cite_gate_and_residual",
-            "ac3850_3_wiring_no_invent"
+            "case1_live_cp_blocks_moving",
+            "case2_source_cite_gate_and_residual",
+            "live_checkpoint_blocks_case3_wiring_no_invent"
           ]
         },
         {
@@ -5957,9 +5957,9 @@
           "ac": "AC-test",
           "path": "tests/core/test_moving_densify_fail_closed.cpp",
           "contains": [
-            "ac4662_1_no_hook_fail_closed",
-            "ac4662_2_hook_installed_green",
-            "ac4662_3_off_and_no_move_unchanged"
+            "case1_no_hook_fail_closed",
+            "case2_hook_installed_green",
+            "case3_off_and_no_move_unchanged"
           ]
         },
         {
@@ -5995,7 +5995,7 @@
           "ac": "AC-test-runtime",
           "path": "tests/core/test_moving_compact.cpp",
           "contains": [
-            "ac4663_interior_pin_range_remap",
+            "interior_pin_range_remap",
             "4663 AC1: pin rebased to new_base + offset"
           ]
         },

@@ -55,19 +55,19 @@ def main() -> int:
     must("mailbox_delivery_safety_transaction", "AC1", mb)
     must("never enqueue", "AC1", mb)
     must("return PushStatus::Backpressure", "AC1 BP", mb)
-    must("ac2987_1_inject_residual_bp", "AC1", t)
+    must("case1_inject_residual_bp", "AC1", t)
 
     # AC2 — Soft vs production
     must("mailbox_delivery_reject_hard_total", "AC2", mb)
     must("mailbox_delivery_reject_soft_observe_total", "AC2", mb)
     must("is_mutate_mailbox_strict", "AC2", mb)
-    must("ac2987_2_soft_still_bp", "AC2", t)
+    must("case2_soft_still_bp", "AC2", t)
 
     # AC3 — happy path zero extra atomics
     must("thread_local", "AC3 inject", ss)
     must("no extra atomics", "AC3", mb)
     must("g_mailbox_delivery_inject == MailboxDeliveryInject::None && target == nullptr", "AC3", mb)
-    must("ac2987_3_happy_zero_extra", "AC3", t)
+    must("case3_happy_zero_extra", "AC3", t)
 
     # AC4 — shared StealInvariant table
     must("evaluate_residual_hard_and_bits", "AC4", ss)
@@ -79,7 +79,7 @@ def main() -> int:
     must("Does NOT take the", "AC4 no steal mutex", ss)
     must("kMailboxDeliverySafetyIssue = 2987", "AC4", ss)
     must("Issue #2987", "AC4 fiber.h", fh)
-    must("ac2987_4_shared_invariants", "AC4", t)
+    must("case4_shared_invariants", "AC4", t)
 
     # AC5 — query + lineage
     must("schema-mailbox-delivery-safety-wired-compat", "AC5", msg)
@@ -91,11 +91,11 @@ def main() -> int:
     must("schema-mailbox-under-boundary-gate-wired-compat-a", "AC5 lineage", msg)
     must("schema-marker-compat-p", "AC5 lineage", msg)
     must("schema-marker-compat-m", "AC5 lineage", msg)
-    must("ac2987_5_query_additive", "AC5", t)
+    must("case5_query_additive", "AC5", t)
 
     # AC6 — inject + linter + no invent
     must("set_mailbox_delivery_inject_for_test", "AC6", ss)
-    must("ac2987_6_source_and_linter", "AC6", t)
+    must("case6_source_and_linter", "AC6", t)
     must("check_domain_serve", "AC6", wired_text)
     docs = ROOT / "docs" / "design"
     if docs.is_dir():

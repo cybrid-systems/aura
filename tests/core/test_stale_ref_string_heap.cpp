@@ -174,37 +174,40 @@ int main() {
               "3400: warn policy (bool face)");
         auto* ws3 = cs3.evaluator().workspace_flat();
         CHECK(ws3 != nullptr, "3400: workspace");
-        aura::ast::NodeId target3400 = aura::ast::NULL_NODE;
-        aura::ast::NodeId sib3400 = aura::ast::NULL_NODE;
+        aura::ast::NodeId target_node = aura::ast::NULL_NODE;
+        aura::ast::NodeId sibling_node = aura::ast::NULL_NODE;
         for (aura::ast::NodeId id = 1; id < ws3->size(); ++id) {
             if (ws3->is_live_node(id) && !ws3->is_free_slot(id)) {
-                if (target3400 == aura::ast::NULL_NODE) {
-                    target3400 = id;
-                } else if (id != target3400) {
-                    sib3400 = id;
+                if (target_node == aura::ast::NULL_NODE) {
+                    target_node = id;
+                } else if (id != target_node) {
+                    sibling_node = id;
                     break;
                 }
             }
         }
-        CHECK(target3400 != aura::ast::NULL_NODE && sib3400 != aura::ast::NULL_NODE,
+        CHECK(target_node != aura::ast::NULL_NODE && sibling_node != aura::ast::NULL_NODE,
               "3400: two live nodes found");
-        if (target3400 != aura::ast::NULL_NODE && sib3400 != aura::ast::NULL_NODE) {
+        if (target_node != aura::ast::NULL_NODE && sibling_node != aura::ast::NULL_NODE) {
             // 3400 AC2: sibling mutate bumps workspace gen, target node_gen_
             // unchanged → old captured ref must still read #t (old
             // flat.generation() compare said stale = lying oracle).
-            auto r3400_2 = cs3.eval(std::format("(let ((r (query :as-stable-ref {0})))(begin "
-                                                "(mutate :record-patch {1} \"op\" \"s\")"
-                                                " (mutate :check-stable-ref r)))",
-                                                target3400, sib3400));
-            CHECK(r3400_2 && is_bool(*r3400_2) && as_bool(*r3400_2),
+            auto stable_ref_eval_second =
+                cs3.eval(std::format("(let ((r (query :as-stable-ref {0})))(begin "
+                                     "(mutate :record-patch {1} \"op\" \"s\")"
+                                     " (mutate :check-stable-ref r)))",
+                                     target_node, sibling_node));
+            CHECK(stable_ref_eval_second && is_bool(*stable_ref_eval_second) &&
+                      as_bool(*stable_ref_eval_second),
                   "3400 AC2: live node after sibling mutate → #t");
             // 3400 AC3: remove the target itself (slot recycled → node_gen
             // tombstone 0) → old captured ref must read #f under warn.
-            auto r3400_3 = cs3.eval(
+            auto stable_ref_eval_third = cs3.eval(
                 std::format("(let ((r (query :as-stable-ref {0})))(begin (mutate :remove-node {0})"
                             " (mutate :check-stable-ref r)))",
-                            target3400));
-            CHECK(r3400_3 && is_bool(*r3400_3) && !as_bool(*r3400_3),
+                            target_node));
+            CHECK(stable_ref_eval_third && is_bool(*stable_ref_eval_third) &&
+                      !as_bool(*stable_ref_eval_third),
                   "3400 AC3: restamped target old ref → #f");
         }
     }

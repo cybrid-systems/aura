@@ -82,14 +82,14 @@ def main() -> int:
     must("#2844 sole stolen-fiber enqueue", "AC4", worker)
 
     # AC5 — tests + linter + no invent/design
-    must("ac2844_1_sole_enqueue_gate", "AC5", test)
-    must("ac2844_2_no_soft_enqueue_after_sample", "AC5", test)
-    must("ac2844_3_counters_preserved", "AC5", test)
-    must("ac2844_4_source_and_linter", "AC5", test)
+    must("case1_sole_enqueue_gate", "AC5", test)
+    must("case2_no_soft_enqueue_after_sample", "AC5", test)
+    must("case3_counters_preserved", "AC5", test)
+    must("sole_enqueue_gate_case4_source_and_linter", "AC5", test)
     must("check_domain_compiler", "AC5", wired_text)
     # Prior surfaces preserved
-    must("ac2752_1_try_steal_from_only_transaction", "AC5 #2752 preserved", test)
-    must("ac2699_1_unified_entry_exists", "AC5 #2699 preserved", test)
+    must("case1_try_steal_from_only_transaction", "AC5 #2752 preserved", test)
+    must("case1_unified_entry_exists", "AC5 #2699 preserved", test)
     if (ROOT / "tests" / "serve" / "test_issue_2844.cpp").is_file():
         fails.append("AC5: test_issue_2844.cpp present (forbidden per #81967)")
     docs = ROOT / "docs" / "design"

@@ -110,11 +110,11 @@ def main() -> int:
     good = all(
         tst.count(fn) >= 2
         for fn in (
-            "ac3857_1_entry_gate_blocks_then_releases",
-            "ac3857_2_soft_off_unchanged",
-            "ac3857_3_late_redrain_wiring",
-            "ac3857_4_soak_block_release_compose",
-            "ac3857_5_source_cite_no_invent",
+            "case1_entry_gate_blocks_then_releases",
+            "case2_soft_off_unchanged",
+            "case3_late_redrain_wiring",
+            "case4_soak_block_release_compose",
+            "entry_gate_release_case5_source_cite_no_invent",
         )
     )
     report("AC4", good, "test defines and dispatches ac3857_1..5")

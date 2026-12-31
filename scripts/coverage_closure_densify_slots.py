@@ -147,14 +147,14 @@ def _rows(mb: str, hdr: str, arena_src: str, test: str, build: str) -> list[str]
 
     # AC5 — suite wiring + forbidden artifacts.
     for ac in (
-        "ac3647_1_closure_body_slots_registered();",
-        "ac3647_2_slot_rewrite_green_and_value_only_red();",
-        "ac3647_3_soft_zero_work_and_gating();",
-        "ac3647_4_no_pin_no_dual_note();",
-        "ac3647_5_soak_windows_and_wiring();",
+        "case1_closure_body_slots_registered();",
+        "case2_slot_rewrite_green_and_value_only_red();",
+        "case3_soft_zero_work_and_gating();",
+        "case4_no_pin_no_dual_note();",
+        "case5_soak_windows_and_wiring();",
     ):
         must(ac, "AC5 runner wired", test)
-    must("ClosureBodySlots3647", "AC5 runtime struct", test)
+    must("ClosureBodySlots", "AC5 runtime struct", test)
     must_not("test_issue_3647", "AC5 no tests/issues file", test)
     for stale in ROOT.glob("docs/design/*3647*"):
         fails.append(f"AC5: forbidden design doc {stale.name}")

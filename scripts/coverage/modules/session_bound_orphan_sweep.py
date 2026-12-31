@@ -91,11 +91,11 @@ def main() -> int:
         "G6: Soft/Off observe-only contract",
     )
     for name in (
-        "ac3279_1_soft_observe_only",
-        "ac3279_2_production_revoke",
-        "ac3279_3_live_grant_not_swept",
-        "ac3279_4_peer_fiber_skip",
-        "ac3279_5_source_cite_and_linter",
+        "case1_soft_observe_only",
+        "case2_production_revoke",
+        "case3_live_grant_not_swept",
+        "case4_peer_fiber_skip",
+        "case5_source_cite_and_linter",
     ):
         must(name in test, f"G7: test {name} present")
     must(

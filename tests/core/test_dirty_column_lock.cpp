@@ -59,7 +59,7 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
 }
 
 // ── Issue #2904 ACs ──
-static void ac2904_1_columnar_default_no_legacy_walk() {
+static void case1_columnar_default_no_legacy_walk() {
     std::println("\n--- #2904 AC1: mark_dirty_upward columnar; legacy env-gated ---");
     ::aura::config::test_unsetenv("AURA_DIRTY_LEGACY_TREE_WALK");
     FlatAST flat;
@@ -85,7 +85,7 @@ static void ac2904_1_columnar_default_no_legacy_walk() {
           "AC1: columnar path documented in mark_dirty_upward");
 }
 
-static void ac2904_2_scan_dirty_columns_only() {
+static void case2_scan_dirty_columns_only() {
     std::println("\n--- #2904 AC2: scan_dirty_columns is column-only ---");
     FlatAST flat;
     for (int i = 0; i < 32; ++i)
@@ -108,7 +108,7 @@ static void ac2904_2_scan_dirty_columns_only() {
     CHECK(flat.mark_dirty_upward_call_count() > calls0, "AC2: columnar mark counted as call");
 }
 
-static void ac2904_3_rollback_restores_dirty() {
+static void case3_rollback_restores_dirty() {
     std::println("\n--- #2904 AC3: rollback restores dirty_ column ---");
     FlatAST flat;
     for (int i = 0; i < 8; ++i)
@@ -130,7 +130,7 @@ static void ac2904_3_rollback_restores_dirty() {
     CHECK(hdr.find("restore_metadata_columns") != std::string::npos, "AC3: restore present");
 }
 
-static void ac2904_4_impact_scope_mask() {
+static void case4_impact_scope_mask() {
     std::println("\n--- #2904 AC4: mark_dirty_upward_masked respects cone mask ---");
     FlatAST flat;
     for (int i = 0; i < 8; ++i)
@@ -154,7 +154,7 @@ static void ac2904_4_impact_scope_mask() {
           "AC4: ImpactScope/mask documented");
 }
 
-static void ac2904_5_query_and_atomics() {
+static void case5_query_and_atomics() {
     std::println("\n--- #2904 AC5: atomics + query:dirty-columnar ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -192,7 +192,7 @@ static void ac2904_5_query_and_atomics() {
     CHECK(hdr.find("scan_dirty_columns") != std::string::npos, "AC5: scan API");
 }
 
-static void ac2904_6_sparse_early_exit() {
+static void case6_sparse_early_exit() {
     std::println("\n--- #2904 AC6: sparse re-dirty early-exits (cascades avoided) ---");
     ::aura::config::test_unsetenv("AURA_DIRTY_LEGACY_TREE_WALK");
     FlatAST flat;
@@ -223,7 +223,7 @@ static void ac2904_6_sparse_early_exit() {
                  flat.dirty_upward_cascades_avoided_total(), flat.dirty_column_writes_total());
 }
 
-static void ac2904_7_no_docs_design_source_cite() {
+static void case7_no_docs_design_source_cite() {
     std::println("\n--- #2904 AC7: no docs/design + source-cites ---");
     const auto impl = read_file("src/core/ast_impl.cpp");
     const auto hdr = read_file("src/core/ast.ixx");
@@ -244,7 +244,7 @@ static void ac2904_7_no_docs_design_source_cite() {
 }
 
 // Issue #3883: query:dirty-columnar overflow sentinel (no silent drop).
-static void ac3883_overflow_sentinel() {
+static void overflow_sentinel() {
     std::println("\n--- #3883: query:dirty-columnar overflow sentinel ---");
     const auto q = read_file("src/compiler/evaluator_primitives_query_lifecycle.cpp");
     CHECK(q.find("Issue #3883") != std::string::npos, "3883 AC: cites #3883");
@@ -416,14 +416,14 @@ int run_test_dirty_column_lock() {
 
     // Issue #2904: columnar dirty propagation (zero-overhead hot path).
     std::println("\n=== Issue #2904: FlatAST dirty → columnar bitmask + ImpactScope ===");
-    ac2904_1_columnar_default_no_legacy_walk();
-    ac2904_2_scan_dirty_columns_only();
-    ac2904_3_rollback_restores_dirty();
-    ac2904_4_impact_scope_mask();
-    ac2904_5_query_and_atomics();
-    ac2904_6_sparse_early_exit();
-    ac2904_7_no_docs_design_source_cite();
-    ac3883_overflow_sentinel();
+    case1_columnar_default_no_legacy_walk();
+    case2_scan_dirty_columns_only();
+    case3_rollback_restores_dirty();
+    case4_impact_scope_mask();
+    case5_query_and_atomics();
+    case6_sparse_early_exit();
+    case7_no_docs_design_source_cite();
+    overflow_sentinel();
 
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

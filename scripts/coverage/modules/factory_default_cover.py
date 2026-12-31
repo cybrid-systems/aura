@@ -66,10 +66,10 @@ def main() -> int:
     )
     must("register_external_root_slot_for_densify(cover_slot)", "AC1 slot rewrite after construct", arena)
 
-    must("ac3326_1_create_without_cover_fail_closed", "AC2 test", fail_closed)
-    must("ac3326_2_create_with_cover_no_uncovered_sticky", "AC3 test", fail_closed)
-    must("ac3326_3_try_allocate_cover_and_soft", "AC4 test", fail_closed)
-    must("ac3326_factory_cover_surface", "AC6 required-cover suite", cover)
+    must("case1_create_without_cover_fail_closed", "AC2 test", fail_closed)
+    must("case2_create_with_cover_no_uncovered_sticky", "AC3 test", fail_closed)
+    must("case3_try_allocate_cover_and_soft", "AC4 test", fail_closed)
+    must("factory_cover_surface", "AC6 required-cover suite", cover)
 
     if "general_object_pin_required_active" not in arena:
         fails.append("AC4: required_active load missing")

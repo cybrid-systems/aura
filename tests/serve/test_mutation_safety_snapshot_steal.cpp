@@ -771,8 +771,8 @@ int run_test_mutation_safety_snapshot_steal() {
         const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
         const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
         // No docs/design/3384-* per MEMORY 2026-07-19 directive (close comment carries rationale).
-        const auto docs3384 = read_file("docs/design/3384-mutation-boundary-ssot.md");
-        CHECK(docs3384.empty(),
+        const auto mutation_boundary_docs = read_file("docs/design/3384-mutation-boundary-ssot.md");
+        CHECK(mutation_boundary_docs.empty(),
               "3384 AC5: no docs/design/3384-* (close comment + commit message carry rationale)");
         // Existing APIs preserved — only internal TLS write gated on on_fiber.
         CHECK(emb.find("mutation_boundary_depth_slot(") != std::string::npos,

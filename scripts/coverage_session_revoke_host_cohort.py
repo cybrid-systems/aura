@@ -159,7 +159,10 @@ def main() -> int:
 
     # ── AC6: test binding + no invent.
     must("Issue #4038" in test_src, "AC6: test TU carries #4038 ACs")
-    must("ac4038_1_" in test_src and "ac4038_5_" in test_src, "AC6: ac4038_* ACs present")
+    must(
+        "case1_host_cohort_revoke_peer_preserved" in test_src and "case5_soft_off_unchanged" in test_src,
+        "AC6: host cohort revoke ACs present",
+    )
     must("run_test_inert_session_mid" in test_src, "AC6: ACs wired into dispatched runner")
     must(not (ROOT / "tests/core/test_issue_4038.cpp").exists(), "AC6: no test_issue_4038.cpp")
     must(not (ROOT / "docs/design/4038-host-cohort-revoke.md").exists(), "AC6: no docs/design/")

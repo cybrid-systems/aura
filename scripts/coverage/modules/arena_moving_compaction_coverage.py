@@ -109,7 +109,7 @@ def check() -> list:
 
     # AC5 - test surface covers #2256 (ac2256 in test_moving_compact.cpp)
     _must(
-        ("ac2256_moving_compact_production_default" in test) or ("AC #2256" in test),
+        ("moving_compact_production_default" in test) or ("AC #2256" in test),
         "AC5: ac2256 test function (or AC #2256 inline block) missing",
         fails,
     )

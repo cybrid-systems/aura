@@ -80,10 +80,10 @@ def main() -> int:
     must("single-use-consumed", "AC4 consume reason", cap)
 
     # AC5 tests + linter + no invent
-    must("ac3207_1_sequential_cascade_then_require_effect_deny", "AC5 sequential test", test)
-    must("ac3207_2_dual_evaluator_concurrent_chaos", "AC5 chaos test", test)
-    must("ac3207_3_soft_off_zero_cost", "AC5 Soft test", test)
-    must("ac3207_4_source_cite_and_linter", "AC5 source-cite test", test)
+    must("case1_sequential_cascade_then_require_effect_deny", "AC5 sequential test", test)
+    must("case2_dual_evaluator_concurrent_chaos", "AC5 chaos test", test)
+    must("case3_soft_off_zero_cost", "AC5 Soft test", test)
+    must("sequential_cascade_deny_case4_source_cite_and_linter", "AC5 source-cite test", test)
     must("Issue #3207", "AC5 test cite", test)
     must("std::thread", "AC5 concurrent threads", test)
     must("check_domain_misc", "AC5 run_checks.py gates linter", wired_text)

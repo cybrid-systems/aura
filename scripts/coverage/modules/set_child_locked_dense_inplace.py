@@ -52,7 +52,7 @@ def main() -> int:
     head = swin[brace : brace + 200] if brace >= 0 else ""
     if "dense_dirty_ = true" in head:
         fails.append("AC1: set_child_locked still unconditionally dirties at entry")
-    must("ac3453_equal_length_set_inplace", "AC1 test", t)
+    must("equal_length_set_inplace", "AC1 test", t)
     must("AC3453: set_child_locked", "AC1 extend 3402 linter", linter_src)
 
     ins = ast.find("void insert_child_locked(")
@@ -66,7 +66,7 @@ def main() -> int:
     must("!dense_dirty_", "AC2 remove splice gate", rwin)
     must("child_data_.erase", "AC2 remove splice", rwin)
     must("dense_dirty_ = true", "AC2 remove fallback dirty", rwin)
-    must("ac3665_insert_remove_dense_splice", "AC2 #3665 test", t)
+    must("insert_remove_dense_splice", "AC2 #3665 test", t)
 
     must("Issue #6195: dense snapshot belongs to the source FlatAST", "AC3 copy/move", ast)
     must("kCompactDenseRemapIssue = 4008", "AC3 compact stamp", ast)

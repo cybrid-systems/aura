@@ -261,7 +261,7 @@ static void ac6_lagging_column_fail_closed() {
 // Issue #5659: the let-body DFS no longer goes through get_core. Same answers
 // as the old walk: set! and an unshadowed capture need a cell; a shadowing
 // lambda and a same-name nested let do not.
-static void ac5659_let_bind_scan() {
+static void let_bind_scan() {
     std::println("\n--- #5659: let-bind scan ---");
     FlatAST flat;
     constexpr aura::ast::SymId name = 7;
@@ -595,7 +595,7 @@ int run_test_flatast_soa_read_guard() {
     ac4_hotpath_get();
     ac5_gate();
     ac6_lagging_column_fail_closed();
-    ac5659_let_bind_scan();
+    let_bind_scan();
     ac7_children_columnar_single_flight();
     ac8_sampled_hotpath_hits();
     std::println("\n=== #2488 summary: {} passed, {} failed ===", g_passed, g_failed);

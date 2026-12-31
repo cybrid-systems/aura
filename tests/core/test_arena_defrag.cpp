@@ -197,7 +197,7 @@ bool test_ac4_request_defrag_returns_bool() {
     return true;
 }
 
-static void ac3269_1_unique_after_tls_skip() {
+static void case1_unique_after_tls_skip() {
     std::println("\n--- #3269 AC1: compact/defrag unique workspace after TLS skip ---");
     const auto mem = read_file("src/compiler/evaluator_primitives_memory.cpp");
     CHECK(mem.find("with_arena_compact_idle") != std::string::npos, "3269 AC1: helper");
@@ -221,7 +221,7 @@ static void ac3269_1_unique_after_tls_skip() {
           "3269 AC1: live-compact");
 }
 
-static void ac3269_2_raced_counter() {
+static void case2_raced_counter() {
     std::println("\n--- #3269 AC2: raced-after-check counter ---");
     const auto mem = read_file("src/compiler/evaluator_primitives_memory.cpp");
     const auto ixx = read_file("src/compiler/evaluator.ixx");
@@ -236,7 +236,7 @@ static void ac3269_2_raced_counter() {
           "3269 AC2: quiet path raced is 0");
 }
 
-static void ac3269_3_snapshot_comment() {
+static void case3_snapshot_comment() {
     std::println("\n--- #3269 AC3: live-compact snapshot is best-effort ---");
     const auto mem = read_file("src/compiler/evaluator_primitives_memory.cpp");
     auto pos = mem.find("sink_arena_prim(\"arena:live-compact\"");
@@ -246,7 +246,7 @@ static void ac3269_3_snapshot_comment() {
     CHECK(win.find("memory_order_relaxed") != std::string::npos, "3269 AC3: relaxed kept");
 }
 
-static void ac3269_4_compact_under_guard() {
+static void case4_compact_under_guard() {
     std::println("\n--- #3269 AC4: same-fiber Guard pauses compact; idle compact runs ---");
     aura::compiler::CompilerService cs;
     auto idle = cs.eval("(mutate :arena-compact)");
@@ -281,15 +281,15 @@ static void ac3269_4_compact_under_guard() {
           "3269 AC4: compact after Guard");
 }
 
-static void ac3269_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3269 AC5: linter + no invent ---");
     const auto t = read_file("tests/core/test_arena_defrag.cpp");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/arena_compact_toctou.py");
-    CHECK(t.find("ac3269_1_unique_after_tls_skip") != std::string::npos, "3269 AC5: AC1");
-    CHECK(t.find("ac3269_2_raced_counter") != std::string::npos, "3269 AC5: AC2");
-    CHECK(t.find("ac3269_3_snapshot_comment") != std::string::npos, "3269 AC5: AC3");
-    CHECK(t.find("ac3269_4_compact_under_guard") != std::string::npos, "3269 AC5: AC4");
+    CHECK(t.find("case1_unique_after_tls_skip") != std::string::npos, "3269 AC5: AC1");
+    CHECK(t.find("case2_raced_counter") != std::string::npos, "3269 AC5: AC2");
+    CHECK(t.find("case3_snapshot_comment") != std::string::npos, "3269 AC5: AC3");
+    CHECK(t.find("case4_compact_under_guard") != std::string::npos, "3269 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3269") != std::string::npos, "3269 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3269 AC5: build.py");
     CHECK(read_file("docs/design/3269-arena-compact-toctou.md").empty(),
@@ -297,7 +297,7 @@ static void ac3269_5_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3269.cpp").empty(), "3269 AC5: no invent");
 }
 
-static void ac6047_slab_pages_returned() {
+static void slab_pages_returned() {
     std::println("\n--- Issue #6047: ASTArena slab releases freed PMR pages ---");
     aura::ast::ASTArena arena(8uz * 1024 * 1024);
     auto alloc = arena.allocator();
@@ -328,7 +328,7 @@ static void ac6047_slab_pages_returned() {
 // a resident huge page, so ast_arena resident grew 3 MB -> 38 MB in 2 MiB
 // steps while used/alloc_calls stayed flat. The slab must be mapped with
 // MADV_NOHUGEPAGE ("nh" in /proc/self/smaps VmFlags) before its first fault.
-static void ac6047_slab_excluded_from_thp() {
+static void slab_excluded_from_thp() {
     std::println("\n--- Issue #6047: ASTArena slab excluded from transparent huge pages ---");
     // AnonHugePages is listed in /proc/meminfo only on THP-capable kernels
     // (/sys may be absent in a container).
@@ -410,20 +410,20 @@ int main() {
     ok &= test_ac4_request_defrag_returns_bool();
     f = stage_failures("AC4", f);
     std::println("\n=== Issue #3269: arena compact TOCTOU ===");
-    ac3269_1_unique_after_tls_skip();
+    case1_unique_after_tls_skip();
     f = stage_failures("3269-AC1", f);
-    ac3269_2_raced_counter();
+    case2_raced_counter();
     f = stage_failures("3269-AC2", f);
-    ac3269_3_snapshot_comment();
+    case3_snapshot_comment();
     f = stage_failures("3269-AC3", f);
-    ac3269_4_compact_under_guard();
+    case4_compact_under_guard();
     f = stage_failures("3269-AC4", f);
-    ac3269_5_source_and_linter();
+    case5_source_and_linter();
     f = stage_failures("3269-AC5", f);
     std::println("\n=== Issue #6047: ASTArena slab reclaim ===");
-    ac6047_slab_pages_returned();
+    slab_pages_returned();
     f = stage_failures("6047-AC1", f);
-    ac6047_slab_excluded_from_thp();
+    slab_excluded_from_thp();
     f = stage_failures("6047-AC2", f);
 
     int failed = aura::test::g_failed;

@@ -38,7 +38,7 @@ std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key)
 }
 
 // Issue #3590: bootstrap order matrix (start-then-arm / unarmed / env override).
-static void ac3590_bootstrap_order_matrix() {
+static void query_epoch_bootstrap_bootstrap_order_matrix() {
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
     using aura::compiler::typed_audit::production_defaults_active;
@@ -83,7 +83,7 @@ static void ac3590_bootstrap_order_matrix() {
 }
 
 // Issue #3592: bootstrap order matrix for effective Strict unify (#3430 x #3586).
-static void ac3592_bootstrap_order_matrix() {
+static void unify_strict_bootstrap_bootstrap_order_matrix() {
     using aura::compiler::GradualPermissiveness;
     using aura::compiler::TypeChecker;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -195,8 +195,8 @@ int main() {
     }
 
     // Issue #3590: bootstrap-order matrix for QueryEpoch strict (#3075 x #3586).
-    ac3590_bootstrap_order_matrix();
-    ac3592_bootstrap_order_matrix();
+    query_epoch_bootstrap_bootstrap_order_matrix();
+    unify_strict_bootstrap_bootstrap_order_matrix();
 
     if (::aura::test::g_failed)
         return 1;

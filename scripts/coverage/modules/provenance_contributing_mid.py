@@ -49,27 +49,27 @@ def main() -> int:
     must("kProvenanceContributingMidIssue = 3333", "AC1 stamp", cap)
     must("required != Effect::None && !has_effect(g.effects, required)", "AC1 filter", cap)
     must("provenance_ok_locked(tenant, prov, required)", "AC1 check path", cap)
-    must("ac3333_1_unrelated_grant_does_not_poison", "AC1 test", test)
+    must("case1_unrelated_grant_does_not_poison", "AC1 test", test)
 
     must("g.bound_mutation_id != prov.mutation_id", "AC2 strict eq", cap)
-    must("ac3333_2_true_mismatch_still_denies", "AC2 test", test)
+    must("case2_true_mismatch_still_denies", "AC2 test", test)
     must("capability_provenance_mismatch_total", "AC2 metric", cap)
 
     must("fail_closed_mid", "AC3 #2707", cap)
     must("prov.mutation_id == 0", "AC3 zero mid", cap)
-    must("ac3333_3_zero_mid_fail_closed", "AC3 test", test)
+    must("case3_zero_mid_fail_closed", "AC3 test", test)
     must("Issue #2707", "AC3 lineage", linter_check)
 
     must("skip-when-zero", "AC4 Soft skip", cap)
-    must("ac3333_4_soft_zero_skip", "AC4 test", test)
+    must("case4_soft_zero_skip", "AC4 test", test)
 
     must("g.revoked || g.stolen", "AC5 stolen skip", cap)
     must("Issue #3142", "AC5 #3142", cap)
-    must("ac3333_5_stolen_skip_and_source", "AC5 test", test)
+    must("case5_stolen_skip_and_source", "AC5 test", test)
 
     must("check_domain_misc", "AC6 wiring", wired_text)
     must("check_domain_misc", "AC6 #2707 linter wired", wired_text)
-    must("ac3333_6_source_and_linter", "AC6 test", test)
+    must("case6_source_and_linter", "AC6 test", test)
     must("provenance_ok(TenantId tenant, const EffectProvenance& prov", "AC6 3126 prefix", linter_check_b)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

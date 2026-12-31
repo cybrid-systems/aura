@@ -72,37 +72,38 @@ static void ac6_scoped_linear_drain() {
     // the fiber's keep snapshot holds only the sibling's — scoped drain
     // keeps the sibling's root and drains this fiber's leftover.
     aura::core::lifetime::reset_linear_roots_for_test();
-    static unsigned char mine3438[64];
-    static unsigned char theirs3438[64];
-    aura::core::lifetime::pin_linear_root(mine3438);
-    aura::core::lifetime::pin_linear_root(theirs3438);
+    static unsigned char mine_stack[64];
+    static unsigned char theirs_stack[64];
+    aura::core::lifetime::pin_linear_root(mine_stack);
+    aura::core::lifetime::pin_linear_root(theirs_stack);
     {
-        Fiber fiber3438(+[] {}, /*stack_size=*/64 * 1024);
-        std::unordered_set<void*> keep3438;
-        keep3438.insert(theirs3438);
-        fiber3438.set_outermost_linear_keep(std::move(keep3438));
-        (void)fiber3438.release_orphan_roots();
+        Fiber orphan_fiber(+[] {}, /*stack_size=*/64 * 1024);
+        std::unordered_set<void*> kept_stacks;
+        kept_stacks.insert(theirs_stack);
+        orphan_fiber.set_outermost_linear_keep(std::move(kept_stacks));
+        (void)orphan_fiber.release_orphan_roots();
     }
-    std::unordered_set<void*> after3438;
-    aura::core::lifetime::snapshot_linear_roots(after3438);
-    CHECK(after3438.count(theirs3438) == 1,
+    std::unordered_set<void*> orphan_stacks_after;
+    aura::core::lifetime::snapshot_linear_roots(orphan_stacks_after);
+    CHECK(orphan_stacks_after.count(theirs_stack) == 1,
           "3438 AC1: sibling linear root survives the scoped reclaim drain");
-    CHECK(after3438.count(mine3438) == 0, "3438 AC1: this fiber's leftover linear root drained");
+    CHECK(orphan_stacks_after.count(mine_stack) == 0,
+          "3438 AC1: this fiber's leftover linear root drained");
     // Issue #4031: keep consumed → unarmed reclaim is owner-scoped only.
     // Off-fiber-pinned sibling root (owner=nullptr) must SURVIVE — never
     // process-wide clear for a live fiber.
     {
-        Fiber fiber3438b(+[] {}, /*stack_size=*/64 * 1024);
-        (void)fiber3438b.release_orphan_roots();
+        Fiber orphan_fiber_b(+[] {}, /*stack_size=*/64 * 1024);
+        (void)orphan_fiber_b.release_orphan_roots();
     }
-    aura::core::lifetime::snapshot_linear_roots(after3438);
-    CHECK(after3438.count(theirs3438) == 1,
+    aura::core::lifetime::snapshot_linear_roots(orphan_stacks_after);
+    CHECK(orphan_stacks_after.count(theirs_stack) == 1,
           "4031 AC: unarmed fallback leaves sibling/off-fiber roots intact");
     aura::core::lifetime::reset_linear_roots_for_test();
 }
 
 // Issue #4031: owner-scoped unarmed drain + off-fiber enforce + remap.
-static void ac4031_owner_scoped_linear_drain() {
+static void owner_scoped_linear_drain() {
     std::println("\n--- AC #4031: owner-scoped unarmed drain / off-fiber / remap ---");
     const auto fh = read_file("src/serve/fiber.cpp");
     const auto lp = read_file("src/core/lifetime_pin.hh");
@@ -372,7 +373,7 @@ static void ac5_source_cite_and_linter() {
 
 // Issue #4069: Reclaimed && !Done must not unpin linear roots the body
 // still uses. Done (or a fiber that was never reclaimed) still drains.
-static void ac4069_reclaimed_live_body_keeps_linear_root() {
+static void reclaimed_live_body_keeps_linear_root() {
     std::println("\n--- #4069: Reclaimed live body keeps linear roots ---");
     aura::core::lifetime::reset_linear_roots_for_test();
     static unsigned char body_root[64];
@@ -435,8 +436,8 @@ static void ac4069_reclaimed_live_body_keeps_linear_root() {
     aura::core::lifetime::reset_linear_roots_for_test();
 }
 
-int run_test_ac4069_reclaimed_linear_keep() {
-    ac4069_reclaimed_live_body_keeps_linear_root();
+int run_test_reclaimed_linear_keep() {
+    reclaimed_live_body_keeps_linear_root();
     return aura::test::g_failed ? 1 : 0;
 }
 
@@ -448,8 +449,8 @@ int run_test_fiber_reclaim_orphan_release() {
     ac4_cancel_storm_stress();
     ac5_source_cite_and_linter();
     ac6_scoped_linear_drain();
-    ac4031_owner_scoped_linear_drain();
-    ac4069_reclaimed_live_body_keeps_linear_root();
+    owner_scoped_linear_drain();
+    reclaimed_live_body_keeps_linear_root();
     std::println("\n=== #2498/#4031: see per-AC results above ===");
     return aura::test::g_failed ? 1 : 0;
 }

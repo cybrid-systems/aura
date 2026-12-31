@@ -1566,11 +1566,11 @@ int run_test_hold_budget_no_edge_force() {
               "3325 AC5: no invent test_issue_3325");
         CHECK(read_file("tests/issues/test_issue_3325.cpp").empty(),
               "3325 AC5: no tests/issues/test_issue_3325");
-        const auto wc3588 = read_file("src/serve/worker.cpp");
-        CHECK(wc3588.find("Issue #3588") != std::string::npos,
+        const auto worker_source = read_file("src/serve/worker.cpp");
+        CHECK(worker_source.find("Issue #3588") != std::string::npos,
               "3325 AC5: #3588 busy-path poll extends this suite");
         CHECK(read_file("tests/serve/test_mailbox_hold_starvation_hard.cpp")
-                      .find("ac3588_1_busy_all_workers_edge_free") != std::string::npos,
+                      .find("case1_busy_all_workers_edge_free") != std::string::npos,
               "3325 AC5: #3588 all-busy live case in starvation_hard");
     }
 
@@ -2505,28 +2505,28 @@ int run_test_hold_budget_no_edge_quarantine() {
 // Issue #4407: file-scope native so aura_register_fn can call it. Slow arm
 // holds ~300ms only when the body actually runs, so a peer try_lock can
 // observe overlap. The fixed poll returns before this function.
-static std::atomic<int> g4407_slow{0};
-static std::atomic<int> g4407_native_ran{0};
-static std::atomic<int> g4407_native_in{0};
-static std::atomic<int> g4407_peer_in{0};
-static std::atomic<int> g4407_overlap{0};
+static std::atomic<int> g_slow{0};
+static std::atomic<int> g_native_ran{0};
+static std::atomic<int> g_native_in{0};
+static std::atomic<int> g_peer_in{0};
+static std::atomic<int> g_overlap{0};
 
-extern "C" int64_t aura4407_hold_budget_native(int64_t* /*locals*/, uint32_t /*argc*/) {
-    if (g4407_slow.load(std::memory_order_acquire) == 0) {
-        g4407_native_ran.store(1, std::memory_order_release);
+extern "C" int64_t hold_budget_native(int64_t* /*locals*/, uint32_t /*argc*/) {
+    if (g_slow.load(std::memory_order_acquire) == 0) {
+        g_native_ran.store(1, std::memory_order_release);
         return 7;
     }
-    g4407_native_in.store(1, std::memory_order_release);
-    g4407_native_ran.store(1, std::memory_order_release);
+    g_native_in.store(1, std::memory_order_release);
+    g_native_ran.store(1, std::memory_order_release);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
     while (std::chrono::steady_clock::now() < deadline) {
-        if (g4407_peer_in.load(std::memory_order_acquire) != 0)
-            g4407_overlap.store(1, std::memory_order_release);
+        if (g_peer_in.load(std::memory_order_acquire) != 0)
+            g_overlap.store(1, std::memory_order_release);
         ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
-    if (g4407_peer_in.load(std::memory_order_acquire) != 0)
-        g4407_overlap.store(1, std::memory_order_release);
-    g4407_native_in.store(0, std::memory_order_release);
+    if (g_peer_in.load(std::memory_order_acquire) != 0)
+        g_overlap.store(1, std::memory_order_release);
+    g_native_in.store(0, std::memory_order_release);
     return 7;
 }
 
@@ -2666,13 +2666,13 @@ int run_test_hold_budget_dispatch_force_release() {
 
         cs.register_jit_primitives();
         constexpr int64_t kFn = 463;
-        aura_register_fn(kFn, &aura4407_hold_budget_native, 0, 0, 0);
+        aura_register_fn(kFn, &hold_budget_native, 0, 0, 0);
 
-        g4407_slow.store(0, std::memory_order_relaxed);
-        g4407_native_ran.store(0, std::memory_order_relaxed);
-        g4407_native_in.store(0, std::memory_order_relaxed);
-        g4407_peer_in.store(0, std::memory_order_relaxed);
-        g4407_overlap.store(0, std::memory_order_relaxed);
+        g_slow.store(0, std::memory_order_relaxed);
+        g_native_ran.store(0, std::memory_order_relaxed);
+        g_native_in.store(0, std::memory_order_relaxed);
+        g_peer_in.store(0, std::memory_order_relaxed);
+        g_overlap.store(0, std::memory_order_relaxed);
 
         std::atomic<int> go{0};
         std::atomic<int> ran{0};
@@ -2711,11 +2711,11 @@ int run_test_hold_budget_dispatch_force_release() {
                     peer_adopt.store(
                         static_cast<int>(Evaluator::workspace_lock_adopt_depth_for_test()),
                         std::memory_order_relaxed);
-                    const int nin = g4407_native_in.load(std::memory_order_acquire);
+                    const int nin = g_native_in.load(std::memory_order_acquire);
                     native_in_at_lock.store(nin, std::memory_order_relaxed);
                     if (nin != 0)
-                        g4407_overlap.store(1, std::memory_order_release);
-                    g4407_peer_in.store(1, std::memory_order_release);
+                        g_overlap.store(1, std::memory_order_release);
+                    g_peer_in.store(1, std::memory_order_release);
                     ev->unlock_workspace_unique();
                     peer_locked.store(1, std::memory_order_release);
                     peer_done.store(1, std::memory_order_release);
@@ -2742,11 +2742,11 @@ int run_test_hold_budget_dispatch_force_release() {
                         const auto adopt1 = Evaluator::workspace_lock_adopt_depth_for_test();
                         adopt_before.store(static_cast<int>(adopt1), std::memory_order_relaxed);
 
-                        g4407_slow.store(0, std::memory_order_release);
-                        g4407_native_ran.store(0, std::memory_order_release);
+                        g_slow.store(0, std::memory_order_release);
+                        g_native_ran.store(0, std::memory_order_release);
                         const auto warm = aura_closure_dispatch_native_checked(cid, nullptr, 0);
                         warm_rc.store(static_cast<int>(warm), std::memory_order_relaxed);
-                        warm_native.store(g4407_native_ran.load(std::memory_order_acquire),
+                        warm_native.store(g_native_ran.load(std::memory_order_acquire),
                                           std::memory_order_relaxed);
                         adopt_after_warm.store(
                             static_cast<int>(Evaluator::workspace_lock_adopt_depth_for_test()),
@@ -2754,14 +2754,14 @@ int run_test_hold_budget_dispatch_force_release() {
                         held_after_warm.store(is_held(Level::Workspace) ? 1 : 0,
                                               std::memory_order_relaxed);
 
-                        if (warm == 7 && g4407_native_ran.load(std::memory_order_acquire) == 1 &&
+                        if (warm == 7 && g_native_ran.load(std::memory_order_acquire) == 1 &&
                             adopt1 >= 1 && Evaluator::workspace_lock_adopt_depth_for_test() >= 1 &&
                             is_held(Level::Workspace)) {
-                            g4407_slow.store(1, std::memory_order_release);
-                            g4407_native_ran.store(0, std::memory_order_release);
-                            g4407_native_in.store(0, std::memory_order_release);
-                            g4407_peer_in.store(0, std::memory_order_release);
-                            g4407_overlap.store(0, std::memory_order_release);
+                            g_slow.store(1, std::memory_order_release);
+                            g_native_ran.store(0, std::memory_order_release);
+                            g_native_in.store(0, std::memory_order_release);
+                            g_peer_in.store(0, std::memory_order_release);
+                            g_overlap.store(0, std::memory_order_release);
                             f->request_hold_budget_cancel();
                             aura::compiler::g_hold_budget_cancel_armed_ns.store(
                                 1, std::memory_order_release);
@@ -2769,7 +2769,7 @@ int run_test_hold_budget_dispatch_force_release() {
                             const auto denied =
                                 aura_closure_dispatch_native_checked(cid, nullptr, 0);
                             deny_rc.store(static_cast<int>(denied), std::memory_order_relaxed);
-                            deny_native.store(g4407_native_ran.load(std::memory_order_acquire),
+                            deny_native.store(g_native_ran.load(std::memory_order_acquire),
                                               std::memory_order_relaxed);
                             adopt_after.store(
                                 static_cast<int>(Evaluator::workspace_lock_adopt_depth_for_test()),
@@ -2815,7 +2815,7 @@ int run_test_hold_budget_dispatch_force_release() {
         std::println("4407 deny={} native={} adopt={} held={} peer={} overlap={} in_at_lock={} "
                      "peer_adopt={} unlock_threw={} saw={}",
                      deny_rc.load(), deny_native.load(), adopt_after.load(), held_after.load(),
-                     peer_locked.load(), g4407_overlap.load(), native_in_at_lock.load(),
+                     peer_locked.load(), g_overlap.load(), native_in_at_lock.load(),
                      peer_adopt.load(), unlock_threw.load(), saw_cancel.load());
 
         CHECK(fiber_exc.load() == 0, "4407: fiber did not throw");
@@ -2834,7 +2834,7 @@ int run_test_hold_budget_dispatch_force_release() {
         CHECK(peer_locked.load() == 1, "4407: peer try_lock_workspace_unique succeeded");
         CHECK(peer_adopt.load() == 0, "4407: peer took the physical mutex, not an adopt");
         CHECK(native_in_at_lock.load() == 0, "4407: native was not in its body at peer lock");
-        CHECK(g4407_overlap.load() == 0, "4407: peer lock did not overlap the native body");
+        CHECK(g_overlap.load() == 0, "4407: peer lock did not overlap the native body");
         CHECK(unlock_threw.load() == 0, "4407: stale unlock_workspace_shared did not throw");
     }
 

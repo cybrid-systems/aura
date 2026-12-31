@@ -67,8 +67,8 @@ def main() -> int:
     # file shapes stay absent.
     good = (
         "Issue #3854" in tst
-        and "ac3854_1_revoke_se_carries_caller_fiber" in tst
-        and "ac3854_2_legacy_zero_fiber_rows_unchanged" in tst
+        and "case1_revoke_se_carries_caller_fiber" in tst
+        and "case2_legacy_zero_fiber_rows_unchanged" in tst
         and "SE fiber_id == caller fiber (not 0)" in tst
         and 'ring_lookup_reason("session-mid-exit")' in tst
     )

@@ -315,28 +315,28 @@ def check() -> list:
     )
     # Tests: ac2342_* test functions.
     _must(
-        "void ac2342_1_shard_constants_and_accessors" in test,
-        "AC_2342: ac2342_1_shard_constants_and_accessors test missing",
+        "void case1_shard_constants_and_accessors" in test,
+        "AC_2342: case1_shard_constants_and_accessors test missing",
         fails,
     )
     _must(
-        "void ac2342_2_ctor_dtor_routes_to_shard_zero" in test,
-        "AC_2342: ac2342_2_ctor_dtor_routes_to_shard_zero test missing",
+        "void case2_ctor_dtor_routes_to_shard_zero" in test,
+        "AC_2342: case2_ctor_dtor_routes_to_shard_zero test missing",
         fails,
     )
     _must(
-        "void ac2342_3_lock_wait_us_total" in test,
-        "AC_2342: ac2342_3_lock_wait_us_total test missing",
+        "void case3_lock_wait_us_total" in test,
+        "AC_2342: case3_lock_wait_us_total test missing",
         fails,
     )
     _must(
-        "void ac2342_4_query_schema" in test,
-        "AC_2342: ac2342_4_query_schema test missing",
+        "void case4_query_schema" in test,
+        "AC_2342: case4_query_schema test missing",
         fails,
     )
     _must(
-        "void ac2342_5_source_cite" in test,
-        "AC_2342: ac2342_5_source_cite test missing",
+        "void case5_source_cite" in test,
+        "AC_2342: case5_source_cite test missing",
         fails,
     )
     _must(

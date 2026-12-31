@@ -613,9 +613,10 @@ int run_test_steal_safety_production_residual_zero() {
         CHECK(sched.find("multi-worker needs production bootstrap") != std::string::npos,
               "3586: FATAL");
         CHECK(sched.find("std::abort()") != std::string::npos, "3586: abort");
-        const auto p3586 = sched.find("Issue #3586");
+        const auto issue_cite_pos = sched.find("Issue #3586");
         const auto pstart = sched.find("w->start()");
-        CHECK(p3586 != std::string::npos && pstart != std::string::npos && p3586 < pstart,
+        CHECK(issue_cite_pos != std::string::npos && pstart != std::string::npos &&
+                  issue_cite_pos < pstart,
               "3586: refuse before WorkerThread::start");
         // Armed short-circuit: probe != 0 skips getenv (one load).
         CHECK(sched.find("workers_.size() > 1 && aura_production_defaults_active_probe()") !=
@@ -721,12 +722,12 @@ int run_test_steal_safety_production_residual_zero() {
         apply_dev_audit_defaults();
 
         const auto gate = read_file("tests/serve/chaos_soak_production_gate.cpp");
-        CHECK(gate.find("ac3590_query_epoch_strict_joins_bootstrap_gate") != std::string::npos,
+        CHECK(gate.find("query_epoch_strict_joins_bootstrap_gate") != std::string::npos,
               "3590: chaos gate cites");
         CHECK(gate.find("fail_if_prod(\"query_epoch_strict armed\"") != std::string::npos,
               "3590: joins 6 hard-fail path (no 7th counter)");
         const auto sweep = read_file("tests/serve/test_production_sweep.cpp");
-        CHECK(sweep.find("ac3590_bootstrap_order_matrix") != std::string::npos,
+        CHECK(sweep.find("query_epoch_bootstrap_bootstrap_order_matrix") != std::string::npos,
               "3590: production_sweep bootstrap matrix");
         CHECK(read_file("src/compiler/evaluator_primitives_query_workspace.cpp")
                       .find("schema-3590") == std::string::npos,
@@ -780,12 +781,12 @@ int run_test_steal_safety_production_residual_zero() {
         apply_dev_audit_defaults();
 
         const auto gate = read_file("tests/serve/chaos_soak_production_gate.cpp");
-        CHECK(gate.find("ac3592_unify_strict_joins_bootstrap_gate") != std::string::npos,
+        CHECK(gate.find("unify_strict_joins_bootstrap_gate") != std::string::npos,
               "3592: chaos gate cites");
         CHECK(gate.find("fail_if_prod(\"effective Strict unify\"") != std::string::npos,
               "3592: joins 6 hard-fail path (no new counter)");
         const auto sweep = read_file("tests/serve/test_production_sweep.cpp");
-        CHECK(sweep.find("ac3592_bootstrap_order_matrix") != std::string::npos,
+        CHECK(sweep.find("unify_strict_bootstrap_bootstrap_order_matrix") != std::string::npos,
               "3592: production_sweep bootstrap matrix");
         CHECK(read_file("src/compiler/evaluator_primitives_obs_jit.cpp").find("schema-3592") ==
                   std::string::npos,

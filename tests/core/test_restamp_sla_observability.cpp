@@ -102,15 +102,19 @@ static void ac3_is_valid_correct_after_incremental() {
     // correctness after incremental restamp. The Issue #2528 SLA surface is
     // purely additive observability on top of the already-correct
     // #2402/#2122/#2393 logic.
-    const auto t2061 = read_file("tests/core/test_incremental_restamp.cpp");
-    const auto t2394 = read_file("tests/core/test_last_validated_generation_atomic.cpp");
-    const auto t2421 = read_file("tests/core/test_restamp_lazy_align_atomic.cpp");
-    CHECK(!t2061.empty(), "AC3: #2061 incremental restamp fixture preserved");
-    CHECK(!t2394.empty(), "AC3: #2394 last_validated_generation fixture preserved");
-    CHECK(!t2421.empty(), "AC3: #2421 lazy-align atomic fixture preserved");
+    const auto incremental_restamp_source = read_file("tests/core/test_incremental_restamp.cpp");
+    const auto last_validated_generation_source =
+        read_file("tests/core/test_last_validated_generation_atomic.cpp");
+    const auto restamp_lazy_align_source =
+        read_file("tests/core/test_restamp_lazy_align_atomic.cpp");
+    CHECK(!incremental_restamp_source.empty(), "AC3: #2061 incremental restamp fixture preserved");
+    CHECK(!last_validated_generation_source.empty(),
+          "AC3: #2394 last_validated_generation fixture preserved");
+    CHECK(!restamp_lazy_align_source.empty(), "AC3: #2421 lazy-align atomic fixture preserved");
     // #2393 refresh_if_stale fail-closed lineage:
-    const auto t2393 = read_file("tests/compiler/test_stable_ref_cow_refresh_failclosed.cpp");
-    CHECK(!t2393.empty(), "AC3: #2393 refresh_if_stale fail-closed fixture preserved");
+    const auto cow_refresh_source =
+        read_file("tests/compiler/test_stable_ref_cow_refresh_failclosed.cpp");
+    CHECK(!cow_refresh_source.empty(), "AC3: #2393 refresh_if_stale fail-closed fixture preserved");
 }
 
 // ── AC4: configurable SLO budget; breach counter increments when exceeded ──
@@ -153,9 +157,9 @@ static void ac5_chaos_soak_tsan_covered() {
     // TSan-clean concurrent steal + restamp paths). The Issue #2528 SLA
     // surface is purely additive observability on top of the already-bounded
     // restamp_us path from #2402. No new TSan surface introduced.
-    const auto t2061 = read_file("tests/core/test_incremental_restamp.cpp");
+    const auto incremental_restamp_source = read_file("tests/core/test_incremental_restamp.cpp");
     const auto tcow = read_file("tests/serve/test_stable_ref_provenance_fiber_cow.cpp");
-    CHECK(!t2061.empty(), "AC5: #2061 fixture preserved (restamp_us bounded)");
+    CHECK(!incremental_restamp_source.empty(), "AC5: #2061 fixture preserved (restamp_us bounded)");
     CHECK(!tcow.empty(), "AC5: fiber_cow fixture preserved (TSan concurrent)");
 }
 
@@ -186,7 +190,7 @@ static void ac6_additive_schema_existing_fixtures() {
 }
 
 // ── Issue #2934 AC1–AC4: restamp budget soft-degrade ──
-static void ac2934_1_budget_soft_degrade() {
+static void case1_budget_soft_degrade() {
     std::println("\n--- #2934 AC1: restamp budget soft-degrade under over-budget ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::NodeTag;
@@ -226,7 +230,7 @@ static void ac2934_1_budget_soft_degrade() {
     clear_restamp_budget_nodes_override_for_test();
 }
 
-static void ac2934_2_default_unlimited() {
+static void case2_default_unlimited() {
     std::println("\n--- #2934 AC2/AC4: default unlimited Soft regression green ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     clear_restamp_budget_nodes_override_for_test();
@@ -239,7 +243,7 @@ static void ac2934_2_default_unlimited() {
     CHECK(!flat.restamp_last_budget_exceeded(), "AC4: last-exceeded clear under unlimited");
 }
 
-static void ac2934_3_agent_metrics() {
+static void case3_agent_metrics() {
     std::println("\n--- #2934 AC3: Agent-visible metrics keys ---");
     const auto stdlib = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
     const auto obs = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
@@ -258,7 +262,7 @@ static void ac2934_3_agent_metrics() {
           "AC3: hold-stats exceeded key");
 }
 
-static void ac2934_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #2934 AC5/AC6: source-cite + linter ---");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto eix = read_file("src/compiler/evaluator.ixx");
@@ -284,7 +288,7 @@ static void ac2934_5_source_and_linter() {
 //   AC4: Soft steal/densify skip extra node/pin walks (skipped_extra).
 //   AC5: abort restore canary + steal×compact + query soak + no invent/design.
 
-static void ac3019_1_unified_entry_four_sites() {
+static void case1_unified_entry_four_sites() {
     std::println("\n--- #3019 AC1: unified restamp entry on four sites ---");
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -307,7 +311,7 @@ static void ac3019_1_unified_entry_four_sites() {
           "AC1: fiber-steal probe uses unified");
 }
 
-static void ac3019_2_order_node_stable_pin() {
+static void case2_order_node_stable_pin() {
     std::println("\n--- #3019 AC2: restamp order node → stable → pin ---");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     const auto uni = brace_body(fm, "Evaluator::unified_restamp_after_boundary");
@@ -328,7 +332,7 @@ static void ac3019_2_order_node_stable_pin() {
           "AC2: order documented");
 }
 
-static void ac3019_3_budget_torn_visible() {
+static void case3_budget_torn_visible() {
     std::println("\n--- #3019 AC3: budget exceed torn visible ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::reset_unified_restamp_for_test;
@@ -364,7 +368,7 @@ static void ac3019_3_budget_torn_visible() {
     clear_restamp_budget_nodes_override_for_test();
 }
 
-static void ac3019_4_soft_zero_extra_walk() {
+static void case4_soft_zero_extra_walk() {
     std::println("\n--- #3019 AC4: Soft steal/densify skip extra walks ---");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(fm.find("skipped_extra = true") != std::string::npos, "AC4: Soft skip flag");
@@ -374,7 +378,7 @@ static void ac3019_4_soft_zero_extra_walk() {
           "AC4: production check (Soft is the skip path)");
 }
 
-static void ac3019_5_canary_soak_linter() {
+static void case5_canary_soak_linter() {
     std::println("\n--- #3019 AC5: abort/steal×compact canary + soak + linter ---");
     const auto t = read_file("tests/core/test_restamp_sla_observability.cpp");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -384,8 +388,8 @@ static void ac3019_5_canary_soak_linter() {
     CHECK(mb.find("AbortRestore") != std::string::npos, "AC5: abort restore canary site");
     CHECK(fm.find("StealComplete") != std::string::npos && fm.find("Densify") != std::string::npos,
           "AC5: steal×compact share unified entry");
-    CHECK(t.find("ac3019_1_unified_entry_four_sites") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3019_3_budget_torn_visible") != std::string::npos, "AC5: query soak test");
+    CHECK(t.find("case1_unified_entry_four_sites") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case3_budget_torn_visible") != std::string::npos, "AC5: query soak test");
     CHECK(!lint.empty() && lint.find("Issue #3019") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py gate");
     CHECK(read_file("tests/core/test_issue_3019.cpp").empty(), "AC5: no invent test file");
@@ -408,7 +412,7 @@ static void ac3019_5_canary_soak_linter() {
 }
 
 // ── Issue #3041: production budget exceed forces QueryEpoch stale ──
-static void ac3041_1_production_budget_forces_query_epoch_stale() {
+static void case1_production_budget_forces_query_epoch_stale() {
     std::println("\n--- #3041 AC1: production + budget hit → QueryEpoch stale + counter ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -449,7 +453,7 @@ static void ac3041_1_production_budget_forces_query_epoch_stale() {
     reset_query_epoch_metrics_for_test();
 }
 
-static void ac3041_2_lazy_align_still_runs() {
+static void case2_lazy_align_still_runs() {
     std::println("\n--- #3041 AC2: lazy-align still runs (no torn is_valid) ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
@@ -466,7 +470,7 @@ static void ac3041_2_lazy_align_still_runs() {
     clear_restamp_budget_nodes_override_for_test();
 }
 
-static void ac3041_3_soft_unlimited_zero_extra() {
+static void case3_soft_unlimited_zero_extra() {
     std::println("\n--- #3041 AC3: Soft / unlimited zero extra QueryEpoch stores ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::core::g_query_epoch_forced_stale;
@@ -486,7 +490,7 @@ static void ac3041_3_soft_unlimited_zero_extra() {
     CHECK(g_query_epoch_forced_stale().load() == forced0, "AC3: unlimited does not force stale");
 }
 
-static void ac3041_4_schema_and_linter() {
+static void budget_epoch_stale_case4_schema_and_linter() {
     std::println("\n--- #3041 AC4/AC5: schema additive + linter + no invent ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto qfile = read_file("src/compiler/evaluator_primitives_query.cpp");
@@ -517,7 +521,7 @@ static void ac3041_4_schema_and_linter() {
 }
 
 // ── Issue #3058: unified restamp + query:*-stable over-budget visibility ──
-static void ac3058_1_unified_entry_no_steal_split() {
+static void case1_unified_entry_no_steal_split() {
     std::println("\n--- #3058 AC1: steal-adjacent restamp uses unified entry ---");
     const auto ev = read_file("src/compiler/evaluator.ixx");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -540,7 +544,7 @@ static void ac3058_1_unified_entry_no_steal_split() {
           "AC1: densify still unified");
 }
 
-static void ac3058_2_over_budget_query_stable_visible() {
+static void case2_over_budget_query_stable_visible() {
     std::println("\n--- #3058 AC2: over-budget query:*-stable torn visible ---");
     const auto asr = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
@@ -568,7 +572,7 @@ static void ac3058_2_over_budget_query_stable_visible() {
     clear_restamp_budget_nodes_override_for_test();
 }
 
-static void ac3058_3_soft_under_budget_unchanged() {
+static void case3_soft_under_budget_unchanged() {
     std::println("\n--- #3058 AC3: Soft / under-budget path unchanged ---");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(fm.find("skipped_extra = true") != std::string::npos, "AC3: Soft skip retained");
@@ -583,7 +587,7 @@ static void ac3058_3_soft_under_budget_unchanged() {
     CHECK(!flat.restamp_generation_torn(), "AC3: under-budget not torn");
 }
 
-static void ac3058_4_additive_schema() {
+static void case4_additive_schema() {
     std::println("\n--- #3058 AC4: additive schema only ---");
     const auto review = read_file("src/compiler/evaluator_primitives_stdlib_review.cpp");
     const auto q = read_file("src/compiler/evaluator_primitives_query.cpp");
@@ -606,13 +610,12 @@ static void ac3058_4_additive_schema() {
           "AC4: unified keys preserved");
 }
 
-static void ac3058_5_canary_linter() {
+static void case5_canary_linter() {
     std::println("\n--- #3058 AC5: canary + linter + no invent ---");
     const auto t = read_file("tests/core/test_restamp_sla_observability.cpp");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3058_1_unified_entry_no_steal_split") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac3058_2_over_budget_query_stable_visible") != std::string::npos,
-          "AC5: AC2 test");
+    CHECK(t.find("case1_unified_entry_no_steal_split") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_over_budget_query_stable_visible") != std::string::npos, "AC5: AC2 test");
     CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(read_file("tests/core/test_issue_3058.cpp").empty(), "AC5: no test_issue_3058.cpp");
@@ -621,7 +624,7 @@ static void ac3058_5_canary_linter() {
 }
 
 // ── Issue #3075: production_defaults + restamp-lag → finish_query_epoch stale ──
-static void ac3075_1_production_strict_finish_stale() {
+static void case1_production_strict_finish_stale() {
     std::println("\n--- #3075 AC1/AC2: production strict + budget force → finish stale ---");
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
     using aura::compiler::typed_audit::apply_production_audit_defaults;
@@ -647,7 +650,7 @@ static void ac3075_1_production_strict_finish_stale() {
     reset_query_epoch_metrics_for_test();
 }
 
-static void ac3075_3_soft_unlimited_no_extra() {
+static void case3_soft_unlimited_no_extra() {
     std::println("\n--- #3075 AC3: Soft / unlimited no extra QueryEpoch stores ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
     using aura::compiler::typed_audit::apply_dev_audit_defaults;
@@ -672,7 +675,7 @@ static void ac3075_3_soft_unlimited_no_extra() {
     CHECK(!query_epoch_strict(), "AC3: restamp does not flip strict");
 }
 
-static void ac3075_4_schema_and_linter() {
+static void strict_finish_stale_case4_schema_and_linter() {
     std::println("\n--- #3075 AC4/AC5: additive schema + linter ---");
     const auto qws = read_file("src/compiler/evaluator_primitives_query_workspace.cpp");
     const auto audit = read_file("src/compiler/typed_mutation_audit.h");
@@ -704,7 +707,7 @@ static void ac3075_4_schema_and_linter() {
 //   AC3: Soft steal/densify skip-extra unchanged.
 //   AC4: never-entered inert dtor does not restamp; no test_issue_N; no
 //        new query key.
-static void ac3743_abort_restore_restamps() {
+static void abort_restore_restamps() {
     std::println("\n--- #3743: abort restore restamp pairing ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto fm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
@@ -759,33 +762,33 @@ int run_test_restamp_sla_observability() {
     ac5_chaos_soak_tsan_covered();
     ac6_additive_schema_existing_fixtures();
     std::println("\n=== Issue #2934: restamp budget soft-degrade ===");
-    ac2934_1_budget_soft_degrade();
-    ac2934_2_default_unlimited();
-    ac2934_3_agent_metrics();
-    ac2934_5_source_and_linter();
+    case1_budget_soft_degrade();
+    case2_default_unlimited();
+    case3_agent_metrics();
+    case5_source_and_linter();
     std::println("\n=== Issue #3019: unified restamp after boundary/abort/steal/densify ===");
-    ac3019_1_unified_entry_four_sites();
-    ac3019_2_order_node_stable_pin();
-    ac3019_3_budget_torn_visible();
-    ac3019_4_soft_zero_extra_walk();
-    ac3019_5_canary_soak_linter();
+    case1_unified_entry_four_sites();
+    case2_order_node_stable_pin();
+    case3_budget_torn_visible();
+    case4_soft_zero_extra_walk();
+    case5_canary_soak_linter();
     std::println("\n=== Issue #3041: restamp budget QueryEpoch stale ===");
-    ac3041_1_production_budget_forces_query_epoch_stale();
-    ac3041_2_lazy_align_still_runs();
-    ac3041_3_soft_unlimited_zero_extra();
-    ac3041_4_schema_and_linter();
+    case1_production_budget_forces_query_epoch_stale();
+    case2_lazy_align_still_runs();
+    case3_soft_unlimited_zero_extra();
+    budget_epoch_stale_case4_schema_and_linter();
     std::println("\n=== Issue #3058: unified restamp + query:*-stable torn visible ===");
-    ac3058_1_unified_entry_no_steal_split();
-    ac3058_2_over_budget_query_stable_visible();
-    ac3058_3_soft_under_budget_unchanged();
-    ac3058_4_additive_schema();
-    ac3058_5_canary_linter();
+    case1_unified_entry_no_steal_split();
+    case2_over_budget_query_stable_visible();
+    case3_soft_under_budget_unchanged();
+    case4_additive_schema();
+    case5_canary_linter();
     std::println("\n=== Issue #3075: production QueryEpoch strict default ===");
-    ac3075_1_production_strict_finish_stale();
-    ac3075_3_soft_unlimited_no_extra();
-    ac3075_4_schema_and_linter();
+    case1_production_strict_finish_stale();
+    case3_soft_unlimited_no_extra();
+    strict_finish_stale_case4_schema_and_linter();
     std::println("\n=== Issue #3743: abort restore restamp ---");
-    ac3743_abort_restore_restamps();
+    abort_restore_restamps();
     std::println("\n=== #2528+#2934+#3019+#3041+#3058+#3075+#3743: see per-AC results above ===");
     return aura::test::g_failed ? 1 : 0;
 }

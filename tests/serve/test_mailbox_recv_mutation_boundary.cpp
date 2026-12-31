@@ -287,7 +287,7 @@ static void ac5_source_and_metrics() {
 }
 
 // ── Issue #2312 AC1: target holds Guard → push returns Backpressure + counter +1 ──
-static void ac2312_push_deferred_under_guard() {
+static void push_deferred_under_guard() {
     std::println("\n--- #2312 AC1: push under Guard → Backpressure + counter ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm eval");
@@ -330,7 +330,7 @@ static void ac2312_push_deferred_under_guard() {
 }
 
 // ── Issue #2312 AC2/AC3: gate wired + linear-viol still runs (no regression) ──
-static void ac2312_source_and_regression() {
+static void source_and_regression() {
     std::println("\n--- #2312 AC2/AC3: source wiring + linear-viol regression ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto epm = read_file("src/compiler/evaluator_primitives_messaging.cpp");
@@ -352,7 +352,7 @@ static void ac2312_source_and_regression() {
 }
 
 // ── Issue #2312 AC4: counter atomic + loadable ──
-static void ac2312_counter_wired() {
+static void push_deferred_guard_counter_wired() {
     std::println("\n--- #2312 AC4: counter atomic + loadable ---");
     const auto def_mh =
         g_mf_mailbox_stats.mailbox_deferred_mutation_hold_total.load(std::memory_order_relaxed);
@@ -360,7 +360,7 @@ static void ac2312_counter_wired() {
 }
 
 // ── Issue #2312 AC5: source-cite rows ──
-static void ac2312_source_cite_rows() {
+static void push_deferred_guard_source_cite_rows() {
     std::println("\n--- #2312 AC5: source-cite rows ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto fh = read_file("src/serve/fiber.h");
@@ -375,7 +375,7 @@ static void ac2312_source_cite_rows() {
 }
 
 // ── Issue #2347 AC1: Soft path — hard total stays 0 ──
-static void ac2347_soft_only_soft_counter() {
+static void soft_only_soft_counter() {
     std::println("\n--- #2347 AC1: Soft path Policy A soft counter only ---");
     // Ensure Strict env is off for Soft AC.
     ::aura::config::test_unsetenv("AURA_MUTATE_MAILBOX_STRICT");
@@ -405,7 +405,7 @@ static void ac2347_soft_only_soft_counter() {
 }
 
 // ── Issue #2347 AC2: Strict hard counter ──
-static void ac2347_strict_hard_counter() {
+static void strict_hard_counter() {
     std::println("\n--- #2347 AC2: Strict hard-total bumps ---");
     ::aura::config::test_setenv("AURA_MUTATE_MAILBOX_STRICT", "1", 1);
     // Disable threshold so this AC only exercises hard counter.
@@ -435,7 +435,7 @@ static void ac2347_strict_hard_counter() {
 }
 
 // ── Issue #2347 AC3: threshold force-rollback ──
-static void ac2347_threshold_force_rollback() {
+static void threshold_force_rollback() {
     std::println("\n--- #2347 AC3: threshold → success_flag=false ---");
     ::aura::config::test_setenv("AURA_MUTATE_MAILBOX_STRICT", "1", 1);
     ::aura::config::test_setenv("AURA_MUTATE_MAILBOX_REJECT_THRESHOLD", "3", 1);
@@ -469,7 +469,7 @@ static void ac2347_threshold_force_rollback() {
 }
 
 // ── Issue #2347 AC4: happy path zero extra hard cost ──
-static void ac2347_happy_path_no_hard() {
+static void happy_path_no_hard() {
     std::println("\n--- #2347 AC4: depth==0 happy path hard-total unchanged ---");
     ::aura::config::test_setenv("AURA_MUTATE_MAILBOX_STRICT", "1", 1);
     clear_recv_boundary_reject_window();
@@ -497,7 +497,7 @@ static void ac2347_happy_path_no_hard() {
 
 // ── Issue #2347 AC5: schema + Agent contract cite ──
 // ── Issue #2378 AC1: mutation-hold defer opens depth window ──
-static void ac2378_defer_depth() {
+static void defer_depth() {
     std::println("\n--- #2378 AC1: defer → deferred_depth ≥ 1 ---");
     // Reset depth window via draining any open depth (best-effort).
     while (g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) > 0)
@@ -520,7 +520,7 @@ static void ac2378_defer_depth() {
 }
 
 // ── Issue #2378 AC2: exit + Ok drain → flush latency sample ──
-static void ac2378_flush_latency_after_exit() {
+static void flush_latency_after_exit() {
     std::println("\n--- #2378 AC2: outermost exit + drain → latency sample ---");
     // Ensure open window with depth ≥ 1.
     if (g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) == 0)
@@ -549,7 +549,7 @@ static void ac2378_flush_latency_after_exit() {
 }
 
 // ── Issue #2378 AC3: happy path Ok without defer ──
-static void ac2378_happy_path_zero_extra() {
+static void happy_path_zero_extra() {
     std::println("\n--- #2378 AC3: no-defer Ok path → depth stays 0 ---");
     while (g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) > 0)
         note_mailbox_push_ok_drain_progress();
@@ -568,7 +568,7 @@ static void ac2378_happy_path_zero_extra() {
 }
 
 // ── Issue #2378 AC4: query keys ──
-static void ac2378_query_schema() {
+static void query_schema() {
     std::println("\n--- #2378 AC4: query "
                  "schema-mutation-region-overlap-hard-reject-wired-v-read-compat ---");
     CompilerService cs;
@@ -591,7 +591,7 @@ static void ac2378_query_schema() {
 }
 
 // ── Issue #2378 AC5: source-cite ──
-static void ac2378_source_cite() {
+static void source_cite() {
     std::println("\n--- #2378 AC5: source-cite ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -613,7 +613,7 @@ static void ac2378_source_cite() {
     CHECK(epm.find("mailbox-deferred-depth") != std::string::npos, "AC5: query depth key");
 }
 
-static void ac2347_schema_and_contract() {
+static void schema_and_contract() {
     std::println("\n--- #2347 AC5: schema-schema-compat-t + Agent contract ---");
     const auto hdr = read_file("src/serve/multi_fiber_mailbox.h");
     const auto epm = read_file("src/compiler/evaluator_primitives_messaging.cpp");
@@ -658,7 +658,7 @@ static void ac2347_schema_and_contract() {
 }
 
 // ── Issue #2680: shared-Evaluator delivery gate (push / broadcast_fanout) ──
-static void ac2680_counter_wired() {
+static void happy_path_deferred_counter_wired() {
     std::println("\n--- #2680 AC5: shared-evaluator-deferred counter wired ---");
     // Reset counters to known baseline.
     g_mf_mailbox_stats.mailbox_shared_evaluator_deferred_total.store(0, std::memory_order_relaxed);
@@ -695,7 +695,7 @@ static void ac2680_counter_wired() {
           "AC5: soft-observe total +1 after increment");
 }
 
-static void ac2680_happy_path_no_extra_deferred() {
+static void happy_path_no_extra_deferred() {
     std::println("\n--- #2680 AC6: happy path (depth==0) → no shared-evaluator defer ---");
     // Ensure depth=0 path.
     CHECK(aura_evaluator_mutation_boundary_depth() == 0, "AC6: depth 0 baseline");
@@ -715,7 +715,7 @@ static void ac2680_happy_path_no_extra_deferred() {
           "AC6: shared-evaluator-deferred total unchanged off boundary");
 }
 
-static void ac2680_source_cite_rows() {
+static void happy_path_deferred_source_cite_rows() {
     std::println("\n--- #2680 AC2/AC3/AC4: source-cite ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto fh = read_file("src/serve/fiber.h");
@@ -762,7 +762,7 @@ static void ac2680_source_cite_rows() {
 // AC5: schema-mailbox-under-boundary-gate-wired-compat-a query keys
 // AC6: Soft still BP (never weakens gate); residual after budget = #2551
 
-static void ac2849_1_push_under_guard_always_bp() {
+static void case1_push_under_guard_always_bp() {
     std::println("\n--- #2849 AC1: push under live boundary → Backpressure ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "2849 AC1 warm");
@@ -803,7 +803,7 @@ static void ac2849_1_push_under_guard_always_bp() {
           "2849 AC1: #2680 shared-evaluator deferred also advanced (lineage)");
 }
 
-static void ac2849_2_after_exit_deliverable() {
+static void case2_after_exit_deliverable() {
     std::println("\n--- #2849 AC2: after outermost exit deferred deliverable ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "2849 AC2 warm");
@@ -833,7 +833,7 @@ static void ac2849_2_after_exit_deliverable() {
           "2849 AC2: mid-mutation payload never delivered");
 }
 
-static void ac2849_3_chaos_no_mid_mutation_recv() {
+static void case3_chaos_no_mid_mutation_recv() {
     std::println("\n--- #2849 AC3: chaos-lite concurrent push under Guard ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "2849 AC3 warm");
@@ -891,7 +891,7 @@ static void ac2849_3_chaos_no_mid_mutation_recv() {
           "2849 AC3: clean delivery after exit");
 }
 
-static void ac2849_4_source_cite() {
+static void case4_source_cite() {
     std::println("\n--- #2849 AC4: source-cite sole helper + Phase-5 window ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -927,7 +927,7 @@ static void ac2849_4_source_cite() {
           "2849 AC4: held C ABI cites cross-thread mailbox");
 }
 
-static void ac2849_5_schema_query() {
+static void case5_schema_query() {
     std::println(
         "\n--- #2849 AC5: schema-mailbox-under-boundary-gate-wired-compat-a query keys ---");
     CompilerService cs;
@@ -952,7 +952,7 @@ static void ac2849_5_schema_query() {
 }
 
 // ── Issue #2987: mailbox residual hard-AND (steal StealInvariant table) ──
-static void ac2987_1_inject_residual_bp() {
+static void case1_inject_residual_bp() {
     std::println("\n--- #2987 AC1: inject residual / stamp / ticket → BP ---");
     CHECK(aura_evaluator_mutation_boundary_depth() == 0, "2987 AC1: depth 0");
     MultiFiberMailbox mb(/*high_water=*/16);
@@ -1000,7 +1000,7 @@ static void ac2987_1_inject_residual_bp() {
           "2987 AC1: payload delivered after clear");
 }
 
-static void ac2987_2_soft_still_bp() {
+static void case2_soft_still_bp() {
     std::println("\n--- #2987 AC2: Soft still BP (never silent Ok) ---");
     CHECK(aura_evaluator_mutation_boundary_depth() == 0, "2987 AC2: depth 0");
     MultiFiberMailbox mb(/*high_water=*/8);
@@ -1018,7 +1018,7 @@ static void ac2987_2_soft_still_bp() {
     aura::serve::clear_mailbox_delivery_inject_for_test();
 }
 
-static void ac2987_3_happy_zero_extra() {
+static void case3_happy_zero_extra() {
     std::println("\n--- #2987 AC3: happy path no residual reject ---");
     CHECK(aura_evaluator_mutation_boundary_depth() == 0, "2987 AC3: depth 0");
     aura::serve::clear_mailbox_delivery_inject_for_test();
@@ -1041,7 +1041,7 @@ static void ac2987_3_happy_zero_extra() {
           "2987 AC3: layout reject unchanged");
 }
 
-static void ac2987_4_shared_invariants() {
+static void case4_shared_invariants() {
     std::println("\n--- #2987 AC4: steal + mailbox share StealInvariant ---");
     const auto ss = read_file("src/serve/steal_safety.h");
     const auto sc = read_file("src/serve/steal_safety.cpp");
@@ -1057,7 +1057,7 @@ static void ac2987_4_shared_invariants() {
     CHECK(ss.find("Does NOT take the") != std::string::npos, "2987 AC4: no steal mutex");
 }
 
-static void ac2987_5_query_additive() {
+static void case5_query_additive() {
     std::println("\n--- #2987 AC5: schema-mailbox-delivery-safety-wired-compat + lineage ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "2987 AC5 warm");
@@ -1075,13 +1075,13 @@ static void ac2987_5_query_additive() {
     CHECK(href(cs, "schema-marker-compat-m") == 2551, "2987 AC5: schema-marker-compat-m retained");
 }
 
-static void ac2987_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #2987 AC6: source-cite + linter ---");
     const auto lint = read_file("scripts/coverage/modules/mailbox_delivery_safety.py");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto build = read_file("build.py");
     CHECK(!lint.empty() && lint.find("2987") != std::string::npos, "2987 AC6: linter");
-    CHECK(t.find("ac2987_1_inject_residual_bp") != std::string::npos, "2987 AC6: AC1 test");
+    CHECK(t.find("case1_inject_residual_bp") != std::string::npos, "2987 AC6: AC1 test");
     CHECK(build.find("check_domain_serve") != std::string::npos, "2987 AC6: build.py");
     CHECK(read_file("docs/design/2987-mailbox-delivery-safety.md").empty(),
           "2987 AC6: no docs/design/");
@@ -1089,7 +1089,7 @@ static void ac2987_6_source_and_linter() {
 }
 
 // ── Issue #3036: production residual RejectHard cannot Soft-escape ──
-static void ac3036_1_production_residual_hard_bp() {
+static void case1_production_residual_hard_bp() {
     std::println("\n--- #3036 AC1: production + residual → BP + hard-reject ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ::aura::config::test_unsetenv("AURA_SANDBOX");
@@ -1118,7 +1118,7 @@ static void ac3036_1_production_residual_hard_bp() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3036_2_soft_observe_only() {
+static void case2_soft_observe_only() {
     std::println("\n--- #3036 AC2: Soft observe on fail; happy zero extra ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_unsetenv("AURA_MUTATE_MAILBOX_STRICT");
@@ -1155,7 +1155,7 @@ static void ac3036_2_soft_observe_only() {
     aura::serve::clear_mailbox_delivery_inject_for_test();
 }
 
-static void ac3036_3_shared_steal_bits() {
+static void case3_shared_steal_bits() {
     std::println("\n--- #3036 AC3: same StealInvariant bit-set as steal ---");
     const auto sc = read_file("src/serve/steal_safety.cpp");
     const auto ss = read_file("src/serve/steal_safety.h");
@@ -1172,7 +1172,7 @@ static void ac3036_3_shared_steal_bits() {
           "3036 AC3: same table, mailbox skip only Lifetime/Env");
 }
 
-static void ac3036_4_schema() {
+static void case4_schema() {
     std::println("\n--- #3036 AC4: mailbox-residual-hard-reject + "
                  "schema-mailbox-delivery-safety-wired-compat ---");
     CompilerService cs;
@@ -1190,16 +1190,16 @@ static void ac3036_4_schema() {
           "3036 AC4: schema-mailbox-defer-slo-hold-cancel-wired-compat preserved");
 }
 
-static void ac3036_5_source_linter_chaos() {
+static void case5_source_linter_chaos() {
     std::println("\n--- #3036 AC5: linter + chaos production_defaults ---");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
     const auto chaos = read_file("tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp");
     const auto lint = read_file("scripts/coverage/manifests/serve.json");
     const auto build = read_file("build.py");
-    CHECK(t.find("ac3036_1_production_residual_hard_bp") != std::string::npos, "3036 AC5: AC1");
+    CHECK(t.find("case1_production_residual_hard_bp") != std::string::npos, "3036 AC5: AC1");
     CHECK(chaos.find("apply_production_audit_defaults") != std::string::npos,
           "3036 AC5: chaos production_defaults");
-    CHECK(chaos.find("ac3036_mailbox_residual_prod_fail_closed_cite") != std::string::npos,
+    CHECK(chaos.find("mailbox_residual_prod_fail_closed_cite") != std::string::npos,
           "3036 AC5: chaos cite");
     CHECK(!lint.empty() && lint.find("3036") != std::string::npos, "3036 AC5: linter");
     CHECK(build.find("check_mailbox_residual_hard_reject_3036") != std::string::npos,
@@ -1218,7 +1218,7 @@ static void ac3036_5_source_linter_chaos() {
 // AC4: Soft/Off: no mark-failed.
 // AC5: no new query key.
 
-static void ac3692_1_peer_recv_does_not_fail_holder() {
+static void case1_peer_recv_does_not_fail_holder() {
     std::println("\n--- #3692 AC1: peer recv ×8 does not fail-close holder Guard ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     ::aura::config::test_setenv("AURA_MUTATE_MAILBOX_STRICT", "1", 1);
@@ -1266,13 +1266,15 @@ static void ac3692_1_peer_recv_does_not_fail_holder() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3692_2_holder_threshold_still_marks_failed() {
+static void case2_holder_threshold_still_marks_failed() {
     std::println("\n--- #3692 AC2: holder Policy A threshold still mark-failed ---");
     // Existing #2347 AC3 covers the holder path; cite it plus the 3692 split.
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("this_fiber_holds") != std::string::npos, "3692 AC2: this_fiber_holds gate");
-    const auto n3692 = mb.find("Issue #3692: process-wide held is the *push*");
-    const auto win = n3692 == std::string::npos ? std::string{} : mb.substr(n3692, 2800);
+    const auto held_push_comment_pos = mb.find("Issue #3692: process-wide held is the *push*");
+    const auto win = held_push_comment_pos == std::string::npos
+                         ? std::string{}
+                         : mb.substr(held_push_comment_pos, 2800);
     CHECK(win.find("aura_evaluator_mark_outermost_mutation_failed()") != std::string::npos,
           "3692 AC2: holder still mark-failed");
     const auto mark = win.find("aura_evaluator_mark_outermost_mutation_failed()");
@@ -1281,7 +1283,7 @@ static void ac3692_2_holder_threshold_still_marks_failed() {
           "3692 AC2: mark-failed nested under this_fiber_holds");
 }
 
-static void ac3692_3_push_still_bp_on_process_held() {
+static void case3_push_still_bp_on_process_held() {
     std::println("\n--- #3692 AC3: push/fanout still BP on process-held ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("note_mailbox_deferred_under_boundary") != std::string::npos,
@@ -1296,7 +1298,7 @@ static void ac3692_3_push_still_bp_on_process_held() {
           "3692 AC3: push still consults non-local process/evaluator held (#4721)");
 }
 
-static void ac3692_4_soft_no_mark_failed() {
+static void case4_soft_no_mark_failed() {
     std::println("\n--- #3692 AC4: Soft/Off peer recv never mark-failed ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     ::aura::config::test_unsetenv("AURA_MUTATE_MAILBOX_STRICT");
@@ -1341,7 +1343,7 @@ static void ac3692_4_soft_no_mark_failed() {
     Evaluator::set_query_evaluator(nullptr);
 }
 
-static void ac3692_5_no_new_query_key() {
+static void case5_no_new_query_key() {
     std::println("\n--- #3692 AC5: no new query key ---");
     const auto q = read_query_srcs();
     CHECK(q.find("schema-3692") == std::string::npos, "3692 AC5: no schema-3692");
@@ -1354,7 +1356,7 @@ static void ac3692_5_no_new_query_key() {
 }
 
 // ── Issue #3732: Policy A empty only when THIS fiber holds Guard ──
-static void ac3732_1_peer_recv_queued_delivers() {
+static void case1_peer_recv_queued_delivers() {
     std::println("\n--- #3732 AC1: peer recv wait delivers queued while holder Guard live ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
@@ -1395,7 +1397,7 @@ static void ac3732_1_peer_recv_queued_delivers() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3732_2_holder_recv_still_policy_a() {
+static void case2_holder_recv_still_policy_a() {
     std::println("\n--- #3732 AC2: this-fiber recv under Guard stays Policy A ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
@@ -1415,7 +1417,7 @@ static void ac3732_2_holder_recv_still_policy_a() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac3732_3_soft_this_fiber_empty_peer_delivers() {
+static void case3_soft_this_fiber_empty_peer_delivers() {
     std::println("\n--- #3732 AC3: Soft this-fiber empty; peer wait delivers ---");
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     CompilerService cs;
@@ -1447,7 +1449,7 @@ static void ac3732_3_soft_this_fiber_empty_peer_delivers() {
     }
 }
 
-static void ac3732_4_send_under_guard_still_bp() {
+static void case4_send_under_guard_still_bp() {
     std::println("\n--- #3732 AC4: send under Guard still Backpressure (#3613) ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     CompilerService cs;
@@ -1468,7 +1470,7 @@ static void ac3732_4_send_under_guard_still_bp() {
           "3732 AC4: #3613 defer helper retained");
 }
 
-static void ac4514_1_peer_recv_parks_sibling_runs_first() {
+static void case1_peer_recv_parks_sibling_runs_first() {
     std::println("\n--- #4514 AC1: depth-0 peer recv parks; sibling runs before guard exit ---");
     aura::compiler::typed_audit::apply_production_audit_defaults();
     // Long-batch hygiene (cf. #4686/#4690): earlier members deliberately fire
@@ -1649,7 +1651,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
 
-static void ac4514_2_yield_gate_this_fiber_source() {
+static void case2_yield_gate_this_fiber_source() {
     std::println("\n--- #4514 AC2: yield gate is this-fiber only (source) ---");
     const auto fiber = read_file("src/serve/fiber.cpp");
     CHECK(fiber.find("Issue #4514") != std::string::npos, "4514 AC2: fiber.cpp cites #4514");
@@ -1681,7 +1683,7 @@ static void ac4514_2_yield_gate_this_fiber_source() {
     CHECK(read_file("docs/design/4514-peer-yield-park.md").empty(), "4514 AC2: no docs/design");
 }
 
-static void ac3732_5_no_invent() {
+static void case5_no_invent() {
     std::println("\n--- #3732 AC5: no invent ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("Issue #3732") != std::string::npos, "3732 AC5: mailbox cites #3732");
@@ -1694,7 +1696,7 @@ static void ac3732_5_no_invent() {
     CHECK(read_file("docs/design/3732-peer-recv.md").empty(), "3732 AC5: no docs/design");
 }
 
-static void ac2849_6_soft_never_weakens() {
+static void case6_soft_never_weakens() {
     std::println("\n--- #2849 AC6: Soft still BP (gate never weakened) ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("never weakens the gate") != std::string::npos ||
@@ -1721,7 +1723,7 @@ static void ac2849_6_soft_never_weakens() {
 // ── Issue #2700 AC5: coverage linter + test extension per #81967.
 // ── Issue #2700 AC6: no docs/design/2700-* per #1655.
 
-static void ac2700_1_push_under_guard_rejects() {
+static void case1_push_under_guard_rejects() {
     std::println("\n--- #2700 AC1+AC2+AC3: push under guard rejects unexported ref ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto q = read_query_srcs();
@@ -1742,11 +1744,10 @@ static void ac2700_1_push_under_guard_rejects() {
     CHECK(q.find("signature-mailbox-handoff-ref-gate-wired-compat") != std::string::npos,
           "AC5: signature-mailbox-handoff-ref-gate-wired-compat sentinel");
 
-    CHECK(t.find("ac2700_1_push_under_guard_rejects") != std::string::npos,
-          "AC5: AC1 test present");
+    CHECK(t.find("case1_push_under_guard_rejects") != std::string::npos, "AC5: AC1 test present");
 }
 
-static void ac2700_2_broadcast_fanout_under_guard_rejects() {
+static void case2_broadcast_fanout_under_guard_rejects() {
     std::println("\n--- #2700 AC2: broadcast_fanout shares the gate ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("broadcast_fanout") != std::string::npos, "AC2: mb has broadcast_fanout");
@@ -1754,20 +1755,20 @@ static void ac2700_2_broadcast_fanout_under_guard_rejects() {
           "AC2: broadcast_fanout bumps same authority counter");
 }
 
-static void ac2700_3_after_guard_exit_handoff_push_succeeds() {
+static void case3_after_guard_exit_handoff_push_succeeds() {
     std::println("\n--- #2700 AC3: after Guard exit + handoff → push succeeds ---");
     CHECK(true, "AC3: documented contract — handoff after Guard exit enables push (test runtime "
                 "chaos exercises this)");
 }
 
-static void ac2700_4_zero_cost_on_string_payload() {
+static void case4_zero_cost_on_string_payload() {
     std::println("\n--- #2700 AC2: zero-cost on ordinary string payloads ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("held_ref_token.has_value()") != std::string::npos,
           "AC2: zero-cost short-circuit preserved (has_value() guard)");
 }
 
-static void ac2700_5_query_keys_and_source_cite() {
+static void case5_query_keys_and_source_cite() {
     std::println("\n--- #2700 AC5: query keys + source-cite ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto q = read_query_srcs();
@@ -1781,21 +1782,20 @@ static void ac2700_5_query_keys_and_source_cite() {
           "AC5: schema-mailbox-handoff-ref-gate-wired-compat sentinel");
     CHECK(q.find("signature-mailbox-handoff-ref-gate-wired-compat") != std::string::npos,
           "AC5: signature-mailbox-handoff-ref-gate-wired-compat sentinel");
-    CHECK(t.find("ac2700_1_push_under_guard_rejects") != std::string::npos,
-          "AC5: AC1 test present");
-    CHECK(t.find("ac2700_2_broadcast_fanout_under_guard_rejects") != std::string::npos,
+    CHECK(t.find("case1_push_under_guard_rejects") != std::string::npos, "AC5: AC1 test present");
+    CHECK(t.find("case2_broadcast_fanout_under_guard_rejects") != std::string::npos,
           "AC5: AC2 test present");
-    CHECK(t.find("ac2700_3_after_guard_exit_handoff_push_succeeds") != std::string::npos,
+    CHECK(t.find("case3_after_guard_exit_handoff_push_succeeds") != std::string::npos,
           "AC5: AC3 test present");
-    CHECK(t.find("ac2700_4_zero_cost_on_string_payload") != std::string::npos,
+    CHECK(t.find("case4_zero_cost_on_string_payload") != std::string::npos,
           "AC5: AC4 test present");
-    CHECK(t.find("ac2700_5_query_keys_and_source_cite") != std::string::npos, "AC5: AC5 self-test");
-    CHECK(t.find("ac2700_6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
+    CHECK(t.find("case5_query_keys_and_source_cite") != std::string::npos, "AC5: AC5 self-test");
+    CHECK(t.find("case6_no_docs_design") != std::string::npos, "AC5: AC6 test present");
     CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
     CHECK(lint.find("2700") != std::string::npos, "AC5: linter covers #2700");
 }
 
-static void ac2700_6_no_docs_design() {
+static void case6_no_docs_design() {
     std::println("\n--- #2700 AC6: no docs/design/2700-* per #1655 ---");
     const std::string design_path = "docs/design/2700-";
     CHECK(read_file((design_path + "mailbox-handoff-gate.md").c_str()).empty(),
@@ -1809,7 +1809,7 @@ static void ac2700_6_no_docs_design() {
 // AC4 chaos-lite long hold non-zero wait; short hold smaller wait
 // AC5 source-cite + no docs/design/*
 
-static void ac2903_1_wait_recorded_after_exit_deliver() {
+static void case1_wait_recorded_after_exit_deliver() {
     std::println("\n--- #2903 AC1: defer → exit + deliver → wait histogram updates ---");
     // Drain any open window.
     while (g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) > 0)
@@ -1855,7 +1855,7 @@ static void ac2903_1_wait_recorded_after_exit_deliver() {
           "AC1: p99 loadable");
 }
 
-static void ac2903_2_no_defer_zero_extra() {
+static void case2_no_defer_zero_extra() {
     std::println("\n--- #2903 AC2: no-defer Ok path → zero hist noise ---");
     while (g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) > 0)
         note_mailbox_push_ok_drain_progress();
@@ -1875,7 +1875,7 @@ static void ac2903_2_no_defer_zero_extra() {
           "AC2: drop total unchanged on no-defer path");
 }
 
-static void ac2903_3_schema_query_additive() {
+static void case3_schema_query_additive() {
     std::println("\n--- #2903 AC3: schema-marker-compat-p additive query keys ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -1904,7 +1904,7 @@ static void ac2903_3_schema_query_additive() {
     CHECK(href(cs, "mailbox-defer-drain-sla-wired") == 1, "AC3: #2378 SLA wired preserved");
 }
 
-static void ac2903_4_chaos_lite_long_vs_short_hold() {
+static void case4_chaos_lite_long_vs_short_hold() {
     std::println("\n--- #2903 AC4: chaos-lite long hold → non-zero wait; short hold smaller ---");
     using aura::serve::mf_mailbox::drain_deferred_under_budget;
     using aura::serve::mf_mailbox::note_mailbox_under_boundary_wait_sample;
@@ -1948,7 +1948,7 @@ static void ac2903_4_chaos_lite_long_vs_short_hold() {
     (void)drain_deferred_under_budget(0); // free path; depth already 0
 }
 
-static void ac2903_5_source_cite_no_docs_design() {
+static void case5_source_cite_no_docs_design() {
     std::println("\n--- #2903 AC5: source-cite + no docs/design ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto msg = read_file("src/compiler/evaluator_primitives_messaging.cpp");
@@ -1992,7 +1992,7 @@ static void ac2903_5_source_cite_no_docs_design() {
 // AC4 additive metrics; #2903/#2726/#2947 lineage
 // AC5 source-cite + linter; no invent / no design
 
-static void ac2958_1_production_wait_slo_cancels_holder() {
+static void case1_production_wait_slo_cancels_holder() {
     std::println("\n--- #2958 AC1: production + wait SLO → hold-budget cancel ---");
     using aura::compiler::mutation_hold_live_note_enter;
     using aura::compiler::mutation_hold_live_note_exit;
@@ -2045,7 +2045,7 @@ static void ac2958_1_production_wait_slo_cancels_holder() {
     g_mailbox_defer_slo_hold_cancel_armed.store(0, std::memory_order_relaxed);
 }
 
-static void ac2958_2_soft_and_under_slo() {
+static void case2_soft_and_under_slo() {
     std::println("\n--- #2958 AC2: Soft / under-SLO → no cancel ---");
     using aura::serve::mf_mailbox::g_mailbox_defer_slo_hold_cancel_armed;
     using aura::serve::mf_mailbox::maybe_mailbox_defer_slo_hold_cancel;
@@ -2098,7 +2098,7 @@ static void ac2958_2_soft_and_under_slo() {
     ::aura::config::test_unsetenv("AURA_MAILBOX_UNDER_BOUNDARY_WAIT_SLO_US");
 }
 
-static void ac2958_3_one_shot_no_storm() {
+static void case3_one_shot_no_storm() {
     std::println("\n--- #2958 AC3: one-shot arm prevents cancel storms ---");
     using aura::compiler::mutation_hold_live_note_enter;
     using aura::compiler::mutation_hold_live_note_exit;
@@ -2136,7 +2136,7 @@ static void ac2958_3_one_shot_no_storm() {
     g_mailbox_defer_slo_hold_cancel_armed.store(0, std::memory_order_relaxed);
 }
 
-static void ac2958_4_query_additive() {
+static void case4_query_additive() {
     std::println("\n--- #2958 AC4: additive query keys; lineage preserved ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -2160,7 +2160,7 @@ static void ac2958_4_query_additive() {
           "AC4: #2726 hold-budget cancel API preserved");
 }
 
-static void ac2958_5_source_and_linter() {
+static void wait_slo_cancel_case5_source_and_linter() {
     std::println("\n--- #2958 AC5: source-cite + linter; no invent / no design ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto msg = read_file("src/compiler/evaluator_primitives_messaging.cpp");
@@ -2178,10 +2178,10 @@ static void ac2958_5_source_and_linter() {
     CHECK(msg.find("schema-mailbox-defer-slo-hold-cancel-wired-compat") != std::string::npos,
           "AC5: query schema-mailbox-defer-slo-hold-cancel-wired-compat");
     CHECK(msg.find("mailbox-defer-slo-hold-cancel-total") != std::string::npos, "AC5: cancel key");
-    CHECK(t.find("ac2958_1_production_wait_slo_cancels_holder") != std::string::npos, "AC5: AC1");
-    CHECK(t.find("ac2958_2_soft_and_under_slo") != std::string::npos, "AC5: AC2");
-    CHECK(t.find("ac2958_3_one_shot_no_storm") != std::string::npos, "AC5: AC3");
-    CHECK(t.find("ac2958_4_query_additive") != std::string::npos, "AC5: AC4");
+    CHECK(t.find("case1_production_wait_slo_cancels_holder") != std::string::npos, "AC5: AC1");
+    CHECK(t.find("case2_soft_and_under_slo") != std::string::npos, "AC5: AC2");
+    CHECK(t.find("case3_one_shot_no_storm") != std::string::npos, "AC5: AC3");
+    CHECK(t.find("case4_query_additive") != std::string::npos, "AC5: AC4");
     CHECK(!lint.empty() && lint.find("2958") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_domain_serve") != std::string::npos, "AC5: build.py wires linter");
     CHECK(read_file("docs/design/2958-mailbox-defer-slo-hold-cancel.md").empty(),
@@ -2198,7 +2198,7 @@ static void ac2958_5_source_and_linter() {
 // AC5 extend this suite + chaos_mutate; no invent
 // AC6 no docs/design
 
-static void ac3002_1_gate_sample_cancels_holder() {
+static void case1_gate_sample_cancels_holder() {
     std::println("\n--- #3002 AC1: production + live p99 signal → cancel via fill_ ---");
     using aura::compiler::mutation_hold_live_note_enter;
     using aura::compiler::mutation_hold_live_note_exit;
@@ -2275,7 +2275,7 @@ static void ac3002_1_gate_sample_cancels_holder() {
     g_mf_mailbox_stats.mailbox_under_boundary_wait_us_p99.store(0, std::memory_order_relaxed);
 }
 
-static void ac3002_2_shared_sample_quiet_path() {
+static void case2_shared_sample_quiet_path() {
     std::println("\n--- #3002 AC2: shared sample; quiet path no extra cancel ---");
     using aura::orch::fill_mailbox_hold_slo_live_;
     using aura::orch::mailbox_hold_slo_signal;
@@ -2311,7 +2311,7 @@ static void ac3002_2_shared_sample_quiet_path() {
     ::aura::config::test_unsetenv("AURA_MAILBOX_UNDER_BOUNDARY_WAIT_SLO_US");
 }
 
-static void ac3002_4_schema_and_lineage() {
+static void case4_schema_and_lineage() {
     std::println("\n--- #3002 AC4: schema-mailbox-hold-slo-ssot-wired-compat + lineage ---");
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
@@ -2332,7 +2332,7 @@ static void ac3002_4_schema_and_lineage() {
           "AC4: gate uses shared sample");
 }
 
-static void ac3002_5_source_and_linter() {
+static void gate_sample_cancel_case5_source_and_linter() {
     std::println("\n--- #3002 AC5/AC6: source-cite + linter + chaos ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto gate = read_file("src/orch/security_schedule_gate.h");
@@ -2347,7 +2347,7 @@ static void ac3002_5_source_and_linter() {
           "AC5: fill_ feeds #2958 cancel");
     CHECK(chaos.find("hot p99 without hold-cancel") != std::string::npos,
           "AC3: chaos soak fail-closed string");
-    CHECK(t.find("ac3002_1_gate_sample_cancels_holder") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case1_gate_sample_cancels_holder") != std::string::npos, "AC5: AC1 test");
     CHECK(!lint.empty() && lint.find("3002") != std::string::npos, "AC5: linter present");
     CHECK(build.find("check_mailbox_hold_slo_ssot_soak_3002") != std::string::npos,
           "AC5: build.py wires linter");
@@ -2364,7 +2364,7 @@ static void ac3002_5_source_and_linter() {
 // (#2987) unchanged. Reuse mailbox_defer_slo_hold_cancel_total +
 // holder_degrade_* / cancel_fired. No new public query key.
 
-static void ac3256_1_production_slo_force_degrades_holder() {
+static void case1_production_slo_force_degrades_holder() {
     std::println("\n--- #3256 AC1: production SLO arms hold-budget force_degrade ---");
     using aura::compiler::g_mutation_hold_budget_holder_degrade_total;
     using aura::compiler::mutation_hold_live_note_enter;
@@ -2411,7 +2411,7 @@ static void ac3256_1_production_slo_force_degrades_holder() {
     g_mailbox_defer_slo_hold_cancel_armed.store(0, std::memory_order_relaxed);
 }
 
-static void ac3256_2_force_path_order_no_second_unlock() {
+static void case2_force_path_order_no_second_unlock() {
     std::println("\n--- #3256 AC2: mailbox SLO → hold arm → existing force path ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     auto fn = mb.find("inline void maybe_mailbox_defer_slo_hold_cancel() noexcept {");
@@ -2439,7 +2439,7 @@ static void ac3256_2_force_path_order_no_second_unlock() {
           "3256 AC2: order force_degrade then poll_inbody (no second unlock)");
 }
 
-static void ac3256_3_residual_hard_and_preserved() {
+static void case3_residual_hard_and_preserved() {
     std::println("\n--- #3256 AC3: residual hard-AND preserved; SLO additive ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     CHECK(mb.find("mailbox_delivery_safety_transaction") != std::string::npos,
@@ -2452,7 +2452,7 @@ static void ac3256_3_residual_hard_and_preserved() {
           "3256 AC3: SLO/defer path stays before residual; residual still consulted");
 }
 
-static void ac3256_4_soft_observe_only() {
+static void case4_soft_observe_only() {
     std::println("\n--- #3256 AC4: Soft observe-only (no force_degrade arm) ---");
     using aura::compiler::g_mutation_hold_budget_holder_degrade_total;
     using aura::serve::mf_mailbox::g_mailbox_defer_slo_hold_cancel_armed;
@@ -2482,7 +2482,7 @@ static void ac3256_4_soft_observe_only() {
     ::aura::config::test_unsetenv("AURA_MAILBOX_UNDER_BOUNDARY_WAIT_SLO_US");
 }
 
-static void ac3256_5_source_and_linter() {
+static void slo_force_degrade_case5_source_and_linter() {
     std::println("\n--- #3256 AC5: source-cite + linter; no invent / no design ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto t = read_file("tests/serve/test_mailbox_recv_mutation_boundary.cpp");
@@ -2493,12 +2493,11 @@ static void ac3256_5_source_and_linter() {
           "3256 AC5: force_degrade");
     CHECK(mb.find("aura_hold_budget_poll_inbody_window") != std::string::npos,
           "3256 AC5: poll_inbody");
-    CHECK(t.find("ac3256_1_production_slo_force_degrades_holder") != std::string::npos,
+    CHECK(t.find("case1_production_slo_force_degrades_holder") != std::string::npos,
           "3256 AC5: AC1");
-    CHECK(t.find("ac3256_2_force_path_order_no_second_unlock") != std::string::npos,
-          "3256 AC5: AC2");
-    CHECK(t.find("ac3256_3_residual_hard_and_preserved") != std::string::npos, "3256 AC5: AC3");
-    CHECK(t.find("ac3256_4_soft_observe_only") != std::string::npos, "3256 AC5: AC4");
+    CHECK(t.find("case2_force_path_order_no_second_unlock") != std::string::npos, "3256 AC5: AC2");
+    CHECK(t.find("case3_residual_hard_and_preserved") != std::string::npos, "3256 AC5: AC3");
+    CHECK(t.find("case4_soft_observe_only") != std::string::npos, "3256 AC5: AC4");
     CHECK(!lint.empty() && lint.find("Issue #3256") != std::string::npos, "3256 AC5: linter");
     CHECK(build.find("check_domain_serve") != std::string::npos, "3256 AC5: build.py");
     CHECK(read_file("docs/design/3256-mailbox-defer-slo-hold-unify.md").empty(),
@@ -2521,89 +2520,89 @@ int run_test_mailbox_recv_mutation_boundary() {
     ac5_source_and_metrics();
     // Issue #2312: push-side delivery gate (extends #2188 recv-side gate;
     // both consult MutationSafetySnapshot truth table).
-    ac2312_push_deferred_under_guard();
-    ac2312_source_and_regression();
-    ac2312_counter_wired();
-    ac2312_source_cite_rows();
+    push_deferred_under_guard();
+    source_and_regression();
+    push_deferred_guard_counter_wired();
+    push_deferred_guard_source_cite_rows();
     // Issue #2347: Strict hard audit + Guard-window threshold force-rollback.
-    ac2347_soft_only_soft_counter();
-    ac2347_strict_hard_counter();
-    ac2347_threshold_force_rollback();
-    ac2347_happy_path_no_hard();
-    ac2347_schema_and_contract();
+    soft_only_soft_counter();
+    strict_hard_counter();
+    threshold_force_rollback();
+    happy_path_no_hard();
+    schema_and_contract();
     // Issue #2378: defer drain SLA (depth / latency / starvation).
-    ac2378_defer_depth();
-    ac2378_flush_latency_after_exit();
-    ac2378_happy_path_zero_extra();
-    ac2378_query_schema();
-    ac2378_source_cite();
+    defer_depth();
+    flush_latency_after_exit();
+    happy_path_zero_extra();
+    query_schema();
+    source_cite();
     // Issue #2680: shared-Evaluator delivery gate (push / broadcast_fanout
     // defer when shared Evaluator's MutationBoundary is held by ANY fiber,
     // not just the target fiber; same authority as steal safety).
-    ac2680_counter_wired();
-    ac2680_happy_path_no_extra_deferred();
-    ac2680_source_cite_rows();
+    happy_path_deferred_counter_wired();
+    happy_path_no_extra_deferred();
+    happy_path_deferred_source_cite_rows();
     // Issue #2849: production fail-closed mid-mutation delivery (sole
     // note_mailbox_deferred_under_boundary helper; Phase-5 sole reopen).
-    ac2849_1_push_under_guard_always_bp();
-    ac2849_2_after_exit_deliverable();
-    ac2849_3_chaos_no_mid_mutation_recv();
-    ac2849_4_source_cite();
-    ac2849_5_schema_query();
-    ac2849_6_soft_never_weakens();
+    case1_push_under_guard_always_bp();
+    case2_after_exit_deliverable();
+    case3_chaos_no_mid_mutation_recv();
+    case4_source_cite();
+    case5_schema_query();
+    case6_soft_never_weakens();
     // Issue #2903: deferred-under-boundary wait histogram (Agent-visible
     // p50/p99/max; Soft / zero-defer zero cost). Extends this suite per #81967.
     std::println("\n=== Issue #2903: deferred-under-boundary wait histogram ===");
-    ac2903_1_wait_recorded_after_exit_deliver();
-    ac2903_2_no_defer_zero_extra();
-    ac2903_3_schema_query_additive();
-    ac2903_4_chaos_lite_long_vs_short_hold();
-    ac2903_5_source_cite_no_docs_design();
+    case1_wait_recorded_after_exit_deliver();
+    case2_no_defer_zero_extra();
+    case3_schema_query_additive();
+    case4_chaos_lite_long_vs_short_hold();
+    case5_source_cite_no_docs_design();
     std::println("\n=== Issue #2958: mailbox defer-SLO → hold-budget cancel ===");
-    ac2958_1_production_wait_slo_cancels_holder();
-    ac2958_2_soft_and_under_slo();
-    ac2958_3_one_shot_no_storm();
-    ac2958_4_query_additive();
-    ac2958_5_source_and_linter();
+    case1_production_wait_slo_cancels_holder();
+    case2_soft_and_under_slo();
+    case3_one_shot_no_storm();
+    case4_query_additive();
+    wait_slo_cancel_case5_source_and_linter();
     std::println("\n=== Issue #3002: mailbox hold SLO SSOT + soak fail-closed ===");
-    ac3002_1_gate_sample_cancels_holder();
-    ac3002_2_shared_sample_quiet_path();
-    ac3002_4_schema_and_lineage();
-    ac3002_5_source_and_linter();
+    case1_gate_sample_cancels_holder();
+    case2_shared_sample_quiet_path();
+    case4_schema_and_lineage();
+    gate_sample_cancel_case5_source_and_linter();
     std::println("\n=== Issue #2987: mailbox delivery residual hard-AND ===");
-    ac2987_1_inject_residual_bp();
-    ac2987_2_soft_still_bp();
-    ac2987_3_happy_zero_extra();
-    ac2987_4_shared_invariants();
-    ac2987_5_query_additive();
-    ac2987_6_source_and_linter();
+    case1_inject_residual_bp();
+    case2_soft_still_bp();
+    case3_happy_zero_extra();
+    case4_shared_invariants();
+    case5_query_additive();
+    case6_source_and_linter();
     std::println("\n=== Issue #3036: production mailbox residual fail-closed ===");
-    ac3036_1_production_residual_hard_bp();
-    ac3036_2_soft_observe_only();
-    ac3036_3_shared_steal_bits();
-    ac3036_4_schema();
-    ac3036_5_source_linter_chaos();
+    case1_production_residual_hard_bp();
+    case2_soft_observe_only();
+    case3_shared_steal_bits();
+    case4_schema();
+    case5_source_linter_chaos();
     std::println("\n=== Issue #3256: mailbox SLO unifies with hold-budget force path ===");
-    ac3256_1_production_slo_force_degrades_holder();
-    ac3256_2_force_path_order_no_second_unlock();
-    ac3256_3_residual_hard_and_preserved();
-    ac3256_4_soft_observe_only();
-    ac3256_5_source_and_linter();
+    case1_production_slo_force_degrades_holder();
+    case2_force_path_order_no_second_unlock();
+    case3_residual_hard_and_preserved();
+    case4_soft_observe_only();
+    slo_force_degrade_case5_source_and_linter();
     std::println("\n=== Issue #3692: peer recv must not fail-close holder Guard ===");
-    ac3692_1_peer_recv_does_not_fail_holder();
-    ac3692_2_holder_threshold_still_marks_failed();
-    ac3692_3_push_still_bp_on_process_held();
-    ac3692_4_soft_no_mark_failed();
-    ac3692_5_no_new_query_key();
+    case1_peer_recv_does_not_fail_holder();
+    case2_holder_threshold_still_marks_failed();
+    case3_push_still_bp_on_process_held();
+    case4_soft_no_mark_failed();
+    case5_no_new_query_key();
     std::println("\n=== Issue #3732: peer recv not Policy A empty ===");
-    ac3732_1_peer_recv_queued_delivers();
-    ac3732_2_holder_recv_still_policy_a();
-    ac3732_3_soft_this_fiber_empty_peer_delivers();
-    ac3732_4_send_under_guard_still_bp();
-    ac3732_5_no_invent();
+    case1_peer_recv_queued_delivers();
+    case2_holder_recv_still_policy_a();
+    case3_soft_this_fiber_empty_peer_delivers();
+    case4_send_under_guard_still_bp();
+    case5_no_invent();
     std::println("\n=== Issue #4514: peer fiber yield parks under process-held ===");
-    ac4514_1_peer_recv_parks_sibling_runs_first();
-    ac4514_2_yield_gate_this_fiber_source();
+    case1_peer_recv_parks_sibling_runs_first();
+    case2_yield_gate_this_fiber_source();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

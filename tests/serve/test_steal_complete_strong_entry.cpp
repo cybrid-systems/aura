@@ -64,17 +64,17 @@ static std::int64_t href(CompilerService& cs, const char* key) {
 //   AC5: this suite + persist-rehydrate; no invent / docs / new query key
 namespace {
 static int s_linear_cb_hits = 0;
-static int ac3654_cb_ok(void* /*user*/, std::uint32_t /*env*/) {
+static int cb_ok(void* /*user*/, std::uint32_t /*env*/) {
     ++s_linear_cb_hits;
     return 0;
 }
-static int ac3654_cb_bad(void* /*user*/, std::uint32_t /*env*/) {
+static int cb_bad(void* /*user*/, std::uint32_t /*env*/) {
     ++s_linear_cb_hits;
     return 1;
 }
 } // namespace
 
-static void ac3654_linear_post_mutate_unset_fail_closed() {
+static void linear_post_mutate_unset_fail_closed() {
     std::println("\n--- #3654: unset linear_post_mutate_enforce fail-closed ---");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
@@ -89,7 +89,7 @@ static void ac3654_linear_post_mutate_unset_fail_closed() {
 
     aura_jit_clear_linear_env_context();
     s_linear_cb_hits = 0;
-    aura_set_linear_post_mutate_enforce_fn(&ac3654_cb_ok, nullptr);
+    aura_set_linear_post_mutate_enforce_fn(&cb_ok, nullptr);
     (void)aura_jit_linear_post_mutate_enforce(1);
     const bool strong = s_linear_cb_hits > 0;
     aura_set_linear_post_mutate_enforce_fn(nullptr, nullptr);
@@ -126,11 +126,11 @@ static void ac3654_linear_post_mutate_unset_fail_closed() {
         const auto saved_pda = pda.load(std::memory_order_relaxed);
         pda.store(1, std::memory_order_relaxed);
         s_linear_cb_hits = 0;
-        aura_set_linear_post_mutate_enforce_fn(&ac3654_cb_ok, nullptr);
+        aura_set_linear_post_mutate_enforce_fn(&cb_ok, nullptr);
         CHECK(aura_jit_linear_post_mutate_enforce(1) == 0,
               "3654 AC3: registered callback safe stays 0");
         CHECK(s_linear_cb_hits >= 1, "3654 AC3: registered callback invoked");
-        aura_set_linear_post_mutate_enforce_fn(&ac3654_cb_bad, nullptr);
+        aura_set_linear_post_mutate_enforce_fn(&cb_bad, nullptr);
         s_linear_cb_hits = 0;
         CHECK(aura_jit_linear_post_mutate_enforce(1) == 1,
               "3654 AC3: registered callback unsafe stays 1");
@@ -164,7 +164,7 @@ static void ac3654_linear_post_mutate_unset_fail_closed() {
 //        total + existing sticky bit).
 //   AC6: source-cite the probe + residual-zero reader + try_acquire
 //        sticky reject.
-static void ac3619_no_edge_held_residual() {
+static void no_edge_held_residual() {
     std::println("\n--- #3619: no-edge held residual → Ready/admit fail-closed ---");
     const auto sh = read_file("src/serve/steal_safety.h");
     const auto fcpp = read_file("src/serve/fiber.cpp");
@@ -245,7 +245,7 @@ static void ac3619_no_edge_held_residual() {
 }
 
 // ── #3866: hot-contracts fail-closed refuse at multi-worker Ready ──
-static void ac3866_hot_contracts_refuse_source_cite() {
+static void hot_contracts_refuse_source_cite() {
     std::string rpa;
     for (const char* p :
          {"src/serve/runtime_production_abi.cpp", "../src/serve/runtime_production_abi.cpp"}) {
@@ -276,7 +276,7 @@ static void ac3866_hot_contracts_refuse_source_cite() {
 }
 
 // ── #3899: single-worker Ready also gates hot-contract arm ──
-static void ac3899_single_worker_hot_contracts_source_cite() {
+static void single_worker_hot_contracts_source_cite() {
     std::string rpa;
     for (const char* p :
          {"src/serve/runtime_production_abi.cpp", "../src/serve/runtime_production_abi.cpp"}) {
@@ -1091,10 +1091,10 @@ int run_test_steal_complete_strong_entry() {
         CHECK(cpp.find("schema-3343") == std::string::npos, "3343 AC5: no schema-3343");
     }
 
-    ac3619_no_edge_held_residual();
-    ac3654_linear_post_mutate_unset_fail_closed();
-    ac3866_hot_contracts_refuse_source_cite();
-    ac3899_single_worker_hot_contracts_source_cite();
+    no_edge_held_residual();
+    linear_post_mutate_unset_fail_closed();
+    hot_contracts_refuse_source_cite();
+    single_worker_hot_contracts_source_cite();
     std::println(
         "\n=== #2377 + #2955 + #3098 + #4047 + #3195 + #3343 + #3654 results: {} passed, {} "
         "failed ===",

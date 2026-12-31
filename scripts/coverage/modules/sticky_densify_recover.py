@@ -114,15 +114,15 @@ def main() -> int:
 
     # AC6 — tests/core/test_moving_densify_fail_closed.cpp extended;
     # existing #2837 / #2905 / #2935 stay green; no new test_issue_3128.cpp.
-    must("ac3128_auto_recover_under_sticky", "AC6 test function added", test_fail)
+    must("auto_recover_under_sticky", "AC6 test function added", test_fail)
     must("Issue #3128", "AC6 test source-cite", test_fail)
     must("recover_moving_sticky_densify_off(/*retry_densify=*/true)", "AC6 test cite", test_fail)
     # Sibling ACs preserved.
-    must("ac2837_3_sticky_densify_off_under_hard", "AC6 sibling #2837", test_fail)
-    must("ac2905_4_reregister_clean_restores_without_manual_clear", "AC6 sibling #2905", test_fail)
-    must("ac2935_3_agent_recovery_path", "AC6 sibling #2935", test_fail)
-    must("ac3017_4_sticky_recover_after_inject", "AC6 sibling #3017", test_fail)
-    must("ac3057_5_source_cite_no_invent", "AC6 sibling #3057", test_fail)
+    must("case3_sticky_densify_off_under_hard", "AC6 sibling #2837", test_fail)
+    must("case4_reregister_clean_restores_without_manual_clear", "AC6 sibling #2905", test_fail)
+    must("case3_agent_recovery_path", "AC6 sibling #2935", test_fail)
+    must("case4_sticky_recover_after_inject", "AC6 sibling #3017", test_fail)
+    must("ffi_alias_slot_case5_source_cite_no_invent", "AC6 sibling #3057", test_fail)
     # No new test_issue_3128.cpp.
     issue_test = _read("tests/issues/test_issue_3128.cpp")
     if issue_test:

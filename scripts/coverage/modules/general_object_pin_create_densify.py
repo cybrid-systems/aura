@@ -83,12 +83,12 @@ def main() -> int:
     reloc_pos = arena.find("result.objects_moved = relocate_tracked_objects_for_moving_")
     if gate_pos == -1 or reloc_pos == -1 or gate_pos > reloc_pos:
         fails.append("AC2: pre-move gate must precede relocate_tracked_objects_for_moving_ call")
-    must("ac2971_2_pre_move_densify_gate", "AC2 test", test)
+    must("case2_pre_move_densify_gate", "AC2 test", test)
 
     # ── AC3: slot-covered allows densify ──
     must("external_root_slots_for_densify_", "AC3 slots", arena)
     must("collect_pinned_ptrs_for_arena", "AC3 pin coverage", lp)
-    must("ac2971_3_slot_covered_allows_densify", "AC3 test", test)
+    must("case3_slot_covered_allows_densify", "AC3 test", test)
 
     # ── AC4: additive observability ──
     must("schema-aura-core-lifetime-k-general-object-pin-create-densify", "AC4 live-compact-stats", obs)
@@ -107,7 +107,7 @@ def main() -> int:
 
     # ── AC5: Soft zero cost ──
     must("general_object_pin_required_active()", "AC5 create gate", arena)
-    must("ac2971_5_soft_zero_cost", "AC5 test", test)
+    must("pre_move_densify_case5_soft_zero_cost", "AC5 test", test)
 
     # ── AC6: tests + build + no design ──
     for rel in FILES:
@@ -117,12 +117,12 @@ def main() -> int:
             continue
         if "2971" not in content and "Issue #2971" not in content:
             fails.append(f"AC6: {rel} does not cite 2971")
-    must("ac2971_1_production_default_and_create_auto_wire", "AC6", test)
-    must("ac2971_2_pre_move_densify_gate", "AC6", test)
-    must("ac2971_3_slot_covered_allows_densify", "AC6", test)
-    must("ac2971_4_observability_schema", "AC6", test)
-    must("ac2971_5_soft_zero_cost", "AC6", test)
-    must("ac2971_6_linter_and_no_design", "AC6", test)
+    must("case1_production_default_and_create_auto_wire", "AC6", test)
+    must("case2_pre_move_densify_gate", "AC6", test)
+    must("case3_slot_covered_allows_densify", "AC6", test)
+    must("pre_move_densify_case4_observability_schema", "AC6", test)
+    must("pre_move_densify_case5_soft_zero_cost", "AC6", test)
+    must("pre_move_densify_case6_linter_and_no_design", "AC6", test)
     must("check_domain_gc", "AC6 build", wired_text)
     must("check_domain_gc.py", "AC6 build cmd", wired_text)
     design_docs = sorted((ROOT / "docs" / "design").glob("2971-*")) if (ROOT / "docs" / "design").is_dir() else []

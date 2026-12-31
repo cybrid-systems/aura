@@ -177,7 +177,7 @@ void grant_tenant_admin_mid(std::uint64_t tenant, std::uint64_t mid = 1) {
 // existing test files (#2490 require_effect_auto_isolation / #2529
 // grant_epoch_retain_restricted) keep their shape (no deletion / no
 // removed ACs).
-static void ac3126_admin_fence_locked() {
+static void admin_fence_locked() {
     std::println("\n--- #3126: TOCTOU admin fence — locked variants + foreign-tenant gate ---");
 
     // AC1: capability_model.hh owns the locked variants + Soft/observational
@@ -440,7 +440,7 @@ static void ac3126_admin_fence_locked() {
 
 // ── Issue #4133: MSE TA fence caller-only — supersedes #3904's
 // caller-OR-target posture (aligned with grant_cross_tenant #3800).
-static void ac4133_1_target_ta_non_ta_caller_denied() {
+static void case1_target_ta_non_ta_caller_denied() {
     std::println("\n--- #4133 AC1: non-TA caller + TA target → deny (caller-only fence) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -471,7 +471,7 @@ static void ac4133_1_target_ta_non_ta_caller_denied() {
     reset_all();
 }
 
-static void ac4133_2_caller_ta_mint_foreign_target_lands() {
+static void case2_caller_ta_mint_foreign_target_lands() {
     std::println("\n--- #4133 AC2: caller holds TA → mint to foreign target lands ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -487,7 +487,7 @@ static void ac4133_2_caller_ta_mint_foreign_target_lands() {
     reset_all();
 }
 
-static void ac4133_3_soft_off_zero_cost_unchanged() {
+static void case3_soft_off_zero_cost_unchanged() {
     std::println("\n--- #4133 AC3: Soft/Off allows without TA lookup cost ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -509,7 +509,7 @@ static void ac4133_3_soft_off_zero_cost_unchanged() {
     reset_all();
 }
 
-static void ac4133_4_concurrent_ta_revoke_mint_deny_table_unchanged() {
+static void case4_concurrent_ta_revoke_mint_deny_table_unchanged() {
     std::println("\n--- #4133 AC4: concurrent TA revoke vs MSE mint — deny, table unchanged ---");
     reset_all();
     // Seed caller TA while Off, then arm production; the fence and the
@@ -570,7 +570,7 @@ static void ac4133_4_concurrent_ta_revoke_mint_deny_table_unchanged() {
     reset_all();
 }
 
-static void ac4133_5_prim_mse_seed_refuses_with_base_grant() {
+static void case5_prim_mse_seed_refuses_with_base_grant() {
     std::println(
         "\n--- #4133 AC5: security:grant-effect! MSE seed refuses when base grant refused ---");
     reset_all();
@@ -591,7 +591,7 @@ static void ac4133_5_prim_mse_seed_refuses_with_base_grant() {
     reset_all();
 }
 
-static void ac3904_2_caller_with_ta_allow_unchanged() {
+static void case2_caller_with_ta_allow_unchanged() {
     std::println("\n--- #3904 AC2: caller holds TA → allow unchanged ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -606,7 +606,7 @@ static void ac3904_2_caller_with_ta_allow_unchanged() {
     reset_all();
 }
 
-static void ac3904_3_neither_ta_denied() {
+static void case3_neither_ta_denied() {
     std::println("\n--- #3904 AC3: neither caller nor target holds TA → deny ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
@@ -629,7 +629,7 @@ static void ac3904_3_neither_ta_denied() {
     reset_all();
 }
 
-static void ac3904_4_soft_off_zero_cost_unchanged() {
+static void case4_soft_off_zero_cost_unchanged() {
     std::println("\n--- #3904 AC4: Soft/Off skips the fence entirely (zero-cost) ---");
     reset_all();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
@@ -650,7 +650,7 @@ static void ac3904_4_soft_off_zero_cost_unchanged() {
     reset_all();
 }
 
-static void ac3904_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #3904 AC5: posture source-cite + no invent ---");
     const auto cap = read_file("src/core/capability_model.hh");
     CHECK(cap.find("Issue #4133") != std::string::npos,
@@ -676,7 +676,7 @@ static void ac3904_5_source_cite() {
 // under fiber B (43) once the resolve side honors the same Agent-scoped
 // resolution as the stamp side; the same fiber stays fresh; Soft fiberless
 // stamps keep the legacy 0 face (no new soft face).
-static void ac4165_agent_fiber_isolation() {
+static void agent_fiber_isolation() {
     std::println("\n--- #4165: Agent-scoped fiber stamp/resolve (override 42 vs 43) ---");
     using aura::compiler::query_result_decode::query_result_is_fresh_with_refs;
     using aura::core::QueryResultFreshness;
@@ -736,7 +736,7 @@ static void ac4165_agent_fiber_isolation() {
 // Issue #4413: chdir + the byte scanner is not a filesystem jail. A command
 // the scanner allows must still be unable to open, stat, or write outside
 // the caller tenant root.
-static void ac4413_exec_fs_jail() {
+static void exec_fs_jail() {
     std::println("\n--- #4413: runtime-built host paths stay inside the tenant root ---");
     reset_all();
     const bool jail_ok = aura::compiler::security::tenant_exec_fs_jail_available();
@@ -1004,7 +1004,7 @@ static void ac4413_exec_fs_jail() {
 // Issue #4414: query:module-exports and check-module-signature never entered
 // the host-path fence. generate-type-sigs and load-module fenced the .aura
 // path, then opened the derived .aura-type with a following stat/stream.
-static void ac4414_module_reader_host_path() {
+static void module_reader_host_path() {
     std::println("\n--- #4414: module readers and .aura-type siblings stay inside the root ---");
     reset_all();
     const char* saved_aura_path = std::getenv("AURA_PATH");
@@ -1472,7 +1472,7 @@ static void ac4414_module_reader_host_path() {
 // and before execl.
 
 // Issue #4643: what the host saw after one jailed exec child ran.
-struct Aura4643HostStdio {
+struct JailedHostStdio {
     std::string stdin_left;  // bytes still unread in the host stdin pipe
     std::string stdout_seen; // bytes the child wrote to the host stdout
     std::string stderr_seen; // bytes the child wrote to the host stderr
@@ -1489,9 +1489,9 @@ struct Aura4643HostStdio {
 // `wire_null_stdio` is the #4643 fix under test: with it off the child
 // keeps the inherited host stdio (the pre-fix hole), with it on the child
 // points stdin (and stderr, and stdout for shell) at /dev/null.
-static Aura4643HostStdio run_jailed_child(const std::string& root, const char* cmd,
-                                          bool capture_on_stdout, bool wire_null_stdio) {
-    Aura4643HostStdio out;
+static JailedHostStdio run_jailed_child(const std::string& root, const char* cmd,
+                                        bool capture_on_stdout, bool wire_null_stdio) {
+    JailedHostStdio out;
     int in_pipe[2] = {-1, -1};
     int out_pipe[2] = {-1, -1};
     int err_pipe[2] = {-1, -1};
@@ -1574,7 +1574,7 @@ static Aura4643HostStdio run_jailed_child(const std::string& root, const char* c
 }
 
 // Issue #4643 AC1: the jailed exec child must not reach the host stdio.
-static void ac4643_1_jailed_child_stdio_is_null() {
+static void case1_jailed_child_stdio_is_null() {
     std::println(
         "\n--- #4643: the jailed exec child reads no host stdin and writes no host terminal ---");
     reset_all();
@@ -1648,7 +1648,7 @@ static void ac4643_1_jailed_child_stdio_is_null() {
 
 // Issue #4643 AC2: the two primitives wire the null stdio after the jail
 // and before execl, and no second capability model / query key appears.
-static void ac4643_2_primitives_wire_the_null_stdio() {
+static void case2_primitives_wire_the_null_stdio() {
     std::println("\n--- #4643: shell and command-output wire the null stdio after the jail ---");
     const auto filep = read_file("src/compiler/evaluator_primitives_file.cpp");
     const auto jail = read_file("src/compiler/tenant_exec_fs_jail.hh");
@@ -1703,7 +1703,7 @@ static void ac4643_2_primitives_wire_the_null_stdio() {
 // drain that listener, must not learn its port, and must not make the
 // accept-timeout variant poll it. The #4561 owner map (minted_fd_tenant_allows)
 // is the gate; #4644 applies it to the tcp prims that had no owner check.
-static void ac4644_1_foreign_listener_is_not_drained() {
+static void case1_foreign_listener_is_not_drained() {
     std::println(
         "\n--- #4644 AC1: a foreign listener is never drained and never leaks its port ---");
     reset_all();
@@ -1824,7 +1824,7 @@ static void ac4644_1_foreign_listener_is_not_drained() {
 // gate is reopened. sys-write is source-checked because reaching ::write needs
 // the Write capability granted for the caller, which the owner path does not
 // carry; the tcp prims are covered behaviorally above.
-static void ac4644_2_owner_gate_reaches_every_affected_prim() {
+static void case2_owner_gate_reaches_every_affected_prim() {
     std::println("\n--- #4644 AC2: the owner gate reaches every affected prim ---");
     reset_all();
     const auto io = read_file("src/compiler/evaluator_primitives_io.cpp");
@@ -1897,7 +1897,7 @@ static void grant_sys_open_off(Evaluator& ev, std::uint64_t tenant) {
           "4922: the sys-open grant lands for the tenant");
 }
 
-static void ac4922_1_sys_close_releases_owner_fd() {
+static void case1_sys_close_releases_owner_fd() {
     using aura::compiler::types::is_void;
     using aura::compiler::types::make_int;
     using aura::compiler::types::make_string;
@@ -2094,7 +2094,7 @@ int main() {
     reset_all();
 
     // ── Issue #3126: TOCTOU admin fence (locked variants + foreign-tenant gate) ──
-    ac3126_admin_fence_locked();
+    admin_fence_locked();
 
     // ── AC6: query:tenant-isolation-stats shape ──
     {
@@ -9149,26 +9149,26 @@ int main() {
     }
 
     // ── Issue #3904: MSE TA fence posture (caller-OR-target documented) ──
-    ac4133_1_target_ta_non_ta_caller_denied();
-    ac4133_2_caller_ta_mint_foreign_target_lands();
-    ac4133_3_soft_off_zero_cost_unchanged();
-    ac4133_4_concurrent_ta_revoke_mint_deny_table_unchanged();
-    ac4133_5_prim_mse_seed_refuses_with_base_grant();
-    ac3904_2_caller_with_ta_allow_unchanged();
-    ac3904_3_neither_ta_denied();
-    ac3904_4_soft_off_zero_cost_unchanged();
-    ac3904_5_source_cite();
-    ac4165_agent_fiber_isolation();
-    ac4413_exec_fs_jail();
-    ac4414_module_reader_host_path();
+    case1_target_ta_non_ta_caller_denied();
+    case2_caller_ta_mint_foreign_target_lands();
+    case3_soft_off_zero_cost_unchanged();
+    case4_concurrent_ta_revoke_mint_deny_table_unchanged();
+    case5_prim_mse_seed_refuses_with_base_grant();
+    case2_caller_with_ta_allow_unchanged();
+    case3_neither_ta_denied();
+    case4_soft_off_zero_cost_unchanged();
+    case5_source_cite();
+    agent_fiber_isolation();
+    exec_fs_jail();
+    module_reader_host_path();
     // ── Issue #4643: the jailed exec child inherited the host stdio ──
-    ac4643_1_jailed_child_stdio_is_null();
-    ac4643_2_primitives_wire_the_null_stdio();
+    case1_jailed_child_stdio_is_null();
+    case2_primitives_wire_the_null_stdio();
     // ── Issue #4644: the fd owner map gates the tcp prims and sys-write ──
-    ac4644_1_foreign_listener_is_not_drained();
-    ac4644_2_owner_gate_reaches_every_affected_prim();
+    case1_foreign_listener_is_not_drained();
+    case2_owner_gate_reaches_every_affected_prim();
     // ── Issue #4922: sys-close releases the fds sys-open minted ──
-    ac4922_1_sys_close_releases_owner_fd();
+    case1_sys_close_releases_owner_fd();
 
     // ── Issue #4691: error-cause readers consult the string stamp ──
     {

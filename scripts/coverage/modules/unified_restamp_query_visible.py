@@ -57,7 +57,7 @@ def main() -> int:
     must("UnifiedRestampSite::AbortRestore", "AC1 abort", mb)
     must("UnifiedRestampSite::StealComplete", "AC1 steal", fm)
     must("UnifiedRestampSite::Densify", "AC1 densify", fm)
-    must("ac3058_1_unified_entry_no_steal_split", "AC1 test", test)
+    must("case1_unified_entry_no_steal_split", "AC1 test", test)
     probe = fm.find("void Evaluator::probe_and_repin_linear_on_steal")
     if probe < 0:
         fails.append("AC1: probe_and_repin_linear_on_steal missing")
@@ -72,9 +72,9 @@ def main() -> int:
     must("Issue #3058", "AC2 as-stable-ref cite", asr)
     must("query:ensure-ref: restamp budget exceeded", "AC2 ensure-ref", qws)
     must("schema-aura-ast-k-unified-restamp-query-visible", "AC2 ensure-ref schema", qws)
-    must("ac3058_2_over_budget_query_stable_visible", "AC2 test", test)
+    must("case2_over_budget_query_stable_visible", "AC2 test", test)
 
-    must("ac3058_3_soft_under_budget_unchanged", "AC3 test", test)
+    must("case3_soft_under_budget_unchanged", "AC3 test", test)
     must("skipped_extra = true", "AC3 Soft skip", fm)
 
     must("schema-aura-ast-k-unified-restamp-query-visible", "AC4 review", review)
@@ -82,9 +82,9 @@ def main() -> int:
     must("schema-aura-core-provenance-k-query-stable-ref-restamp-lag", "AC4 lag preserved", review)
     must("schema-aura-core-provenance-k-query-stable-ref-restamp-torn", "AC4 torn preserved", review)
     must("schema-aura-ast-k-unified-restamp-query-visible", "AC4 stats-hash", q)
-    must("ac3058_4_additive_schema", "AC4 test", test)
+    must("case4_additive_schema", "AC4 test", test)
 
-    must("ac3058_5_canary_linter", "AC5 test", test)
+    must("case5_canary_linter", "AC5 test", test)
     must("check_domain_observability", "AC5 build", wired_text)
     if _read("tests/core/test_issue_3058.cpp"):
         fails.append("AC5: test_issue_3058.cpp present")

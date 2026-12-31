@@ -52,11 +52,11 @@ def main() -> int:
     must("note_ffi_opaque_create_exempt(void* p, const char* reason)" in arena, "AC1: pointer-form helper")
     must("note_temporary_moving_live_ptr(p)" in arena, "AC1: required+Moving notes #3210 canary")
     must("3443 AC1" in test, "AC1: fail-closed test")
-    must("ac3443_1_uncovered_ffi_required_fail_closed" in test, "AC1: AC6 uncovered FFI")
+    must("case1_uncovered_ffi_required_fail_closed" in test, "AC1: AC6 uncovered FFI")
 
     must("for (void*& op : opaque_heap_)" in mb, "AC2: opaque_heap_ SSOT walk kept")
     must("3443 AC2" in test, "AC2: opaque_heap_ green test")
-    must("ac3443_2_opaque_heap_slot_still_green" in test, "AC2: slot remap test")
+    must("case2_opaque_heap_slot_still_green" in test, "AC2: slot remap test")
 
     must("GENERAL_OBJECT_PIN_EXEMPT: external-native-addr" in ffi, "AC3: native EXEMPT")
     must("GENERAL_OBJECT_PIN_EXEMPT: libc-heap" in ffi, "AC3: libc EXEMPT")

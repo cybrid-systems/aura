@@ -1348,7 +1348,7 @@ int run_test_security_event_wal_replay() {
         std::println("\n--- #4520 AC4: bounded startup replay + upgrade prune ---");
         reset_all();
         ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
-        const auto dir_4520c = fresh_wal_dir("4520-replay");
+        const auto replay_wal_dir = fresh_wal_dir("4520-replay");
         // Legacy oversized dir: 2000 synthetic segments × 8 records
         // (16000 records ≫ kSecurityEventRingSize). Replay must collect
         // ONLY the newest ring-size window and the first enable must
@@ -1357,14 +1357,14 @@ int run_test_security_event_wal_replay() {
         constexpr std::uint64_t kRecsPerSeg = 8;
         for (std::uint32_t s = 0; s < kLegacySegments; ++s) {
             const auto p =
-                dir_4520c / (std::string("security-event-") + std::to_string(s) + ".wal");
+                replay_wal_dir / (std::string("security-event-") + std::to_string(s) + ".wal");
             std::FILE* f = std::fopen(p.c_str(), "wb");
             CHECK(f != nullptr, "4520 AC4: seed segment file");
             if (!f)
                 continue;
             std::fwrite(se_wal_ns::kSecurityEventWalMagic, 1, 8, f);
-            const std::uint32_t ver4520 = se_wal_ns::kSecurityEventWalVersion;
-            std::fwrite(&ver4520, sizeof(ver4520), 1, f);
+            const std::uint32_t wal_version = se_wal_ns::kSecurityEventWalVersion;
+            std::fwrite(&wal_version, sizeof(wal_version), 1, f);
             for (std::uint64_t r = 0; r < kRecsPerSeg; ++r) {
                 se_wal_ns::SecurityEventWalRecord rec4520{};
                 rec4520.seq = static_cast<std::uint64_t>(s) * kRecsPerSeg + r + 1;
@@ -1376,31 +1376,32 @@ int run_test_security_event_wal_replay() {
             }
             std::fclose(f);
         }
-        CHECK(count_wal_prefix(dir_4520c, "security-event-") == static_cast<int>(kLegacySegments),
+        CHECK(count_wal_prefix(replay_wal_dir, "security-event-") ==
+                  static_cast<int>(kLegacySegments),
               "4520 AC4: legacy oversized dir seeded");
-        std::vector<se_wal_ns::SecurityEventWalRecord> replayed4520;
-        CHECK(se_wal_ns::g_security_event_wal().enable(dir_4520c.string(), &replayed4520,
+        std::vector<se_wal_ns::SecurityEventWalRecord> replayed_records;
+        CHECK(se_wal_ns::g_security_event_wal().enable(replay_wal_dir.string(), &replayed_records,
                                                        kSecurityEventRingSize),
               "4520 AC4: enable on legacy oversized dir");
-        CHECK(replayed4520.size() == kSecurityEventRingSize,
+        CHECK(replayed_records.size() == kSecurityEventRingSize,
               "4520 AC4: replay collects exactly the newest ring-size window");
-        const auto newest_seq = replayed4520.back().seq;
+        const auto newest_seq = replayed_records.back().seq;
         CHECK(newest_seq == static_cast<std::uint64_t>(kLegacySegments) * kRecsPerSeg,
               "4520 AC4: newest record replayed last (oldest→newest order)");
-        CHECK(replayed4520.front().seq == newest_seq - kSecurityEventRingSize + 1,
+        CHECK(replayed_records.front().seq == newest_seq - kSecurityEventRingSize + 1,
               "4520 AC4: walk stops once ring-size records are collected");
-        CHECK(count_wal_prefix(dir_4520c, "security-event-") <=
+        CHECK(count_wal_prefix(replay_wal_dir, "security-event-") <=
                   static_cast<int>(kWalDefaultMaxSegments),
               "4520 AC4: oversized legacy dir pruned to cap on first enable (upgrade path)");
         CHECK(snapshot_security_event_wal_stats().segment_prune_total >=
                   static_cast<std::int64_t>(kLegacySegments - kWalDefaultMaxSegments),
               "4520 AC4: prune counter counts the upgrade deletions");
         // Newest ring records still hydrate (#3460 replay semantics stay).
-        se_wal_ns::hydrate_security_event_ring_from_wal_replay(replayed4520);
+        se_wal_ns::hydrate_security_event_ring_from_wal_replay(replayed_records);
         CHECK(find_se_by_mid(0x452000000000ull + newest_seq) != nullptr,
               "4520 AC4: newest legacy record hydrates into the SE ring");
         g_security_event_wal().disable();
-        fs::remove_all(dir_4520c);
+        fs::remove_all(replay_wal_dir);
         ::aura::config::test_unsetenv("AURA_WAL_MAX_SEGMENTS");
         reset_all();
     }

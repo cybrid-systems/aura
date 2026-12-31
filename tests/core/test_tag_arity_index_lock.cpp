@@ -29,7 +29,7 @@ using aura::ast::NodeTag;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static void ac3589_1_head_scan_green() {
+static void case1_head_scan_green() {
     std::println("\n--- #3589 AC1: HEAD structural writes sync index ---");
     const auto lint = read_file("scripts/coverage/modules/index_sync_structural_write.py");
     CHECK(lint.find("Issue #3589") != std::string::npos, "3589 AC1: linter cites #3589");
@@ -48,7 +48,7 @@ static void ac3589_1_head_scan_green() {
           "3589 AC1: ast.ixx index-sync contract");
 }
 
-static void ac3589_2_linter_rejects_unsynced_write() {
+static void case2_linter_rejects_unsynced_write() {
     std::println("\n--- #3589 AC2: linter rejects unsynced structural write ---");
     const auto lint = read_file("scripts/coverage/modules/index_sync_structural_write.py");
     CHECK(lint.find("unsynced set_child") != std::string::npos,
@@ -57,7 +57,7 @@ static void ac3589_2_linter_rejects_unsynced_write() {
           "3589 AC2: synced-write self-test");
 }
 
-static void ac3589_3_static_no_runtime() {
+static void case3_static_no_runtime() {
     std::println("\n--- #3589 AC3: pure static, no runtime change ---");
     CHECK(read_file("tests/core/test_issue_3589.cpp").empty(), "3589 AC3: no test_issue_3589.cpp");
     CHECK(read_file("tests/compiler/test_issue_3589.cpp").empty(),
@@ -183,9 +183,9 @@ int run_test_tag_arity_index_lock() {
     }
 
     std::println("\n=== Issue #3589: index-sync structural-write machine proof ===");
-    ac3589_1_head_scan_green();
-    ac3589_2_linter_rejects_unsynced_write();
-    ac3589_3_static_no_runtime();
+    case1_head_scan_green();
+    case2_linter_rejects_unsynced_write();
+    case3_static_no_runtime();
 
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
