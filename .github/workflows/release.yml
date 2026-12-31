@@ -83,11 +83,30 @@ jobs:
           # idempotent) before any release asset uploads.
           python3 build.py production-concurrency-ready-gate-4159
 
+      # One owner per release asset name. dist.yml's stable publish ships the
+      # install-channel bundles aura-<version>-linux-<arch>.tar.gz (+ .sha256);
+      # this workflow ships only the reproducible tarball and the SBOM.
+      # v0.3.17 (run 52864512037): both workflows uploaded the same bundle
+      # names with different bytes and the action-gh-release replace of dist's
+      # x86_64 tarball failed ("delete unconfirmed"), leaving the release
+      # without its x86_64 .sha256. List the files explicitly so this workflow
+      # can never pick up a bundle output again.
+      - name: Collect release assets
+        id: release-assets
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          tarball="dist/aura-${v}.tar.gz"
+          ls -l "$tarball" dist/aura-sbom.json
+          {
+            echo "files<<RELEASE_ASSETS"
+            echo "$tarball"
+            echo "dist/aura-sbom.json"
+            echo "RELEASE_ASSETS"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Upload release assets
         uses: softprops/action-gh-release@v3
         with:
-          files: |
-            dist/aura-*.tar.gz
-            dist/aura-*.tar.gz.sha256
-            dist/aura-sbom.json
+          files: ${{ steps.release-assets.outputs.files }}
           generate_release_notes: true

@@ -7,7 +7,8 @@
 # Produces:
 #   dist/aura-<version>.tar.gz
 #   dist/aura-sbom.json
-#   dist/aura-<version>-linux-<arch>.tar.gz (+ .sha256): the runnable bundle (#4907)
+# (The runnable bundle aura-<version>-linux-<arch>.tar.gz is dist.yml's
+#  stable publish, not this script — see the SBOM note below.)
 set -euo pipefail
 
 # Issue #4907: this script lives in scripts/tools/, two levels below the root.
@@ -23,9 +24,13 @@ export AURA_BUILD_TYPE=Release
 echo "═══ Aura release $VERSION (SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH) ═══"
 
 python3 build.py repro build
-# Issue #5203: produce the runnable bundle before the SBOM so the CycloneDX
-# document can hash the artifact that actually ships (rt/ loader + libc).
-scripts/tools/bundle.sh build_repro "$VERSION"
+# The install-channel bundles aura-<version>-linux-<arch>.tar.gz (+ .sha256)
+# belong to dist.yml's stable publish job (verified by its install tests on
+# five distros). Both workflows used to publish the same GitHub release with
+# the same bundle asset names but different bytes; on v0.3.17 the
+# action-gh-release replace of dist's x86_64 tarball failed ("delete
+# unconfirmed", run 52864512037) and left the release incomplete. One owner
+# per asset name: this script ships only the reproducible tarball + SBOM.
 python3 build.py sbom --version "$VERSION"
 
 STAGE="$ROOT/dist/stage-aura-$VERSION"
