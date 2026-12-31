@@ -320,23 +320,25 @@ int run_test_parallel_intend_pure_contract() {
         )");
         CHECK(wired && is_int(*wired) && as_int(*wired) == 1,
               "#2400 AC1: isolation-level-wired == 1");
-        auto s2400 = cs.eval(R"(
+        auto schema_compat_u_value = cs.eval(R"(
             (let ((h (parallel-intend (vector (lambda () 1))
                                     :max-concurrency 1
                                     :collect-errors #t
                                     :timeout-ms 2000)))
               (hash-ref h "schema-schema-compat-u"))
         )");
-        CHECK(s2400 && is_int(*s2400) && as_int(*s2400) == 2400,
+        CHECK(schema_compat_u_value && is_int(*schema_compat_u_value) &&
+                  as_int(*schema_compat_u_value) == 2400,
               "#2400 AC1: schema-schema-compat-u == 2400");
-        auto s2081 = cs.eval(R"(
+        auto schema_compat_j_value = cs.eval(R"(
             (let ((h (parallel-intend (vector (lambda () 1))
                                     :max-concurrency 1
                                     :collect-errors #t
                                     :timeout-ms 2000)))
               (hash-ref h "schema-schema-compat-j"))
         )");
-        CHECK(s2081 && is_int(*s2081) && as_int(*s2081) == 2081,
+        CHECK(schema_compat_j_value && is_int(*schema_compat_j_value) &&
+                  as_int(*schema_compat_j_value) == 2081,
               "#2400 AC1: schema-schema-compat-j preserved");
     }
 
@@ -424,7 +426,7 @@ int run_test_parallel_intend_pure_contract() {
         std::println("  parallel-intend batch hash: isolation-level + schema-schema-compat-u");
         std::println("  serialized | best-effort-pure | none (C++ TaskSpec)");
         std::println("  preserves eval-serialized, schema-schema-compat-j / 2163 / 2230 lineage");
-        auto s2163 = cs.eval(R"(
+        auto pure_intend_eval = cs.eval(R"(
             (let ((h (parallel-intend (vector (lambda () 1))
                                     :pure #t
                                     :max-concurrency 1
@@ -432,7 +434,7 @@ int run_test_parallel_intend_pure_contract() {
                                     :timeout-ms 2000)))
               (hash-ref h "schema-schema-compat-o"))
         )");
-        CHECK(s2163 && is_int(*s2163) && as_int(*s2163) == 2163,
+        CHECK(pure_intend_eval && is_int(*pure_intend_eval) && as_int(*pure_intend_eval) == 2163,
               "#2400 AC5: schema-schema-compat-o preserved on pure batch");
         CHECK(true, "#2400 AC5: tests lock isolation-level + eval-serialized");
     }
@@ -548,14 +550,16 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(true, "#2593 AC3: regression net = #2230 AC1-AC5 + #2400 AC1-AC5 (all above)");
 
         std::println("\n--- #2593 AC4: README closing line preserved ---");
-        const auto md2593 = read_file("src/orch/README.md");
-        CHECK(md2593.find("Do not advertise `:pure #t` as a transactional isolation level") !=
+        const auto orch_readme_schema = read_file("src/orch/README.md");
+        CHECK(orch_readme_schema.find(
+                  "Do not advertise `:pure #t` as a transactional isolation level") !=
                   std::string::npos,
               "#2593 AC4: README closing line preserved (forbid pure as transactional)");
-        CHECK(md2593.find("best-effort-pure") != std::string::npos,
+        CHECK(orch_readme_schema.find("best-effort-pure") != std::string::npos,
               "#2593 AC4: README documents best-effort-pure enum value");
-        CHECK(md2593.find("pure is not a transactional isolation level") != std::string::npos ||
-                  md2593.find("not a transactional isolation") != std::string::npos,
+        CHECK(orch_readme_schema.find("pure is not a transactional isolation level") !=
+                      std::string::npos ||
+                  orch_readme_schema.find("not a transactional isolation") != std::string::npos,
               "#2593 AC4: README pitfalls sub-section preserved");
     }
 
@@ -1105,9 +1109,10 @@ int run_test_parallel_intend_pure_contract() {
                   "2886 AC6: no tests/orch/test_issue_2886.cpp (forbidden per #81967)");
             // No docs/design/2886-* (per #1655).
             const std::filesystem::path docs_design = "docs/design";
-            std::error_code ec2886;
-            if (std::filesystem::is_directory(docs_design, ec2886)) {
-                for (const auto& entry : std::filesystem::directory_iterator(docs_design, ec2886)) {
+            std::error_code parallel_intend_error;
+            if (std::filesystem::is_directory(docs_design, parallel_intend_error)) {
+                for (const auto& entry :
+                     std::filesystem::directory_iterator(docs_design, parallel_intend_error)) {
                     const auto name = entry.path().filename().string();
                     CHECK(name.find("2886-") == std::string::npos,
                           std::string("2886 AC6: no docs/design/") + name +
@@ -1681,14 +1686,14 @@ int run_test_parallel_intend_pure_contract() {
         ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
 
         std::println("\n--- #3299 AC6: source-cite + README guidance ---");
-        const auto md3299 = read_file("src/orch/README.md");
-        CHECK(md3299.find("multi-agent mutate") != std::string::npos ||
-                  md3299.find(":region-keys") != std::string::npos,
+        const auto orch_readme_intend = read_file("src/orch/README.md");
+        CHECK(orch_readme_intend.find("multi-agent mutate") != std::string::npos ||
+                  orch_readme_intend.find(":region-keys") != std::string::npos,
               "3299 AC6: README region-keys guidance");
-        std::ifstream invent3299("tests/orch/test_issue_3299.cpp");
-        if (!invent3299.good())
-            invent3299.open("../tests/orch/test_issue_3299.cpp");
-        CHECK(!invent3299.good(), "3299 AC6: no test_issue_3299.cpp per #81967");
+        std::ifstream md_absent_issue_test("tests/orch/test_issue_3299.cpp");
+        if (!md_absent_issue_test.good())
+            md_absent_issue_test.open("../tests/orch/test_issue_3299.cpp");
+        CHECK(!md_absent_issue_test.good(), "3299 AC6: no test_issue_3299.cpp per #81967");
 
         // ── #3353: production_defaults missing-keys fail-closed ──
         using aura::serve::parallel_orch::parallel_require_region_keys_deny;
@@ -1715,32 +1720,34 @@ int run_test_parallel_intend_pure_contract() {
 
         std::println("\n--- #3353 AC3: Soft mutate missing-keys stays Serialized ---");
         reset_for_test();
-        CompilerService scs3353;
-        scs3353.evaluator().set_effect_sandbox_mode(0);
-        CHECK(scs3353.eval(kMutateSeed).has_value(), "3353 AC3: seed");
-        CHECK(href_iso(scs3353, kMutateZeroKeys, "isolation-level") == "serialized",
+        CompilerService parallel_intend_service;
+        parallel_intend_service.evaluator().set_effect_sandbox_mode(0);
+        CHECK(parallel_intend_service.eval(kMutateSeed).has_value(), "3353 AC3: seed");
+        CHECK(href_iso(parallel_intend_service, kMutateZeroKeys, "isolation-level") == "serialized",
               "ac3353_3_soft: Soft serialized");
-        CHECK(href_iso(scs3353, kMutateZeroKeys, "status") != "invalid",
+        CHECK(href_iso(parallel_intend_service, kMutateZeroKeys, "status") != "invalid",
               "3353 AC3: Soft not denied");
 
         std::println("\n--- #3353 AC5: source-cite + linter + no invent ---");
         CHECK(aura::serve::parallel_orch::kParallelMutateRegionKeysProductionDenyIssue == 3353,
               "3353 stamp");
-        const auto poh3353 = read_file("src/serve/parallel_orch.h");
-        const auto agent3353 = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        const auto build3353 = read_file("build.py");
-        CHECK(poh3353.find("parallel_require_region_keys_deny") != std::string::npos,
+        const auto parallel_orch_header = read_file("src/serve/parallel_orch.h");
+        const auto parallel_intend_pure_contract_agent =
+            read_file("src/compiler/evaluator_primitives_agent.cpp");
+        const auto build_py_text = read_file("build.py");
+        CHECK(parallel_orch_header.find("parallel_require_region_keys_deny") != std::string::npos,
               "3353 AC5: deny helper");
-        CHECK(agent3353.find("/*mutate_batch=*/true") != std::string::npos,
+        CHECK(parallel_intend_pure_contract_agent.find("/*mutate_batch=*/true") !=
+                  std::string::npos,
               "3353 AC5: mutate-capable deny");
-        CHECK(build3353.find("check_domain_compiler") != std::string::npos,
+        CHECK(build_py_text.find("check_domain_compiler") != std::string::npos,
               "3353 AC5: build.py wires linter");
         CHECK(read_file("docs/design/3353-mutate-region-keys-deny.md").empty(),
               "3353 AC5: no docs/design");
-        std::ifstream invent3353("tests/orch/test_issue_3353.cpp");
-        if (!invent3353.good())
-            invent3353.open("../tests/orch/test_issue_3353.cpp");
-        CHECK(!invent3353.good(), "3353 AC5: no test_issue_3353.cpp");
+        std::ifstream agent_absent_issue_test("tests/orch/test_issue_3353.cpp");
+        if (!agent_absent_issue_test.good())
+            agent_absent_issue_test.open("../tests/orch/test_issue_3353.cpp");
+        CHECK(!agent_absent_issue_test.good(), "3353 AC5: no test_issue_3353.cpp");
 
         reset_for_test();
         scs.evaluator().set_effect_sandbox_mode(0);
@@ -1763,10 +1770,10 @@ int run_test_parallel_intend_pure_contract() {
 
         std::println("\n--- #3803 AC1: Soft two scope agents — region-key-missing=#f ---");
         reset_for_test();
-        CompilerService soft3803;
-        soft3803.evaluator().set_effect_sandbox_mode(0);
-        CHECK(soft3803.eval("(+ 1 1)").has_value(), "3803 AC1: warm Soft");
-        auto soft_flag = soft3803.eval(R"(
+        CompilerService soft;
+        soft.evaluator().set_effect_sandbox_mode(0);
+        CHECK(soft.eval("(+ 1 1)").has_value(), "3803 AC1: warm Soft");
+        auto soft_flag = soft.eval(R"(
             (begin
               (orch:scope-spawn "a-3803" (lambda () 1))
               (orch:scope-spawn "b-3803" (lambda () 1))
@@ -1776,7 +1783,7 @@ int run_test_parallel_intend_pure_contract() {
         )");
         CHECK(soft_flag.has_value(), "ac3803_1_soft: Soft join returns");
         // Probe fields via separate joins (scope dropped after each join_all).
-        auto soft_lvl = soft3803.eval(R"(
+        auto soft_lvl = soft.eval(R"(
             (begin
               (orch:scope-spawn "a2-3803" (lambda () 1))
               (orch:scope-spawn "b2-3803" (lambda () 1))
@@ -1785,11 +1792,11 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(soft_lvl && is_string(*soft_lvl), "ac3803_1_soft: isolation-level present");
         if (soft_lvl && is_string(*soft_lvl)) {
             const auto idx = as_string_idx(*soft_lvl);
-            const auto heap = soft3803.evaluator().string_heap();
+            const auto heap = soft.evaluator().string_heap();
             const std::string s = idx < heap.size() ? std::string(heap[idx]) : "";
             CHECK(s == "serialized", "ac3803_1_soft: Soft isolation-level=serialized");
         }
-        auto soft_miss = soft3803.eval(R"(
+        auto soft_miss = soft.eval(R"(
             (begin
               (orch:scope-spawn "a3-3803" (lambda () 1))
               (orch:scope-spawn "b3-3803" (lambda () 1))
@@ -1806,12 +1813,13 @@ int run_test_parallel_intend_pure_contract() {
         g_region_type_cross_talk_face.store(0, std::memory_order_relaxed);
         g_refined_consistency_drift_face.store(0, std::memory_order_relaxed);
         apply_production_audit_defaults();
-        CompilerService prod3803;
-        prod3803.evaluator().set_effect_sandbox_mode(0);
-        CHECK(prod3803.eval("(+ 1 1)").has_value(), "3803 AC1: warm prod");
+        CompilerService parallel_intend_pure_contract_prod;
+        parallel_intend_pure_contract_prod.evaluator().set_effect_sandbox_mode(0);
+        CHECK(parallel_intend_pure_contract_prod.eval("(+ 1 1)").has_value(),
+              "3803 AC1: warm prod");
         const auto miss0 = g_parallel_orch_stats.region_key_missing_serialized_total.load(
             std::memory_order_relaxed);
-        auto prod_miss = prod3803.eval(R"(
+        auto prod_miss = parallel_intend_pure_contract_prod.eval(R"(
             (begin
               (orch:scope-spawn "c-3803" (lambda () 1))
               (orch:scope-spawn "d-3803" (lambda () 1))
@@ -1820,7 +1828,7 @@ int run_test_parallel_intend_pure_contract() {
         )");
         CHECK(prod_miss && is_int(*prod_miss) && as_int(*prod_miss) == 1,
               "ac3803_2_prod_missing: region-key-missing=#t");
-        auto prod_lvl = prod3803.eval(R"(
+        auto prod_lvl = parallel_intend_pure_contract_prod.eval(R"(
             (begin
               (orch:scope-spawn "e-3803" (lambda () 1))
               (orch:scope-spawn "f-3803" (lambda () 1))
@@ -1829,7 +1837,7 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(prod_lvl && is_string(*prod_lvl), "ac3803_2_prod_missing: isolation-level");
         if (prod_lvl && is_string(*prod_lvl)) {
             const auto idx = as_string_idx(*prod_lvl);
-            const auto heap = prod3803.evaluator().string_heap();
+            const auto heap = parallel_intend_pure_contract_prod.evaluator().string_heap();
             const std::string s = idx < heap.size() ? std::string(heap[idx]) : "";
             CHECK(s == "serialized", "ac3803_2_prod_missing: isolation-level=serialized");
         }
@@ -1838,7 +1846,7 @@ int run_test_parallel_intend_pure_contract() {
               "ac3803_2_prod_missing: counter bumped");
 
         std::println("\n--- #3803 AC2: distinct :region-key → RegionConcurrent observe ---");
-        auto key_lvl = prod3803.eval(R"(
+        auto key_lvl = parallel_intend_pure_contract_prod.eval(R"(
             (begin
               (orch:scope-spawn "g-3803" (lambda () 1) :region-key 11)
               (orch:scope-spawn "h-3803" (lambda () 1) :region-key 22)
@@ -1847,11 +1855,11 @@ int run_test_parallel_intend_pure_contract() {
         CHECK(key_lvl && is_string(*key_lvl), "ac3803_3_keys: isolation-level string");
         if (key_lvl && is_string(*key_lvl)) {
             const auto idx = as_string_idx(*key_lvl);
-            const auto heap = prod3803.evaluator().string_heap();
+            const auto heap = parallel_intend_pure_contract_prod.evaluator().string_heap();
             const std::string s = idx < heap.size() ? std::string(heap[idx]) : "";
             CHECK(s == "region-concurrent", "ac3803_3_keys: isolation-level=region-concurrent");
         }
-        auto key_miss = prod3803.eval(R"(
+        auto key_miss = parallel_intend_pure_contract_prod.eval(R"(
             (begin
               (orch:scope-spawn "i-3803" (lambda () 1) :region-key 11)
               (orch:scope-spawn "j-3803" (lambda () 1) :region-key 22)
@@ -1862,9 +1870,9 @@ int run_test_parallel_intend_pure_contract() {
 
         std::println("\n--- #3803 AC3: single-agent Soft unchanged ---");
         reset_for_test();
-        CompilerService single3803;
-        single3803.evaluator().set_effect_sandbox_mode(0);
-        auto single = single3803.eval(R"(
+        CompilerService parallel_intend_pure_contract_single;
+        parallel_intend_pure_contract_single.evaluator().set_effect_sandbox_mode(0);
+        auto single = parallel_intend_pure_contract_single.eval(R"(
             (begin
               (orch:scope-spawn "solo-3803" (lambda () 1))
               (if (hash-ref (orch:scope-join-all :timeout-ms 2000) "region-key-missing") 1 0))
@@ -2110,10 +2118,10 @@ int run_test_parallel_intend_pure_contract() {
               "3840 AC4: build.py wires linter");
         CHECK(read_file("docs/design/3840-region-eval-mu.md").empty(),
               "3840 AC4: no docs/design per #1655");
-        std::ifstream invent3840("tests/orch/test_issue_3840.cpp");
-        if (!invent3840.good())
-            invent3840.open("../tests/orch/test_issue_3840.cpp");
-        CHECK(!invent3840.good(), "3840 AC4: no test_issue_3840.cpp per #81967");
+        std::ifstream invent_absent_issue_test("tests/orch/test_issue_3840.cpp");
+        if (!invent_absent_issue_test.good())
+            invent_absent_issue_test.open("../tests/orch/test_issue_3840.cpp");
+        CHECK(!invent_absent_issue_test.good(), "3840 AC4: no test_issue_3840.cpp per #81967");
 
         reset_for_test();
     }

@@ -86,13 +86,13 @@ AGENT_PRIMS_FORBIDDEN: tuple[str, ...] = ("if (scope == root && scope->empty())"
 
 TEST_REQUIRED: dict[str, tuple[str, ...]] = {
     TEST_NAME_TABLE: (
-        "ac3467_put_deny_pending",
+        "put_deny_pending",
         "3467 AC1: put over must_wait slot returns nullptr (typed deny)",
         "3467 AC2: clean slot still replaces",
         "3467 AC5: put allowed after cleanup (flags cleared)",
     ),
     TEST_JOIN_DRAIN: (
-        "ac3467_name_reuse_fail_closed",
+        "name_reuse_fail_closed",
         "3467 AC1: put over pending slot denied (nullptr)",
         "3467 AC1: no reservation release on old handle",
         "3467 AC1: no reclaimed_dtor_under_account bump from deny",

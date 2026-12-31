@@ -77,7 +77,7 @@ using aura::serve::Scheduler;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static void ac3730_set_sandbox_off() {
+static void set_sandbox_off() {
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
@@ -611,20 +611,20 @@ int run_test_per_scope_bp_admit() {
 
     {
         std::println("\n--- #3147 AC6/AC7/AC8: source-cite + linter + no invent ---");
-        const auto spawn3147 = read_file("src/orch/agent_spawn.h");
-        const auto test3147_self = read_file("tests/orch/test_per_scope_bp_admit.cpp");
-        const auto build3147 = read_file("build.py");
-        CHECK(spawn3147.find("Issue #3147") != std::string::npos,
+        const auto spawn_source = read_file("src/orch/agent_spawn.h");
+        const auto test_self = read_file("tests/orch/test_per_scope_bp_admit.cpp");
+        const auto build_py_text = read_file("build.py");
+        CHECK(spawn_source.find("Issue #3147") != std::string::npos,
               "3147 AC8: agent_spawn.h cites Issue #3147");
-        CHECK(spawn3147.find("std::string bp_scope_id{};") != std::string::npos,
+        CHECK(spawn_source.find("std::string bp_scope_id{};") != std::string::npos,
               "3147 AC8: AgentHandle::bp_scope_id field present (layout-stable end of struct)");
-        CHECK(spawn3147.find(
+        CHECK(spawn_source.find(
                   "h.bp_scope_id = resolve_bare_bp_scope_id(spec.bp_scope_id, spawn_tenant)") !=
                   std::string::npos,
               "3147 AC8: spawn persists resolved spec.bp_scope_id → handle (#3179)");
-        CHECK(spawn3147.find("note_mailbox_bp_recent_event(h.bp_scope_id)") != std::string::npos,
+        CHECK(spawn_source.find("note_mailbox_bp_recent_event(h.bp_scope_id)") != std::string::npos,
               "3147 AC8: agent_send / emit_keepalive BP arms pass h.bp_scope_id");
-        CHECK(test3147_self.find("#3147") != std::string::npos,
+        CHECK(test_self.find("#3147") != std::string::npos,
               "3147 AC8: test file cites Issue #3147");
         std::ifstream invent("tests/orch/test_issue_3147.cpp");
         if (!invent.good())
@@ -639,14 +639,14 @@ int run_test_per_scope_bp_admit() {
                       std::string("3147 AC8: no docs/design/") + name + " (forbidden per #1655)");
             }
         }
-        const auto lint3147 = read_file("scripts/coverage/modules/mailbox_bp_scope_handle.py");
-        CHECK(!lint3147.empty() && lint3147.find("Issue #3147") != std::string::npos,
+        const auto lint_manifest = read_file("scripts/coverage/modules/mailbox_bp_scope_handle.py");
+        CHECK(!lint_manifest.empty() && lint_manifest.find("Issue #3147") != std::string::npos,
               "3147 AC8: #3147 linter exists");
-        CHECK(build3147.find("check_domain_serve") != std::string::npos,
+        CHECK(build_py_text.find("check_domain_serve") != std::string::npos,
               "3147 AC8: build.py wires #3147 linter");
-        CHECK(spawn3147.find("class AgentRegistry") == std::string::npos &&
-                  spawn3147.find("struct AgentRegistry") == std::string::npos &&
-                  spawn3147.find("process_agent_registry") == std::string::npos,
+        CHECK(spawn_source.find("class AgentRegistry") == std::string::npos &&
+                  spawn_source.find("struct AgentRegistry") == std::string::npos &&
+                  spawn_source.find("process_agent_registry") == std::string::npos,
               "3147 AC8: no process-global AgentRegistry type");
     }
 
@@ -720,7 +720,7 @@ int run_test_per_scope_bp_admit() {
     {
         std::println("\n--- #3730 AC1: scope-spawn :producer-bp-budget helper_stop ---");
         reset_all_agent_scopes_for_test();
-        ac3730_set_sandbox_off();
+        set_sandbox_off();
         set_prod(false);
         CompilerService cs1;
         auto spawned = cs1.eval(R"((hash-ref (orch:scope-spawn "a-3730" :producer-bp-budget 3
@@ -751,7 +751,7 @@ int run_test_per_scope_bp_admit() {
         reset_all_agent_scopes_for_test();
 
         std::println("\n--- #3730 AC2: :bp-admit-threshold 0 deny-class bp-admit ---");
-        ac3730_set_sandbox_off();
+        set_sandbox_off();
         set_prod(true);
         CompilerService cs2;
         auto rej = cs2.eval(R"(

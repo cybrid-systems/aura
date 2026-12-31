@@ -103,14 +103,14 @@ def main() -> int:
         "AC3 helper production gate",
         spawn,
     )
-    must("ac3841_5_soft_and_source_cite", "AC3 Soft test", test)
+    must("case5_soft_and_source_cite", "AC3 Soft test", test)
 
     # AC4 — tests + wiring + no invent.
-    must("ac3841_1_ensure_keeps_must_wait_after_quota_recycle", "AC4 test AC1", test)
-    must("ac3841_2_auto_wait_not_done_from_quota_alone", "AC4 test AC2", test)
-    must("ac3841_3_abandon_after_quota_recycle_not_invalid", "AC4 test AC3", test)
-    must("ac3841_4_batch_keeps_must_wait_after_quota_recycle", "AC4 test AC4", test)
-    must("ac3841_5_soft_and_source_cite", "AC4 test AC5", test)
+    must("case1_ensure_keeps_must_wait_after_quota_recycle", "AC4 test AC1", test)
+    must("case2_auto_wait_not_done_from_quota_alone", "AC4 test AC2", test)
+    must("case3_abandon_after_quota_recycle_not_invalid", "AC4 test AC3", test)
+    must("case4_batch_keeps_must_wait_after_quota_recycle", "AC4 test AC4", test)
+    must("case5_soft_and_source_cite", "AC4 test AC5", test)
     must(LINTER, "AC4 build registration", wired_text)
     must("check_domain_misc", "AC4 build cite", wired_text)
     must(f"{LINTER}.py", "AC4 grandfather basename", gf)

@@ -63,7 +63,7 @@ def main() -> int:
     must("stop_on_batch_fail", "AC1", hdr)
     must("kWorkflowRunIssue = 2974", "AC1", hdr)
     must("run_workflow", "AC1", scope)
-    must("ac2974_1_ordered_stages_stop_on_fail", "AC1", t)
+    must("case1_ordered_stages_stop_on_fail", "AC1", t)
     must("stage 2 did not start", "AC1", t)
 
     # AC2 — per-stage projection via compose / #2539/#2756 tables.
@@ -104,12 +104,12 @@ def main() -> int:
     must("schema-aura-orch-k-workflow-run", "AC5", t)
 
     # AC6 — tests + linter + README + no design / no invent test / MVP.
-    must("ac2974_1_ordered_stages_stop_on_fail", "AC6", t)
-    must("ac2974_2_per_stage_policy_projection", "AC6", t)
-    must("ac2974_3_residual_observe_only", "AC6", t)
-    must("ac2974_4_defaults_unchanged", "AC6", t)
-    must("ac2974_5_additive_metrics", "AC6", t)
-    must("ac2974_6_tests_linter_mvp", "AC6", t)
+    must("case1_ordered_stages_stop_on_fail", "AC6", t)
+    must("case2_per_stage_policy_projection", "AC6", t)
+    must("case3_residual_observe_only", "AC6", t)
+    must("case4_defaults_unchanged", "AC6", t)
+    must("case5_additive_metrics", "AC6", t)
+    must("case6_tests_linter_mvp", "AC6", t)
     must("check_domain_misc", "AC6", wired_text)
     must("2974", "AC6", readme)
     must("orch:run-workflow", "AC6", readme)

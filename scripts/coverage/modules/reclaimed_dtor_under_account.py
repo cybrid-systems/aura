@@ -242,9 +242,9 @@ def _check_test_extensions(test_src: str) -> list[str]:
     # AC2: body exit then dtor -> no bump; reserved_memory_bytes == 0.
     # AC3: Soft zero-cost (production_defaults_active gate).
     for marker in (
-        "ac3297_1_dtor_under_account_live_body",
-        "ac3297_2_dtor_no_under_account_post_exit",
-        "ac3297_3_soft_zero_observability",
+        "case1_dtor_under_account_live_body",
+        "case2_dtor_no_under_account_post_exit",
+        "case3_soft_zero_observability",
     ):
         if marker not in test_src:
             fails.append(f"test_join_drain_reclaim.cpp: missing {marker} function")

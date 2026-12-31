@@ -119,7 +119,7 @@ def main() -> int:
     # -- AC2: explicit post-compose ReportOnly still honored --
     if "w.agent_policy.on_join_fail != AgentFailureAction::ReportOnly" not in scope:
         fails.append("AC2: apply_workflow #3969 route gate missing (explicit override wins)")
-    if "ac4236_3_explicit_report_only_observe_first" not in test_src:
+    if "case3_explicit_report_only_observe_first" not in test_src:
         fails.append("AC2: explicit-ReportOnly runtime AC missing from the bridge test")
     if "3969 AC1: ReportOnly FailFast does not request_cancel" not in test_src:
         fails.append("AC2: #3969 AC1 explicit-ReportOnly fixture must stay pinned")
@@ -127,7 +127,7 @@ def main() -> int:
     # -- AC3: production compose routes through compose_supervised_batch --
     if "compose_supervised_batch(sched, scope, tasks, w, stall_timeout_ms, watch_scope)" not in scope:
         fails.append("AC3: apply_workflow must route to compose_supervised_batch")
-    if "ac4236_2_circuit_breaker_residual_cancels_scope" not in test_src:
+    if "case2_circuit_breaker_residual_cancels_scope" not in test_src:
         fails.append("AC3: circuit-open residual runtime AC missing from the bridge test")
     if "4236 AC2: armed Cancel reaches the live Scope agent" not in test_src:
         fails.append("AC3: supervised-path runtime oracle (#4236 AC2) must stay pinned")
@@ -160,8 +160,8 @@ def main() -> int:
         fails.append("AC4: Soft / Off face must stay pinned in the bridge test")
 
     # -- AC5: runtime ACs hosted + no invent + registration --
-    if "ac4236_run_added_tests();" not in test_src:
-        fails.append("AC5: bridge-test dispatcher must call ac4236_run_added_tests")
+    if "circuit_breaker_run_added_tests();" not in test_src:
+        fails.append("AC5: bridge-test dispatcher must call circuit_breaker_run_added_tests")
     if (ROOT / "tests/orch/test_issue_4236.cpp").exists():
         fails.append("AC5: tests/orch/test_issue_4236.cpp must not exist (per #81934)")
     if list((ROOT / "docs" / "design").glob("4236-*")):

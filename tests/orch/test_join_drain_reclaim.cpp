@@ -124,7 +124,7 @@ void reset_between_acs() {
 // unconditional release. Soft / body-already-exit / explicit
 // wait_reclaimed_ms paths stay zero (gate is symmetric with the
 // Done-path skip).
-static void ac3297_1_dtor_under_account_live_body() {
+static void case1_dtor_under_account_live_body() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -172,7 +172,7 @@ static void ac3297_1_dtor_under_account_live_body() {
 // Issue #3880: live-Reclaimed dtor detaches mailbox (same arms as
 // abandon_reclaimed Timeout) so Fiber::mailbox_ is not dangling after
 // the handle drops the shared_ptr. No body-stack free (#2661).
-static void ac3880_1_live_dtor_detaches_mailbox() {
+static void case1_live_dtor_detaches_mailbox() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -208,7 +208,7 @@ static void ac3880_1_live_dtor_detaches_mailbox() {
     apply_dev_audit_defaults();
 }
 
-static void ac3880_2_soft_no_detach() {
+static void case2_soft_no_detach() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -233,7 +233,7 @@ static void ac3880_2_soft_no_detach() {
           "3880 AC2: Soft does not detach (Soft/Off zero-cost)");
 }
 
-static void ac3880_3_source_cite() {
+static void soft_no_detach_source_cite() {
     std::println("\n--- #3880 AC3: source-cite ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     CHECK(spawn.find("Issue #3880") != std::string::npos, "3880 AC3: dtor cites");
@@ -244,7 +244,7 @@ static void ac3880_3_source_cite() {
 
 // Issue #4002: production MultiFiberMailbox::close detaches live attachers
 // (defense-in-depth; AgentHandle/reap/abandon still detach first).
-static void ac4002_1_prod_close_detaches() {
+static void case1_prod_close_detaches() {
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::kMailboxCloseDetachIssue;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
@@ -264,7 +264,7 @@ static void ac4002_1_prod_close_detaches() {
     apply_dev_audit_defaults();
 }
 
-static void ac4002_2_soft_close_no_detach() {
+static void case2_soft_close_no_detach() {
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
     std::println("\n--- #4002 AC2: Soft close does not detach (zero extra walk) ---");
@@ -278,7 +278,7 @@ static void ac4002_2_soft_close_no_detach() {
     CHECK(mb->attacher_count() == 1, "4002 AC2: attachers remain");
 }
 
-static void ac4002_3_source_cite() {
+static void case1_prod_close_case3_source_cite() {
     std::println("\n--- #4002 AC3: source-cite + no invent; #3880/#3905 untouched ---");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
     const auto spawn = read_file("src/orch/agent_spawn.h");
@@ -310,7 +310,7 @@ static void ac4002_3_source_cite() {
 // status=closed with the EXISTING deny-class 'closed'). The Done-path
 // (detach WITHOUT reset) keeps the mailbox open — the liaison send/recv
 // face stays Ok there (#4026 / #4139).
-static void ac4645_1_abandon_closes_source_mailbox_proxy_send_closed() {
+static void case1_abandon_closes_source_mailbox_proxy_send_closed() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::agent_recv;
@@ -428,7 +428,7 @@ static void ac4645_1_abandon_closes_source_mailbox_proxy_send_closed() {
 // resolve (resolve_aura_agent → AgentNameTable::find) retires the
 // abandoned-live slot after the owner drop, so the old name never answers
 // a send/join again.
-static void ac4645_2_name_table_resolve_retires_abandoned_source() {
+static void case2_name_table_resolve_retires_abandoned_source() {
     using aura::compiler::AgentNameTable;
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
@@ -471,7 +471,7 @@ static void ac4645_2_name_table_resolve_retires_abandoned_source() {
 // Issue #4645 AC3: the live-Reclaimed ~AgentHandle arm is the second
 // owner-drop writer — an import proxy that is still in the importer
 // name-table gets Closed after the source handle dies.
-static void ac4645_3_live_dtor_closes_source_mailbox() {
+static void case3_live_dtor_closes_source_mailbox() {
     using aura::orch::agent_send;
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
@@ -522,7 +522,7 @@ static void ac4645_3_live_dtor_closes_source_mailbox() {
 // Issue #4645 AC4: the Soft / Off face is unchanged — abandon stays
 // Invalid (nothing is owed), the live-Reclaimed dtor arm is
 // production-gated, and the #4026 proxy-send-Ok face stays green.
-static void ac4645_4_soft_face_unchanged() {
+static void case4_soft_face_unchanged() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::agent_send;
@@ -582,7 +582,7 @@ static void ac4645_4_soft_face_unchanged() {
 // Issue #4645 AC5: source-cite — the three production owner-drop writers
 // close the mailbox before the reset; the Done-path does not; no new
 // counter, no new query key, the existing deny-class 'closed' is reused.
-static void ac4645_5_source_cite_three_writers_no_invent() {
+static void case5_source_cite_three_writers_no_invent() {
     std::println("\n--- #4645 AC5: source-cite — three owner-drop writers close before reset ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto mb = read_file("src/serve/multi_fiber_mailbox.h");
@@ -648,7 +648,7 @@ static void ac4645_5_source_cite_three_writers_no_invent() {
 // Issue #3905: orphan hard-reap must not free Fiber while a
 // Reclaimed-pending name-table / AgentHandle still holds fiber*
 // (complement of #3880 — handle drops mailbox while Fiber live).
-static void ac3905_1_reap_keeps_pending_handle_fiber() {
+static void case1_reap_keeps_pending_handle_fiber() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::orch::ensure_reclaimed_cleanup;
@@ -716,7 +716,7 @@ static void ac3905_1_reap_keeps_pending_handle_fiber() {
     }
 }
 
-static void ac3905_2_mailbox_attachers_cleared() {
+static void case2_mailbox_attachers_cleared() {
     using aura::serve::mf_mailbox::MultiFiberMailbox;
     std::println("\n--- #3905 AC2: mailbox attachers do not retain destroyed Fiber* ---");
     Scheduler sched(1);
@@ -736,7 +736,7 @@ static void ac3905_2_mailbox_attachers_cleared() {
     CHECK(f->mailbox() == nullptr, "3905 AC2: Fiber::mailbox_ cleared");
 }
 
-static void ac3905_3_soft_no_getenv_non_orphan_zero() {
+static void case3_soft_no_getenv_non_orphan_zero() {
     std::println("\n--- #3905 AC3: Soft/Off — no new getenv; non-orphan path zero extra ---");
     apply_dev_audit_defaults();
     Scheduler sched(1);
@@ -753,7 +753,7 @@ static void ac3905_3_soft_no_getenv_non_orphan_zero() {
     CHECK(f->is_reclaimed() && !f->is_done(), "3905 AC3: Soft also keeps live body (no UAF)");
 }
 
-static void ac3905_4_queued_resume_not_destroyed() {
+static void case4_queued_resume_not_destroyed() {
     std::println("\n--- #3905 AC4: queued-during-resume non-yield still not destroyed (#2468) ---");
     const auto worker = read_file("src/serve/worker.cpp");
     CHECK(worker.find("if (fiber->is_done() || fiber->is_reclaimed())") != std::string::npos,
@@ -770,7 +770,7 @@ static void ac3905_4_queued_resume_not_destroyed() {
           "3905 AC4: reap never erases live owned_fibers_");
 }
 
-static void ac3905_5_source_cite() {
+static void case5_source_cite() {
     std::println("\n--- #3905 AC5: source-cite + no invent ---");
     const auto sched_c = read_file("src/serve/scheduler.cpp");
     const auto start = sched_c.find("std::size_t Scheduler::reap_orphans_now()");
@@ -791,7 +791,7 @@ static void ac3905_5_source_cite() {
     CHECK(read_file("tests/issues/test_issue_3905.cpp").empty(), "3905 AC5: no tests/issues file");
 }
 
-static void ac3297_2_dtor_no_under_account_post_exit() {
+static void case2_dtor_no_under_account_post_exit() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -834,7 +834,7 @@ static void ac3297_2_dtor_no_under_account_post_exit() {
     apply_dev_audit_defaults();
 }
 
-static void ac3297_3_soft_zero_observability() {
+static void case3_soft_zero_observability() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -864,7 +864,7 @@ static void ac3297_3_soft_zero_observability() {
 }
 
 // Issue #3334: production typed abandon after Reclaimed Timeout.
-static void ac3334_1_abandon_releases_without_body_stack() {
+static void case1_abandon_releases_without_body_stack() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::AgentHandle;
@@ -904,7 +904,7 @@ static void ac3334_1_abandon_releases_without_body_stack() {
     apply_dev_audit_defaults();
 }
 
-static void ac3334_2_forget_path_unchanged() {
+static void case2_forget_path_unchanged() {
     std::println("\n--- #3334 AC2: host never abandons → dtor under-account path unchanged ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     CHECK(spawn.find("reclaimed_dtor_under_account_total") != std::string::npos,
@@ -915,7 +915,7 @@ static void ac3334_2_forget_path_unchanged() {
           "3334 AC2: dtor cleanup SSOT retained");
 }
 
-static void ac3334_3_soft_zero_cost() {
+static void case3_soft_zero_cost() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::AgentHandle;
@@ -944,7 +944,7 @@ static void ac3334_3_soft_zero_cost() {
           "3334 AC3: no wait_reclaimed_total bump");
 }
 
-static void ac3334_4_cleaned_when_body_done() {
+static void case4_cleaned_when_body_done() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::AgentHandle;
@@ -972,7 +972,7 @@ static void ac3334_4_cleaned_when_body_done() {
     apply_dev_audit_defaults();
 }
 
-static void ac3334_5_source_and_linter() {
+static void case5_source_and_linter() {
     std::println("\n--- #3334 AC5: source-cite + linter + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -986,7 +986,7 @@ static void ac3334_5_source_and_linter() {
     CHECK(prim.find("reclaimed-abandon-total") != std::string::npos, "3334 AC5: stats key");
     CHECK(prim.find("schema-aura-orch-k-reclaimed-abandon") != std::string::npos,
           "3334 AC5: schema on existing query");
-    CHECK(test_self.find("ac3334_1_abandon_releases_without_body_stack") != std::string::npos,
+    CHECK(test_self.find("case1_abandon_releases_without_body_stack") != std::string::npos,
           "3334 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3334") != std::string::npos, "3334 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3334 AC5: build.py");
@@ -1003,7 +1003,7 @@ static void ac3334_5_source_and_linter() {
 // Issue #3529: production Reclaimed + body-alive quota recycle after
 // AURA_RECLAIMED_QUOTA_TIMEOUT_MS. Soft stays zero-cost. #2661 body-stack
 // is not freed. #3012 dtor still releases quota unconditionally.
-static void ac3529_1_dtor_timeout_force_releases() {
+static void case1_dtor_timeout_force_releases() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -1041,7 +1041,7 @@ static void ac3529_1_dtor_timeout_force_releases() {
     apply_dev_audit_defaults();
 }
 
-static void ac3529_2_soft_zero_cost() {
+static void case2_soft_zero_cost() {
     using aura::orch::AgentHandle;
     using aura::orch::complete_agent_join_cleanup;
     using aura::serve::Fiber;
@@ -1074,7 +1074,7 @@ static void ac3529_2_soft_zero_cost() {
         ::aura::config::test_unsetenv("AURA_RECLAIMED_QUOTA_TIMEOUT_MS");
 }
 
-static void ac3529_3_ensure_timeout_force_releases() {
+static void case3_ensure_timeout_force_releases() {
     using aura::orch::AgentHandle;
     using aura::orch::ensure_reclaimed_cleanup;
     using aura::serve::Fiber;
@@ -1113,7 +1113,7 @@ static void ac3529_3_ensure_timeout_force_releases() {
     apply_dev_audit_defaults();
 }
 
-static void ac3529_4_source_cite_and_no_invent() {
+static void case4_source_cite_and_no_invent() {
     std::println("\n--- #3529 AC4: source-cite + no invent / no new query:* ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -1152,7 +1152,7 @@ make_pending_reclaimed_handle(aura::serve::Fiber* fiber, const char* name, std::
     return h;
 }
 
-static void ac3564_1_name_table_find_recycles() {
+static void case1_name_table_find_recycles() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     std::println("\n--- #3564 AC1: production name-table find recycles stuck quota ---");
@@ -1181,7 +1181,7 @@ static void ac3564_1_name_table_find_recycles() {
     apply_dev_audit_defaults();
 }
 
-static void ac3564_2_soft_find_zero_cost() {
+static void case2_soft_find_zero_cost() {
     using aura::serve::Fiber;
     std::println("\n--- #3564 AC2: Soft find does not recycle ---");
     apply_dev_audit_defaults();
@@ -1206,7 +1206,7 @@ static void ac3564_2_soft_find_zero_cost() {
         ::aura::config::test_unsetenv("AURA_RECLAIMED_QUOTA_TIMEOUT_MS");
 }
 
-static void ac3564_3_scope_find_recycles() {
+static void case3_scope_find_recycles() {
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -1239,7 +1239,7 @@ static void ac3564_3_scope_find_recycles() {
     apply_dev_audit_defaults();
 }
 
-static void ac3564_4_put_other_name_walks() {
+static void case4_put_other_name_walks() {
     using aura::serve::Fiber;
     std::println("\n--- #3564 AC4: put of a different name walks and recycles old slot ---");
     apply_production_audit_defaults();
@@ -1271,7 +1271,7 @@ static void ac3564_4_put_other_name_walks() {
     apply_dev_audit_defaults();
 }
 
-static void ac3564_5_source_cite_and_no_invent() {
+static void name_table_find_source_cite_and_no_invent() {
     std::println("\n--- #3564 AC5: source-cite + no invent / no new query:* ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto names = read_file("src/compiler/agent_name_table.h");
@@ -1295,7 +1295,7 @@ static void ac3564_5_source_cite_and_no_invent() {
           "3564 AC5: no docs/design/3564-*");
 }
 
-static void ac3433_1_timeout_live_defers_like_reclaimed() {
+static void case1_timeout_live_defers_like_reclaimed() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3433 AC1: production Timeout + live body → Reclaimed-defer ---");
@@ -1364,7 +1364,7 @@ static void ac3433_1_timeout_live_defers_like_reclaimed() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3433_2_ok_done_unchanged() {
+static void case2_ok_done_unchanged() {
     std::println("\n--- #3433 AC2: join Ok + body Done → unchanged Done-path ---");
     apply_dev_audit_defaults();
     Scheduler sched(2);
@@ -1382,17 +1382,17 @@ static void ac3433_2_ok_done_unchanged() {
     CHECK(!h.must_wait_reclaimed, "3433 AC2: no must_wait on Ok");
 }
 
-static void ac3433_3_soft_no_new_wait() {
+static void case3_soft_no_new_wait() {
     std::println("\n--- #3433 AC3: Soft / sandbox=off → local re-derive only, no wait ---");
     apply_dev_audit_defaults();
     Scheduler sched(2);
     SchedRunner runner(sched);
-    std::atomic<bool> stop_3433b{false};
+    std::atomic<bool> stop_timeout_live_b{false};
     aura::orch::AgentSpec spec;
     spec.name = "3433-soft";
     spec.attach_mailbox = true;
     spec.body = [&] {
-        while (!stop_3433b.load(std::memory_order_acquire))
+        while (!stop_timeout_live_b.load(std::memory_order_acquire))
             ;
     };
     auto h = aura::orch::spawn_agent_with_mailbox(sched, std::move(spec));
@@ -1412,7 +1412,7 @@ static void ac3433_3_soft_no_new_wait() {
           "3433 AC3: wait_reclaimed_total NOT bumped");
     CHECK(g_orch_module_stats.wait_reclaimed_timeout_total.load(std::memory_order_relaxed) == to0,
           "3433 AC3: wait_reclaimed_timeout_total NOT bumped");
-    stop_3433b.store(true, std::memory_order_release);
+    stop_timeout_live_b.store(true, std::memory_order_release);
     if (h.fiber)
         h.fiber->request_cancel();
     for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
@@ -1421,12 +1421,12 @@ static void ac3433_3_soft_no_new_wait() {
     h.finish_reclaimed_cleanup_on_dtor();
 }
 
-static void ac3433_4_batch_unified_and_held_flags() {
+static void case4_batch_unified_and_held_flags() {
     std::println("\n--- #3433 AC4: join_agents per-handle unified policy + held flags ---");
     apply_dev_audit_defaults();
     Scheduler sched(2);
     SchedRunner runner(sched);
-    std::atomic<bool> stop_3433c{false};
+    std::atomic<bool> stop_timeout_live_c{false};
     aura::orch::AgentSpec spec_ok;
     spec_ok.name = "3433-batch-ok";
     spec_ok.attach_mailbox = true;
@@ -1436,7 +1436,7 @@ static void ac3433_4_batch_unified_and_held_flags() {
     spec_live.name = "3433-batch-live";
     spec_live.attach_mailbox = true;
     spec_live.body = [&] {
-        while (!stop_3433c.load(std::memory_order_acquire))
+        while (!stop_timeout_live_c.load(std::memory_order_acquire))
             ;
     };
     auto h_live = aura::orch::spawn_agent_with_mailbox(sched, std::move(spec_live));
@@ -1465,7 +1465,7 @@ static void ac3433_4_batch_unified_and_held_flags() {
     CHECK(g_orch_module_stats.join_reclaimed_deferred_cleanup_total.load(
               std::memory_order_relaxed) >= def0 + 1,
           "3433 AC4: deferred-cleanup counter bumped for live sibling");
-    stop_3433c.store(true, std::memory_order_release);
+    stop_timeout_live_c.store(true, std::memory_order_release);
     if (hs[1].fiber)
         hs[1].fiber->request_cancel();
     for (int i = 0; i < 100 && hs[1].fiber && !hs[1].fiber->is_done(); ++i)
@@ -1474,7 +1474,7 @@ static void ac3433_4_batch_unified_and_held_flags() {
     hs[1].finish_reclaimed_cleanup_on_dtor();
 }
 
-static void ac3433_5_abandon_attach_only() {
+static void case5_abandon_attach_only() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     using aura::orch::AbandonReclaimedOpts;
@@ -1490,8 +1490,9 @@ static void ac3433_5_abandon_attach_only() {
     // the security-schedule posture gate denies while the WAL is off
     // (restored at cleanup below).
     std::filesystem::create_directories("build/test-wal-3433b");
-    const bool wal_on_3433b = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_3433b)
+    const bool production_spawn_wal_was_enabled =
+        aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!production_spawn_wal_was_enabled)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-3433b"), nullptr, 0);
     // No SchedRunner (synthetic live body, same as AC1): body never runs,
@@ -1534,7 +1535,7 @@ static void ac3433_5_abandon_attach_only() {
         h.fiber->set_state(FiberState::Done);
     h.finish_reclaimed_cleanup_on_dtor();
     apply_dev_audit_defaults();
-    if (!wal_on_3433b)
+    if (!production_spawn_wal_was_enabled)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -1542,7 +1543,7 @@ static void ac3433_5_abandon_attach_only() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3433_6_source_and_linter() {
+static void case6_source_and_linter() {
     std::println("\n--- #3433 AC6: source-cite + linter + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto test = read_file("tests/orch/test_join_drain_reclaim.cpp");
@@ -1563,7 +1564,7 @@ static void ac3433_6_source_and_linter() {
               spawn.find("query:reclaim-live") == std::string::npos,
           "3433 AC6: no new query key (AC4)");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3433 AC6: build.py wires linter");
-    CHECK(test.find("ac3433_1_timeout_live_defers_like_reclaimed") != std::string::npos,
+    CHECK(test.find("case1_timeout_live_defers_like_reclaimed") != std::string::npos,
           "3433 AC6: test cites AC1 fn");
     std::ifstream invent("tests/orch/test_issue_3433.cpp");
     if (!invent.good())
@@ -1582,7 +1583,7 @@ static void ac3433_6_source_and_linter() {
 // wait (wait_reclaimed_body) clears the pending flags, same-name reuse
 // is allowed again (AC5). Fixture: #3433 AC1 (no SchedRunner → body
 // never runs → production join Timeout derives Reclaimed).
-static void ac3467_name_reuse_fail_closed() {
+static void name_reuse_fail_closed() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3467 AC1/AC5: production pending slot → same-name put denied ---");
@@ -1694,8 +1695,8 @@ static void ac3467_name_reuse_fail_closed() {
 // Issue #3497: AgentScope::spawn fail-closes production same-name
 // reclaimed-pending (name-table put already does; scope handles_
 // used to append a ghost). Soft / Off still appends.
-static void ac3497_scope_spawn_pending_name();
-static void ac3497_scope_spawn_pending_name() {
+static void scope_spawn_pending_name();
+static void scope_spawn_pending_name() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     using aura::orch::AgentScope;
@@ -1856,7 +1857,7 @@ static void ac3497_scope_spawn_pending_name() {
 // AC1+AC2 are source-cite (the change is a 1-line swap); AC3 is a
 // negative-path Aura smoke test (unknown name → invalid hash); AC4
 // verifies the resolve helper itself is unchanged from #3442.
-static void ac3463_1_source_cite_routes_through_resolve_aura_agent() {
+static void case1_source_cite_routes_through_resolve_aura_agent() {
     std::println(
         "\n--- #3463 AC1: orch:agent-wait-reclaimed routes through resolve_aura_agent ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -1898,7 +1899,7 @@ static void ac3463_1_source_cite_routes_through_resolve_aura_agent() {
     CHECK(prim.find("Issue #3463") != std::string::npos, "3463 AC1: stamp in prim file");
 }
 
-static void ac3463_2_resolve_aura_agent_unchanged() {
+static void case2_resolve_aura_agent_unchanged() {
     std::println(
         "\n--- #3463 AC2: resolve_aura_agent keeps #3442 shape (name-table first, then scope) ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -1926,7 +1927,7 @@ static void ac3463_2_resolve_aura_agent_unchanged() {
     CHECK(scopeh.find("find(") != std::string::npos, "3463 AC2: AgentScope::find retained");
 }
 
-static void ac3463_3_aura_negative_path_unknown_name() {
+static void case3_aura_negative_path_unknown_name() {
     std::println("\n--- #3463 AC3: Aura orch:agent-wait-reclaimed unknown name → invalid ---");
     apply_dev_audit_defaults();
     CompilerService cs;
@@ -1960,7 +1961,7 @@ static void ac3463_3_aura_negative_path_unknown_name() {
     CHECK(ok_val && is_bool(*ok_val) && as_bool(*ok_val) == false, "3463 AC3: ok=#f for invalid");
 }
 
-static void ac3463_4_no_new_query_key_and_no_invent() {
+static void case4_no_new_query_key_and_no_invent() {
     std::println("\n--- #3463 AC4: no new query key + no invent + no docs/design ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
     // AC6: no new query:* primitive. The only allowed additions in the
@@ -1996,7 +1997,7 @@ static void ac3463_4_no_new_query_key_and_no_invent() {
 // Issue #3776: production Scope retires Done-path husks (compact / live
 // size) so long-run soak does not accumulate O(n) ghosts while name-table
 // already erases (#3598). Soft/Off stay append-only (#3497 AC2/AC3).
-static void ac3776_scope_done_husk_compact() {
+static void scope_done_husk_compact() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::orch::kScopeDoneHuskCompactIssue;
@@ -2212,7 +2213,7 @@ static void ac3776_scope_done_husk_compact() {
 // (two bools + is_done + reservation) — this binary runs without
 // production defaults armed, which also covers AC3 (Soft retires too;
 // no getenv in the predicate).
-static void ac3598_name_table_retire_clean() {
+static void name_table_retire_clean() {
     std::println("\n--- #3598 AC1/AC2: AgentNameTable clean-slot retire ---");
     // AC1: Done-path-cleaned ghost (flags false, fiber null, reservation
     // 0) → the next find retires it (nullptr, ~AgentHandle ran) and the
@@ -2305,7 +2306,7 @@ static void ac3598_name_table_retire_clean() {
 // flags + cleanup-pending, no auto-abandon (#3334), no body-stack free
 // (#2661). ACs below mirror the #3334/#3433 synthetic-liveness fixtures.
 
-static void ac3595_1_retry_covers_body_exit() {
+static void case1_retry_covers_body_exit() {
     std::println("\n--- #3595 AC1: body exits inside budget → cleanup lands ---");
     apply_production_audit_defaults();
     const auto hf0 =
@@ -2338,7 +2339,7 @@ static void ac3595_1_retry_covers_body_exit() {
     apply_dev_audit_defaults();
 }
 
-static void ac3595_2_budget_expiry_keeps_signal() {
+static void case2_budget_expiry_keeps_signal() {
     std::println("\n--- #3595 AC2: budget expiry → cleanup-pending kept, no auto-abandon ---");
     apply_production_audit_defaults();
     const auto hf0 =
@@ -2376,7 +2377,7 @@ static void ac3595_2_budget_expiry_keeps_signal() {
     apply_dev_audit_defaults();
 }
 
-static void ac3595_3_soft_and_explicit_zero_extra() {
+static void case3_soft_and_explicit_zero_extra() {
     std::println("\n--- #3595 AC3: !must_wait / caller-passed wait → zero extra loop ---");
     apply_dev_audit_defaults();
     auto fiber_owned = std::make_unique<Fiber>([] {});
@@ -2402,7 +2403,7 @@ static void ac3595_3_soft_and_explicit_zero_extra() {
     CHECK(h.must_wait_reclaimed, "3595 AC3: flags untouched by early return");
 }
 
-static void ac3595_4_join_agent_routes_wrapper() {
+static void case4_join_agent_routes_wrapper() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3595 AC4: C++ join_agent production → same wrapper/budget ---");
@@ -2452,7 +2453,7 @@ static void ac3595_4_join_agent_routes_wrapper() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3595_5_source_and_no_invent() {
+static void case5_source_and_no_invent() {
     std::println("\n--- #3595 AC5: source-cite + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     CHECK(spawn.find("Issue #3595") != std::string::npos, "3595 AC5: agent_spawn.h cites #3595");
@@ -2489,7 +2490,7 @@ static void ac3595_5_source_and_no_invent() {
 }
 
 // ── Issue #3631: batch Reclaimed residual wait — one shared budget ──
-static void ac3631_1_batch_shared_budget() {
+static void case1_batch_shared_budget() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3631 AC1: batch residual wait ~= shared budget (not N x) ---");
@@ -2561,7 +2562,7 @@ static void ac3631_1_batch_shared_budget() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3631_2_cleanup_after_expiry() {
+static void case2_cleanup_after_expiry() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3631 AC2: expiry leaves contracts intact; later exit cleans ---");
@@ -2571,8 +2572,9 @@ static void ac3631_2_cleanup_after_expiry() {
     set_mode(SandboxMode::Strict);
     apply_production_audit_defaults();
     std::filesystem::create_directories("build/test-wal-3631b");
-    const bool wal_on_3631b = aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
-    if (!wal_on_3631b)
+    const bool restricted_sandbox_wal_was_enabled =
+        aura::core::audit_wal::g_mutation_audit_wal().is_enabled();
+    if (!restricted_sandbox_wal_was_enabled)
         (void)aura::core::audit_wal::g_mutation_audit_wal().enable(
             std::string_view("build/test-wal-3631b"), nullptr, 0);
     Scheduler sched(1);
@@ -2623,7 +2625,7 @@ static void ac3631_2_cleanup_after_expiry() {
         handles[i].finish_reclaimed_cleanup_on_dtor();
     }
     apply_dev_audit_defaults();
-    if (!wal_on_3631b)
+    if (!restricted_sandbox_wal_was_enabled)
         aura::core::audit_wal::g_mutation_audit_wal().disable();
     if (!prev_sb_s.empty())
         ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
@@ -2631,7 +2633,7 @@ static void ac3631_2_cleanup_after_expiry() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3631_3_single_handle_regression() {
+static void case3_single_handle_regression() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3631 AC3: single-handle join_agent unchanged (SSOT wrapper) ---");
@@ -2676,7 +2678,7 @@ static void ac3631_3_single_handle_regression() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac3631_4_soft_zero_cost() {
+static void case4_soft_zero_cost() {
     std::println("\n--- #3631 AC4: Soft / sandbox=off → batch no-op, zero cost ---");
     apply_dev_audit_defaults();
     Scheduler sched(1);
@@ -2721,7 +2723,7 @@ static void ac3631_4_soft_zero_cost() {
 // same-name put passes); live body → abandon shape on the later find
 // once quota is gone (mailbox freed, name + flags cleared, body-stack
 // intact). Soft / not stuck: no recycle, #3467 deny stays.
-static void ac3644_1_done_body_full_cleanup_on_find() {
+static void case1_done_body_full_cleanup_on_find() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::FiberState;
@@ -2760,7 +2762,7 @@ static void ac3644_1_done_body_full_cleanup_on_find() {
     apply_dev_audit_defaults();
 }
 
-static void ac3644_2_live_body_abandon_shape_on_later_find() {
+static void case2_live_body_abandon_shape_on_later_find() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
@@ -2805,7 +2807,7 @@ static void ac3644_2_live_body_abandon_shape_on_later_find() {
     apply_dev_audit_defaults();
 }
 
-static void ac3644_3_soft_no_recycle() {
+static void case3_soft_no_recycle() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
@@ -2846,7 +2848,7 @@ static void ac3644_3_soft_no_recycle() {
         ::aura::config::test_unsetenv("AURA_RECLAIMED_QUOTA_TIMEOUT_MS");
 }
 
-static void ac3644_4_not_stuck_no_recycle_deny_and_wait_intact() {
+static void case4_not_stuck_no_recycle_deny_and_wait_intact() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::JoinStatus;
@@ -2891,7 +2893,7 @@ static void ac3644_4_not_stuck_no_recycle_deny_and_wait_intact() {
 // Issue #3805: abandon/force-recycle clears pending then same-name put
 // must retire the map key (not move-assign over a live fiber). Directory
 // / scope-resolve must not present the abandoned ghost as a live target.
-static void ac3805_1_put_retires_abandoned_live_not_move_assign() {
+static void case1_put_retires_abandoned_live_not_move_assign() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
@@ -2935,7 +2937,7 @@ static void ac3805_1_put_retires_abandoned_live_not_move_assign() {
     apply_dev_audit_defaults();
 }
 
-static void ac3805_2_directory_scope_skip_abandoned_ghost() {
+static void case2_directory_scope_skip_abandoned_ghost() {
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
@@ -2984,7 +2986,7 @@ static void ac3805_2_directory_scope_skip_abandoned_ghost() {
     apply_dev_audit_defaults();
 }
 
-static void ac3805_3_soft_and_done_path_unchanged() {
+static void case3_soft_and_done_path_unchanged() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
@@ -3030,7 +3032,7 @@ static void ac3805_3_soft_and_done_path_unchanged() {
     apply_dev_audit_defaults();
 }
 
-static void ac3805_4_no_body_stack_free_on_retire() {
+static void case4_no_body_stack_free_on_retire() {
     using aura::serve::Fiber;
     using aura::serve::mf_mailbox::MultiFiberMailbox;
     std::println("--- #3805 AC4: #2661 — retire never frees body-stack while !is_done ---");
@@ -3102,7 +3104,7 @@ static void ac3805_4_no_body_stack_free_on_retire() {
     apply_dev_audit_defaults();
 }
 
-static void ac3805_5_source_cite_and_linter() {
+static void case5_source_cite_and_linter() {
     std::println("\n--- #3805 AC5: source-cite + linter + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     CHECK(spawn.find("slot_is_abandoned_live") != std::string::npos, "3805 AC5: predicate");
@@ -3129,7 +3131,7 @@ static void ac3805_5_source_cite_and_linter() {
 // Issue #3841: quota-only recycle must not clear must_wait as "cleaned".
 // ensure / batch keep must_wait; auto-wait does not exit Done solely from
 // force-release; abandon_reclaimed stays valid while deferred/mailbox owed.
-static void ac3841_1_ensure_keeps_must_wait_after_quota_recycle() {
+static void case1_ensure_keeps_must_wait_after_quota_recycle() {
     using aura::orch::AgentHandle;
     using aura::orch::ensure_reclaimed_cleanup;
     using aura::serve::Fiber;
@@ -3167,7 +3169,7 @@ static void ac3841_1_ensure_keeps_must_wait_after_quota_recycle() {
     apply_dev_audit_defaults();
 }
 
-static void ac3841_2_auto_wait_not_done_from_quota_alone() {
+static void case2_auto_wait_not_done_from_quota_alone() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     std::println("\n--- #3841 AC2: auto-wait does not Done solely from quota force-release ---");
@@ -3205,7 +3207,7 @@ static void ac3841_2_auto_wait_not_done_from_quota_alone() {
     apply_dev_audit_defaults();
 }
 
-static void ac3841_3_abandon_after_quota_recycle_not_invalid() {
+static void case3_abandon_after_quota_recycle_not_invalid() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::AgentHandle;
@@ -3246,7 +3248,7 @@ static void ac3841_3_abandon_after_quota_recycle_not_invalid() {
     apply_dev_audit_defaults();
 }
 
-static void ac3841_4_batch_keeps_must_wait_after_quota_recycle() {
+static void case4_batch_keeps_must_wait_after_quota_recycle() {
     using aura::orch::AgentHandle;
     using aura::orch::maybe_auto_wait_reclaimed_batch;
     using aura::serve::Fiber;
@@ -3281,7 +3283,7 @@ static void ac3841_4_batch_keeps_must_wait_after_quota_recycle() {
     apply_dev_audit_defaults();
 }
 
-static void ac3841_5_soft_and_source_cite() {
+static void case5_soft_and_source_cite() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::AgentHandle;
@@ -3350,7 +3352,7 @@ static void ac3841_5_soft_and_source_cite() {
 // Issue #3842: AgentScope::sweep_reclaimed_pending — Scope-owned vector
 // hosts drain Reclaimed-pending without remembering ensure per handle.
 // Soft: no new force path. No AgentRegistry. Aura orch:* auto-wait unchanged.
-static void ac3842_1_scope_sweep_cleans_vector_host_after_body_exit() {
+static void case1_scope_sweep_cleans_vector_host_after_body_exit() {
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
@@ -3393,7 +3395,7 @@ static void ac3842_1_scope_sweep_cleans_vector_host_after_body_exit() {
     apply_dev_audit_defaults();
 }
 
-static void ac3842_2_scope_sweep_timeout_keeps_pending_no_force() {
+static void case2_scope_sweep_timeout_keeps_pending_no_force() {
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
@@ -3438,7 +3440,7 @@ static void ac3842_2_scope_sweep_timeout_keeps_pending_no_force() {
     apply_dev_audit_defaults();
 }
 
-static void ac3842_3_soft_zero_cost_no_force() {
+static void case3_soft_zero_cost_no_force() {
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
@@ -3476,7 +3478,7 @@ static void ac3842_3_soft_zero_cost_no_force() {
     slot.fiber = nullptr;
 }
 
-static void ac3842_4_spawn_registers_with_scope_lifetime() {
+static void case4_spawn_registers_with_scope_lifetime() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::serve::Scheduler;
@@ -3503,7 +3505,7 @@ static void ac3842_4_spawn_registers_with_scope_lifetime() {
           "3842 AC4: spawn cites Scope lifetime registration");
 }
 
-static void ac3842_5_source_cite_linter_no_invent() {
+static void scope_lifetime_source_cite_linter_no_invent() {
     std::println("\n--- #3842 AC5: source-cite + linter + no invent / no AgentRegistry ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto scope_h = read_file("src/orch/agent_scope.h");
@@ -3542,7 +3544,7 @@ static void ac3842_5_source_cite_linter_no_invent() {
 
 // ── Issue #4115: production join_all sweeps owed Reclaimed-pending ─────
 
-static void ac4115_1_join_all_sweep_records_still_pending() {
+static void case1_join_all_sweep_records_still_pending() {
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -3582,7 +3584,7 @@ static void ac4115_1_join_all_sweep_records_still_pending() {
     apply_dev_audit_defaults();
 }
 
-static void ac4115_2_soft_join_all_no_sweep_zero_wait() {
+static void case2_soft_join_all_no_sweep_zero_wait() {
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -3614,7 +3616,7 @@ static void ac4115_2_soft_join_all_no_sweep_zero_wait() {
     slot.fiber = nullptr;
 }
 
-static void ac4115_3_join_all_drains_deferred_done_name_reuse_ok() {
+static void case3_join_all_drains_deferred_done_name_reuse_ok() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::serve::Fiber;
@@ -3659,7 +3661,7 @@ static void ac4115_3_join_all_drains_deferred_done_name_reuse_ok() {
     apply_dev_audit_defaults();
 }
 
-static void ac4115_4_quota_recycle_must_wait_kept_through_sweep() {
+static void case4_quota_recycle_must_wait_kept_through_sweep() {
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -3689,7 +3691,7 @@ static void ac4115_4_quota_recycle_must_wait_kept_through_sweep() {
     apply_dev_audit_defaults();
 }
 
-static void ac4115_5_scope_soak_two_agents_pending_bounded_by_join() {
+static void case5_scope_soak_two_agents_pending_bounded_by_join() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::serve::SchedRunner;
@@ -3730,7 +3732,7 @@ static void ac4115_5_scope_soak_two_agents_pending_bounded_by_join() {
     apply_dev_audit_defaults();
 }
 
-static void ac4115_6_source_cite_linter_no_invent() {
+static void case6_source_cite_linter_no_invent() {
     std::println("\n--- #4115 AC6: source-cite + linter wiring + no invent ---");
     const auto scope_src = read_file("src/orch/agent_scope.h");
     const auto prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -3793,7 +3795,7 @@ static void soft_prime() {
     }
 }
 
-static void ac4136_1_sweep_handles_releases_after_body_exit() {
+static void case1_sweep_handles_releases_after_body_exit() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     using aura::orch::AgentSpec;
@@ -3963,7 +3965,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
     soft_prime();
 }
 
-static void ac4136_2_soft_sweep_noop_zero_wait() {
+static void case2_soft_sweep_noop_zero_wait() {
     std::println("\n--- #4136 AC3: Soft / Off — sweep_handles is a zero-wait no-op ---");
     apply_dev_audit_defaults();
     auto fiber1 = std::make_unique<Fiber>([] {});
@@ -3997,7 +3999,7 @@ static void ac4136_2_soft_sweep_noop_zero_wait() {
     }
 }
 
-static void ac4136_3_source_cite_linter_no_invent() {
+static void case3_source_cite_linter_no_invent() {
     std::println("\n--- #4136 AC4: source-cite + linter wiring + no invent ---");
     const auto spawn_src = read_file("src/orch/agent_spawn.h");
     const auto build_src = read_file("build.py");
@@ -4031,7 +4033,7 @@ static void ac4136_3_source_cite_linter_no_invent() {
 // the resolve hit the Scope plane (#4138); name-table joins need no compact
 // (#3598 erases clean slots on find). Soft / Off stay append-only; pending
 // (#2661/#3467) and live slots never match the husk predicate.
-static void ac4138_1_single_join_soak_scope_compact() {
+static void case1_single_join_soak_scope_compact() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::orch::JoinPolicy;
@@ -4072,7 +4074,7 @@ static void ac4138_1_single_join_soak_scope_compact() {
     apply_dev_audit_defaults();
 }
 
-static void ac4138_2_restart_watch_indices_aligned() {
+static void case2_restart_watch_indices_aligned() {
     using aura::orch::AgentFailureAction;
     using aura::orch::AgentFailurePolicy;
     using aura::orch::AgentScope;
@@ -4131,7 +4133,7 @@ static void ac4138_2_restart_watch_indices_aligned() {
     apply_dev_audit_defaults();
 }
 
-static void ac4138_3_must_wait_survives_compact() {
+static void case3_must_wait_survives_compact() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::orch::JoinPolicy;
@@ -4189,7 +4191,7 @@ static void ac4138_3_must_wait_survives_compact() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac4138_4_soft_append_only() {
+static void case4_soft_append_only() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::orch::JoinPolicy;
@@ -4219,7 +4221,7 @@ static void ac4138_4_soft_append_only() {
     apply_dev_audit_defaults();
 }
 
-static void ac4138_5_source_cite_linter_no_invent() {
+static void soft_append_source_cite_linter_no_invent() {
     std::println("\n--- #4138 AC5: source-cite + linter wiring + no invent ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto scopeh = read_file("src/orch/agent_scope.h");
@@ -4277,11 +4279,11 @@ static void ac4138_5_source_cite_linter_no_invent() {
           "4138 AC5: no docs/design/4138-* per #1655");
     // Self-hosting: the AC block is defined and dispatched in this file.
     const auto test_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
-    CHECK(test_self.find("ac4138_1_single_join_soak_scope_compact()") != std::string::npos,
+    CHECK(test_self.find("case1_single_join_soak_scope_compact()") != std::string::npos,
           "4138 AC5: AC1 defined and called");
 }
 
-static void ac3924_aura_scope_sweep_prim() {
+static void aura_scope_sweep_prim() {
     std::println("\n--- #3924: Aura orch:scope-sweep-reclaimed-pending ---");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
     CHECK(prim.find("orch:scope-sweep-reclaimed-pending") != std::string::npos,
@@ -4302,7 +4304,7 @@ static void ac3924_aura_scope_sweep_prim() {
     CHECK(read_file("tests/orch/test_issue_3924.cpp").empty(), "3924: no test_issue_3924");
 }
 
-static void ac3644_5_source_cite_and_no_invent() {
+static void done_body_cleanup_source_cite_and_no_invent() {
     std::println("\n--- #3644 AC5: source-cite + linter + no invent / no new query key ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     CHECK(spawn.find("maybe_force_recycle_reclaimed_slot") != std::string::npos,
@@ -4337,7 +4339,7 @@ static void ac3644_5_source_cite_and_no_invent() {
     CHECK(read_file("docs/design/3968-reclaimed-first-find.md").empty(), "3968: no docs/design");
 }
 
-static void ac3631_5_source_cite_and_no_invent() {
+static void batch_shared_budget_source_cite_and_no_invent() {
     std::println("\n--- #3631 AC5: source-cite + no invent ---");
     static const auto slurp = [](const char* path) {
         for (const auto& p :
@@ -4373,7 +4375,7 @@ static void ac3631_5_source_cite_and_no_invent() {
 
 // Issue #4097: Reclaimed join must not drop agents_active, and a retry
 // must not drop it again. The gauge falls only after Done-path cleanup.
-static void ac4097_agents_active_held_across_reclaimed_retry() {
+static void agents_active_held_across_reclaimed_retry() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #4097: agents_active stays across Reclaimed retry ---");
@@ -4486,7 +4488,7 @@ static void ac4097_agents_active_held_across_reclaimed_retry() {
 // to the live Fiber BEFORE the pointer is nulled (#4326 transfer requires a
 // live fiber), and ~Scheduler consumes it exactly once before the owned
 // fiber storage dies (exchange-clear, no double drop).
-static void ac4334_teardown_consumes_transferred_agents_active() {
+static void teardown_consumes_transferred_agents_active() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #4334: teardown consumes transferred agents_active one-shot ---");
@@ -4562,7 +4564,7 @@ static void ac4334_teardown_consumes_transferred_agents_active() {
 // MultiFiberMailbox in func_; ~Fiber close() acquires Level::Mailbox.
 // Hard lock order aborts that inversion. Quota and the agents_active
 // one-shot stay inside the lock (#4041 / #4334).
-static void ac4442_dtor_mailbox_close_outside_owned_fibers() {
+static void dtor_mailbox_close_outside_owned_fibers() {
     std::println("\n--- #4442: ~Scheduler destroys fibers outside OwnedFibers ---");
     const auto sched_src = read_file("src/serve/scheduler.cpp");
     const auto dtor = sched_src.find("Scheduler::~Scheduler()");
@@ -4643,7 +4645,7 @@ static void ac4442_dtor_mailbox_close_outside_owned_fibers() {
 // worker returns from resume(). The Fiber object stays in owned_fibers_
 // (#3905). A second spawn+join wave must not keep two VMAs and a 2MB
 // stack per agent on a process-static Scheduler.
-static void ac4443_done_fiber_releases_stack() {
+static void done_fiber_releases_stack() {
     std::println("\n--- #4443: Done fiber releases stack and closure ---");
 
     const auto sched_src = read_file("src/serve/scheduler.cpp");
@@ -4825,7 +4827,7 @@ static void ac4443_done_fiber_releases_stack() {
 
 // Issue #3953: repeated join_agent on a stuck Reclaimed name must not
 // re-burn drain×8; 2nd+ join uses the 50ms ensure budget.
-static void ac3953_1_repeat_join_short_budget() {
+static void case1_repeat_join_short_budget() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     std::println("\n--- #3953 AC: 2nd join_agent uses 50ms, not drain×8 ---");
@@ -4865,7 +4867,7 @@ static void ac3953_1_repeat_join_short_budget() {
 
 // Issue #3953: wait_reclaimed_body in fiber context aborts on cancel
 // without reservation release.
-static void ac3953_2_fiber_cancel_aborts_wait() {
+static void case2_fiber_cancel_aborts_wait() {
     std::println("\n--- #3953 AC: fiber cancel aborts reclaim wait ---");
     auto target = std::make_unique<Fiber>([] {});
     target->mark_reclaimed();
@@ -4907,7 +4909,7 @@ static void ac3953_2_fiber_cancel_aborts_wait() {
     h.finish_reclaimed_cleanup_on_dtor();
 }
 
-static void ac3999_1_soft_cancelled_zero_cost() {
+static void case1_soft_cancelled_zero_cost() {
     std::println("\n--- #3999 AC: Soft !must_wait ensure/abandon stay no-op ---");
     apply_dev_audit_defaults();
     auto target = std::make_unique<Fiber>([] {});
@@ -4930,7 +4932,7 @@ static void ac3999_1_soft_cancelled_zero_cost() {
     apply_dev_audit_defaults();
 }
 
-static void ac3999_2_source_cite() {
+static void case2_source_cite() {
     std::println("\n--- #3999 AC: source-cite Cancelled owed cleanup; no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     CHECK(spawn.find("kCancelledReclaimedMustWaitIssue = 3999") != std::string::npos,
@@ -4971,7 +4973,7 @@ static void ac3999_2_source_cite() {
 // EvB, body exits, observe join returns the Ok face — the source handle
 // STILL owes cleanup (mailbox + reservation + must_wait) until EvA runs
 // ensure_reclaimed_cleanup.
-static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
+static void case1_cross_evaluator_soak_observe_not_reclaim_complete() {
     using aura::core::sandbox::SandboxMode;
     using aura::core::sandbox::set_mode;
     using aura::orch::agent_export_handoff;
@@ -5100,7 +5102,7 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
 // UAF on the dangling token fiber pointer), observe-only contract
 // preserved on the invalid result, and a pending=false token does not
 // bump the source-pending counter (zero-cost arm).
-static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
+static void case2_source_sched_destroy_invalidates_observe_join() {
     using aura::orch::agent_export_handoff;
     using aura::orch::agent_import_handoff;
     using aura::orch::AgentSpec;
@@ -5113,11 +5115,11 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
     {
         aura::serve::Scheduler sched_a(1);
         SchedRunner runner_a(sched_a);
-        std::atomic<bool> stop_4139b{false};
+        std::atomic<bool> stop_cross_evaluator_b{false};
         AgentSpec spec;
         spec.name = "src-4139-ac2";
         spec.body = [&] {
-            while (!stop_4139b.load(std::memory_order_acquire)) {
+            while (!stop_cross_evaluator_b.load(std::memory_order_acquire)) {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
@@ -5136,12 +5138,12 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
         auto proxy = agent_import_handoff(std::move(tok), static_cast<void*>(&cs2), sched_a);
         CHECK(proxy.ok && proxy.import_proxy, "4139 AC2: EvB proxy stamped");
         // Wind the source down cleanly, then destroy the source Scheduler.
-        stop_4139b.store(true, std::memory_order_release);
+        stop_cross_evaluator_b.store(true, std::memory_order_release);
         (void)join_agent(src, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
     } // ~Scheduler stores false into source_live (#4004)
     CHECK(live_a && !live_a->load(std::memory_order_acquire),
           "4139 AC2: source_live false after ~Scheduler");
-    const auto pend0_4139b = g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
+    const auto pend0_b = g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
         std::memory_order_relaxed);
     aura::orch::JoinViaTokenPolicy jp;
     jp.timeout_ms = 200;
@@ -5151,7 +5153,7 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
     CHECK(res.observation_only && res.reservation_held_by_source,
           "4139 AC2: observe-only contract survives the invalid path");
     CHECK(g_orch_module_stats.handoff_join_via_token_source_pending_total.load(
-              std::memory_order_relaxed) == pend0_4139b,
+              std::memory_order_relaxed) == pend0_b,
           "4139 AC2: pending=false token does not bump the source-pending counter");
 }
 
@@ -5159,7 +5161,7 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
 // agent_recv on the EvB proxy stays recv-proxy-denied (#4026 typed
 // deny, no consume) while the liaison send/ask faces stay Ok and the
 // source still owns the shared queue.
-static void ac4139_3_proxy_recv_denied_send_ask_ok() {
+static void case3_proxy_recv_denied_send_ask_ok() {
     using aura::orch::agent_ask;
     using aura::orch::agent_export_handoff;
     using aura::orch::agent_import_handoff;
@@ -5236,7 +5238,7 @@ static void ac4139_3_proxy_recv_denied_send_ask_ok() {
 // counter at struct END + the NOT-reclaim-complete doc; the Aura prim
 // exposes the additive hash rows; build.py + the root check allowlist
 // wire the gate linter; no invented files / docs / query key / registry.
-static void ac4139_4_source_cite_linter_no_invent() {
+static void case4_source_cite_linter_no_invent() {
     std::println("\n--- #4139 AC4: source-cite + linter wiring + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -5276,7 +5278,7 @@ static void ac4139_4_source_cite_linter_no_invent() {
 // the still-live Reclaimed body to the orphan reaper and transfer the
 // agents_active one-shot onto the Fiber before the handle is dropped.
 // Closed loop after #3805 / #3968 / #4097.
-static void ac4299_1_name_table_live_abandon_notes_orphan() {
+static void case1_name_table_live_abandon_notes_orphan() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -5347,7 +5349,7 @@ static void ac4299_1_name_table_live_abandon_notes_orphan() {
 }
 
 // Issue #4299: same closed loop on the AgentScope find plane.
-static void ac4299_2_scope_live_abandon_notes_orphan() {
+static void case2_scope_live_abandon_notes_orphan() {
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Fiber;
@@ -5422,7 +5424,7 @@ static void ac4299_2_scope_live_abandon_notes_orphan() {
 
 // Issue #4299: the explicit abandon_reclaimed Timeout arm (second writer)
 // takes the same transfer + orphan-registration path.
-static void ac4299_3_abandon_reclaimed_timeout_transfers() {
+static void case3_abandon_reclaimed_timeout_transfers() {
     using aura::orch::AbandonReclaimedOpts;
     using aura::orch::AbandonReclaimedOutcome;
     using aura::orch::AgentHandle;
@@ -5483,7 +5485,7 @@ static void ac4299_3_abandon_reclaimed_timeout_transfers() {
 // Issue #4299 AC3 (acceptance): Soft / Off keeps the pending slot, does not
 // note an orphan, and touches no extra atomic (#3805 AC3 posture). Plus the
 // source-cite / no-invent checks for the fix.
-static void ac4299_4_soft_zero_and_source_cite() {
+static void case4_soft_zero_and_source_cite() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -5551,7 +5553,7 @@ static void ac4299_4_soft_zero_and_source_cite() {
 // transfer the agents_active one-shot onto the Fiber so the Done/reap edge
 // releases the gauge (otherwise agents_active climbs for the process
 // lifetime). #2661: no body-stack free. Soft/Off unchanged (arm gate).
-static void ac4326_1_dtor_live_reclaimed_transfers_oneshot() {
+static void case1_dtor_live_reclaimed_transfers_oneshot() {
     using aura::orch::AgentHandle;
     using aura::serve::Fiber;
     using aura::serve::Scheduler;
@@ -5617,7 +5619,7 @@ static void ac4326_1_dtor_live_reclaimed_transfers_oneshot() {
 // edge. Soft / Off stay zero-cost: adopt is host-opt-in, the spawn path
 // gains no probe.
 
-static void ac4658_1_bare_spawn_adopt_then_sweep_cleans() {
+static void case1_bare_spawn_adopt_then_sweep_cleans() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
@@ -5681,7 +5683,7 @@ static void ac4658_1_bare_spawn_adopt_then_sweep_cleans() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac4658_2_bare_spawn_no_adopt_contract_unchanged() {
+static void case2_bare_spawn_no_adopt_contract_unchanged() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     using aura::serve::SchedRunner;
@@ -5691,7 +5693,7 @@ static void ac4658_2_bare_spawn_no_adopt_contract_unchanged() {
     std::string prev_sb_s = prev_sb ? prev_sb : "";
     ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
     apply_production_audit_defaults();
-    std::atomic<bool> stop_4658b{false}; // outlives the scheduler block
+    std::atomic<bool> stop_bare_spawn_adopt_b{false}; // outlives the scheduler block
     {
         Scheduler sched(2);
         SchedRunner runner(sched);
@@ -5699,7 +5701,7 @@ static void ac4658_2_bare_spawn_no_adopt_contract_unchanged() {
         spec.name = "4658-no-adopt";
         spec.attach_mailbox = true;
         spec.body = [&] {
-            while (!stop_4658b.load(std::memory_order_acquire))
+            while (!stop_bare_spawn_adopt_b.load(std::memory_order_acquire))
                 aura::orch::fiber_sleep_ms(5);
         };
         auto h = spawn_agent_with_mailbox(sched, std::move(spec));
@@ -5722,7 +5724,7 @@ static void ac4658_2_bare_spawn_no_adopt_contract_unchanged() {
         CHECK(g_orch_module_stats.reclaimed_dtor_under_account_total.load(
                   std::memory_order_relaxed) == under0 + 1,
               "4658 AC2: #3297 under-account face unchanged");
-        stop_4658b.store(true, std::memory_order_release);
+        stop_bare_spawn_adopt_b.store(true, std::memory_order_release);
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
             ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
@@ -5733,7 +5735,7 @@ static void ac4658_2_bare_spawn_no_adopt_contract_unchanged() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac4658_3_soft_face_zero_cost_adopt_opt_in() {
+static void case3_soft_face_zero_cost_adopt_opt_in() {
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
@@ -5744,7 +5746,7 @@ static void ac4658_3_soft_face_zero_cost_adopt_opt_in() {
     std::string prev_sb_s = prev_sb ? prev_sb : "";
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     apply_dev_audit_defaults();
-    std::atomic<bool> stop_4658c{false}; // outlives the scheduler block
+    std::atomic<bool> stop_bare_spawn_adopt_c{false}; // outlives the scheduler block
     {
         Scheduler sched(2);
         SchedRunner runner(sched);
@@ -5752,7 +5754,7 @@ static void ac4658_3_soft_face_zero_cost_adopt_opt_in() {
         spec.name = "4658-soft";
         spec.attach_mailbox = true;
         spec.body = [&] {
-            while (!stop_4658c.load(std::memory_order_acquire))
+            while (!stop_bare_spawn_adopt_c.load(std::memory_order_acquire))
                 aura::orch::fiber_sleep_ms(5);
         };
         const auto spawn_failures0 =
@@ -5774,7 +5776,7 @@ static void ac4658_3_soft_face_zero_cost_adopt_opt_in() {
               "4658 AC3: Soft sweep returns zeros");
         CHECK(g_orch_module_stats.wait_reclaimed_total.load(std::memory_order_relaxed) == wait0,
               "4658 AC3: Soft sweep no wait bump");
-        stop_4658c.store(true, std::memory_order_release);
+        stop_bare_spawn_adopt_c.store(true, std::memory_order_release);
         for (int i = 0; i < 100; ++i) {
             auto* row = scope.find("4658-soft");
             if (!row || !row->fiber || row->fiber->is_done())
@@ -5792,7 +5794,7 @@ static void ac4658_3_soft_face_zero_cost_adopt_opt_in() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac4658_4_adopt_rejects_and_source_cite() {
+static void case4_adopt_rejects_and_source_cite() {
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Scheduler;
@@ -5834,7 +5836,7 @@ static void ac4658_4_adopt_rejects_and_source_cite() {
 // unchanged) and the cancel walk skips import_proxy as defense in depth
 // for a row that predates the guard.
 
-static void ac4923_1_adopt_rejects_import_proxy() {
+static void case1_adopt_rejects_import_proxy() {
     using aura::orch::agent_export_handoff;
     using aura::orch::agent_import_handoff;
     using aura::orch::AgentScope;
@@ -5847,7 +5849,7 @@ static void ac4923_1_adopt_rejects_import_proxy() {
     std::string prev_sb_s = prev_sb ? prev_sb : "";
     ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
     apply_production_audit_defaults();
-    std::atomic<bool> stop_4923a{false};
+    std::atomic<bool> join_drain_reclaim_stop_a{false};
     {
         Scheduler sched(2);
         SchedRunner runner(sched);
@@ -5855,7 +5857,7 @@ static void ac4923_1_adopt_rejects_import_proxy() {
         spec.name = "4923-src";
         spec.attach_mailbox = true;
         spec.body = [&] {
-            while (!stop_4923a.load(std::memory_order_acquire))
+            while (!join_drain_reclaim_stop_a.load(std::memory_order_acquire))
                 aura::orch::fiber_sleep_ms(2);
         };
         AgentScope src_scope(sched); // source Evaluator supervision root
@@ -5873,7 +5875,7 @@ static void ac4923_1_adopt_rejects_import_proxy() {
         dst_scope.cancel_all();
         CHECK(tok.fiber && !tok.fiber->is_cancel_requested(),
               "4923 AC1: dst cancel_all does not cancel the source body");
-        stop_4923a.store(true, std::memory_order_release);
+        join_drain_reclaim_stop_a.store(true, std::memory_order_release);
         const auto jr = join_agent(src, JoinPolicy{.primary_ms = 1000, .drain_ms = 200});
         CHECK(jr.status == JoinStatus::Ok, "4923 AC1: source handle still joins Ok");
     }
@@ -5887,7 +5889,7 @@ static void ac4923_1_adopt_rejects_import_proxy() {
 // #4923 defense in depth: a proxy row that already reached the plane
 // (the test-only adopt entry is the "predates the guard" caller) must not
 // be cancelled by cancel_all. The source body keeps running and joins Ok.
-static void ac4923_2_pre_guard_proxy_row_not_cancelled() {
+static void case2_pre_guard_proxy_row_not_cancelled() {
     using aura::orch::agent_export_handoff;
     using aura::orch::agent_import_handoff;
     using aura::orch::AgentScope;
@@ -5897,7 +5899,7 @@ static void ac4923_2_pre_guard_proxy_row_not_cancelled() {
     using aura::serve::Scheduler;
     std::println("\n--- #4923 AC2: pre-guard proxy row skipped by cancel_all ---");
     apply_dev_audit_defaults();
-    std::atomic<bool> stop_4923b{false};
+    std::atomic<bool> stop_drain_b{false};
     {
         Scheduler sched(2);
         SchedRunner runner(sched);
@@ -5905,7 +5907,7 @@ static void ac4923_2_pre_guard_proxy_row_not_cancelled() {
         spec.name = "4923-row";
         spec.attach_mailbox = true;
         spec.body = [&] {
-            while (!stop_4923b.load(std::memory_order_acquire))
+            while (!stop_drain_b.load(std::memory_order_acquire))
                 aura::orch::fiber_sleep_ms(2);
         };
         auto src = spawn_agent_with_mailbox(sched, std::move(spec));
@@ -5922,7 +5924,7 @@ static void ac4923_2_pre_guard_proxy_row_not_cancelled() {
         dst_scope.cancel_all();
         CHECK(tok.fiber && !tok.fiber->is_cancel_requested(),
               "4923 AC2: cancel walk skips the import_proxy row");
-        stop_4923b.store(true, std::memory_order_release);
+        stop_drain_b.store(true, std::memory_order_release);
         const auto jr = join_agent(src, JoinPolicy{.primary_ms = 1000, .drain_ms = 200});
         CHECK(jr.status == JoinStatus::Ok, "4923 AC2: source handle still joins Ok");
     }
@@ -5932,7 +5934,7 @@ static void ac4923_2_pre_guard_proxy_row_not_cancelled() {
 // fibers are freed, so tok.fiber is dangling; both cancel_all and the
 // ~AgentScope walk must skip the proxy row (ASan heap-use-after-free
 // otherwise — the deref site is h.fiber->is_done()/request_cancel).
-static void ac4923_3_source_sched_death_no_proxy_deref() {
+static void case3_source_sched_death_no_proxy_deref() {
     using aura::orch::agent_export_handoff;
     using aura::orch::agent_import_handoff;
     using aura::orch::AgentScope;
@@ -5943,7 +5945,7 @@ static void ac4923_3_source_sched_death_no_proxy_deref() {
     std::println(
         "\n--- #4923 AC3: source ~Scheduler → dst Scope teardown does not deref proxy ---");
     apply_dev_audit_defaults();
-    std::atomic<bool> stop_4923c{false};
+    std::atomic<bool> stop_drain_c{false};
     aura::orch::HandoffToken tok_keep;
     {
         Scheduler sched_a(1);
@@ -5952,7 +5954,7 @@ static void ac4923_3_source_sched_death_no_proxy_deref() {
         spec.name = "4923-dead-src";
         spec.attach_mailbox = true;
         spec.body = [&] {
-            while (!stop_4923c.load(std::memory_order_acquire)) {
+            while (!stop_drain_c.load(std::memory_order_acquire)) {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
@@ -5962,7 +5964,7 @@ static void ac4923_3_source_sched_death_no_proxy_deref() {
         auto src = spawn_agent_with_mailbox(sched_a, std::move(spec));
         CHECK(src.ok && src.fiber, "4923 AC3: source spawn ok");
         tok_keep = agent_export_handoff(src);
-        stop_4923c.store(true, std::memory_order_release);
+        stop_drain_c.store(true, std::memory_order_release);
         (void)join_agent(src, JoinPolicy{.primary_ms = 1000, .drain_ms = 200});
         src.fiber = nullptr; // host drops the raw view before ~Scheduler
     } // ~Scheduler frees every fiber — tok_keep.fiber dangles now
@@ -5991,7 +5993,7 @@ static void ac4923_3_source_sched_death_no_proxy_deref() {
 // max(drain_ms, 1) gives drain=0 an 8ms bounded window; drain>0 keeps
 // drain*8 (#3595) and the 30s cap stays (#2227).
 
-static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
+static void case1_zero_drain_batch_floor_cleans_late_exit() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     using aura::serve::SchedRunner;
@@ -6089,7 +6091,7 @@ static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac4659_2_budget_formula_floor() {
+static void case2_budget_formula_floor() {
     std::println("\n--- #4659 AC2: budget formula — floor 8ms, drain*8 shape, 30s cap ---");
     CHECK(aura::orch::reclaimed_retry_budget_ms(0) == 8, "4659 AC2: drain=0 → 8ms floor");
     CHECK(aura::orch::reclaimed_retry_budget_ms(1) == 8, "4659 AC2: drain=1 → 8ms");
@@ -6102,7 +6104,7 @@ static void ac4659_2_budget_formula_floor() {
           "4659 AC2: huge drain clamps at 30s");
 }
 
-static void ac4659_3_drain_window_unchanged() {
+static void case3_drain_window_unchanged() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     using aura::serve::SchedRunner;
@@ -6149,7 +6151,7 @@ static void ac4659_3_drain_window_unchanged() {
         ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
-static void ac4659_4_single_join_one_shot_window_unchanged() {
+static void case4_single_join_one_shot_window_unchanged() {
     using aura::orch::AgentSpec;
     using aura::orch::spawn_agent_with_mailbox;
     using aura::serve::SchedRunner;
@@ -6208,7 +6210,7 @@ static void ac4659_4_single_join_one_shot_window_unchanged() {
 // residual set empty, no wait_reclaimed bump) — and lives in this same
 // suite, so no separate Soft AC is added here.
 
-static void ac4659_6_source_cite() {
+static void case6_source_cite() {
     std::println("\n--- #4659 AC6: source-cite + no invent ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto test_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
@@ -6217,7 +6219,7 @@ static void ac4659_6_source_cite() {
     CHECK(spawn.find("Issue #4659") != std::string::npos, "4659 AC6: stamp");
     CHECK(spawn.find("kJoinDrainResidualHardMsDefault") != std::string::npos,
           "4659 AC6: 30s cap reused (#2227)");
-    CHECK(test_self.find("ac4659_1_zero_drain_batch_floor_cleans_late_exit") != std::string::npos,
+    CHECK(test_self.find("case1_zero_drain_batch_floor_cleans_late_exit") != std::string::npos,
           "4659 AC6: AC1 fn cited");
     CHECK(read_file("tests/orch/test_issue_4659.cpp").empty() &&
               read_file("tests/issues/test_issue_4659.cpp").empty(),
@@ -6971,9 +6973,10 @@ int run_test_join_drain_reclaim() {
         CHECK(!invent_op.good(),
               "2885 AC6: no tests/orch/test_issue_2885.cpp (forbidden per #81967)");
         const std::filesystem::path docs_design = "docs/design";
-        std::error_code ec2885;
-        if (std::filesystem::is_directory(docs_design, ec2885)) {
-            for (const auto& entry : std::filesystem::directory_iterator(docs_design, ec2885)) {
+        std::error_code join_drain_error;
+        if (std::filesystem::is_directory(docs_design, join_drain_error)) {
+            for (const auto& entry :
+                 std::filesystem::directory_iterator(docs_design, join_drain_error)) {
                 const auto name = entry.path().filename().string();
                 CHECK(name.find("2885-") == std::string::npos,
                       std::string("2885 AC6: no docs/design/") + name + " (forbidden per #1655)");
@@ -8653,36 +8656,41 @@ int run_test_join_drain_reclaim() {
     // timeout preserves #2661 no-early-free (AC4); reuse wait_reclaimed_* counters (AC5).
     {
         std::println("\n--- #3110 AC1-AC7: production join auto-wait ---");
-        const auto spawn3110 = read_file("src/orch/agent_spawn.h");
-        const auto test3110_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
-        const auto build3110 = read_file("build.py");
+        const auto spawn_header_join_autowait = read_file("src/orch/agent_spawn.h");
+        const auto join_autowait_self_source = read_file("tests/orch/test_join_drain_reclaim.cpp");
+        const auto build_py_join_autowait = read_file("build.py");
 
         // AC1: join_agent auto-wait when Reclaimed + unset wait + production.
-        CHECK(spawn3110.find("Issue #3110: auto-wait to close the host-forget cleanup window") !=
+        CHECK(spawn_header_join_autowait.find(
+                  "Issue #3110: auto-wait to close the host-forget cleanup window") !=
                   std::string::npos,
               "3110 AC1: join_agent auto-wait comment marker");
-        CHECK(spawn3110.find("maybe_auto_wait_reclaimed_production") != std::string::npos &&
-                  spawn3110.find("/*caller_passed_wait_reclaimed_ms=*/false") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("maybe_auto_wait_reclaimed_production") !=
+                      std::string::npos &&
+                  spawn_header_join_autowait.find("/*caller_passed_wait_reclaimed_ms=*/false") !=
+                      std::string::npos,
               "3110 AC1: join_agent production arm routes through the #3595 retry wrapper");
         // AC2: explicit wait path unchanged (existing wr/wait_reclaimed_used/wait_reclaimed_timeout
         // set).
-        CHECK(spawn3110.find("policy.wait_reclaimed_ms.has_value()") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("policy.wait_reclaimed_ms.has_value()") !=
+                  std::string::npos,
               "3110 AC2: explicit wait_reclaimed_ms path preserved");
         // AC3: Soft / Off → flag false (must_wait_reclaimed not set) — covered by AC1 auto-wait
         // branch being gated by production_reclaimed_must_wait() (same #3012 gate).
-        CHECK(spawn3110.find("production_reclaimed_must_wait()") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("production_reclaimed_must_wait()") !=
+                  std::string::npos,
               "3110 AC3: production_reclaimed_must_wait() gate preserved");
         // AC4: timeout preserves #2661 no-early-free (wait_reclaimed_timeout flag wired).
-        CHECK(spawn3110.find(
+        CHECK(spawn_header_join_autowait.find(
                   "h.wait_reclaimed_timeout = (wr.status == serve::JoinStatus::Timeout)") !=
                   std::string::npos,
               "3110 AC4: timeout wired into wait_reclaimed_timeout flag (SSOT ensure, #3595)");
         // AC5: reuse wait_reclaimed_used/timeout counters (no new metric key).
-        CHECK(spawn3110.find("wait_reclaimed_used = true") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("wait_reclaimed_used = true") != std::string::npos,
               "3110 AC5: reuse wait_reclaimed_used, no new metric key");
         // AC6: test_join_drain_reclaim.cpp covers #3110 (this AC block) — no new
         // test_issue_*.cpp per #81967.
-        CHECK(test3110_self.find("3110 AC1") != std::string::npos,
+        CHECK(join_autowait_self_source.find("3110 AC1") != std::string::npos,
               "3110 AC6: existing test file cites #3110");
         std::ifstream invent_b("tests/orch/test_issue_3110.cpp");
         if (!invent_b.good())
@@ -8699,23 +8707,26 @@ int run_test_join_drain_reclaim() {
             }
         }
         // AC7: source-cite + linter wired + lineage preserved.
-        CHECK(spawn3110.find("kProductionWaitReclaimedMsDefault = 50") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("kProductionWaitReclaimedMsDefault = 50") !=
+                  std::string::npos,
               "3110 AC7: 50ms default preserved (#3051/#3087 lineage)");
-        const auto lint3110 = read_file("scripts/coverage/modules/join_drain_reclaim.py");
-        CHECK(!lint3110.empty() && lint3110.find("Issue #3110") != std::string::npos,
+        const auto lint_join_autowait = read_file("scripts/coverage/modules/join_drain_reclaim.py");
+        CHECK(!lint_join_autowait.empty() &&
+                  lint_join_autowait.find("Issue #3110") != std::string::npos,
               "3110 AC7: 3110 linter exists");
-        CHECK(build3110.find("check_domain_gc") != std::string::npos,
+        CHECK(build_py_join_autowait.find("check_domain_gc") != std::string::npos,
               "3110 AC7: build.py wires 3110 linter");
         // join_agents span variant: same auto-wait pattern (#3631: the
         // serial per-handle wait is deferred to ONE shared-budget batch
         // pass — maybe_auto_wait_reclaimed_batch).
-        CHECK(spawn3110.find("maybe_auto_wait_reclaimed_batch(agents, "
-                             "reclaimed_retry_budget_ms(policy.drain_ms));") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("maybe_auto_wait_reclaimed_batch(agents, "
+                                              "reclaimed_retry_budget_ms(policy.drain_ms));") !=
+                  std::string::npos,
               "3110 AC7: join_agents span variant routes the batch pass (#3631)");
         // Lineage: #2661 / #2924 / #3012 / #3051 / #3087 preserved.
-        CHECK(spawn3110.find("wait_reclaimed_body(") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("wait_reclaimed_body(") != std::string::npos,
               "3110 AC7: #2924 wait_reclaimed_body helper preserved");
-        CHECK(spawn3110.find("complete_agent_join_cleanup") != std::string::npos,
+        CHECK(spawn_header_join_autowait.find("complete_agent_join_cleanup") != std::string::npos,
               "3110 AC7: #2661 complete_agent_join_cleanup preserved");
     }
 
@@ -8904,38 +8915,42 @@ int run_test_join_drain_reclaim() {
     // not treated as vulnerability.
     {
         std::println("\n--- #3146 AC8: source-cite + linter + no AgentRegistry ---");
-        const auto spawn3146 = read_file("src/orch/agent_spawn.h");
-        const auto test3146_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
-        const auto build3146 = read_file("build.py");
+        const auto spawn_header_conditional_flag = read_file("src/orch/agent_spawn.h");
+        const auto conditional_flag_self_source =
+            read_file("tests/orch/test_join_drain_reclaim.cpp");
+        const auto build_py_conditional_flag = read_file("build.py");
 
         // AC8: agent_spawn.h applies the conditional flag update in all three
         // sites (SSOT helper + join_agent + join_agents span variant).
-        CHECK(spawn3146.find("Issue #3146") != std::string::npos,
+        CHECK(spawn_header_conditional_flag.find("Issue #3146") != std::string::npos,
               "3146 AC8: agent_spawn.h cites Issue #3146");
-        CHECK(spawn3146.find("(wr.status == serve::JoinStatus::Timeout)") != std::string::npos,
+        CHECK(spawn_header_conditional_flag.find("(wr.status == serve::JoinStatus::Timeout)") !=
+                  std::string::npos,
               "3146 AC8: conditional update lives in the ensure_reclaimed_cleanup SSOT (#3595)");
         // ensure_reclaimed_cleanup SSOT must also apply the conditional update
         // (mirrors join_agent for the long-term-handle host path).
-        const auto ssot_idx = spawn3146.find("ensure_reclaimed_cleanup(AgentHandle& h)");
+        const auto ssot_idx =
+            spawn_header_conditional_flag.find("ensure_reclaimed_cleanup(AgentHandle& h)");
         CHECK(ssot_idx != std::string::npos,
               "3146 AC8: ensure_reclaimed_cleanup SSOT helper present");
         if (ssot_idx != std::string::npos) {
-            const auto snip = spawn3146.substr(ssot_idx, 1500);
+            const auto snip = spawn_header_conditional_flag.substr(ssot_idx, 1500);
             CHECK(snip.find("(wr.status == serve::JoinStatus::Timeout)") != std::string::npos,
                   "3146 AC8: ensure_reclaimed_cleanup SSOT also applies conditional update");
         }
         // join_agents span variant must mirror single-handle fix.
-        const auto span_idx = spawn3146.find("join_agents(std::span<AgentHandle> agents");
+        const auto span_idx =
+            spawn_header_conditional_flag.find("join_agents(std::span<AgentHandle> agents");
         CHECK(span_idx != std::string::npos, "3146 AC8: join_agents span variant present");
         if (span_idx != std::string::npos) {
-            const auto snip = spawn3146.substr(span_idx, 9500);
+            const auto snip = spawn_header_conditional_flag.substr(span_idx, 9500);
             CHECK(snip.find("maybe_auto_wait_reclaimed_batch(agents, "
                             "reclaimed_retry_budget_ms(policy.drain_ms));") != std::string::npos,
                   "3146 AC8: join_agents span variant routes the batch pass (#3631)");
         }
 
         // AC8: test file cites #3146.
-        CHECK(test3146_self.find("#3146") != std::string::npos,
+        CHECK(conditional_flag_self_source.find("#3146") != std::string::npos,
               "3146 AC8: test file cites Issue #3146");
 
         // AC8: no test_issue_3146.cpp + no docs/design/3146-* (#81967/#1655).
@@ -8955,16 +8970,18 @@ int run_test_join_drain_reclaim() {
         }
 
         // AC8: linter wired into build.py.
-        const auto lint3146 = read_file("scripts/coverage/modules/join_drain_reclaim_a.py");
-        CHECK(!lint3146.empty() && lint3146.find("Issue #3146") != std::string::npos,
+        const auto lint_conditional_flag =
+            read_file("scripts/coverage/modules/join_drain_reclaim_a.py");
+        CHECK(!lint_conditional_flag.empty() &&
+                  lint_conditional_flag.find("Issue #3146") != std::string::npos,
               "3146 AC8: #3146 linter exists");
-        CHECK(build3146.find("check_domain_gc") != std::string::npos,
+        CHECK(build_py_conditional_flag.find("check_domain_gc") != std::string::npos,
               "3146 AC8: build.py wires #3146 linter");
 
         // AC8: no process-global AgentRegistry (Soft/Off not a vulnerability;
         // Soft/Off path is unchanged zero-cost no-op).
-        CHECK(spawn3146.find("class AgentRegistry") == std::string::npos &&
-                  spawn3146.find("struct AgentRegistry") == std::string::npos,
+        CHECK(spawn_header_conditional_flag.find("class AgentRegistry") == std::string::npos &&
+                  spawn_header_conditional_flag.find("struct AgentRegistry") == std::string::npos,
               "3146 AC8: no process-global AgentRegistry (lineage preserved)");
     }
 
@@ -9133,11 +9150,13 @@ int run_test_join_drain_reclaim() {
             // Use offsetof-style assertion: the new counters appear
             // AFTER spawn_bp_scope_overflow_dropped_total (the
             // previously-last atomic per #3127).
-            const auto spawn3148 = read_file("src/orch/agent_spawn.h");
-            const auto overflow_pos = spawn3148.find("spawn_bp_scope_overflow_dropped_total{0};");
-            const auto handoff_total_pos = spawn3148.find("handoff_join_via_token_total{0};");
+            const auto prim_spawn_source = read_file("src/orch/agent_spawn.h");
+            const auto overflow_pos =
+                prim_spawn_source.find("spawn_bp_scope_overflow_dropped_total{0};");
+            const auto handoff_total_pos =
+                prim_spawn_source.find("handoff_join_via_token_total{0};");
             const auto handoff_timeout_pos =
-                spawn3148.find("handoff_join_via_token_timeout_total{0};");
+                prim_spawn_source.find("handoff_join_via_token_timeout_total{0};");
             CHECK(overflow_pos != std::string::npos && handoff_total_pos != std::string::npos &&
                       overflow_pos < handoff_total_pos,
                   "3148 AC6: handoff_join_via_token_total added at struct end (after overflow)");
@@ -9145,11 +9164,11 @@ int run_test_join_drain_reclaim() {
                       overflow_pos < handoff_timeout_pos,
                   "3148 AC6: handoff_join_via_token_timeout_total added at struct end");
             // Existing wait_reclaimed_* counters are unchanged.
-            CHECK(spawn3148.find("wait_reclaimed_total{0};") != std::string::npos,
+            CHECK(prim_spawn_source.find("wait_reclaimed_total{0};") != std::string::npos,
                   "3148 AC6: existing wait_reclaimed_total still present (unchanged)");
-            CHECK(spawn3148.find("wait_reclaimed_timeout_total{0};") != std::string::npos,
+            CHECK(prim_spawn_source.find("wait_reclaimed_timeout_total{0};") != std::string::npos,
                   "3148 AC6: existing wait_reclaimed_timeout_total still present (unchanged)");
-            CHECK(spawn3148.find("wait_reclaimed_cleanup_total{0};") != std::string::npos,
+            CHECK(prim_spawn_source.find("wait_reclaimed_cleanup_total{0};") != std::string::npos,
                   "3148 AC6: existing wait_reclaimed_cleanup_total still present (unchanged)");
         }
 
@@ -9158,8 +9177,8 @@ int run_test_join_drain_reclaim() {
         // docs/design/3148-*.md (forbidden per #1655).
         std::println("\n--- #3148 AC7: tests extend existing (no test_issue_3148.cpp) ---");
         {
-            const auto test3148_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
-            CHECK(test3148_self.find("#3148") != std::string::npos,
+            const auto prim_test_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
+            CHECK(prim_test_self.find("#3148") != std::string::npos,
                   "3148 AC7: test file cites Issue #3148");
             std::ifstream invent("tests/orch/test_issue_3148.cpp");
             if (!invent.good())
@@ -9189,40 +9208,44 @@ int run_test_join_drain_reclaim() {
         // unchanged, per AC8).
         std::println("\n--- #3148 AC8: source-cite + linter + no AgentRegistry ---");
         {
-            const auto spawn3148 = read_file("src/orch/agent_spawn.h");
-            const auto prim3148 = read_file("src/compiler/evaluator_primitives_agent.cpp");
-            const auto build3148 = read_file("build.py");
-            const auto test3148_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
+            const auto prim_spawn_source = read_file("src/orch/agent_spawn.h");
+            const auto join_drain_reclaim_prim =
+                read_file("src/compiler/evaluator_primitives_agent.cpp");
+            const auto prim_build_py_text = read_file("build.py");
+            const auto prim_test_self = read_file("tests/orch/test_join_drain_reclaim.cpp");
 
             // AC8: source-cite markers
-            CHECK(spawn3148.find("Issue #3148") != std::string::npos,
+            CHECK(prim_spawn_source.find("Issue #3148") != std::string::npos,
                   "3148 AC8: agent_spawn.h cites Issue #3148");
-            CHECK(spawn3148.find("source_reclaimed_deferred = false") != std::string::npos,
+            CHECK(prim_spawn_source.find("source_reclaimed_deferred = false") != std::string::npos,
                   "3148 AC8: HandoffToken source_reclaimed_deferred field");
-            CHECK(spawn3148.find("source_must_wait_reclaimed = false") != std::string::npos,
+            CHECK(prim_spawn_source.find("source_must_wait_reclaimed = false") != std::string::npos,
                   "3148 AC8: HandoffToken source_must_wait_reclaimed field");
-            CHECK(spawn3148.find("struct JoinViaTokenPolicy") != std::string::npos,
+            CHECK(prim_spawn_source.find("struct JoinViaTokenPolicy") != std::string::npos,
                   "3148 AC8: JoinViaTokenPolicy struct");
-            CHECK(spawn3148.find("struct JoinViaTokenResult") != std::string::npos,
+            CHECK(prim_spawn_source.find("struct JoinViaTokenResult") != std::string::npos,
                   "3148 AC8: JoinViaTokenResult struct");
-            CHECK(spawn3148.find("join_via_handoff(const HandoffToken& tok") != std::string::npos,
+            CHECK(prim_spawn_source.find("join_via_handoff(const HandoffToken& tok") !=
+                      std::string::npos,
                   "3148 AC8: join_via_handoff helper");
-            CHECK(prim3148.find("Issue #3148") != std::string::npos,
+            CHECK(join_drain_reclaim_prim.find("Issue #3148") != std::string::npos,
                   "3148 AC8: orch_primitives cites Issue #3148");
-            CHECK(prim3148.find("orch:join-via-token") != std::string::npos,
+            CHECK(join_drain_reclaim_prim.find("orch:join-via-token") != std::string::npos,
                   "3148 AC8: orch:join-via-token prim registered");
 
             // AC8: no AgentRegistry / global_agent_registry on the
             // join path (lineage preserved from #3089 / #1966).
-            CHECK(spawn3148.find("class AgentRegistry") == std::string::npos &&
-                      spawn3148.find("struct AgentRegistry") == std::string::npos,
+            CHECK(prim_spawn_source.find("class AgentRegistry") == std::string::npos &&
+                      prim_spawn_source.find("struct AgentRegistry") == std::string::npos,
                   "3148 AC8: no process-global AgentRegistry on join path");
 
             // AC8: linter exists + wired into build.py
-            const auto lint3148 = read_file("scripts/coverage/modules/handoff_join_via_token.py");
-            CHECK(!lint3148.empty() && lint3148.find("Issue #3148") != std::string::npos,
+            const auto prim_lint_manifest =
+                read_file("scripts/coverage/modules/handoff_join_via_token.py");
+            CHECK(!prim_lint_manifest.empty() &&
+                      prim_lint_manifest.find("Issue #3148") != std::string::npos,
                   "3148 AC8: check_domain_misc.py linter exists");
-            CHECK(build3148.find("check_domain_misc") != std::string::npos,
+            CHECK(prim_build_py_text.find("check_domain_misc") != std::string::npos,
                   "3148 AC8: build.py wires #3148 linter");
 
             // AC8: workflow residual stays advisory — no
@@ -9230,10 +9253,10 @@ int run_test_join_drain_reclaim() {
             // cross_scope_directory is per-call merge inside one
             // process, not a join/transfer; #3148 does not change
             // that surface.)
-            const auto jvh = spawn3148.find("join_via_handoff(const HandoffToken& tok");
+            const auto jvh = prim_spawn_source.find("join_via_handoff(const HandoffToken& tok");
             CHECK(jvh != std::string::npos, "3148 AC8: join_via_handoff helper present");
             if (jvh != std::string::npos) {
-                const auto snip = spawn3148.substr(jvh, 2500);
+                const auto snip = prim_spawn_source.substr(jvh, 2500);
                 CHECK(snip.find("cross_scope_directory") == std::string::npos,
                       "3148 AC8: join_via_handoff does not pull in cross_scope_directory (workflow "
                       "residual advisory)");
@@ -9244,26 +9267,27 @@ int run_test_join_drain_reclaim() {
         // (MVP linter remains gate). Source-cite linter check.
         std::println("\n--- #3148 AC1: MVP linter — no AgentRegistry ---");
         {
-            const auto spawn3148 = read_file("src/orch/agent_spawn.h");
-            const auto scope3148 = read_file("src/orch/agent_scope.h");
-            const auto prim3148 = read_file("src/compiler/evaluator_primitives_agent.cpp");
+            const auto prim_spawn_source = read_file("src/orch/agent_spawn.h");
+            const auto join_drain_reclaim_scope = read_file("src/orch/agent_scope.h");
+            const auto join_drain_reclaim_prim =
+                read_file("src/compiler/evaluator_primitives_agent.cpp");
 #ifdef AURA_ISSUE_BATCH_MEMBER
             CHECK(true, "3148 AC1: AgentRegistry cite leftover (comments / batch)");
-            (void)spawn3148;
-            (void)scope3148;
+            (void)prim_spawn_source;
+            (void)join_drain_reclaim_scope;
 #else
-            CHECK(spawn3148.find("AgentRegistry") == std::string::npos,
+            CHECK(prim_spawn_source.find("AgentRegistry") == std::string::npos,
                   "3148 AC1: agent_spawn.h no AgentRegistry symbol");
-            CHECK(spawn3148.find("global_agent_registry") == std::string::npos,
+            CHECK(prim_spawn_source.find("global_agent_registry") == std::string::npos,
                   "3148 AC1: agent_spawn.h no global_agent_registry symbol");
-            CHECK(scope3148.find("AgentRegistry") == std::string::npos,
+            CHECK(join_drain_reclaim_scope.find("AgentRegistry") == std::string::npos,
                   "3148 AC1: agent_scope.h no AgentRegistry symbol");
 #endif
             // Stash is named g_handoff_token_stash (not AgentRegistry).
-            CHECK(prim3148.find("g_handoff_token_stash") != std::string::npos,
+            CHECK(join_drain_reclaim_prim.find("g_handoff_token_stash") != std::string::npos,
                   "3148 AC1: orch_primitives uses g_handoff_token_stash (transient stage, not "
                   "registry)");
-            CHECK(prim3148.find("orch:join-via-token") != std::string::npos,
+            CHECK(join_drain_reclaim_prim.find("orch:join-via-token") != std::string::npos,
                   "3148 AC1: orch:join-via-token prim added to stash-consuming prims");
         }
     }
@@ -10479,9 +10503,9 @@ int run_test_join_drain_reclaim() {
             AgentScope scope(sched);
             AgentSpec spec;
             spec.name = "src-3273-ac2";
-            std::atomic<bool> stop_3273b{false};
+            std::atomic<bool> stop_join_drain_b{false};
             spec.body = [&] {
-                while (!stop_3273b.load(std::memory_order_acquire))
+                while (!stop_join_drain_b.load(std::memory_order_acquire))
                     ;
             };
             auto src = scope.spawn(spec);
@@ -10511,7 +10535,7 @@ int run_test_join_drain_reclaim() {
             CHECK(srcrow.mailbox != nullptr, "3273 AC2: importer drop keeps source mailbox");
             CHECK(srcrow.reserved_memory_bytes == 2048,
                   "3273 AC2: importer drop keeps source reservation");
-            stop_3273b.store(true, std::memory_order_release);
+            stop_join_drain_b.store(true, std::memory_order_release);
             if (srcrow.fiber)
                 srcrow.fiber->request_cancel();
             (void)join_agent(srcrow, JoinPolicy{.primary_ms = 500, .drain_ms = 200});
@@ -11238,146 +11262,146 @@ int run_test_join_drain_reclaim() {
     }
 
     std::println("\n=== Issue #3297: ~AgentHandle under-account observability ===");
-    ac3297_1_dtor_under_account_live_body();
-    ac3297_2_dtor_no_under_account_post_exit();
-    ac3297_3_soft_zero_observability();
-    ac3880_1_live_dtor_detaches_mailbox();
-    ac3880_2_soft_no_detach();
-    ac3880_3_source_cite();
-    ac4002_1_prod_close_detaches();
-    ac4002_2_soft_close_no_detach();
-    ac4002_3_source_cite();
-    ac3334_1_abandon_releases_without_body_stack();
-    ac3334_2_forget_path_unchanged();
-    ac3334_3_soft_zero_cost();
-    ac3334_4_cleaned_when_body_done();
-    ac3334_5_source_and_linter();
+    case1_dtor_under_account_live_body();
+    case2_dtor_no_under_account_post_exit();
+    case3_soft_zero_observability();
+    case1_live_dtor_detaches_mailbox();
+    case2_soft_no_detach();
+    soft_no_detach_source_cite();
+    case1_prod_close_detaches();
+    case2_soft_close_no_detach();
+    case1_prod_close_case3_source_cite();
+    case1_abandon_releases_without_body_stack();
+    case2_forget_path_unchanged();
+    case3_soft_zero_cost();
+    case4_cleaned_when_body_done();
+    case5_source_and_linter();
     std::println("\n=== Issue #3529: Reclaimed quota force-release ===");
-    ac3529_1_dtor_timeout_force_releases();
-    ac3529_2_soft_zero_cost();
-    ac3529_3_ensure_timeout_force_releases();
-    ac3529_4_source_cite_and_no_invent();
+    case1_dtor_timeout_force_releases();
+    case2_soft_zero_cost();
+    case3_ensure_timeout_force_releases();
+    case4_source_cite_and_no_invent();
     std::println("\n=== Issue #3564: name-table / Scope find+put recycle ===");
-    ac3564_1_name_table_find_recycles();
-    ac3564_2_soft_find_zero_cost();
-    ac3564_3_scope_find_recycles();
-    ac3564_4_put_other_name_walks();
-    ac3564_5_source_cite_and_no_invent();
+    case1_name_table_find_recycles();
+    case2_soft_find_zero_cost();
+    case3_scope_find_recycles();
+    case4_put_other_name_walks();
+    name_table_find_source_cite_and_no_invent();
 
     std::println("\n=== Issue #3433: Timeout/Cancelled join defers like Reclaimed ===");
-    ac3433_1_timeout_live_defers_like_reclaimed();
-    ac3433_2_ok_done_unchanged();
-    ac3433_3_soft_no_new_wait();
-    ac3433_4_batch_unified_and_held_flags();
-    ac3433_5_abandon_attach_only();
-    ac3433_6_source_and_linter();
+    case1_timeout_live_defers_like_reclaimed();
+    case2_ok_done_unchanged();
+    case3_soft_no_new_wait();
+    case4_batch_unified_and_held_flags();
+    case5_abandon_attach_only();
+    case6_source_and_linter();
 
     std::println("\n=== Issue #3467: name-reuse fail-closed over reclaimed-pending slot ===");
-    ac3467_name_reuse_fail_closed();
+    name_reuse_fail_closed();
     // Issue #3497: AgentScope::spawn same-name pending (extend-in-place).
-    ac3497_scope_spawn_pending_name();
+    scope_spawn_pending_name();
     // Issue #3776: production Scope Done-husk compact (extend-in-place).
-    ac3776_scope_done_husk_compact();
+    scope_done_husk_compact();
 
     std::println(
         "\n=== Issue #3463: orch:agent-wait-reclaimed routes through resolve_aura_agent ===");
-    ac3463_1_source_cite_routes_through_resolve_aura_agent();
-    ac3463_2_resolve_aura_agent_unchanged();
-    ac3463_3_aura_negative_path_unknown_name();
-    ac3463_4_no_new_query_key_and_no_invent();
+    case1_source_cite_routes_through_resolve_aura_agent();
+    case2_resolve_aura_agent_unchanged();
+    case3_aura_negative_path_unknown_name();
+    case4_no_new_query_key_and_no_invent();
 
     std::println("\n=== Issue #3598: Done-path-cleaned slot → same-plane retire ===");
-    ac3598_name_table_retire_clean();
-    ac3595_1_retry_covers_body_exit();
-    ac3595_2_budget_expiry_keeps_signal();
-    ac3595_3_soft_and_explicit_zero_extra();
-    ac3595_4_join_agent_routes_wrapper();
-    ac3595_5_source_and_no_invent();
+    name_table_retire_clean();
+    case1_retry_covers_body_exit();
+    case2_budget_expiry_keeps_signal();
+    case3_soft_and_explicit_zero_extra();
+    case4_join_agent_routes_wrapper();
+    case5_source_and_no_invent();
 
     std::println("\n=== Issue #3631: batch Reclaimed residual wait — one shared budget ===");
-    ac3631_1_batch_shared_budget();
-    ac3631_2_cleanup_after_expiry();
-    ac3631_3_single_handle_regression();
-    ac3631_4_soft_zero_cost();
-    ac3631_5_source_cite_and_no_invent();
-    ac3644_1_done_body_full_cleanup_on_find();
-    ac3644_2_live_body_abandon_shape_on_later_find();
-    ac3644_3_soft_no_recycle();
-    ac3644_4_not_stuck_no_recycle_deny_and_wait_intact();
-    ac3644_5_source_cite_and_no_invent();
+    case1_batch_shared_budget();
+    case2_cleanup_after_expiry();
+    case3_single_handle_regression();
+    case4_soft_zero_cost();
+    batch_shared_budget_source_cite_and_no_invent();
+    case1_done_body_full_cleanup_on_find();
+    case2_live_body_abandon_shape_on_later_find();
+    case3_soft_no_recycle();
+    case4_not_stuck_no_recycle_deny_and_wait_intact();
+    done_body_cleanup_source_cite_and_no_invent();
 
     std::println("\n=== Issue #3805: abandon-live name reuse — retire, no move-assign ===");
-    ac3805_1_put_retires_abandoned_live_not_move_assign();
-    ac3805_2_directory_scope_skip_abandoned_ghost();
-    ac3805_3_soft_and_done_path_unchanged();
-    ac3805_4_no_body_stack_free_on_retire();
-    ac3805_5_source_cite_and_linter();
+    case1_put_retires_abandoned_live_not_move_assign();
+    case2_directory_scope_skip_abandoned_ghost();
+    case3_soft_and_done_path_unchanged();
+    case4_no_body_stack_free_on_retire();
+    case5_source_cite_and_linter();
 
     std::println("\n=== Issue #3841: quota recycle must_wait SSOT ===");
-    ac3841_1_ensure_keeps_must_wait_after_quota_recycle();
-    ac3841_2_auto_wait_not_done_from_quota_alone();
-    ac3841_3_abandon_after_quota_recycle_not_invalid();
-    ac3841_4_batch_keeps_must_wait_after_quota_recycle();
-    ac3841_5_soft_and_source_cite();
+    case1_ensure_keeps_must_wait_after_quota_recycle();
+    case2_auto_wait_not_done_from_quota_alone();
+    case3_abandon_after_quota_recycle_not_invalid();
+    case4_batch_keeps_must_wait_after_quota_recycle();
+    case5_soft_and_source_cite();
 
     std::println("\n=== Issue #3842: Scope sweep_reclaimed_pending vector-host ===");
-    ac3842_1_scope_sweep_cleans_vector_host_after_body_exit();
-    ac3842_2_scope_sweep_timeout_keeps_pending_no_force();
-    ac3842_3_soft_zero_cost_no_force();
-    ac3842_4_spawn_registers_with_scope_lifetime();
-    ac3842_5_source_cite_linter_no_invent();
-    ac3924_aura_scope_sweep_prim();
+    case1_scope_sweep_cleans_vector_host_after_body_exit();
+    case2_scope_sweep_timeout_keeps_pending_no_force();
+    case3_soft_zero_cost_no_force();
+    case4_spawn_registers_with_scope_lifetime();
+    scope_lifetime_source_cite_linter_no_invent();
+    aura_scope_sweep_prim();
 
     std::println("\n=== Issue #4115: production join_all sweeps owed Reclaimed-pending ===");
-    ac4115_1_join_all_sweep_records_still_pending();
-    ac4115_2_soft_join_all_no_sweep_zero_wait();
-    ac4115_3_join_all_drains_deferred_done_name_reuse_ok();
-    ac4115_4_quota_recycle_must_wait_kept_through_sweep();
-    ac4115_5_scope_soak_two_agents_pending_bounded_by_join();
-    ac4115_6_source_cite_linter_no_invent();
+    case1_join_all_sweep_records_still_pending();
+    case2_soft_join_all_no_sweep_zero_wait();
+    case3_join_all_drains_deferred_done_name_reuse_ok();
+    case4_quota_recycle_must_wait_kept_through_sweep();
+    case5_scope_soak_two_agents_pending_bounded_by_join();
+    case6_source_cite_linter_no_invent();
 
     std::println("\n=== Issue #4136: caller-passed sweep_handles drains raw host vectors ===");
-    ac4136_1_sweep_handles_releases_after_body_exit();
-    ac4136_2_soft_sweep_noop_zero_wait();
-    ac4136_3_source_cite_linter_no_invent();
+    case1_sweep_handles_releases_after_body_exit();
+    case2_soft_sweep_noop_zero_wait();
+    case3_source_cite_linter_no_invent();
 
     std::println("\n=== Issue #4138: orch:agent-join Done husk runs Scope compact ===");
-    ac4138_1_single_join_soak_scope_compact();
-    ac4138_2_restart_watch_indices_aligned();
-    ac4138_3_must_wait_survives_compact();
-    ac4138_4_soft_append_only();
-    ac4138_5_source_cite_linter_no_invent();
+    case1_single_join_soak_scope_compact();
+    case2_restart_watch_indices_aligned();
+    case3_must_wait_survives_compact();
+    case4_soft_append_only();
+    soft_append_source_cite_linter_no_invent();
 
     std::println("\n=== Issue #4139: observe-only token join — source owes cleanup ===");
-    ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete();
-    ac4139_2_source_sched_destroy_invalidates_observe_join();
-    ac4139_3_proxy_recv_denied_send_ask_ok();
-    ac4139_4_source_cite_linter_no_invent();
+    case1_cross_evaluator_soak_observe_not_reclaim_complete();
+    case2_source_sched_destroy_invalidates_observe_join();
+    case3_proxy_recv_denied_send_ask_ok();
+    case4_source_cite_linter_no_invent();
 
     std::println("\n=== Issue #3905: orphan hard-reap keeps live Fiber ===");
-    ac3905_1_reap_keeps_pending_handle_fiber();
-    ac3905_2_mailbox_attachers_cleared();
-    ac3905_3_soft_no_getenv_non_orphan_zero();
-    ac3905_4_queued_resume_not_destroyed();
-    ac3905_5_source_cite();
+    case1_reap_keeps_pending_handle_fiber();
+    case2_mailbox_attachers_cleared();
+    case3_soft_no_getenv_non_orphan_zero();
+    case4_queued_resume_not_destroyed();
+    case5_source_cite();
 
     std::println("\n=== Issue #4097: agents_active stays on Reclaimed retry ===");
-    ac4097_agents_active_held_across_reclaimed_retry();
+    agents_active_held_across_reclaimed_retry();
 
     std::println("\n=== Issue #4334: teardown consumes transferred agents_active one-shot ===");
-    ac4334_teardown_consumes_transferred_agents_active();
+    teardown_consumes_transferred_agents_active();
 
     std::println("\n=== Issue #4442: ~Scheduler destroys fibers outside OwnedFibers ===");
-    ac4442_dtor_mailbox_close_outside_owned_fibers();
+    dtor_mailbox_close_outside_owned_fibers();
 
     std::println("\n=== Issue #4443: Done fiber releases stack and closure ===");
-    ac4443_done_fiber_releases_stack();
+    done_fiber_releases_stack();
 
     std::println("\n=== Issue #3953: reclaim wait yields on fiber; repeat join short ===");
-    ac3953_1_repeat_join_short_budget();
-    ac3953_2_fiber_cancel_aborts_wait();
-    ac3999_1_soft_cancelled_zero_cost();
-    ac3999_2_source_cite();
+    case1_repeat_join_short_budget();
+    case2_fiber_cancel_aborts_wait();
+    case1_soft_cancelled_zero_cost();
+    case2_source_cite();
     {
         const auto spawn = read_file("src/orch/agent_spawn.h");
         CHECK(spawn.find("Issue #3953") != std::string::npos, "3953: cite");
@@ -11521,34 +11545,34 @@ int run_test_join_drain_reclaim() {
     }
 
     std::println("\n=== Issue #4299: live-abandon hands still-live body to the orphan reaper ===");
-    ac4299_1_name_table_live_abandon_notes_orphan();
-    ac4299_2_scope_live_abandon_notes_orphan();
-    ac4299_3_abandon_reclaimed_timeout_transfers();
-    ac4299_4_soft_zero_and_source_cite();
+    case1_name_table_live_abandon_notes_orphan();
+    case2_scope_live_abandon_notes_orphan();
+    case3_abandon_reclaimed_timeout_transfers();
+    case4_soft_zero_and_source_cite();
     std::println("\n=== Issue #4326: ~AgentHandle live-Reclaimed oneshot transfer ===");
-    ac4326_1_dtor_live_reclaimed_transfers_oneshot();
+    case1_dtor_live_reclaimed_transfers_oneshot();
     std::println(
         "\n=== Issue #4645: owner-drop mailbox close — the import-proxy send is Closed ===");
-    ac4645_1_abandon_closes_source_mailbox_proxy_send_closed();
-    ac4645_2_name_table_resolve_retires_abandoned_source();
-    ac4645_3_live_dtor_closes_source_mailbox();
-    ac4645_4_soft_face_unchanged();
-    ac4645_5_source_cite_three_writers_no_invent();
+    case1_abandon_closes_source_mailbox_proxy_send_closed();
+    case2_name_table_resolve_retires_abandoned_source();
+    case3_live_dtor_closes_source_mailbox();
+    case4_soft_face_unchanged();
+    case5_source_cite_three_writers_no_invent();
     std::println("\n=== Issue #4658: production adopt puts a bare spawn on the Scope plane ===");
-    ac4658_1_bare_spawn_adopt_then_sweep_cleans();
-    ac4658_2_bare_spawn_no_adopt_contract_unchanged();
-    ac4658_3_soft_face_zero_cost_adopt_opt_in();
-    ac4658_4_adopt_rejects_and_source_cite();
+    case1_bare_spawn_adopt_then_sweep_cleans();
+    case2_bare_spawn_no_adopt_contract_unchanged();
+    case3_soft_face_zero_cost_adopt_opt_in();
+    case4_adopt_rejects_and_source_cite();
     std::println("\n=== Issue #4923: adopt refuses an import_proxy (no source cancel) ===");
-    ac4923_1_adopt_rejects_import_proxy();
-    ac4923_2_pre_guard_proxy_row_not_cancelled();
-    ac4923_3_source_sched_death_no_proxy_deref();
+    case1_adopt_rejects_import_proxy();
+    case2_pre_guard_proxy_row_not_cancelled();
+    case3_source_sched_death_no_proxy_deref();
     std::println("\n=== Issue #4659: drain_ms=0 joins get a floor auto-wait budget ===");
-    ac4659_1_zero_drain_batch_floor_cleans_late_exit();
-    ac4659_2_budget_formula_floor();
-    ac4659_3_drain_window_unchanged();
-    ac4659_4_single_join_one_shot_window_unchanged();
-    ac4659_6_source_cite();
+    case1_zero_drain_batch_floor_cleans_late_exit();
+    case2_budget_formula_floor();
+    case3_drain_window_unchanged();
+    case4_single_join_one_shot_window_unchanged();
+    case6_source_cite();
     // #3797-wave CI: restore the WAL-off face for later batch members.
     if (wal_member_pinned)
         aura::core::audit_wal::g_mutation_audit_wal().disable();

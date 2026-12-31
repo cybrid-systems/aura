@@ -124,7 +124,7 @@ def main() -> int:
     must("ac3216_4: Soft join miss has no identity-plane key", "AC4 Soft skip", join_t)
     must("ac3216_scope: miss identity-plane=scope-handle", "AC4 scope-resolve", orch_t)
     must("ac3216_dir: identity-plane=directory", "AC4 directory", orch_t)
-    must("ac3216_handoff_directory_hard_deny", "AC4 HardDeny + handoff", scope_t)
+    must("handoff_directory_hard_deny", "AC4 HardDeny + handoff", scope_t)
     must("check_domain_misc", "AC4 wiring wire", wired_text)
     if (ROOT / "tests" / "orch" / "test_issue_3216.cpp").is_file():
         fails.append("AC4: tests/orch/test_issue_3216.cpp present (forbidden #81967)")

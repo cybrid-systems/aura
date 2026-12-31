@@ -24412,10 +24412,10 @@
           "ac": "AC3",
           "path": "tests/orch/test_failure_policy_bridge.cpp",
           "contains": [
-            "ac4723_1_default_watch_reports_failure",
+            "case1_default_watch_reports_failure",
             "4723 AC1: default watch",
             "notok:partial:1:1:w:ran",
-            "ac4723_2_success_counts",
+            "case2_success_counts",
             "ok:ok:3:0"
           ]
         },
@@ -24423,7 +24423,7 @@
           "ac": "AC4",
           "path": "tests/orch/test_failure_policy_bridge.cpp",
           "contains": [
-            "ac4723_3_source_cite",
+            "case3_source_cite",
             "4723 AC3: watch join is unconditional",
             "4723 AC3: manifest SSOT present"
           ]

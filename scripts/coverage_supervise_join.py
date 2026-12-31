@@ -171,8 +171,8 @@ def main() -> int:
     must("Issue #4050", "AC6 test cites", test)
     must("#4050 AC1", "AC6 test AC1", test)
     must("#4050 AC4", "AC6 test AC4", test)
-    must("ac4050_2_long_closure_defers_not_cancels", "AC6 soak AC", test)
-    must("ac4050_run_added_tests", "AC6 runner", test)
+    must("case2_long_closure_defers_not_cancels", "AC6 soak AC", test)
+    must("CoopEnv_run_added_tests", "AC6 runner", test)
     must("run_test_failure_policy_bridge", "AC6 dispatcher entry", dispatcher)
     if _read("tests/orch/test_issue_4050.cpp"):
         fails.append("AC6: tests/orch/test_issue_4050.cpp must not exist")

@@ -313,7 +313,7 @@ static void ac6_readme_section() {
 }
 
 // ── #2161 AC2–AC4: watch_all aggregates + cancel only stalled ──────────
-static void ac2161_watch_all_batch() {
+static void watch_all_batch() {
     std::println("\n--- #2161: watch_all batch liveness ---");
     Scheduler sched(2);
     SchedRunner runner(sched);
@@ -436,7 +436,7 @@ static void ac2161_watch_all_batch() {
 }
 
 // ── #2161 AC1: still feature-flagged; AC5 no global registry ───────────
-static void ac2161_flag_and_linter_surface() {
+static void flag_and_linter_surface() {
     std::println("\n--- #2161 AC1/AC5: flag + no global registry ---");
     auto header_src = read_file("src/orch/agent_scope.h");
     // watch_all used to live behind a feature-flag ifdef; #2226 removed the
@@ -458,7 +458,7 @@ static void ac2161_flag_and_linter_surface() {
 //      not executed in-process to keep the suite green).
 // AC4: additive observability + no AgentRegistry (MVP linter green).
 // AC5: source-cite + query keys when available.
-static void ac2399_concurrent_detect() {
+static void concurrent_detect() {
     std::println("\n--- #2399 AC1–AC5: AgentScope concurrent misuse detect ---");
     CHECK(true, "issue stamp #2399");
 
@@ -617,7 +617,7 @@ static void ac2399_concurrent_detect() {
 // AC4: hierarchy cancel still uses unlocked walk (#2781) — no hard deny.
 // AC5: schema-aura-orch-k-agent-scope-concurrent-hard-deny + hard-deny total query key.
 // AC6: source-cite + no invent/design.
-static void ac2946_production_hard_deny() {
+static void production_hard_deny() {
     RestoreSandbox restore_sandbox;
     std::println("\n--- #2946 AC1–AC6: production concurrent hard deny ---");
     CHECK(aura::orch::kAgentScopeConcurrentHardDenyIssue == 2946, "issue stamp #2946");
@@ -823,7 +823,7 @@ static void ac2946_production_hard_deny() {
 }
 
 // ── Issue #2777: read APIs take ScopeEnterGuard (#2399 residual) ─────
-static void ac2777_read_apis_guarded() {
+static void read_apis_guarded() {
     std::println("\n--- #2777 AC1–AC5: directory_snapshot / handles ScopeEnterGuard ---");
     CHECK(aura::orch::kAgentScopeReadGuardIssue == 2777, "issue stamp #2777");
 
@@ -960,7 +960,7 @@ static void ac2777_read_apis_guarded() {
 }
 
 // ── Issue #3216: HandoffToken observe-only + directory_snapshot HardDeny.
-static void ac3216_handoff_directory_hard_deny() {
+static void handoff_directory_hard_deny() {
     RestoreSandbox restore_sandbox;
     std::println("\n--- #3216 AC4: handoff observe-only + directory_snapshot HardDeny ---");
     CHECK(aura::orch::kIdentityPlaneHandoffBoundaryIssue == 3216, "ac3216: issue stamp");
@@ -1081,8 +1081,8 @@ static void ac3216_handoff_directory_hard_deny() {
 }
 
 // ── Issue #2782: Scheduler destroyed before AgentScope (no UAF) ──────
-static void ac2782_scheduler_destroyed_before_scope() {
-    std::println("\n--- #2782 ac2782_scheduler_destroyed_before_scope ---");
+static void scheduler_destroyed_before_scope() {
+    std::println("\n--- #2782 scheduler_destroyed_before_scope ---");
     using aura::orch::kAgentScopeSchedulerLifetimeIssue;
     CHECK(kAgentScopeSchedulerLifetimeIssue == 2782, "ac2782: issue stamp");
 
@@ -1139,8 +1139,8 @@ static void ac2782_scheduler_destroyed_before_scope() {
     // ~AgentScope at end of function — no crash.
 }
 
-static void ac2782_source_and_query() {
-    std::println("\n--- #2782 ac2782_source_and_query ---");
+static void source_and_query() {
+    std::println("\n--- #2782 source_and_query ---");
     auto scope_h = read_file("src/orch/agent_scope.h");
     auto sched_h = read_file("src/serve/scheduler.h");
     auto sched_c = read_file("src/serve/scheduler.cpp");
@@ -1164,7 +1164,7 @@ static void ac2782_source_and_query() {
 }
 
 // ── Issue #2976: SingleOwner default vs MutexGuarded ──
-static void ac2976_1_default_single_owner() {
+static void case1_default_single_owner() {
     std::println("\n--- #2976 AC1: default SingleOwner; misuse still counted ---");
     using aura::orch::kAgentScopeConcurrencyIssue;
     using aura::orch::ScopeConcurrency;
@@ -1176,7 +1176,7 @@ static void ac2976_1_default_single_owner() {
     CHECK(opts.concurrency == ScopeConcurrency::SingleOwner, "AC1: options default SingleOwner");
 }
 
-static void ac2976_2_mutex_guarded_concurrent_spawn() {
+static void case2_mutex_guarded_concurrent_spawn() {
     std::println("\n--- #2976 AC2: MutexGuarded concurrent spawn, no misuse ---");
     using aura::orch::AgentScopeOptions;
     using aura::orch::ScopeConcurrency;
@@ -1203,7 +1203,7 @@ static void ac2976_2_mutex_guarded_concurrent_spawn() {
     (void)scope.join_all(std::optional<std::uint64_t>{2000});
 }
 
-static void ac2976_3_mutex_guarded_join_cancel_concurrent() {
+static void case3_mutex_guarded_join_cancel_concurrent() {
     std::println("\n--- #2976 AC3: MutexGuarded join/cancel under concurrent spawn ---");
     using aura::orch::AgentScopeOptions;
     using aura::orch::ScopeConcurrency;
@@ -1237,7 +1237,7 @@ static void ac2976_3_mutex_guarded_join_cancel_concurrent() {
     CHECK(scope.scheduler_alive(), "AC3: Scheduler lifetime rules preserved (#2782)");
 }
 
-static void ac2976_4_soft_unit_zero_lock() {
+static void case4_soft_unit_zero_lock() {
     std::println("\n--- #2976 AC4: Soft / unit default still SingleOwner zero-lock ---");
     using aura::orch::ScopeConcurrency;
     Scheduler sched(1);
@@ -1252,7 +1252,7 @@ static void ac2976_4_soft_unit_zero_lock() {
           "AC4: mutex only when MutexGuarded");
 }
 
-static void ac2976_5_source_linter() {
+static void case5_source_linter() {
     std::println("\n--- #2976 AC5: source-cite + linter + no design ---");
     const auto header = read_file("src/orch/agent_scope.h");
     const auto spawn = read_file("src/orch/agent_spawn.h");
@@ -1271,9 +1271,9 @@ static void ac2976_5_source_linter() {
           "AC5: schema-aura-orch-k-agent-scope-concurrency");
     CHECK(q.find("agent-scope-concurrency-wired") != std::string::npos, "AC5: wired");
     CHECK(q.find("agent-scope-mutex-guarded-enter-total") != std::string::npos, "AC5: query key");
-    CHECK(t.find("ac2976_1_default_single_owner") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2976_2_mutex_guarded_concurrent_spawn") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2976_3_mutex_guarded_join_cancel_concurrent") != std::string::npos,
+    CHECK(t.find("case1_default_single_owner") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_mutex_guarded_concurrent_spawn") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_mutex_guarded_join_cancel_concurrent") != std::string::npos,
           "AC5: AC3 test");
     CHECK(build.find("check_domain_orch") != std::string::npos, "AC5: build.py");
     CHECK(!lint.empty() && lint.find("2976") != std::string::npos, "AC5: linter present");
@@ -1284,7 +1284,7 @@ static void ac2976_5_source_linter() {
           "AC5: no invent test file per #81967");
 }
 
-static void ac2976_6_mvp() {
+static void case6_mvp() {
     std::println("\n--- #2976 AC6: MVP scope linter — no AgentRegistry ---");
     const auto header = read_file("src/orch/agent_scope.h");
     CHECK(header.find("class AgentRegistry") == std::string::npos, "AC6: no AgentRegistry");
@@ -1295,7 +1295,7 @@ static void ac2976_6_mvp() {
 }
 
 // ── Issue #3125: cross_scope_directory merge + filter + counters ────────
-static void ac3125_cross_scope_directory() {
+static void agent_scope_cross_scope_directory() {
     std::println("\n--- #3125: cross_scope_directory merge + filters ---");
 
     // ── AC1: source-cite — agent_scope.h / agent_spawn.h / prim / README
@@ -1529,7 +1529,7 @@ static void ac3125_cross_scope_directory() {
 
 // Issue #3366: AgentScope::spawn must return a failed handle with the
 // typed reject fields populated when spawn_agent_with_mailbox denies.
-static void ac3366_1_bp_deny_failed_handle_has_typed_reject_fields() {
+static void case1_bp_deny_failed_handle_has_typed_reject_fields() {
     std::println("\n--- #3366 AC1: AgentScope::spawn BP-deny returns typed reject handle ---");
     ::aura::config::test_setenv("AURA_ORCH_BP_ADMIT_THRESHOLD", "1", 1);
     auto trigger_mb =
@@ -1570,7 +1570,7 @@ static void ac3366_1_bp_deny_failed_handle_has_typed_reject_fields() {
     reset_process_resource_quota_for_test();
 }
 
-static void ac3442_scope_message_resolve() {
+static void scope_message_resolve() {
     std::println("\n--- #3442: scope-spawn agents on the message plane ---");
     auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
     auto readme = read_file("src/orch/README.md");
@@ -1617,7 +1617,7 @@ static void ac3442_scope_message_resolve() {
     (void)scope.join_all(aura::orch::JoinPolicy{.primary_ms = 2000, .drain_ms = 2000});
 }
 
-static void ac3366_6_source_cite_and_no_invent() {
+static void case6_source_cite_and_no_invent() {
     std::println("\n--- #3366 AC6: source-cite + no docs/design/ ---");
     auto readme = read_file("src/orch/README.md");
     CHECK(!readme.empty(), "AC6: src/orch/README.md readable");
@@ -1639,16 +1639,16 @@ static void ac3366_6_source_cite_and_no_invent() {
 
 // ── Issue #4238: Scope admit gate closes the observation→admit loop ──
 // Saves/restores AURA_PARALLEL_REQUIRE_REGION_KEYS (the #3353 env escape).
-struct RkeysEnvGuard4238 {
+struct RkeysEnvGuard {
     bool had = false;
     std::string prev;
-    RkeysEnvGuard4238() {
+    RkeysEnvGuard() {
         const char* e = std::getenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
         had = e != nullptr;
         if (had)
             prev = e;
     }
-    ~RkeysEnvGuard4238() {
+    ~RkeysEnvGuard() {
         if (had)
             ::aura::config::test_setenv("AURA_PARALLEL_REQUIRE_REGION_KEYS", prev.c_str(), 1);
         else
@@ -1656,9 +1656,9 @@ struct RkeysEnvGuard4238 {
     }
 };
 
-static void ac4238_region_key_admit_deny() {
+static void region_key_admit_deny() {
     RestoreSandbox restore_sandbox;
-    RkeysEnvGuard4238 rkeys_guard;
+    RkeysEnvGuard rkeys_guard;
     std::println("\n--- #4238 AC1–AC7: Scope region-key-missing admit deny ---");
 
     auto set_prod = [](bool on) {
@@ -1914,9 +1914,9 @@ static void ac4238_region_key_admit_deny() {
 // Issue #4281: RestartN re-checks the #4238 predicate over specs_ as
 // stored. Soft-seeded keyless agents deny after the production flip;
 // distinct keys and a single keyless agent still restart; Soft does not.
-static void ac4281_restart_region_key_recheck() {
+static void restart_region_key_recheck() {
     RestoreSandbox restore_sandbox;
-    RkeysEnvGuard4238 rkeys_guard;
+    RkeysEnvGuard rkeys_guard;
     std::println("\n--- #4281 AC1–AC5: RestartN region-key recheck ---");
 
     auto set_prod = [](bool on) {
@@ -2166,7 +2166,7 @@ static void ac4281_restart_region_key_recheck() {
 // Issue #4301: watch_all on_backpressure degrade is per producer handle,
 // keyed on that handle's admit bp_scope_id. Two explicit ids inside one
 // scope must not cross-fire; sibling scopes stay isolated.
-static void ac4301_bp_scope_id_isolation() {
+static void bp_scope_id_isolation() {
     RestoreSandbox restore_sandbox;
     std::println("\n--- #4301 AC1-AC3: watch_all BP degrade is per bp_scope_id ---");
 
@@ -2290,34 +2290,34 @@ int run_test_agent_scope() {
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     std::println("=== Issue #2083 / #2161: AgentScope + watch_all ===");
     ac4_linter_and_source();
-    ac2161_flag_and_linter_surface();
+    flag_and_linter_surface();
     ac1_spawn_join_cancel();
     ac2_destructor_releases();
     ac3_two_scopes_isolated();
     ac5_stress_cancel_quota();
     ac6_readme_section();
-    ac2161_watch_all_batch();
-    ac2399_concurrent_detect();
-    ac2946_production_hard_deny();
-    ac2777_read_apis_guarded();
-    ac3216_handoff_directory_hard_deny();
+    watch_all_batch();
+    concurrent_detect();
+    production_hard_deny();
+    read_apis_guarded();
+    handoff_directory_hard_deny();
     std::println("\n=== Issue #2782: AgentScope Scheduler lifetime ===");
-    ac2782_scheduler_destroyed_before_scope();
-    ac2782_source_and_query();
+    scheduler_destroyed_before_scope();
+    source_and_query();
     std::println("\n=== Issue #2976: AgentScope SingleOwner / MutexGuarded ===");
-    ac2976_1_default_single_owner();
-    ac2976_2_mutex_guarded_concurrent_spawn();
-    ac2976_3_mutex_guarded_join_cancel_concurrent();
-    ac2976_4_soft_unit_zero_lock();
-    ac2976_5_source_linter();
-    ac2976_6_mvp();
-    ac3125_cross_scope_directory();
-    ac3366_1_bp_deny_failed_handle_has_typed_reject_fields();
-    ac3366_6_source_cite_and_no_invent();
-    ac3442_scope_message_resolve();
-    ac4238_region_key_admit_deny();
-    ac4281_restart_region_key_recheck();
-    ac4301_bp_scope_id_isolation();
+    case1_default_single_owner();
+    case2_mutex_guarded_concurrent_spawn();
+    case3_mutex_guarded_join_cancel_concurrent();
+    case4_soft_unit_zero_lock();
+    case5_source_linter();
+    case6_mvp();
+    agent_scope_cross_scope_directory();
+    case1_bp_deny_failed_handle_has_typed_reject_fields();
+    case6_source_cite_and_no_invent();
+    scope_message_resolve();
+    region_key_admit_deny();
+    restart_region_key_recheck();
+    bp_scope_id_isolation();
 
     std::println("\n=== #2083/#2161/#2399/#2946/#2777/#2782/#2976/#3125/#3216/#3442: passed={} "
                  "failed={} ===",

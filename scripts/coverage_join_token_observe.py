@@ -138,7 +138,7 @@ def main() -> int:
             fails.append("AC1: source-pending bump must sit with the existing counter pair")
     else:
         fails.append("AC1: join_via_handoff body slice unavailable")
-    if "ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete" not in join_test:
+    if "case1_cross_evaluator_soak_observe_not_reclaim_complete" not in join_test:
         fails.append("AC1: cross-Evaluator soak runtime AC missing from the join-drain test")
 
     # -- AC2: counter additive at struct END / no rename / SSOT intact --
@@ -158,7 +158,7 @@ def main() -> int:
         fails.append("AC2: ensure_reclaimed_cleanup SSOT must stay in agent_spawn.h")
     if "kJoinTokenSourcePendingIssue = 4139" not in spawn:
         fails.append("AC2: issue stamp kJoinTokenSourcePendingIssue = 4139 missing")
-    if "ac4139_2_source_sched_destroy_invalidates_observe_join" not in join_test:
+    if "case2_source_sched_destroy_invalidates_observe_join" not in join_test:
         fails.append("AC2: source-gone observe runtime AC missing from the join-drain test")
 
     # -- AC3: observe-only preserved / zero-cost / no ownership move --
@@ -177,14 +177,21 @@ def main() -> int:
                 fails.append(f"AC3: join_via_handoff must stay observe-only (no {forbidden} call)")
     else:
         fails.append("AC3: join_via_handoff body slice unavailable")
-    if "ac4139_3_proxy_recv_denied_send_ask_ok" not in join_test:
+    if "case3_proxy_recv_denied_send_ask_ok" not in join_test:
         fails.append("AC3: proxy recv-deny / send-ask liaison runtime AC missing")
     if "class AgentRegistry" in spawn or "struct AgentRegistry" in spawn:
         fails.append("AC3: no process-global AgentRegistry")
 
     # -- AC4: hosting / wiring / no invent --
-    defs = re.findall(r"static void (ac4139_\w+)\(\)", join_test)
-    calls = re.findall(r"^\s{4}(ac4139_\w+)\(\);", join_test, re.M)
+    defs = re.findall(
+        r"static void ((?:case1_cross_evaluator_soak_observe_not_reclaim_complete|case2_source_sched_destroy_invalidates_observe_join|case3_proxy_recv_denied_send_ask_ok|case4_source_cite_linter_no_invent))\(\)",
+        join_test,
+    )
+    calls = re.findall(
+        r"^\s{4}((?:case1_cross_evaluator_soak_observe_not_reclaim_complete|case2_source_sched_destroy_invalidates_observe_join|case3_proxy_recv_denied_send_ask_ok|case4_source_cite_linter_no_invent))\(\);",
+        join_test,
+        re.M,
+    )
     if len(defs) != 4:
         fails.append(f"AC4: expected 4 ac4139 runtime ACs, found {len(defs)}")
     if set(defs) != set(calls):

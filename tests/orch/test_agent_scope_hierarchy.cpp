@@ -282,8 +282,8 @@ static void ac6_readme() {
 }
 
 // ── Issue #2781: hierarchy cancel must not false-positive #2399 misuse ──
-static void ac2781_hierarchy_cancel_no_misuse() {
-    std::println("\n--- #2781 ac2781_hierarchy_cancel_no_misuse ---");
+static void hierarchy_cancel_no_misuse() {
+    std::println("\n--- #2781 hierarchy_cancel_no_misuse ---");
     using aura::orch::g_orch_module_stats;
     using aura::orch::kAgentScopeHierarchyCancelIssue;
 
@@ -340,8 +340,8 @@ static void ac2781_hierarchy_cancel_no_misuse() {
     CHECK(mis_end == mis0, "ac2781: post-dtor hierarchy teardown → misuse stays 0");
 }
 
-static void ac2781_stress_deep_cancel() {
-    std::println("\n--- #2781 ac2781_stress_deep_cancel ---");
+static void stress_deep_cancel() {
+    std::println("\n--- #2781 stress_deep_cancel ---");
     using aura::orch::g_orch_module_stats;
 
     Scheduler sched(2);
@@ -377,8 +377,8 @@ static void ac2781_stress_deep_cancel() {
     CHECK(mis1 == mis0, "ac2781: 50× deep cancel_all → misuse stays 0");
 }
 
-static void ac2781_source_and_query() {
-    std::println("\n--- #2781 ac2781_source_and_query ---");
+static void source_and_query() {
+    std::println("\n--- #2781 source_and_query ---");
     auto header = read_file("src/orch/agent_scope.h");
     auto spawn = read_file("src/orch/agent_spawn.h");
     auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -402,7 +402,7 @@ static void ac2781_source_and_query() {
 }
 
 // ── Issue #3444: Aura addressing key (scope-path / child_at) ──────────
-static void ac3444_scope_path_address() {
+static void scope_path_address() {
     std::println("\n--- #3444: scope-path / child_at addressing ---");
     CHECK(kScopeChildAddressIssue == 3444, "3444 AC: issue stamp");
 
@@ -459,7 +459,7 @@ static void ac3444_scope_path_address() {
     (void)root.join_all(std::optional<std::uint64_t>{2000});
 }
 
-static void ac3444_hard_deny_stub() {
+static void hard_deny_stub() {
     std::println("\n--- #3444 AC4: spawn_child HardDeny returns parent stub ---");
     auto set_prod = [](bool on) {
         // Issue #4752: a production claim must arm the #3490 harden memo in
@@ -526,7 +526,7 @@ static void ac3444_hard_deny_stub() {
 }
 
 // ── Issue #3496: tree_settled sees descendant handles ──
-static void ac3496_tree_settled() {
+static void descendant_tree_settled() {
     std::println("\n--- #3496: tree_settled descendant gate ---");
     CHECK(aura::orch::kJoinAllTreeSettledIssue == 3496, "3496: issue stamp");
     Scheduler sched(2);
@@ -552,7 +552,7 @@ static void ac3496_tree_settled() {
 }
 
 // ── Issue #3643: optional tree join (join_all stays local by default) ──
-static void ac3643_tree_join() {
+static void optional_tree_join() {
     std::println("\n--- #3643: join_all tree walk (default local) ---");
     CHECK(aura::orch::kJoinAllTreeJoinIssue == 3643, "3643: issue stamp");
     Scheduler sched(2);
@@ -637,14 +637,14 @@ int run_test_agent_scope_hierarchy() {
     ac5_tree_cancel_reclaim();
     ac6_readme();
     std::println("\n=== Issue #2781: hierarchy cancel no #2399 false-positive ===");
-    ac2781_hierarchy_cancel_no_misuse();
-    ac2781_stress_deep_cancel();
-    ac2781_source_and_query();
+    hierarchy_cancel_no_misuse();
+    stress_deep_cancel();
+    source_and_query();
     std::println("\n=== Issue #3444: scope-path addressing ===");
-    ac3444_scope_path_address();
-    ac3444_hard_deny_stub();
-    ac3496_tree_settled();
-    ac3643_tree_join();
+    scope_path_address();
+    hard_deny_stub();
+    descendant_tree_settled();
+    optional_tree_join();
 
     std::println("\n=== #2537 + #2781 + #3444 + #3496 + #3643 results: {} passed, {} failed ===",
                  g_passed, g_failed);

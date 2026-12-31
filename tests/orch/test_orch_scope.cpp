@@ -186,9 +186,10 @@ int run_test_orch_scope() {
             cs.eval(R"((let ((r (orch:scope-spawn "scope-schema-check"))) (hash-ref r "schema")))");
         CHECK(schema_ev && is_int(*schema_ev) && as_int(*schema_ev) == 2588,
               "AC3: scope-spawn hash carries schema=2588");
-        const auto schema2083_ev = cs.eval(
+        const auto orch_scope_schema_ev = cs.eval(
             R"((let ((r (orch:scope-spawn "scope-schema2083-check"))) (hash-ref r "schema-schema-compat-k")))");
-        CHECK(schema2083_ev && is_int(*schema2083_ev) && as_int(*schema2083_ev) == 2083,
+        CHECK(orch_scope_schema_ev && is_int(*orch_scope_schema_ev) &&
+                  as_int(*orch_scope_schema_ev) == 2083,
               "AC3: scope-spawn hash carries schema-schema-compat-k (#2083 AgentScope lineage)");
 
         // scope-spawn-total bumped per call.

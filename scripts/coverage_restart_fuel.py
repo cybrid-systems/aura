@@ -117,15 +117,15 @@ def main() -> int:
 
     # ── AC4: runtime ACs dispatched; no invented test / docs ────────────
     for fn in (
-        "ac4237_1_compose_retryn_default_fuel_missing",
-        "ac4237_2_retryn_with_fuel_not_missing",
-        "ac4237_3_soft_face_unchanged_no_deny",
-        "ac4237_4_other_policies_never_fuel_missing",
-        "ac4237_5_source_cite_no_invent",
+        "case1_compose_retryn_default_fuel_missing",
+        "case2_retryn_with_fuel_not_missing",
+        "case3_soft_face_unchanged_no_deny",
+        "case4_other_policies_never_fuel_missing",
+        "restart_fuel_source_cite_no_invent",
     ):
         must(fn, "AC4 bridge AC defined", bridge)
         must(fn + "();", "AC4 bridge AC dispatched", bridge)
-    must("ac4237_run_added_tests();", "AC4 runner wired into run_test", bridge)
+    must("case3_soft_face_run_added_tests();", "AC4 runner wired into run_test", bridge)
     if (ROOT / "tests" / "orch" / "test_issue_4237.cpp").exists():
         fails.append("AC4: tests/orch/test_issue_4237.cpp must not exist (#81934)")
     if (ROOT / "tests" / "core" / "test_issue_4237.cpp").exists():

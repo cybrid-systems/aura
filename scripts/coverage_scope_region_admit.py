@@ -50,7 +50,7 @@ Contract (one row per AC):
        no AgentRegistry, no key synthesis (auto_region_key/next_region_key
        absent), observe_isolation_unlocked_ deny-free (observation face)
   AC4  runtime ACs dispatched in tests/orch/test_agent_scope.cpp
-       (ac4238_region_key_admit_deny in run_test_agent_scope, AC1–AC7
+       (region_key_admit_deny in run_test_agent_scope, AC1–AC7
        labels); no tests/**/test_issue_4238.cpp; no docs/design/4238-*;
        RestartN calls the no-arg admit helper before replace (#4281)
   AC5  build.py wiring + scripts/coverage/root_check_allowlist.txt entry
@@ -149,8 +149,8 @@ def main() -> int:
     absent("admit_deny", "AC3-observe", observe)
 
     # ── AC4: runtime ACs dispatched; no invented artifacts ──
-    must("static void ac4238_region_key_admit_deny()", "AC4", test_src)
-    must("ac4238_region_key_admit_deny();", "AC4", test_src)
+    must("static void region_key_admit_deny()", "AC4", test_src)
+    must("region_key_admit_deny();", "AC4", test_src)
     for ac in ("4238 AC1", "4238 AC2", "4238 AC3", "4238 AC4", "4238 AC5", "4238 AC6", "4238 AC7"):
         must(ac, "AC4", test_src)
     must("try_restart_from_spec_", "AC4", scope_src)
@@ -195,8 +195,8 @@ def main() -> int:
     )
     must("region_key_missing_stored_deny_unlocked_(nullptr)", "AC4-noarg", noarg)
     absent("extra->region_key", "AC4-noarg", noarg)
-    must("static void ac4281_restart_region_key_recheck()", "AC4", test_src)
-    must("ac4281_restart_region_key_recheck();", "AC4", test_src)
+    must("static void restart_region_key_recheck()", "AC4", test_src)
+    must("restart_region_key_recheck();", "AC4", test_src)
     for ac in ("4281 AC1", "4281 AC2", "4281 AC3", "4281 AC4", "4281 AC5"):
         must(ac, "AC4", test_src)
     if _read("tests/orch/test_issue_4281.cpp"):

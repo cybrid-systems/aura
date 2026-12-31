@@ -60,7 +60,7 @@ using aura::orch::reset_all_agent_scopes_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static void ac3727_set_prod(bool on) {
+static void set_prod(bool on) {
     // Multi-worker orch scheduler (#3586) FATALs unless AURA_SANDBOX=off
     // or production bootstrap is latched before Scheduler::run.
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
@@ -242,7 +242,7 @@ static void ac3b_same_name_overrides() {
 }
 
 // ── AC4: #3125 cross-scope directory merge — separation from #2078 name table ──
-static void ac3125_cross_scope_isolation() {
+static void cross_scope_isolation() {
     std::println("\n--- AC4: #3125 cross-scope directory merge — separation from #2078 ---");
     // Source-cite: cross_scope_directory is in agent_scope.h (not agent_name_table.h).
     // Per #2078, AgentNameTable is per-Evaluator storage. Cross-scope merge
@@ -277,7 +277,7 @@ static void ac3125_cross_scope_isolation() {
 }
 
 // ── #3442: message prims resolve name-table then session-local scope ──
-static void ac3442_message_plane_resolve() {
+static void message_plane_resolve() {
     std::println("\n--- #3442: name-table-then-scope message resolve ---");
     auto src = read_file("src/compiler/evaluator_primitives_agent.cpp");
     auto names = read_file("src/compiler/agent_name_table.h");
@@ -312,7 +312,7 @@ static void ac3442_message_plane_resolve() {
 }
 
 // ── #3467: same-name put over reclaimed-pending slot is typed-denied ──
-static void ac3467_put_deny_pending() {
+static void put_deny_pending() {
     std::println("\n--- #3467: put deny over reclaimed-pending slot ---");
 
     // AC1: must_wait_reclaimed slot is not replaced; old handle intact.
@@ -393,7 +393,7 @@ static void ac3467_put_deny_pending() {
 }
 
 // ── #3598: fully-clean slot retires on find; pending never does ──
-static void ac3598_clean_slot_retire() {
+static void clean_slot_retire() {
     std::println("\n--- #3598: clean slot retires on find (fresh insert after) ---");
     // A fully-clean slot (flags false, fiber null, reserved 0) is retired by
     // the next find (nullptr, ~AgentHandle ran); the same-name put after is
@@ -426,7 +426,7 @@ static void ac3598_clean_slot_retire() {
 
 // ── Issue #3727: pending name-table must not shadow live scope-spawn ──
 
-static void ac3727_mark_pending(CompilerService& cs, const char* name) {
+static void mark_pending(CompilerService& cs, const char* name) {
     auto* p = cs.evaluator().agent_names_->find(name);
     CHECK(p != nullptr, "3727: name-table slot exists to mark pending");
     if (!p)
@@ -435,7 +435,7 @@ static void ac3727_mark_pending(CompilerService& cs, const char* name) {
     p->reserved_memory_bytes = 64;
 }
 
-static void ac3727_retire_name_table(CompilerService& cs, const char* name) {
+static void retire_name_table(CompilerService& cs, const char* name) {
     auto* p = cs.evaluator().agent_names_->find(name);
     if (!p)
         return;
@@ -446,15 +446,15 @@ static void ac3727_retire_name_table(CompilerService& cs, const char* name) {
     (void)cs.evaluator().agent_names_->find(name); // #3598 retire
 }
 
-static void ac3727_1_scope_spawn_denies_pending_name() {
+static void case1_scope_spawn_denies_pending_name() {
     std::println("\n--- #3727 AC1: pending name-table → scope-spawn deny ---");
     reset_all_agent_scopes_for_test();
     aura::core::provenance::set_multi_tenant_env_active(true);
-    ac3727_set_prod(true);
+    set_prod(true);
     CompilerService cs;
     auto spawned = cs.eval(R"((hash-ref (orch:spawn-agent "foo-3727") "ok"))");
     CHECK(spawned && is_bool(*spawned) && as_bool(*spawned), "3727 AC1: spawn-agent foo landed");
-    ac3727_mark_pending(cs, "foo-3727");
+    mark_pending(cs, "foo-3727");
     auto r = cs.eval(R"(
         (let ((h (orch:scope-spawn "foo-3727")))
           (if (and (not (hash-ref h "ok"))
@@ -464,23 +464,23 @@ static void ac3727_1_scope_spawn_denies_pending_name() {
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1,
           "3727 AC1: scope-spawn ok=#f + deny-detail name-reuse-while-reclaimed-pending");
-    ac3727_set_prod(false);
+    set_prod(false);
     aura::core::provenance::set_multi_tenant_env_active(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3727_2_after_cleanup_scope_spawn_and_send() {
+static void case2_after_cleanup_scope_spawn_and_send() {
     std::println("\n--- #3727 AC2: after name-table cleanup, scope-spawn + send ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(true);
+    set_prod(true);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "foo-3727b") "ok"))").has_value(),
           "3727 AC2: spawn-agent landed");
-    ac3727_mark_pending(cs, "foo-3727b");
+    mark_pending(cs, "foo-3727b");
     auto denied = cs.eval(R"((hash-ref (orch:scope-spawn "foo-3727b") "ok"))");
     CHECK(denied && is_bool(*denied) && !as_bool(*denied),
           "3727 AC2 pre: still denied while pending");
-    ac3727_retire_name_table(cs, "foo-3727b");
+    retire_name_table(cs, "foo-3727b");
     auto r = cs.eval(R"(
         (let ((h (orch:scope-spawn "foo-3727b")))
           (if (hash-ref h "ok")
@@ -494,14 +494,14 @@ static void ac3727_2_after_cleanup_scope_spawn_and_send() {
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1,
           "3727 AC2: scope-spawn succeeds after cleanup; send reaches scope agent");
-    ac3727_set_prod(false);
+    set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3727_3_touch_poll_export_scope_name() {
+static void case3_touch_poll_export_scope_name() {
     std::println("\n--- #3727 AC3: touch/poll/export resolve a scope-spawned name ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     auto r = cs.eval(R"(
         (let ((h (orch:scope-spawn "scope-3727")))
@@ -519,10 +519,10 @@ static void ac3727_3_touch_poll_export_scope_name() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3727_4_directory_scope_only() {
+static void case4_directory_scope_only() {
     std::println("\n--- #3727 AC4: directory lists only Scope agents ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     auto r = cs.eval(R"(
         (begin
@@ -539,14 +539,14 @@ static void ac3727_4_directory_scope_only() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3727_5_soft_no_extra_deny_and_source() {
+static void case5_soft_no_extra_deny_and_source() {
     std::println("\n--- #3727 AC5: Soft no extra deny; no new query key; no invent ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "soft-3727") "ok"))").has_value(),
           "3727 AC5: spawn-agent under Soft");
-    ac3727_mark_pending(cs, "soft-3727");
+    mark_pending(cs, "soft-3727");
     // Issue #4238: distinct non-zero region keys — under production this
     // scope now carries two mutate agents, and the region-key-missing
     // admit gate (#4238) would otherwise preempt this Soft-face shadow AC.
@@ -574,20 +574,20 @@ static void ac3727_5_soft_no_extra_deny_and_source() {
     auto h2 = make_minimal_handle("peer-3727", 99);
     h2.must_wait_reclaimed = true;
     cs2.evaluator().agent_names_->put(std::move(h2));
-    ac3727_set_prod(true);
+    set_prod(true);
     // Issue #4238: key 2 is distinct from soft-3727's key 1 so the admit
     // gate stays out of the way of this dual-Evaluator shadow check.
     auto peer = cs.eval(R"((hash-ref (orch:scope-spawn "peer-3727" :region-key 2) "ok"))");
     CHECK(peer && is_bool(*peer) && as_bool(*peer),
           "3727 AC5: Evaluator-2 pending foo does not shadow Evaluator-1 scope-spawn");
-    ac3727_set_prod(false);
+    set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3925_1_prod_denies_live_name_table() {
+static void case1_prod_denies_live_name_table() {
     std::println("\n--- #3925 AC1: production live name-table occupancy denies scope-spawn ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(true);
+    set_prod(true);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "live-3925") "ok"))").has_value(),
           "3925 AC1: spawn-agent live");
@@ -599,14 +599,14 @@ static void ac3925_1_prod_denies_live_name_table() {
     )");
     CHECK(r && is_bool(*r) && as_bool(*r),
           "3925 AC1: scope-spawn ok=#f + deny-detail live name-table");
-    ac3727_set_prod(false);
+    set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3925_2_directory_name_table_count() {
+static void case2_directory_name_table_count() {
     std::println("\n--- #3925 AC2: directory name-table-count is additive ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "nt-3925") "ok"))").has_value(),
           "3925 AC2: spawn-agent");
@@ -617,10 +617,10 @@ static void ac3925_2_directory_name_table_count() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3925_5_soft_and_source() {
+static void live_name_table_soft_and_source() {
     std::println("\n--- #3925 AC5: Soft live dual occupancy; no new query key ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "soft-3925") "ok"))").has_value(),
           "3925 AC5: spawn-agent Soft");
@@ -637,10 +637,10 @@ static void ac3925_5_soft_and_source() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3937_1_prod_denies_live_scope() {
+static void case1_prod_denies_live_scope() {
     std::println("\n--- #3937 AC1: production live Scope occupancy denies spawn-agent ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(true);
+    set_prod(true);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:scope-spawn "live-3937") "ok"))").has_value(),
           "3937 AC1: scope-spawn live");
@@ -668,14 +668,14 @@ static void ac3937_1_prod_denies_live_scope() {
     )");
     CHECK(ping && is_bool(*ping) && as_bool(*ping),
           "3937 AC1: send/recv still hit the Scope mailbox");
-    ac3727_set_prod(false);
+    set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3937_5_soft_and_source() {
+static void live_scope_soft_and_source() {
     std::println("\n--- #3937 AC5: Soft live dual occupancy; no new query key ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:scope-spawn "soft-3937") "ok"))").has_value(),
           "3937 AC5: scope-spawn Soft");
@@ -693,10 +693,10 @@ static void ac3937_5_soft_and_source() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3729_1_scope_export_import_recv() {
+static void case1_scope_export_import_recv() {
     std::println("\n--- #3729 AC1: scope-spawn export → import recv ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs1;
     CompilerService cs2;
     auto spawned = cs1.eval(R"((hash-ref (orch:scope-spawn "src-3729") "ok"))");
@@ -767,10 +767,10 @@ static void ac3729_1_scope_export_import_recv() {
 // is the normal liaison state; the import proxy slot must not be read as a
 // #3598 Done-path-cleaned ghost (find retired it and recv degraded to
 // `orch:agent-recv: unknown agent` instead of the typed deny).
-static void ac4756_done_source_proxy_deny() {
+static void done_source_proxy_deny() {
     std::println("\n--- #4756: import proxy recv deny survives a done source body ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs1;
     CompilerService cs2;
     // Export while the source body is still live (the token snapshots it),
@@ -826,10 +826,10 @@ static void ac4756_done_source_proxy_deny() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3729_2_stash_bounded() {
+static void case2_stash_bounded() {
     std::println("\n--- #3729 AC2: unimported export is bounded ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(true);
+    set_prod(true);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "cap-3729") "ok"))").has_value(),
           "3729 AC2: spawn-agent");
@@ -838,14 +838,14 @@ static void ac3729_2_stash_bounded() {
     CHECK(cs.evaluator().handoff_tokens_ &&
               cs.evaluator().handoff_tokens_->size() <= aura::compiler::kHandoffTokenStashCap,
           "3729 AC2: stash depth bounded (evict oldest)");
-    ac3727_set_prod(false);
+    set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3729_4_join_observe_only() {
+static void case4_join_observe_only() {
     std::println("\n--- #3729 AC4: join-via-token stays observation-only ---");
     reset_all_agent_scopes_for_test();
-    ac3727_set_prod(true);
+    set_prod(true);
     CompilerService cs;
     CHECK(cs.eval(R"((hash-ref (orch:spawn-agent "join-3729") "ok"))").has_value(),
           "3729 AC4: spawn");
@@ -858,13 +858,13 @@ static void ac3729_4_join_observe_only() {
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1,
           "3729 AC4: observation-only / reservation-held-by-source");
-    ac3727_set_prod(false);
+    set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3729_5_soft_miss_and_source() {
+static void case5_soft_miss_and_source() {
     std::println("\n--- #3729 AC5: Soft miss empty string; no invent ---");
-    ac3727_set_prod(false);
+    set_prod(false);
     CompilerService cs;
     auto miss = cs.eval(R"(
         (let ((t (orch:agent-export-via-token "no-such-3729")))
@@ -893,7 +893,7 @@ static void ac3729_5_soft_miss_and_source() {
 // Issue #4280: bare orch:spawn-agent shares the #4238 region-key admit
 // deny. Production + ≥2 live name-table mutate slots with <2 distinct
 // non-zero keys → typed deny, no put. Soft admits. Distinct keys admit.
-static void ac4280_name_table_region_key_admit() {
+static void name_table_region_key_admit() {
     std::println("\n--- #4280 AC1–AC6: name-table region-key-missing admit deny ---");
     struct RkeysGuard {
         bool had = false;
@@ -920,7 +920,7 @@ static void ac4280_name_table_region_key_admit() {
     // AC1: Soft — N keyless spawn-agent still admit. Counter untouched.
     {
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(false);
+        set_prod(false);
         ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
         CompilerService cs;
         const auto m0 = miss_total();
@@ -939,7 +939,7 @@ static void ac4280_name_table_region_key_admit() {
     // AC2: production + second keyless name → typed deny, no put.
     {
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(true);
+        set_prod(true);
         ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
         CompilerService cs;
         const auto m0 = miss_total();
@@ -964,14 +964,14 @@ static void ac4280_name_table_region_key_admit() {
         CHECK(cs.evaluator().agent_names_->find("4280-prod-b") == nullptr,
               "4280 AC2: denied spawn is not put");
         CHECK(miss_total() == m0 + 1, "4280 AC2: region_key_missing_serialized_total +1");
-        ac3727_set_prod(false);
+        set_prod(false);
         reset_all_agent_scopes_for_test();
     }
 
     // AC3: AURA_PARALLEL_REQUIRE_REGION_KEYS=0 admits the second keyless spawn.
     {
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(true);
+        set_prod(true);
         ::aura::config::test_setenv("AURA_PARALLEL_REQUIRE_REGION_KEYS", "0", 1);
         CompilerService cs;
         const auto m0 = miss_total();
@@ -983,7 +983,7 @@ static void ac4280_name_table_region_key_admit() {
         (void)cs.eval(R"((orch:agent-join "4280-esc-a" :timeout-ms 2000))");
         (void)cs.eval(R"((orch:agent-join "4280-esc-b" :timeout-ms 2000))");
         ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
-        ac3727_set_prod(false);
+        set_prod(false);
         reset_all_agent_scopes_for_test();
     }
 
@@ -991,7 +991,7 @@ static void ac4280_name_table_region_key_admit() {
     // live slot also admits (exclude_name — one agent, not two).
     {
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(true);
+        set_prod(true);
         ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
         CompilerService cs;
         const auto m0 = miss_total();
@@ -1018,14 +1018,14 @@ static void ac4280_name_table_region_key_admit() {
         }
         (void)cs.eval(R"((orch:agent-join "4280-key-a" :timeout-ms 2000))");
         (void)cs.eval(R"((orch:agent-join "4280-key-b" :timeout-ms 2000))");
-        ac3727_set_prod(false);
+        set_prod(false);
         reset_all_agent_scopes_for_test();
     }
 
     // AC5: Scope #4238 path still denies a second keyless scope-spawn.
     {
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(true);
+        set_prod(true);
         ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
         CompilerService cs;
         auto r = cs.eval(R"(
@@ -1037,13 +1037,13 @@ static void ac4280_name_table_region_key_admit() {
         CHECK(r && is_int(*r) && as_int(*r) == 1, "4280 AC5: Scope #4238 deny unchanged");
         (void)cs.eval(R"((orch:scope-cancel-all))");
         (void)cs.eval(R"((orch:scope-join-all :timeout-ms 800))");
-        ac3727_set_prod(false);
+        set_prod(false);
         reset_all_agent_scopes_for_test();
     }
 
     // AC6: source cite. No new query key, no AgentRegistry, no key synthesis.
     {
-        ac3727_set_prod(false);
+        set_prod(false);
         const auto prim = read_file("src/compiler/evaluator_primitives_agent.cpp");
         CHECK(prim.find("Issue #4280") != std::string::npos, "4280 AC6: prim cites #4280");
         CHECK(prim.find("append_live_region_keys") != std::string::npos,
@@ -1079,9 +1079,9 @@ static void ac4280_name_table_region_key_admit() {
     }
 }
 
-static void ac3944_1_prod_sweeps_cross_name_husks() {
+static void case1_prod_sweeps_cross_name_husks() {
     std::println("\n--- #3944: cross-name Done-husk sweep (production) ---");
-    ac3727_set_prod(true);
+    set_prod(true);
     {
         AgentNameTable table;
         AgentHandle husk;
@@ -1115,7 +1115,7 @@ static void ac3944_1_prod_sweeps_cross_name_husks() {
               "3944 AC1: same-name put still fresh-inserts over the husk");
     }
     // Soft: sweep skipped — husks stay (zero cost, directory unchanged).
-    ac3727_set_prod(false);
+    set_prod(false);
     {
         AgentNameTable table;
         AgentHandle husk;
@@ -1136,7 +1136,7 @@ static void ac3944_1_prod_sweeps_cross_name_husks() {
               "3944 AC2: Soft face latched");
         CHECK(table.size() == 2, "3944 AC2: Soft keeps Done husks (sweep skipped)");
     }
-    ac3727_set_prod(false);
+    set_prod(false);
     const auto src = read_file("src/compiler/agent_name_table.h");
     CHECK(src.find("Issue #3944") != std::string::npos, "3944 AC3: header cites #3944");
     CHECK(src.find("production_defaults_active()") != std::string::npos,
@@ -1146,7 +1146,7 @@ static void ac3944_1_prod_sweeps_cross_name_husks() {
 // Issue #4393: production same-name spawn over a still-running body
 // fails closed before a second fiber. Soft still replaces / appends.
 // Pending deny (#3467/#3497) and abandon retire (#3805) stay as they are.
-static void ac4393_live_name_reuse() {
+static void live_name_reuse() {
     using aura::orch::AgentDenyClass;
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
@@ -1191,7 +1191,7 @@ static void ac4393_live_name_reuse() {
     // AC1: production put does not move-assign over !is_done. The refused
     // spawn is cancelled and its agents_active one-shot is transferred.
     {
-        ac3727_set_prod(true);
+        set_prod(true);
         Scheduler sched(2);
         SchedRunner runner(sched);
         AgentNameTable table;
@@ -1221,12 +1221,12 @@ static void ac4393_live_name_reuse() {
         CHECK(active() == n_active, "4393 AC1: refused spawn released its agents_active");
         if (slot)
             stop_handle(*slot);
-        ac3727_set_prod(false);
+        set_prod(false);
     }
 
     // AC2: AgentScope::spawn denies before emplace. Directory stays one row.
     {
-        ac3727_set_prod(true);
+        set_prod(true);
         Scheduler sched(2);
         SchedRunner runner(sched);
         AgentScope scope(sched);
@@ -1250,12 +1250,12 @@ static void ac4393_live_name_reuse() {
         CHECK(scope.find("scope-4393") && scope.find("scope-4393")->id == id0,
               "4393 AC2: resolve is the first fiber");
         stop_handle(scope.handles_mut()[0]);
-        ac3727_set_prod(false);
+        set_prod(false);
     }
 
     // AC3: Soft still appends a live namesake.
     {
-        ac3727_set_prod(false);
+        set_prod(false);
         Scheduler sched(2);
         SchedRunner runner(sched);
         AgentScope scope(sched);
@@ -1273,7 +1273,7 @@ static void ac4393_live_name_reuse() {
     // AC4: orch:spawn-agent / orch:scope-spawn typed deny, id 0, no bump.
     {
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(true);
+        set_prod(true);
         Scheduler sched(2);
         SchedRunner runner(sched);
         CompilerService cs;
@@ -1323,7 +1323,7 @@ static void ac4393_live_name_reuse() {
             stop_handle(*slot);
         stop_handle(scope.handles_mut()[0]);
         reset_all_agent_scopes_for_test();
-        ac3727_set_prod(false);
+        set_prod(false);
     }
 
     // AC5: source cite. No new query key, no invented test/docs file.
@@ -1352,28 +1352,28 @@ int run_test_agent_name_table_isolation() {
     acci_scope_registry_serialized();
     ac3_drain_clears_table();
     ac3b_same_name_overrides();
-    ac3125_cross_scope_isolation();
-    ac3442_message_plane_resolve();
-    ac3467_put_deny_pending();
-    ac3598_clean_slot_retire();
-    ac3727_1_scope_spawn_denies_pending_name();
-    ac3727_2_after_cleanup_scope_spawn_and_send();
-    ac3727_3_touch_poll_export_scope_name();
-    ac3727_4_directory_scope_only();
-    ac3727_5_soft_no_extra_deny_and_source();
-    ac3925_1_prod_denies_live_name_table();
-    ac3925_2_directory_name_table_count();
-    ac3925_5_soft_and_source();
-    ac3937_1_prod_denies_live_scope();
-    ac3937_5_soft_and_source();
-    ac4393_live_name_reuse();
-    ac3729_1_scope_export_import_recv();
-    ac4756_done_source_proxy_deny();
-    ac3729_2_stash_bounded();
-    ac3729_4_join_observe_only();
-    ac3729_5_soft_miss_and_source();
-    ac3944_1_prod_sweeps_cross_name_husks();
-    ac4280_name_table_region_key_admit();
+    cross_scope_isolation();
+    message_plane_resolve();
+    put_deny_pending();
+    clean_slot_retire();
+    case1_scope_spawn_denies_pending_name();
+    case2_after_cleanup_scope_spawn_and_send();
+    case3_touch_poll_export_scope_name();
+    case4_directory_scope_only();
+    case5_soft_no_extra_deny_and_source();
+    case1_prod_denies_live_name_table();
+    case2_directory_name_table_count();
+    live_name_table_soft_and_source();
+    case1_prod_denies_live_scope();
+    live_scope_soft_and_source();
+    live_name_reuse();
+    case1_scope_export_import_recv();
+    done_source_proxy_deny();
+    case2_stash_bounded();
+    case4_join_observe_only();
+    case5_soft_miss_and_source();
+    case1_prod_sweeps_cross_name_husks();
+    name_table_region_key_admit();
     std::println(
         "\n=== #2078/#3125/#3442/#3467/#3598/#3727/#3729/#3944/#4280: passed={} failed={} ===",
         g_passed, g_failed);

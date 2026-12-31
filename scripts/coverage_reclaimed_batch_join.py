@@ -146,7 +146,7 @@ def _rows(asrc: str, test: str, build: str) -> list[str]:
             fails.append(f"AC4: docs/design/*3631* present: {hits}")
 
     # AC5 — suite rows.
-    must("ac3631", "AC5 suite rows", test)
+    must("case1_batch_shared_budget", "AC5 suite rows", test)
     must("Issue #3631", "AC5 suite cite", test)
     return fails
 
@@ -180,7 +180,7 @@ def _self_test() -> int:
         "    // no Fiber::join — re-join would race residual cleanup contracts\n"
         "}"
     )
-    test_ok = "// Issue #3631\nstatic void ac3631_1_batch_shared_budget() {}"
+    test_ok = "// Issue #3631\nstatic void case1_batch_shared_budget() {}"
     build_ok = LINTER
 
     good = _rows(asrc_ok, test_ok, build_ok)

@@ -1232,8 +1232,8 @@
           "ac": "AC7",
           "path": "tests/orch/test_agent_scope.cpp",
           "contains": [
-            "ac2782_scheduler_destroyed_before_scope",
-            "ac2782_source_and_query"
+            "scheduler_destroyed_before_scope",
+            "source_and_query"
           ]
         },
         {

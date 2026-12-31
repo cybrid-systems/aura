@@ -94,10 +94,10 @@ SPAWN_FORBIDDEN: tuple[str, ...] = (
 
 TEST_REQUIRED: tuple[str, ...] = (
     # AC1+AC2+AC3+AC4 tests live in test_join_drain_reclaim.cpp.
-    "ac3463_1_source_cite_routes_through_resolve_aura_agent",
-    "ac3463_2_resolve_aura_agent_unchanged",
-    "ac3463_3_aura_negative_path_unknown_name",
-    "ac3463_4_no_new_query_key_and_no_invent",
+    "case1_source_cite_routes_through_resolve_aura_agent",
+    "case2_resolve_aura_agent_unchanged",
+    "case3_aura_negative_path_unknown_name",
+    "case4_no_new_query_key_and_no_invent",
     # AC1 source-cite shape.
     "3463 AC1: orch:agent-wait-reclaimed uses resolve_aura_agent",
     # AC4 no-invent (#81967 + #1655).

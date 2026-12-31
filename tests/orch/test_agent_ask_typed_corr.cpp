@@ -403,11 +403,11 @@ int run_test_agent_ask_typed_corr() {
 
         auto rep = cs.eval(R"((orch:agent-reply 42 "hi"))");
         CHECK(rep.has_value() && is_hash(*rep), "AC5: orch:agent-reply hash");
-        auto s2538 = cs.eval(R"(
+        auto source_text = cs.eval(R"(
             (let ((h (orch:agent-reply 1 "x")))
               (hash-ref h "schema-aura-orch-k-agent-ask-typed-corr"))
         )");
-        CHECK(s2538 && is_int(*s2538) && as_int(*s2538) == 2538,
+        CHECK(source_text && is_int(*source_text) && as_int(*source_text) == 2538,
               "AC5: orch:agent-reply schema-aura-orch-k-agent-ask-typed-corr");
     }
 
@@ -456,55 +456,58 @@ int run_test_agent_ask_typed_corr() {
         std::println("\n=== Issue #4049: agent-reply non-scalar payload + BP scope ===");
 
         std::println("\n--- #4049 AC1: stable-ref reply + string zero-cost ---");
-        CompilerService cs4049;
-        CHECK(
-            cs4049.eval(R"ach((set-code "(define a 1) (define b 2) (define c 3)"))ach").has_value(),
-            "4049 setup: set-code");
-        CHECK(cs4049.eval("(eval-current)").has_value(), "4049 setup: eval-current");
-        auto& ev4049 = cs4049.evaluator();
-        auto* ws4049 = ev4049.workspace_flat();
-        CHECK(ws4049 != nullptr, "4049 setup: flat workspace");
-        NodeId nid4049 = NULL_NODE;
-        for (NodeId id = 1; id < ws4049->size(); ++id) {
-            if (ws4049->is_live_node(id) && !ws4049->is_free_slot(id)) {
-                nid4049 = id;
+        CompilerService fill_compiler_service;
+        CHECK(fill_compiler_service
+                  .eval(R"ach((set-code "(define a 1) (define b 2) (define c 3)"))ach")
+                  .has_value(),
+              "4049 setup: set-code");
+        CHECK(fill_compiler_service.eval("(eval-current)").has_value(), "4049 setup: eval-current");
+        auto& agent_ask_typed_corr_evaluator = fill_compiler_service.evaluator();
+        auto* fill_ws = agent_ask_typed_corr_evaluator.workspace_flat();
+        CHECK(fill_ws != nullptr, "4049 setup: flat workspace");
+        NodeId fill_nid = NULL_NODE;
+        for (NodeId id = 1; id < fill_ws->size(); ++id) {
+            if (fill_ws->is_live_node(id) && !fill_ws->is_free_slot(id)) {
+                fill_nid = id;
                 break;
             }
         }
-        CHECK(nid4049 != NULL_NODE, "4049 setup: live node");
+        CHECK(fill_nid != NULL_NODE, "4049 setup: live node");
 
         // Register a pending ask so the prim reply has a dest (same shape
         // as the #2538 AC1 injection block above).
-        auto reply_mb4049 = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
-        const std::uint64_t corr4049 = 4049001;
+        auto fill_reply_mb = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
+        const std::uint64_t fill_correlation_id = 4049001;
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks[corr4049] = reply_mb4049;
+            aura::orch::g_pending_asks[fill_correlation_id] = fill_reply_mb;
         }
-        auto ok4049 = cs4049.eval(std::format(
+        auto wired_eval_result = fill_compiler_service.eval(std::format(
             R"((let ((h (orch:agent-reply {} (query :stable-ref {})))) (hash-ref h "ok")))",
-            corr4049, nid4049));
-        CHECK(ok4049 && is_bool(*ok4049) && as_bool(*ok4049),
+            fill_correlation_id, fill_nid));
+        CHECK(wired_eval_result && is_bool(*wired_eval_result) && as_bool(*wired_eval_result),
               "4049 AC1: stable-ref reply ok (auto handoff ran)");
-        auto wired4049 = cs4049.eval(std::format(
+        auto agent_ask_typed_corr_wired = fill_compiler_service.eval(std::format(
             R"((let ((h (orch:agent-reply {} (query :stable-ref {})))) (hash-ref h "agent-reply-auto-handoff-wired")))",
-            corr4049, nid4049));
-        CHECK(wired4049 && is_int(*wired4049) && as_int(*wired4049) == 1,
+            fill_correlation_id, fill_nid));
+        CHECK(agent_ask_typed_corr_wired && is_int(*agent_ask_typed_corr_wired) &&
+                  as_int(*agent_ask_typed_corr_wired) == 1,
               "4049 AC1: auto-handoff wired sentinel");
         // String reply unchanged (zero-cost path — no handoff work).
-        auto str4049 = cs4049.eval(std::format(
-            R"((let ((h (orch:agent-reply {} "plain"))) (hash-ref h "ok")))", corr4049));
-        CHECK(str4049 && is_bool(*str4049) && as_bool(*str4049),
+        auto string_eval_result = fill_compiler_service.eval(std::format(
+            R"((let ((h (orch:agent-reply {} "plain"))) (hash-ref h "ok")))", fill_correlation_id));
+        CHECK(string_eval_result && is_bool(*string_eval_result) && as_bool(*string_eval_result),
               "4049 AC1: string reply unchanged");
-        CHECK(reply_mb4049->size() == 3, "4049 AC1: three replies pushed");
+        CHECK(fill_reply_mb->size() == 3, "4049 AC1: three replies pushed");
         for (int i = 0; i < 3; ++i) {
-            auto m = reply_mb4049->recv(/*wait=*/true, /*timeout_ms=*/100, /*fiber_id=*/0);
+            auto m = fill_reply_mb->recv(/*wait=*/true, /*timeout_ms=*/100, /*fiber_id=*/0);
             CHECK(m.has_value(), "4049 AC1: reply delivered");
             if (!m)
                 break;
             const bool stable_body =
                 m->payload.find("stable-ref:") != std::string::npos &&
-                m->payload.find(std::format("reply:{}:payload", corr4049)) == std::string::npos;
+                m->payload.find(std::format("reply:{}:payload", fill_correlation_id)) ==
+                    std::string::npos;
             CHECK(i == 2 || (stable_body && m->handoff_completed && m->held_ref_token.has_value()),
                   "4049 AC1: stable-ref body post-handoff + stamped message");
             CHECK(i != 2 || m->payload.ends_with(":plain"),
@@ -512,7 +515,7 @@ int run_test_agent_ask_typed_corr() {
         }
 
         std::println("\n--- #4049 AC2: handoff-fail reply → structured fail, no push ---");
-        const auto sz_before4049 = reply_mb4049->size();
+        const auto sz_before = fill_reply_mb->size();
         // Production hard face + hard-capture tenant with NO capability
         // tenant bound: stamp_stable_ref_fields writes tenant_id 0, and
         // finalize_agent_export's #3204 stamp-authority gate denies the
@@ -523,100 +526,105 @@ int run_test_agent_ask_typed_corr() {
         // workspace has no free slots to race either.)
         aura::core::provenance::set_stable_ref_export_hard_reject(true);
         aura::core::provenance::set_hard_capture_tenant(true);
-        auto fail_ok4049 = cs4049.eval(
+        auto fail_ok = fill_compiler_service.eval(
             std::format(R"((let ((h (orch:agent-reply {} (cons {} 1)))) (hash-ref h "ok")))",
-                        corr4049, nid4049));
-        CHECK(fail_ok4049 && is_bool(*fail_ok4049) && !as_bool(*fail_ok4049),
+                        fill_correlation_id, fill_nid));
+        CHECK(fail_ok && is_bool(*fail_ok) && !as_bool(*fail_ok),
               "4049 AC2: handoff-fail reply not ok");
-        auto fail_st4049 = cs4049.eval(std::format(
+        auto fail_st = fill_compiler_service.eval(std::format(
             R"((let ((h (orch:agent-reply {} (cons {} 1)))) (equal? (hash-ref h "status") "export-stale")))",
-            corr4049, nid4049));
-        auto fail_st24049 = cs4049.eval(std::format(
+            fill_correlation_id, fill_nid));
+        auto fail_st24049 = fill_compiler_service.eval(std::format(
             R"((let ((h (orch:agent-reply {} (cons {} 1)))) (equal? (hash-ref h "status") "handoff-required")))",
-            corr4049, nid4049));
-        CHECK((fail_st4049 && is_bool(*fail_st4049) && as_bool(*fail_st4049)) ||
+            fill_correlation_id, fill_nid));
+        CHECK((fail_st && is_bool(*fail_st) && as_bool(*fail_st)) ||
                   (fail_st24049 && is_bool(*fail_st24049) && as_bool(*fail_st24049)),
               "4049 AC2: structured export-stale / handoff-required status");
-        CHECK(reply_mb4049->size() == sz_before4049, "4049 AC2: failed reply NOT pushed");
+        CHECK(fill_reply_mb->size() == sz_before, "4049 AC2: failed reply NOT pushed");
         aura::core::provenance::set_hard_capture_tenant(false);
         aura::core::provenance::set_stable_ref_export_hard_reject(false);
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks.erase(corr4049);
+            aura::orch::g_pending_asks.erase(fill_correlation_id);
         }
 
         std::println("\n--- #4049 AC3: replying scope gauge + producer throttle arm ---");
         std::println("\n--- #4049 AC4: overflow gauge (prod) vs process bucket (soft) ---");
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        const auto scope_before4049 = load_mailbox_bp_recent("t:reply4049");
-        const auto proc_before4049 =
+        const auto fill_scope_before = load_mailbox_bp_recent("t:reply4049");
+        const auto fill_proc_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        const auto thr_before4049 =
+        const auto thr_before =
             g_orch_module_stats.agent_producer_throttle_enter_total.load(std::memory_order_relaxed);
-        AgentHandle from4049{};
-        from4049.ok = true;
-        from4049.id = 4049042;
-        from4049.name = "reply4049-agent";
-        from4049.bp_scope_id = "t:reply4049";
-        from4049.producer_bp_budget = 1;
-        auto bp_mb4049 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
+        AgentHandle fill_from{};
+        fill_from.ok = true;
+        fill_from.id = 4049042;
+        fill_from.name = "reply4049-agent";
+        fill_from.bp_scope_id = "t:reply4049";
+        fill_from.producer_bp_budget = 1;
+        auto bp_mb = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
         // #3566: production reply mailboxes carry the agent scope so the
         // mailbox's own BP hook notes the named gauge — the process bucket
         // must stay out of the reply path entirely.
-        bp_mb4049->set_bp_scope_id("t:reply4049");
-        MailMessage fill4049;
-        fill4049.payload = "fill";
-        CHECK(bp_mb4049->push(std::move(fill4049)) == PushStatus::Ok, "4049 AC3: fill reply mb");
-        auto bp4049 = agent_reply(corr4049, "bp", bp_mb4049.get(), &from4049);
-        CHECK(!bp4049.ok && bp4049.status == "backpressure", "4049 AC3: reply backpressure");
-        CHECK(load_mailbox_bp_recent("t:reply4049") > scope_before4049,
+        bp_mb->set_bp_scope_id("t:reply4049");
+        MailMessage agent_ask_typed_corr_fill;
+        agent_ask_typed_corr_fill.payload = "fill";
+        CHECK(bp_mb->push(std::move(agent_ask_typed_corr_fill)) == PushStatus::Ok,
+              "4049 AC3: fill reply mb");
+        auto fill_backpressure_reply =
+            agent_reply(fill_correlation_id, "bp", bp_mb.get(), &fill_from);
+        CHECK(!fill_backpressure_reply.ok && fill_backpressure_reply.status == "backpressure",
+              "4049 AC3: reply backpressure");
+        CHECK(load_mailbox_bp_recent("t:reply4049") > fill_scope_before,
               "4049 AC3: tenant scope gauge bumped");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc_before4049,
+                  fill_proc_before,
               "4049 AC3: process bucket unchanged (scope charge)");
-        CHECK(from4049.producer_throttled && from4049.consecutive_bp_count == 1,
+        CHECK(fill_from.producer_throttled && fill_from.consecutive_bp_count == 1,
               "4049 AC3: producer throttle armed on reply BP");
         CHECK(g_orch_module_stats.agent_producer_throttle_enter_total.load(
-                  std::memory_order_relaxed) > thr_before4049,
+                  std::memory_order_relaxed) > thr_before,
               "4049 AC3: throttle enter counter bumped");
         // Ok heals the arm (same semantics as agent_send).
-        (void)bp_mb4049->recv(/*wait=*/false, /*timeout_ms=*/0, /*fiber_id=*/0);
-        auto heal4049 = agent_reply(corr4049, "heal", bp_mb4049.get(), &from4049);
-        CHECK(heal4049.ok && heal4049.status == "ok", "4049 AC3: reply ok after drain");
-        CHECK(!from4049.producer_throttled && from4049.consecutive_bp_count == 0,
+        (void)bp_mb->recv(/*wait=*/false, /*timeout_ms=*/0, /*fiber_id=*/0);
+        auto agent_ask_typed_corr_heal =
+            agent_reply(fill_correlation_id, "heal", bp_mb.get(), &fill_from);
+        CHECK(agent_ask_typed_corr_heal.ok && agent_ask_typed_corr_heal.status == "ok",
+              "4049 AC3: reply ok after drain");
+        CHECK(!fill_from.producer_throttled && fill_from.consecutive_bp_count == 0,
               "4049 AC3: Ok clears throttle arm");
 
         // AC4a: production, no replying handle — agent_reply's own event
         // lands on the at-cap overflow observability gauge (never the
         // process bucket); the #3566 named-scope mailbox note keeps the
         // bucket clean as well.
-        const auto ovf_before4049 =
+        const auto fill_ovf_before =
             aura::orch::g_scope_bp_overflow.recent.load(std::memory_order_relaxed);
-        const auto proc4_before4049 =
+        const auto proc4_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
         auto bp_mb44049 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
         bp_mb44049->set_bp_scope_id("t:reply4049");
         MailMessage fill44049;
         fill44049.payload = "fill";
         CHECK(bp_mb44049->push(std::move(fill44049)) == PushStatus::Ok, "4049 AC4: fill reply mb");
-        auto bp44049 = agent_reply(corr4049, "bp", bp_mb44049.get(), /*from=*/nullptr);
+        auto bp44049 = agent_reply(fill_correlation_id, "bp", bp_mb44049.get(), /*from=*/nullptr);
         CHECK(!bp44049.ok && bp44049.status == "backpressure", "4049 AC4: reply backpressure");
         CHECK(aura::orch::g_scope_bp_overflow.recent.load(std::memory_order_relaxed) >
-                  ovf_before4049,
+                  fill_ovf_before,
               "4049 AC4: overflow gauge bumped (production)");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc4_before4049,
+                  proc4_before,
               "4049 AC4: process bucket NOT bumped under production");
         // AC4b: Soft empty scope keeps the process bucket contract — the
         // +1 is agent_reply's own note (the #3566 mailbox note routes to
         // the named gauge).
         aura::compiler::typed_audit::apply_dev_audit_defaults();
-        const auto proc4b_before4049 =
+        const auto proc4b_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        auto bp54049 = agent_reply(corr4049, "bp", bp_mb44049.get(), /*from=*/nullptr);
+        auto bp54049 = agent_reply(fill_correlation_id, "bp", bp_mb44049.get(), /*from=*/nullptr);
         CHECK(!bp54049.ok && bp54049.status == "backpressure", "4049 AC4: soft backpressure");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc4b_before4049 + 1,
+                  proc4b_before + 1,
               "4049 AC4: soft empty scope charges process bucket");
 
         std::println("\n--- #4049 AC5: ask honors stale_handoff (no timeout spin) ---");
@@ -628,32 +636,34 @@ int run_test_agent_ask_typed_corr() {
         // stale_handoff, not BP — zero the gauges here.
         g_orch_module_stats.mailbox_bp_recent_total.store(0, std::memory_order_relaxed);
         (void)aura::orch::reset_scope_bp_map_for_test();
-        Scheduler sched4049(1);
-        SchedRunner runner4049(sched4049);
-        AgentHandle b4049{};
-        AgentSpec spec4049;
-        spec4049.name = "reply4049-B";
-        spec4049.attach_mailbox = true;
-        spec4049.mailbox_high_water = 16;
-        spec4049.keepalive_interval_ms = 0;
+        Scheduler agent_ask_typed_corr_sched(1);
+        SchedRunner agent_ask_typed_corr_runner(agent_ask_typed_corr_sched);
+        AgentHandle peer_agent_handle{};
+        AgentSpec agent_ask_typed_corr_spec;
+        agent_ask_typed_corr_spec.name = "reply4049-B";
+        agent_ask_typed_corr_spec.attach_mailbox = true;
+        agent_ask_typed_corr_spec.mailbox_high_water = 16;
+        agent_ask_typed_corr_spec.keepalive_interval_ms = 0;
         // Default mutation_boundary attaches the mailbox for the whole
         // empty body and #2312 answers every ask with backpressure before
         // the stale-handoff recv arm. Pure reasoning, then wait until the
         // fiber has detached.
-        spec4049.mutation_boundary = false;
-        spec4049.body = [] {};
-        b4049 = spawn_agent_with_mailbox(sched4049, std::move(spec4049));
-        CHECK(b4049.ok && b4049.mailbox != nullptr, "4049 AC5: B spawned");
-        if (b4049.fiber) {
-            for (int i = 0; i < 400 && !b4049.fiber->is_done(); ++i)
+        agent_ask_typed_corr_spec.mutation_boundary = false;
+        agent_ask_typed_corr_spec.body = [] {};
+        peer_agent_handle = spawn_agent_with_mailbox(agent_ask_typed_corr_sched,
+                                                     std::move(agent_ask_typed_corr_spec));
+        CHECK(peer_agent_handle.ok && peer_agent_handle.mailbox != nullptr, "4049 AC5: B spawned");
+        if (peer_agent_handle.fiber) {
+            for (int i = 0; i < 400 && !peer_agent_handle.fiber->is_done(); ++i)
                 ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
 
-        std::atomic<bool> running4049{true};
-        aura::serve::Fiber dummy4049([] {});
-        std::thread worker4049([&] {
-            while (running4049.load(std::memory_order_relaxed)) {
-                auto m = b4049.mailbox->recv(/*wait=*/true, /*timeout_ms=*/50, b4049.id);
+        std::atomic<bool> agent_ask_typed_corr_running{true};
+        aura::serve::Fiber dummy([] {});
+        std::thread agent_ask_typed_corr_worker([&] {
+            while (agent_ask_typed_corr_running.load(std::memory_order_relaxed)) {
+                auto m = peer_agent_handle.mailbox->recv(/*wait=*/true, /*timeout_ms=*/50,
+                                                         peer_agent_handle.id);
                 if (!m)
                     continue;
                 auto ask = try_parse_ask(*m);
@@ -678,7 +688,7 @@ int run_test_agent_ask_typed_corr() {
                 stamp_mail_message_handoff_completed(rep, 9);
                 if (dest->push(std::move(rep)) != PushStatus::Ok)
                     continue;
-                dest->for_each_pending_held_ref_for_fiber(&dummy4049, [](auto& msg) {
+                dest->for_each_pending_held_ref_for_fiber(&dummy, [](auto& msg) {
                     if (msg.handoff_completed) {
                         msg.handoff_completed = false;
                         aura::serve::mf_mailbox::bump_held_ref_stale_after_steal();
@@ -687,53 +697,52 @@ int run_test_agent_ask_typed_corr() {
             }
         });
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        AskResult r4049;
-        bool stale_seen4049 = false;
+        AskResult ask_result;
+        bool fill_stale_seen = false;
         // Bounded retry: if the asker pops the reply inside the sub-µs
         // push→clear window (race lost), this attempt delivers Ok; a fresh
         // ask gets a properly cleared stale message.
-        for (int attempt = 0; attempt < 8 && !stale_seen4049; ++attempt) {
-            r4049 = agent_ask(b4049, "stale-ping-4049", /*timeout_ms=*/10000);
-            stale_seen4049 = std::string_view(r4049.status) == "handoff-required";
-            if (!stale_seen4049)
+        for (int attempt = 0; attempt < 8 && !fill_stale_seen; ++attempt) {
+            ask_result = agent_ask(peer_agent_handle, "stale-ping-4049", /*timeout_ms=*/10000);
+            fill_stale_seen = std::string_view(ask_result.status) == "handoff-required";
+            if (!fill_stale_seen)
                 ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
-        CHECK(stale_seen4049 && !r4049.ok,
+        CHECK(fill_stale_seen && !ask_result.ok,
               std::format("4049 AC5: stale held_ref reply → handoff-required (status={})",
-                          r4049.status));
+                          ask_result.status));
         aura::compiler::typed_audit::apply_dev_audit_defaults();
-        running4049.store(false, std::memory_order_relaxed);
-        worker4049.join();
-        cleanup_handle(b4049);
+        agent_ask_typed_corr_running.store(false, std::memory_order_relaxed);
+        agent_ask_typed_corr_worker.join();
+        cleanup_handle(peer_agent_handle);
 
         std::println("\n--- #4049 AC6: source-cite ---");
-        const auto prim_src4049 = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        const auto spawn_src4049 = read_file("src/orch/agent_spawn.h");
-        const auto table_src4049 = read_file("src/compiler/agent_name_table.h");
-        const auto scope_src4049 = read_file("src/orch/agent_scope.h");
-        CHECK(prim_src4049.find("agent-reply-auto-handoff-wired") != std::string::npos,
+        const auto fill_prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
+        const auto fill_spawn_src = read_file("src/orch/agent_spawn.h");
+        const auto table_src = read_file("src/compiler/agent_name_table.h");
+        const auto scope_src = read_file("src/orch/agent_scope.h");
+        CHECK(fill_prim_src.find("agent-reply-auto-handoff-wired") != std::string::npos,
               "4049 AC6: reply prim auto-handoff sentinel");
-        CHECK(prim_src4049.find("find_by_fiber") != std::string::npos,
+        CHECK(fill_prim_src.find("find_by_fiber") != std::string::npos,
               "4049 AC6: reply prim resolves the replying handle");
-        CHECK(prim_src4049.find("agent_reply(corr_id, payload, /*reply_dest=*/nullptr") !=
+        CHECK(fill_prim_src.find("agent_reply(corr_id, payload, /*reply_dest=*/nullptr") !=
                   std::string::npos,
               "4049 AC6: reply passes handle + held token");
-        CHECK(spawn_src4049.find("stamp_mail_message_handoff_completed(msg, *held_token)") !=
+        CHECK(fill_spawn_src.find("stamp_mail_message_handoff_completed(msg, *held_token)") !=
                   std::string::npos,
               "4049 AC6: agent_reply stamps held token");
-        CHECK(spawn_src4049.find("note_mailbox_bp_recent_event(from->bp_scope_id, from->id)") !=
+        CHECK(fill_spawn_src.find("note_mailbox_bp_recent_event(from->bp_scope_id, from->id)") !=
                   std::string::npos,
               "4049 AC6: reply BP charges the replying scope");
-        CHECK(spawn_src4049.find("process bucket stays clean") != std::string::npos,
+        CHECK(fill_spawn_src.find("process bucket stays clean") != std::string::npos,
               "4049 AC6: production no-handle BP avoids the process bucket");
-        CHECK(spawn_src4049.find("handoff-required beats continue-until-timeout") !=
+        CHECK(fill_spawn_src.find("handoff-required beats continue-until-timeout") !=
                   std::string::npos,
               "4049 AC6: ask loop honors stale_handoff");
-        CHECK(table_src4049.find("find_by_fiber") != std::string::npos,
+        CHECK(table_src.find("find_by_fiber") != std::string::npos,
               "4049 AC6: name-table fiber lookup");
-        CHECK(scope_src4049.find("find_by_fiber") != std::string::npos,
-              "4049 AC6: scope fiber lookup");
-        CHECK(spawn_src4049.find("class AgentRegistry") == std::string::npos,
+        CHECK(scope_src.find("find_by_fiber") != std::string::npos, "4049 AC6: scope fiber lookup");
+        CHECK(fill_spawn_src.find("class AgentRegistry") == std::string::npos,
               "4049 AC6: no AgentRegistry");
         CHECK(read_file("docs/design/4049-agent-reply-payload.md").empty(),
               "4049 AC6: no docs/design file");
@@ -755,183 +764,191 @@ int run_test_agent_ask_typed_corr() {
         g_orch_module_stats.mailbox_bp_recent_total.store(0, std::memory_order_relaxed);
 
         std::println("\n--- #4384: agent_ask stamps the reply mailbox ---");
-        AgentHandle ask_target4384{};
-        ask_target4384.ok = true;
-        ask_target4384.id = 43840011;
-        ask_target4384.bp_scope_id = "t:1";
-        ask_target4384.mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
-        std::atomic<bool> stop4384{false};
-        std::atomic<bool> stamped4384{false};
-        std::thread watcher4384([&] {
-            while (!stop4384.load(std::memory_order_relaxed) &&
-                   !stamped4384.load(std::memory_order_relaxed)) {
+        AgentHandle ask_target{};
+        ask_target.ok = true;
+        ask_target.id = 43840011;
+        ask_target.bp_scope_id = "t:1";
+        ask_target.mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
+        std::atomic<bool> stop{false};
+        std::atomic<bool> agent_ask_typed_corr_stamped{false};
+        std::thread watcher([&] {
+            while (!stop.load(std::memory_order_relaxed) &&
+                   !agent_ask_typed_corr_stamped.load(std::memory_order_relaxed)) {
                 {
                     std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
                     for (const auto& [id, route] : aura::orch::g_pending_asks) {
                         (void)id;
-                        if (route.target_fiber == ask_target4384.id && route.mailbox &&
+                        if (route.target_fiber == ask_target.id && route.mailbox &&
                             route.mailbox->bp_scope_id() == "t:1") {
-                            stamped4384.store(true, std::memory_order_relaxed);
+                            agent_ask_typed_corr_stamped.store(true, std::memory_order_relaxed);
                             break;
                         }
                     }
                 }
-                if (!stamped4384.load(std::memory_order_relaxed))
+                if (!agent_ask_typed_corr_stamped.load(std::memory_order_relaxed))
                     ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
         });
-        auto asked4384 = agent_ask(ask_target4384, "scope-stamp", /*timeout_ms=*/200);
-        stop4384.store(true, std::memory_order_relaxed);
-        watcher4384.join();
-        CHECK(std::string_view(asked4384.status) == "timeout",
-              std::format("4384: ask waited on the stamped reply mailbox (status={})",
-                          asked4384.status));
-        CHECK(ask_target4384.mailbox->size() == 1, "4384: outbound ask enqueued (no send BP)");
-        CHECK(stamped4384.load(std::memory_order_relaxed),
+        auto asked = agent_ask(ask_target, "scope-stamp", /*timeout_ms=*/200);
+        stop.store(true, std::memory_order_relaxed);
+        watcher.join();
+        CHECK(
+            std::string_view(asked.status) == "timeout",
+            std::format("4384: ask waited on the stamped reply mailbox (status={})", asked.status));
+        CHECK(ask_target.mailbox->size() == 1, "4384: outbound ask enqueued (no send BP)");
+        CHECK(agent_ask_typed_corr_stamped.load(std::memory_order_relaxed),
               "4384: pending reply mailbox carries the ask target scope t:1");
         CHECK(load_mailbox_bp_recent("t:1") == 0, "4384: stamp alone does not note BP");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) == 0,
               "4384: ask wait left the process bucket quiet");
 
         std::println("\n--- #4384: production reply storm charges t:1 once ---");
-        const auto scope_before4384 = load_mailbox_bp_recent("t:1");
-        const auto other_before4384 = load_mailbox_bp_recent("t:2");
-        const auto proc_before4384 =
+        const auto dash_scope_before = load_mailbox_bp_recent("t:1");
+        const auto other_before = load_mailbox_bp_recent("t:2");
+        const auto dash_proc_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        const auto clock_before4384 =
+        const auto clock_before =
             aura::orch::g_mailbox_bp_last_event_us.load(std::memory_order_relaxed);
-        AgentHandle from4384{};
-        from4384.ok = true;
-        from4384.id = 4384101;
-        from4384.name = "reply4384";
-        from4384.bp_scope_id = "t:1";
-        auto storm4384 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
-        MailMessage fill4384;
-        fill4384.payload = "fill";
-        CHECK(storm4384->push(std::move(fill4384)) == PushStatus::Ok, "4384: fill reply mb");
-        CHECK(storm4384->bp_scope_id().empty(), "4384: reply mailbox born without a scope");
-        auto bp4384 = agent_reply(4384001, "storm", storm4384.get(), &from4384);
-        CHECK(!bp4384.ok && bp4384.status == "backpressure", "4384: reply backpressure");
-        CHECK(storm4384->bp_scope_id() == "t:1", "4384: reply copied the replier scope");
-        CHECK(load_mailbox_bp_recent("t:1") == scope_before4384 + 1,
+        AgentHandle dash_from{};
+        dash_from.ok = true;
+        dash_from.id = 4384101;
+        dash_from.name = "reply4384";
+        dash_from.bp_scope_id = "t:1";
+        auto agent_ask_typed_corr_storm = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
+        MailMessage dash_fill;
+        dash_fill.payload = "fill";
+        CHECK(agent_ask_typed_corr_storm->push(std::move(dash_fill)) == PushStatus::Ok,
+              "4384: fill reply mb");
+        CHECK(agent_ask_typed_corr_storm->bp_scope_id().empty(),
+              "4384: reply mailbox born without a scope");
+        auto dash_backpressure_reply =
+            agent_reply(4384001, "storm", agent_ask_typed_corr_storm.get(), &dash_from);
+        CHECK(!dash_backpressure_reply.ok && dash_backpressure_reply.status == "backpressure",
+              "4384: reply backpressure");
+        CHECK(agent_ask_typed_corr_storm->bp_scope_id() == "t:1",
+              "4384: reply copied the replier scope");
+        CHECK(load_mailbox_bp_recent("t:1") == dash_scope_before + 1,
               "4384: named gauge bumped once (not twice)");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc_before4384,
+                  dash_proc_before,
               "4384: reply storm left the process bucket unchanged");
-        CHECK(load_mailbox_bp_recent("t:2") == other_before4384,
+        CHECK(load_mailbox_bp_recent("t:2") == other_before,
               "4384: tenant t:2 admit gauge did not move");
         CHECK(aura::orch::g_mailbox_bp_last_event_us.load(std::memory_order_relaxed) ==
-                  clock_before4384,
+                  clock_before,
               "4384: named reply did not advance the process quiet clock");
 
         std::println("\n--- #4384: explicit \"-\" still shares the process bucket ---");
-        const auto proc_dash_before4384 =
+        const auto proc_dash_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        const auto t1_before_dash4384 = load_mailbox_bp_recent("t:1");
-        AgentHandle dash4384{};
-        dash4384.ok = true;
-        dash4384.id = 4384102;
-        dash4384.bp_scope_id = "-";
-        auto dash_mb4384 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
-        MailMessage fill_dash4384;
-        fill_dash4384.payload = "fill";
-        CHECK(dash_mb4384->push(std::move(fill_dash4384)) == PushStatus::Ok, "4384: fill dash mb");
-        auto bp_dash4384 = agent_reply(4384002, "dash", dash_mb4384.get(), &dash4384);
-        CHECK(!bp_dash4384.ok && bp_dash4384.status == "backpressure", "4384: dash reply BP");
-        CHECK(dash_mb4384->bp_scope_id() == "-", "4384: explicit \"-\" copied onto the mailbox");
+        const auto t1_before_dash = load_mailbox_bp_recent("t:1");
+        AgentHandle agent_ask_typed_corr_dash{};
+        agent_ask_typed_corr_dash.ok = true;
+        agent_ask_typed_corr_dash.id = 4384102;
+        agent_ask_typed_corr_dash.bp_scope_id = "-";
+        auto dash_mb = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
+        MailMessage fill_dash;
+        fill_dash.payload = "fill";
+        CHECK(dash_mb->push(std::move(fill_dash)) == PushStatus::Ok, "4384: fill dash mb");
+        auto bp_dash = agent_reply(4384002, "dash", dash_mb.get(), &agent_ask_typed_corr_dash);
+        CHECK(!bp_dash.ok && bp_dash.status == "backpressure", "4384: dash reply BP");
+        CHECK(dash_mb->bp_scope_id() == "-", "4384: explicit \"-\" copied onto the mailbox");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc_dash_before4384 + 1,
+                  proc_dash_before + 1,
               "4384: explicit \"-\" charges the process bucket once");
         CHECK(aura::orch::lookup_scope_bp_gauge("-") == nullptr,
               "4384: \"-\" is not a named gauge key");
-        CHECK(load_mailbox_bp_recent("t:1") == t1_before_dash4384,
+        CHECK(load_mailbox_bp_recent("t:1") == t1_before_dash,
               "4384: dash reply did not charge t:1");
 
         std::println("\n--- #4384: production unset mailbox refuses the process bucket ---");
-        const auto proc_empty_before4384 =
+        const auto proc_empty_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        const auto send_bp_before4384 =
+        const auto send_bp_before =
             g_orch_module_stats.send_backpressure_total.load(std::memory_order_relaxed);
-        auto empty4384 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
-        MailMessage fill_empty4384;
-        fill_empty4384.payload = "fill";
-        CHECK(empty4384->push(std::move(fill_empty4384)) == PushStatus::Ok, "4384: fill empty mb");
-        MailMessage extra4384;
-        extra4384.payload = "bp";
-        CHECK(empty4384->push(std::move(extra4384)) == PushStatus::Backpressure,
+        auto dash_empty = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
+        MailMessage fill_empty;
+        fill_empty.payload = "fill";
+        CHECK(dash_empty->push(std::move(fill_empty)) == PushStatus::Ok, "4384: fill empty mb");
+        MailMessage extra;
+        extra.payload = "bp";
+        CHECK(dash_empty->push(std::move(extra)) == PushStatus::Backpressure,
               "4384: unset mailbox high-water BP");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc_empty_before4384,
+                  proc_empty_before,
               "4384: production unset push did not charge the process bucket");
         CHECK(g_orch_module_stats.send_backpressure_total.load(std::memory_order_relaxed) >
-                  send_bp_before4384,
+                  send_bp_before,
               "4384: reject counter still moves when the process note is suppressed");
 
-        const auto ovf_before4384 =
+        const auto dash_ovf_before =
             aura::orch::g_scope_bp_overflow.recent.load(std::memory_order_relaxed);
-        const auto proc_nh_before4384 =
+        const auto proc_nh_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        auto nh4384 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
-        MailMessage fill_nh4384;
-        fill_nh4384.payload = "fill";
-        CHECK(nh4384->push(std::move(fill_nh4384)) == PushStatus::Ok, "4384: fill no-handle mb");
-        auto bp_nh4384 = agent_reply(4384003, "nh", nh4384.get(), /*from=*/nullptr);
-        CHECK(!bp_nh4384.ok && bp_nh4384.status == "backpressure", "4384: no-handle reply BP");
+        auto null_from_mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
+        MailMessage fill_nh;
+        fill_nh.payload = "fill";
+        CHECK(null_from_mailbox->push(std::move(fill_nh)) == PushStatus::Ok,
+              "4384: fill no-handle mb");
+        auto bp_nh = agent_reply(4384003, "nh", null_from_mailbox.get(), /*from=*/nullptr);
+        CHECK(!bp_nh.ok && bp_nh.status == "backpressure", "4384: no-handle reply BP");
         CHECK(aura::orch::g_scope_bp_overflow.recent.load(std::memory_order_relaxed) >
-                  ovf_before4384,
+                  dash_ovf_before,
               "4384: production missing handle lands on the overflow gauge");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc_nh_before4384,
+                  proc_nh_before,
               "4384: missing-handle reply left the process bucket clean");
 
         std::println("\n--- #4384: Soft empty mailbox still charges the process bucket ---");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
-        const auto proc_soft_before4384 =
+        const auto proc_soft_before =
             g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed);
-        auto soft4384 = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
-        MailMessage fill_soft4384;
-        fill_soft4384.payload = "fill";
-        CHECK(soft4384->push(std::move(fill_soft4384)) == PushStatus::Ok, "4384: fill soft mb");
-        MailMessage extra_soft4384;
-        extra_soft4384.payload = "bp";
-        CHECK(soft4384->push(std::move(extra_soft4384)) == PushStatus::Backpressure,
+        auto agent_ask_typed_corr_soft = std::make_shared<MultiFiberMailbox>(/*high_water=*/1);
+        MailMessage fill_soft;
+        fill_soft.payload = "fill";
+        CHECK(agent_ask_typed_corr_soft->push(std::move(fill_soft)) == PushStatus::Ok,
+              "4384: fill soft mb");
+        MailMessage extra_soft;
+        extra_soft.payload = "bp";
+        CHECK(agent_ask_typed_corr_soft->push(std::move(extra_soft)) == PushStatus::Backpressure,
               "4384: soft empty high-water BP");
         CHECK(g_orch_module_stats.mailbox_bp_recent_total.load(std::memory_order_relaxed) ==
-                  proc_soft_before4384 + 1,
+                  proc_soft_before + 1,
               "4384: Soft empty scope charges the process bucket");
 
         std::println("\n--- #4384: source-cite ---");
-        const auto spawn_src4384 = read_file("src/orch/agent_spawn.h");
-        const auto mb_src4384 = read_file("src/serve/multi_fiber_mailbox.h");
-        const auto hook_src4384 = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-        const auto obs_src4384 = read_file("src/compiler/evaluator_primitives_observability.cpp");
-        CHECK(spawn_src4384.find("Issue #4384") != std::string::npos, "4384: ask/reply cite");
-        CHECK(spawn_src4384.find("reply_mb->set_bp_scope_id(target.bp_scope_id)") !=
+        const auto dash_spawn_src = read_file("src/orch/agent_spawn.h");
+        const auto dash_mb_src = read_file("src/serve/multi_fiber_mailbox.h");
+        const auto hook_src = read_file("src/compiler/evaluator_fiber_mutation.cpp");
+        const auto obs_src = read_file("src/compiler/evaluator_primitives_observability.cpp");
+        CHECK(dash_spawn_src.find("Issue #4384") != std::string::npos, "4384: ask/reply cite");
+        CHECK(dash_spawn_src.find("reply_mb->set_bp_scope_id(target.bp_scope_id)") !=
                   std::string::npos,
               "4384: agent_ask stamps the reply mailbox");
-        CHECK(spawn_src4384.find("note_mailbox_bp_recent_event(from->bp_scope_id, from->id)") !=
+        CHECK(dash_spawn_src.find("note_mailbox_bp_recent_event(from->bp_scope_id, from->id)") !=
                   std::string::npos,
               "4384: reply scope note kept");
-        CHECK(spawn_src4384.find("note_mailbox_bp_recent_event(h.bp_scope_id,") !=
+        CHECK(dash_spawn_src.find("note_mailbox_bp_recent_event(h.bp_scope_id,") !=
                   std::string::npos,
               "4384: agent_send scope note kept");
-        const auto stats_at4384 = spawn_src4384.find("struct OrchModuleStats");
-        const auto stats_end4384 = spawn_src4384.find("\n};", stats_at4384);
-        CHECK(stats_at4384 != std::string::npos && stats_end4384 != std::string::npos,
+        const auto stats_at = dash_spawn_src.find("struct OrchModuleStats");
+        const auto stats_end = dash_spawn_src.find("\n};", stats_at);
+        CHECK(stats_at != std::string::npos && stats_end != std::string::npos,
               "4384: OrchModuleStats located");
-        if (stats_at4384 != std::string::npos && stats_end4384 != std::string::npos) {
-            const auto stats4384 = spawn_src4384.substr(stats_at4384, stats_end4384 - stats_at4384);
-            CHECK(stats4384.find("4384") == std::string::npos,
+        if (stats_at != std::string::npos && stats_end != std::string::npos) {
+            const auto agent_ask_typed_corr_stats =
+                dash_spawn_src.substr(stats_at, stats_end - stats_at);
+            CHECK(agent_ask_typed_corr_stats.find("4384") == std::string::npos,
                   "4384: no new OrchModuleStats counter");
         }
-        CHECK(mb_src4384.find("Issue #4384") != std::string::npos,
+        CHECK(dash_mb_src.find("Issue #4384") != std::string::npos,
               "4384: mailbox fail-closed cite");
-        CHECK(hook_src4384.find("g_mf_mailbox_bp_suppress_process_bucket") != std::string::npos,
+        CHECK(hook_src.find("g_mf_mailbox_bp_suppress_process_bucket") != std::string::npos,
               "4384: hook skips the process note when suppressed");
-        CHECK(obs_src4384.find("query:orch-module-stats") != std::string::npos,
+        CHECK(obs_src.find("query:orch-module-stats") != std::string::npos,
               "4384: query key name unchanged");
-        CHECK(obs_src4384.find("4384") == std::string::npos, "4384: no new query key");
-        CHECK(spawn_src4384.find("class AgentRegistry") == std::string::npos,
+        CHECK(obs_src.find("4384") == std::string::npos, "4384: no new query key");
+        CHECK(dash_spawn_src.find("class AgentRegistry") == std::string::npos,
               "4384: no AgentRegistry");
         CHECK(read_file("tests/orch/test_issue_4384.cpp").empty(), "4384: no standalone test file");
         CHECK(read_file("docs/design/4384-reply-mailbox-bp.md").empty(),
@@ -952,21 +969,22 @@ int run_test_agent_ask_typed_corr() {
         using aura::ast::NodeId;
         using aura::ast::NULL_NODE;
         std::println("\n=== Issue #4060: non-scalar send/reply refused ===");
-        CompilerService cs4060;
-        CHECK(
-            cs4060.eval(R"ach((set-code "(define a 1) (define b 2) (define c 3)"))ach").has_value(),
-            "4060 setup: set-code");
-        CHECK(cs4060.eval("(eval-current)").has_value(), "4060 setup: eval-current");
-        auto* ws4060 = cs4060.evaluator().workspace_flat();
-        CHECK(ws4060 != nullptr, "4060 setup: flat workspace");
-        NodeId nid4060 = NULL_NODE;
-        for (NodeId id = 1; id < ws4060->size(); ++id) {
-            if (ws4060->is_live_node(id) && !ws4060->is_free_slot(id)) {
-                nid4060 = id;
+        CompilerService prim_compiler_service;
+        CHECK(prim_compiler_service
+                  .eval(R"ach((set-code "(define a 1) (define b 2) (define c 3)"))ach")
+                  .has_value(),
+              "4060 setup: set-code");
+        CHECK(prim_compiler_service.eval("(eval-current)").has_value(), "4060 setup: eval-current");
+        auto* prim_ws = prim_compiler_service.evaluator().workspace_flat();
+        CHECK(prim_ws != nullptr, "4060 setup: flat workspace");
+        NodeId prim_nid = NULL_NODE;
+        for (NodeId id = 1; id < prim_ws->size(); ++id) {
+            if (prim_ws->is_live_node(id) && !prim_ws->is_free_slot(id)) {
+                prim_nid = id;
                 break;
             }
         }
-        CHECK(nid4060 != NULL_NODE, "4060 setup: live node");
+        CHECK(prim_nid != NULL_NODE, "4060 setup: live node");
 
         // No live fiber. A running body holds the spawn soft boundary and
         // #2312 turns every scalar push into backpressure; a done fiber
@@ -975,22 +993,23 @@ int run_test_agent_ask_typed_corr() {
         // reclaimable-clean and find() retires it (#3598). must_wait
         // keeps the slot resolvable. The mailbox has no attacher, so the
         // delivery gate does not defer the string / int / bool push.
-        auto mb4060 = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
-        AgentHandle parked4060{};
-        parked4060.ok = true;
-        parked4060.id = 4060001;
-        parked4060.name = "ac4060";
-        parked4060.mailbox = mb4060;
-        parked4060.must_wait_reclaimed = true;
-        CHECK(cs4060.evaluator().agent_names_->put(std::move(parked4060)) != nullptr,
+        auto prim_mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
+        AgentHandle agent_ask_typed_corr_parked{};
+        agent_ask_typed_corr_parked.ok = true;
+        agent_ask_typed_corr_parked.id = 4060001;
+        agent_ask_typed_corr_parked.name = "ac4060";
+        agent_ask_typed_corr_parked.mailbox = prim_mailbox;
+        agent_ask_typed_corr_parked.must_wait_reclaimed = true;
+        CHECK(prim_compiler_service.evaluator().agent_names_->put(
+                  std::move(agent_ask_typed_corr_parked)) != nullptr,
               "4060 setup: peer on this Evaluator's name table");
 
-        const auto closed0 = href(cs4060, "send-closed");
+        const auto closed0 = href(prim_compiler_service, "send-closed");
         auto refused = [&](const char* form, const char* label) {
-            auto ok =
-                cs4060.eval(std::format(R"((hash-ref (orch:agent-send "ac4060" {}) "ok"))", form));
+            auto ok = prim_compiler_service.eval(
+                std::format(R"((hash-ref (orch:agent-send "ac4060" {}) "ok"))", form));
             CHECK(ok && is_bool(*ok) && !as_bool(*ok), std::format("4060: {} send not ok", label));
-            auto st = cs4060.eval(std::format(
+            auto st = prim_compiler_service.eval(std::format(
                 R"((equal? (hash-ref (orch:agent-send "ac4060" {}) "status") "unsupported-payload"))",
                 form));
             CHECK(st && is_bool(*st) && as_bool(*st),
@@ -1001,15 +1020,15 @@ int run_test_agent_ask_typed_corr() {
         refused("(vector 1 2)", "vector");
         refused("(let ((f (lambda () 1))) f)", "closure");
         refused("(cons \"nope\" \"list\")", "ordinary pair");
-        CHECK(mb4060->size() == 0, "4060: non-scalar sends did not push");
-        auto empty4060 =
-            cs4060.eval(R"((hash-ref (orch:agent-recv "ac4060" :wait #f :timeout-ms 0) "empty"))");
-        CHECK(empty4060 && is_bool(*empty4060) && as_bool(*empty4060),
+        CHECK(prim_mailbox->size() == 0, "4060: non-scalar sends did not push");
+        auto prim_empty = prim_compiler_service.eval(
+            R"((hash-ref (orch:agent-recv "ac4060" :wait #f :timeout-ms 0) "empty"))");
+        CHECK(prim_empty && is_bool(*prim_empty) && as_bool(*prim_empty),
               "4060: peer recv stays empty");
-        CHECK(href(cs4060, "send-closed") == closed0 + 8,
+        CHECK(href(prim_compiler_service, "send-closed") == closed0 + 8,
               "4060: send reuses send-closed (two evals × four forms)");
 
-        auto str_ok = cs4060.eval(
+        auto str_ok = prim_compiler_service.eval(
             R"((let ((h (orch:agent-send "ac4060" "payload")))
                  (if (hash-ref h "ok") 1
                      (if (equal? (hash-ref h "status") "backpressure") 2
@@ -1019,118 +1038,124 @@ int run_test_agent_ask_typed_corr() {
         CHECK(str_ok && is_int(*str_ok) && as_int(*str_ok) == 1,
               std::format("4060: string payload still ok (code {})",
                           str_ok && is_int(*str_ok) ? as_int(*str_ok) : -1));
-        auto str_body = cs4060.eval(
+        auto str_body = prim_compiler_service.eval(
             R"((equal? (hash-ref (orch:agent-recv "ac4060" :wait #f :timeout-ms 0) "payload") "payload"))");
         CHECK(str_body && is_bool(*str_body) && as_bool(*str_body),
               "4060: peer received the two characters payload");
-        CHECK(href(cs4060, "send-closed") == closed0 + 8,
+        CHECK(href(prim_compiler_service, "send-closed") == closed0 + 8,
               "4060: string send did not bump send-closed");
 
-        auto int_ok = cs4060.eval(R"((hash-ref (orch:agent-send "ac4060" 7) "ok"))");
+        auto int_ok = prim_compiler_service.eval(R"((hash-ref (orch:agent-send "ac4060" 7) "ok"))");
         CHECK(int_ok && is_bool(*int_ok) && as_bool(*int_ok), "4060: int still ok");
-        auto int_body = cs4060.eval(
+        auto int_body = prim_compiler_service.eval(
             R"((equal? (hash-ref (orch:agent-recv "ac4060" :wait #f :timeout-ms 0) "payload") "7"))");
         CHECK(int_body && is_bool(*int_body) && as_bool(*int_body), "4060: int body 7");
-        auto bool_ok = cs4060.eval(R"((hash-ref (orch:agent-send "ac4060" #t) "ok"))");
+        auto bool_ok =
+            prim_compiler_service.eval(R"((hash-ref (orch:agent-send "ac4060" #t) "ok"))");
         CHECK(bool_ok && is_bool(*bool_ok) && as_bool(*bool_ok), "4060: bool still ok");
-        auto bool_body = cs4060.eval(
+        auto bool_body = prim_compiler_service.eval(
             R"((equal? (hash-ref (orch:agent-recv "ac4060" :wait #f :timeout-ms 0) "payload") "#t"))");
         CHECK(bool_body && is_bool(*bool_body) && as_bool(*bool_body), "4060: bool body #t");
 
         // Packed stable-ref failure is a different status and still does not push.
         aura::core::provenance::set_stable_ref_export_hard_reject(true);
         aura::core::provenance::set_hard_capture_tenant(true);
-        const auto sz_before_stale = mb4060->size();
-        auto stale_ok = cs4060.eval(
-            std::format(R"((hash-ref (orch:agent-send "ac4060" (cons {} 1)) "ok"))", nid4060));
+        const auto sz_before_stale = prim_mailbox->size();
+        auto stale_ok = prim_compiler_service.eval(
+            std::format(R"((hash-ref (orch:agent-send "ac4060" (cons {} 1)) "ok"))", prim_nid));
         CHECK(stale_ok && is_bool(*stale_ok) && !as_bool(*stale_ok),
               "4060: expired stable-ref send not ok");
-        auto stale_export = cs4060.eval(std::format(
+        auto stale_export = prim_compiler_service.eval(std::format(
             R"((equal? (hash-ref (orch:agent-send "ac4060" (cons {} 1)) "status") "export-stale"))",
-            nid4060));
-        auto stale_hand = cs4060.eval(std::format(
+            prim_nid));
+        auto stale_hand = prim_compiler_service.eval(std::format(
             R"((equal? (hash-ref (orch:agent-send "ac4060" (cons {} 1)) "status") "handoff-required"))",
-            nid4060));
+            prim_nid));
         CHECK((stale_export && is_bool(*stale_export) && as_bool(*stale_export)) ||
                   (stale_hand && is_bool(*stale_hand) && as_bool(*stale_hand)),
               "4060: stable-ref fail is export-stale or handoff-required");
-        auto stale_unsup = cs4060.eval(std::format(
+        auto stale_unsup = prim_compiler_service.eval(std::format(
             R"((equal? (hash-ref (orch:agent-send "ac4060" (cons {} 1)) "status") "unsupported-payload"))",
-            nid4060));
+            prim_nid));
         CHECK(stale_unsup && is_bool(*stale_unsup) && !as_bool(*stale_unsup),
               "4060: stable-ref fail is not unsupported-payload");
-        CHECK(mb4060->size() == sz_before_stale, "4060: stable-ref fail did not push");
+        CHECK(prim_mailbox->size() == sz_before_stale, "4060: stable-ref fail did not push");
         aura::core::provenance::set_hard_capture_tenant(false);
         aura::core::provenance::set_stable_ref_export_hard_reject(false);
 
         // Reply: a hash must not complete the ask as body "payload".
-        auto reply_mb4060 = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
-        const std::uint64_t corr4060 = 4060001;
+        auto prim_reply_mb = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
+        const std::uint64_t prim_correlation_id = 4060001;
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks[corr4060] = reply_mb4060;
+            aura::orch::g_pending_asks[prim_correlation_id] = prim_reply_mb;
         }
-        const auto reply_fail0 = href(cs4060, "agent-reply-fail-total");
-        auto rep_ok = cs4060.eval(
-            std::format(R"((hash-ref (orch:agent-reply {} (hash "k" 1)) "ok"))", corr4060));
+        const auto reply_fail0 = href(prim_compiler_service, "agent-reply-fail-total");
+        auto rep_ok = prim_compiler_service.eval(std::format(
+            R"((hash-ref (orch:agent-reply {} (hash "k" 1)) "ok"))", prim_correlation_id));
         CHECK(rep_ok && is_bool(*rep_ok) && !as_bool(*rep_ok), "4060: hash reply not ok");
-        auto rep_st = cs4060.eval(std::format(
+        auto rep_st = prim_compiler_service.eval(std::format(
             R"((equal? (hash-ref (orch:agent-reply {} (hash "k" 1)) "status") "unsupported-payload"))",
-            corr4060));
+            prim_correlation_id));
         CHECK(rep_st && is_bool(*rep_st) && as_bool(*rep_st),
               "4060: hash reply status unsupported-payload");
-        CHECK(reply_mb4060->size() == 0, "4060: hash reply did not push");
-        CHECK(href(cs4060, "agent-reply-fail-total") == reply_fail0 + 2,
+        CHECK(prim_reply_mb->size() == 0, "4060: hash reply did not push");
+        CHECK(href(prim_compiler_service, "agent-reply-fail-total") == reply_fail0 + 2,
               "4060: reply bumps agent-reply-fail-total");
 
-        auto rep_str = cs4060.eval(
-            std::format(R"((hash-ref (orch:agent-reply {} "payload") "ok"))", corr4060));
+        auto rep_str = prim_compiler_service.eval(
+            std::format(R"((hash-ref (orch:agent-reply {} "payload") "ok"))", prim_correlation_id));
         CHECK(rep_str && is_bool(*rep_str) && as_bool(*rep_str),
               "4060: string reply \"payload\" still ok");
         {
-            auto m = reply_mb4060->recv(/*wait=*/true, /*timeout_ms=*/100, /*fiber_id=*/0);
-            CHECK(m.has_value() && m->payload == format_reply_payload(corr4060, "payload"),
+            auto m = prim_reply_mb->recv(/*wait=*/true, /*timeout_ms=*/100, /*fiber_id=*/0);
+            CHECK(m.has_value() &&
+                      m->payload == format_reply_payload(prim_correlation_id, "payload"),
                   "4060: ask mailbox got the literal payload body");
         }
 
         aura::core::provenance::set_stable_ref_export_hard_reject(true);
         aura::core::provenance::set_hard_capture_tenant(true);
-        auto rep_stale = cs4060.eval(std::format(
+        auto rep_stale = prim_compiler_service.eval(std::format(
             R"((equal? (hash-ref (orch:agent-reply {} (cons {} 1)) "status") "unsupported-payload"))",
-            corr4060, nid4060));
+            prim_correlation_id, prim_nid));
         CHECK(rep_stale && is_bool(*rep_stale) && !as_bool(*rep_stale),
               "4060: reply stable-ref fail is not unsupported-payload");
-        auto rep_stale_ok = cs4060.eval(
-            std::format(R"((hash-ref (orch:agent-reply {} (cons {} 1)) "ok"))", corr4060, nid4060));
+        auto rep_stale_ok = prim_compiler_service.eval(std::format(
+            R"((hash-ref (orch:agent-reply {} (cons {} 1)) "ok"))", prim_correlation_id, prim_nid));
         CHECK(rep_stale_ok && is_bool(*rep_stale_ok) && !as_bool(*rep_stale_ok),
               "4060: reply stable-ref fail not ok");
-        CHECK(reply_mb4060->size() == 0, "4060: reply stable-ref fail did not push");
+        CHECK(prim_reply_mb->size() == 0, "4060: reply stable-ref fail did not push");
         aura::core::provenance::set_hard_capture_tenant(false);
         aura::core::provenance::set_stable_ref_export_hard_reject(false);
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks.erase(corr4060);
+            aura::orch::g_pending_asks.erase(prim_correlation_id);
         }
 
         // Production face takes the same refuse (no sandbox branch).
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        auto prod_st = cs4060.eval(
+        auto prod_st = prim_compiler_service.eval(
             R"((equal? (hash-ref (orch:agent-send "ac4060" (hash "k" 1)) "status") "unsupported-payload"))");
         CHECK(prod_st && is_bool(*prod_st) && as_bool(*prod_st),
               "4060: production hash send is unsupported-payload");
-        CHECK(mb4060->size() == 0, "4060: production hash send did not push");
+        CHECK(prim_mailbox->size() == 0, "4060: production hash send did not push");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
 
-        const auto prim4060 = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        CHECK(prim4060.find("unsupported-payload") != std::string::npos,
+        const auto agent_ask_typed_corr_prim =
+            read_file("src/compiler/evaluator_primitives_agent.cpp");
+        CHECK(agent_ask_typed_corr_prim.find("unsupported-payload") != std::string::npos,
               "4060: status literal in the primitive");
-        CHECK(prim4060.find("message integrity, not a sandbox gate") != std::string::npos,
+        CHECK(agent_ask_typed_corr_prim.find("message integrity, not a sandbox gate") !=
+                  std::string::npos,
               "4060: Soft and production share the refuse");
-        CHECK(prim4060.find("send_closed_total.fetch_add") != std::string::npos,
+        CHECK(agent_ask_typed_corr_prim.find("send_closed_total.fetch_add") != std::string::npos,
               "4060: send reuses send_closed_total");
-        CHECK(prim4060.find("agent_reply_fail_total.fetch_add") != std::string::npos,
+        CHECK(agent_ask_typed_corr_prim.find("agent_reply_fail_total.fetch_add") !=
+                  std::string::npos,
               "4060: reply reuses agent_reply_fail_total");
-        CHECK(prim4060.find("insert_kv(\"unsupported-payload\"") == std::string::npos,
+        CHECK(agent_ask_typed_corr_prim.find("insert_kv(\"unsupported-payload\"") ==
+                  std::string::npos,
               "4060: no new query:orch-module-stats key");
         CHECK(read_file("docs/design/4060-unsupported-payload.md").empty(),
               "4060: no docs/design file");
@@ -1144,65 +1169,68 @@ int run_test_agent_ask_typed_corr() {
         auto* saved_fiber = aura::serve::g_current_fiber;
         aura::serve::g_current_fiber = nullptr;
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        CompilerService cs4061;
-        auto mb4061 = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
-        const std::uint64_t corr4061 = 4061001;
-        const std::uint64_t target_id4061 = 4061100;
+        CompilerService forged_compiler_service;
+        auto forged_mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
+        const std::uint64_t forged_correlation_id = 4061001;
+        const std::uint64_t target_id = 4061100;
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks[corr4061] =
-                aura::orch::PendingAskRoute{mb4061, target_id4061};
+            aura::orch::g_pending_asks[forged_correlation_id] =
+                aura::orch::PendingAskRoute{forged_mailbox, target_id};
         }
-        auto forged = cs4061.eval(std::format(
+        auto forged = forged_compiler_service.eval(std::format(
             R"((let ((h (orch:agent-reply {} "forged-by-b")))
                  (if (hash-ref h "ok") 0
                      (if (equal? (hash-ref h "status") "reply-not-target") 1 2))))",
-            corr4061));
+            forged_correlation_id));
         CHECK(forged && is_int(*forged) && as_int(*forged) == 1,
               std::format("4061: foreign reply is reply-not-target (code {})",
                           forged && is_int(*forged) ? as_int(*forged) : -1));
-        CHECK(mb4061->size() == 0, "4061: foreign reply did not push");
+        CHECK(forged_mailbox->size() == 0, "4061: foreign reply did not push");
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            auto it = aura::orch::g_pending_asks.find(corr4061);
+            auto it = aura::orch::g_pending_asks.find(forged_correlation_id);
             CHECK(it != aura::orch::g_pending_asks.end() && it->second.mailbox &&
-                      it->second.target_fiber == target_id4061,
+                      it->second.target_fiber == target_id,
                   "4061: pending row kept after the foreign reply");
         }
-        AgentHandle target4061{};
-        target4061.ok = true;
-        target4061.id = target_id4061;
-        auto delivered = agent_reply(corr4061, "from-target", /*reply_dest=*/nullptr, &target4061);
+        AgentHandle agent_ask_typed_corr_target{};
+        agent_ask_typed_corr_target.ok = true;
+        agent_ask_typed_corr_target.id = target_id;
+        auto delivered = agent_reply(forged_correlation_id, "from-target", /*reply_dest=*/nullptr,
+                                     &agent_ask_typed_corr_target);
         CHECK(delivered.ok && delivered.status == "ok", "4061: target reply ok");
         {
-            auto m = mb4061->recv(/*wait=*/true, /*timeout_ms=*/100, /*fiber_id=*/0);
-            CHECK(m.has_value() && m->payload == format_reply_payload(corr4061, "from-target"),
+            auto m = forged_mailbox->recv(/*wait=*/true, /*timeout_ms=*/100, /*fiber_id=*/0);
+            CHECK(m.has_value() &&
+                      m->payload == format_reply_payload(forged_correlation_id, "from-target"),
                   "4061: ask mailbox got the target body, not the forged one");
             CHECK(!m || m->payload.find("forged-by-b") == std::string::npos,
                   "4061: forged body is absent");
         }
 
         aura::compiler::typed_audit::apply_dev_audit_defaults();
-        auto mb_soft4061 = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
+        auto mb_soft = std::make_shared<MultiFiberMailbox>(/*high_water=*/16);
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks[corr4061] =
-                aura::orch::PendingAskRoute{mb_soft4061, target_id4061};
+            aura::orch::g_pending_asks[forged_correlation_id] =
+                aura::orch::PendingAskRoute{mb_soft, target_id};
         }
-        AgentHandle forged4061{};
-        forged4061.ok = true;
-        forged4061.id = 4061999;
-        auto soft = agent_reply(corr4061, "soft-ok", /*reply_dest=*/nullptr, &forged4061);
+        AgentHandle agent_ask_typed_corr_forged{};
+        agent_ask_typed_corr_forged.ok = true;
+        agent_ask_typed_corr_forged.id = 4061999;
+        auto soft = agent_reply(forged_correlation_id, "soft-ok", /*reply_dest=*/nullptr,
+                                &agent_ask_typed_corr_forged);
         CHECK(soft.ok && soft.status == "ok", "4061: Soft delivers by corr with no fiber compare");
         {
             std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
-            aura::orch::g_pending_asks.erase(corr4061);
+            aura::orch::g_pending_asks.erase(forged_correlation_id);
         }
-        const auto spawn4061 = read_file("src/orch/agent_spawn.h");
-        CHECK(spawn4061.find("reply-not-target") != std::string::npos, "4061: status literal");
-        CHECK(spawn4061.find("Soft / Off does not read the") != std::string::npos,
+        const auto spawn_source = read_file("src/orch/agent_spawn.h");
+        CHECK(spawn_source.find("reply-not-target") != std::string::npos, "4061: status literal");
+        CHECK(spawn_source.find("Soft / Off does not read the") != std::string::npos,
               "4061: Soft skips the fiber read");
-        CHECK(spawn4061.find("class AgentRegistry") == std::string::npos,
+        CHECK(spawn_source.find("class AgentRegistry") == std::string::npos,
               "4061: pending route is not an AgentRegistry");
         CHECK(read_file("docs/design/4061-reply-not-target.md").empty(),
               "4061: no docs/design file");
@@ -1227,8 +1255,8 @@ int run_test_agent_ask_typed_corr() {
         using aura::orch::stamp_mail_message_handoff_completed;
 
         std::println("\n=== Issue #4506: steal walk sees the parked reply mailbox ===");
-        CompilerService cs4506;
-        CHECK(cs4506.eval("(+ 1 1)").has_value(), "4506 setup: warm");
+        CompilerService oned_compiler_service;
+        CHECK(oned_compiler_service.eval("(+ 1 1)").has_value(), "4506 setup: warm");
 
         // AC1: deterministic stand-in — stamped held_ref queued on a
         // non-primary mailbox the asker is parked on; the steal clears the
@@ -1236,85 +1264,86 @@ int run_test_agent_ask_typed_corr() {
         std::println("\n--- #4506 AC1: parked reply mailbox stamp cleared on steal ---");
         aura::compiler::typed_audit::apply_production_audit_defaults();
         {
-            mf::MultiFiberMailbox body_mb4506(/*high_water=*/16);
-            aura::serve::Fiber asker4506([] {});
-            body_mb4506.attach(&asker4506);
-            CHECK(asker4506.mailbox() == &body_mb4506,
+            mf::MultiFiberMailbox body_mb(/*high_water=*/16);
+            aura::serve::Fiber agent_ask_typed_corr_asker([] {});
+            body_mb.attach(&agent_ask_typed_corr_asker);
+            CHECK(agent_ask_typed_corr_asker.mailbox() == &body_mb,
                   "4506 AC1: body mailbox is the primary (attach-time bind)");
-            auto reply_mb4506 = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/16);
-            mf::MailMessage rep4506;
-            rep4506.kind = MailKind::Reply;
-            rep4506.correlation_id = 4506001;
-            rep4506.payload = format_reply_payload(4506001, "stable-ref:4506:1");
-            stamp_mail_message_handoff_completed(rep4506, 4506);
-            CHECK(reply_mb4506->push(rep4506) == PushStatus::Ok,
+            auto oned_reply_mb = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/16);
+            mf::MailMessage reply_mail;
+            reply_mail.kind = MailKind::Reply;
+            reply_mail.correlation_id = 4506001;
+            reply_mail.payload = format_reply_payload(4506001, "stable-ref:4506:1");
+            stamp_mail_message_handoff_completed(reply_mail, 4506);
+            CHECK(oned_reply_mb->push(reply_mail) == PushStatus::Ok,
                   "4506 AC1: stamped reply queued on the per-ask mailbox");
-            CHECK(reply_mb4506.get() != asker4506.mailbox(),
+            CHECK(oned_reply_mb.get() != agent_ask_typed_corr_asker.mailbox(),
                   "4506 AC1: reply mailbox is not the primary");
 
             const auto stale04506 = mf::g_mf_mailbox_stats.held_ref_stale_after_steal_total.load(
                 std::memory_order_relaxed);
             // Parked-asker registration — what agent_ask (ask window) and
             // the recv park do for a real ask.
-            mf::note_fiber_parked_mailbox(asker4506.id(), reply_mb4506.get());
-            CHECK(mf::fiber_parked_mailbox(asker4506.id()) == reply_mb4506.get(),
+            mf::note_fiber_parked_mailbox(agent_ask_typed_corr_asker.id(), oned_reply_mb.get());
+            CHECK(mf::fiber_parked_mailbox(agent_ask_typed_corr_asker.id()) == oned_reply_mb.get(),
                   "4506 AC1: reply mailbox registered as the parked mailbox");
 
-            aura_evaluator_on_steal_complete(&asker4506);
+            aura_evaluator_on_steal_complete(&agent_ask_typed_corr_asker);
 
-            bool saw4506 = false;
-            bool cleared4506 = true;
-            reply_mb4506->for_each_pending_held_ref_for_fiber(
-                &asker4506, [&saw4506, &cleared4506](auto& m) {
-                    saw4506 = true;
-                    cleared4506 = cleared4506 && !m.handoff_completed;
+            bool saw_reply = false;
+            bool agent_ask_typed_corr_cleared = true;
+            oned_reply_mb->for_each_pending_held_ref_for_fiber(
+                &agent_ask_typed_corr_asker, [&saw_reply, &agent_ask_typed_corr_cleared](auto& m) {
+                    saw_reply = true;
+                    agent_ask_typed_corr_cleared =
+                        agent_ask_typed_corr_cleared && !m.handoff_completed;
                 });
-            CHECK(saw4506 && cleared4506, "4506 AC1: steal walk cleared the parked-mailbox stamp");
+            CHECK(saw_reply && agent_ask_typed_corr_cleared,
+                  "4506 AC1: steal walk cleared the parked-mailbox stamp");
             CHECK(mf::g_mf_mailbox_stats.held_ref_stale_after_steal_total.load(
                       std::memory_order_relaxed) == stale04506 + 1,
                   "4506 AC1: held_ref_stale_after_steal_total +1");
-            bool stale_seen4506 = false;
-            auto m4506 = reply_mb4506->recv(/*wait=*/false, /*timeout_ms=*/0, /*fiber_id=*/0,
-                                            &stale_seen4506);
-            CHECK(!m4506.has_value() && stale_seen4506,
+            bool oned_stale_seen = false;
+            auto reply_message = oned_reply_mb->recv(/*wait=*/false, /*timeout_ms=*/0,
+                                                     /*fiber_id=*/0, &oned_stale_seen);
+            CHECK(!reply_message.has_value() && oned_stale_seen,
                   "4506 AC1: recv consumes stale → no payload, stale_handoff");
-            CHECK(reply_mb4506->size() == 0, "4506 AC1: stale reply consumed (not re-queued)");
-            mf::clear_fiber_parked_mailbox(asker4506.id(), reply_mb4506.get());
+            CHECK(oned_reply_mb->size() == 0, "4506 AC1: stale reply consumed (not re-queued)");
+            mf::clear_fiber_parked_mailbox(agent_ask_typed_corr_asker.id(), oned_reply_mb.get());
         }
 
         // AC2: Soft / Off — no walk, delivery unchanged.
         std::println("\n--- #4506 AC2: Soft leaves the stamp, reply delivers ---");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         {
-            mf::MultiFiberMailbox body_mb4506b(/*high_water=*/16);
-            aura::serve::Fiber asker4506b([] {});
-            body_mb4506b.attach(&asker4506b);
-            auto reply_mb4506b = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/16);
-            mf::MailMessage rep4506b;
-            rep4506b.kind = MailKind::Reply;
-            rep4506b.correlation_id = 4506002;
-            rep4506b.payload = format_reply_payload(4506002, "soft-body");
-            stamp_mail_message_handoff_completed(rep4506b, 4507);
-            CHECK(reply_mb4506b->push(rep4506b) == PushStatus::Ok, "4506 AC2: reply queued");
+            mf::MultiFiberMailbox body_mailbox_b(/*high_water=*/16);
+            aura::serve::Fiber askerb([] {});
+            body_mailbox_b.attach(&askerb);
+            auto reply_mailbox_b = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/16);
+            mf::MailMessage repb;
+            repb.kind = MailKind::Reply;
+            repb.correlation_id = 4506002;
+            repb.payload = format_reply_payload(4506002, "soft-body");
+            stamp_mail_message_handoff_completed(repb, 4507);
+            CHECK(reply_mailbox_b->push(repb) == PushStatus::Ok, "4506 AC2: reply queued");
             const auto stale04506b = mf::g_mf_mailbox_stats.held_ref_stale_after_steal_total.load(
                 std::memory_order_relaxed);
-            mf::note_fiber_parked_mailbox(asker4506b.id(), reply_mb4506b.get());
-            aura_evaluator_on_steal_complete(&asker4506b);
-            bool still_stamped4506b = false;
-            reply_mb4506b->for_each_pending_held_ref_for_fiber(
-                &asker4506b,
-                [&still_stamped4506b](auto& m) { still_stamped4506b = m.handoff_completed; });
-            CHECK(still_stamped4506b, "4506 AC2: Soft keeps the stamp (no walk)");
+            mf::note_fiber_parked_mailbox(askerb.id(), reply_mailbox_b.get());
+            aura_evaluator_on_steal_complete(&askerb);
+            bool still_stampedb = false;
+            reply_mailbox_b->for_each_pending_held_ref_for_fiber(
+                &askerb, [&still_stampedb](auto& m) { still_stampedb = m.handoff_completed; });
+            CHECK(still_stampedb, "4506 AC2: Soft keeps the stamp (no walk)");
             CHECK(mf::g_mf_mailbox_stats.held_ref_stale_after_steal_total.load(
                       std::memory_order_relaxed) == stale04506b,
                   "4506 AC2: no stale-after-steal bump under Soft");
-            bool stale_seen4506b = false;
-            auto m4506b = reply_mb4506b->recv(/*wait=*/false, /*timeout_ms=*/0, /*fiber_id=*/0,
-                                              &stale_seen4506b);
-            CHECK(m4506b.has_value() && !stale_seen4506b &&
-                      m4506b->payload == format_reply_payload(4506002, "soft-body"),
+            bool stale_seen_b = false;
+            auto oned_mailbox = reply_mailbox_b->recv(/*wait=*/false, /*timeout_ms=*/0,
+                                                      /*fiber_id=*/0, &stale_seen_b);
+            CHECK(oned_mailbox.has_value() && !stale_seen_b &&
+                      oned_mailbox->payload == format_reply_payload(4506002, "soft-body"),
                   "4506 AC2: Soft delivery unchanged");
-            mf::clear_fiber_parked_mailbox(asker4506b.id(), reply_mb4506b.get());
+            mf::clear_fiber_parked_mailbox(askerb.id(), reply_mailbox_b.get());
         }
 
         // AC3: a reply pushed AFTER the steal with a fresh stamp stays
@@ -1323,26 +1352,26 @@ int run_test_agent_ask_typed_corr() {
         std::println("\n--- #4506 AC3: post-steal fresh-stamp reply delivers ---");
         aura::compiler::typed_audit::apply_production_audit_defaults();
         {
-            mf::MultiFiberMailbox body_mb4506c(/*high_water=*/16);
-            aura::serve::Fiber asker4506c([] {});
-            body_mb4506c.attach(&asker4506c);
-            auto reply_mb4506c = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/16);
-            mf::note_fiber_parked_mailbox(asker4506c.id(), reply_mb4506c.get());
-            aura_evaluator_on_steal_complete(&asker4506c); // steal with an empty queue
-            mf::MailMessage rep4506c;
-            rep4506c.kind = MailKind::Reply;
-            rep4506c.correlation_id = 4506003;
-            rep4506c.payload = format_reply_payload(4506003, "fresh-after-steal");
-            stamp_mail_message_handoff_completed(rep4506c, 4508);
-            CHECK(reply_mb4506c->push(rep4506c) == PushStatus::Ok,
-                  "4506 AC3: post-steal push accepted");
-            bool stale_seen4506c = false;
-            auto m4506c = reply_mb4506c->recv(/*wait=*/false, /*timeout_ms=*/0, /*fiber_id=*/0,
-                                              &stale_seen4506c);
-            CHECK(m4506c.has_value() && !stale_seen4506c &&
-                      m4506c->payload == format_reply_payload(4506003, "fresh-after-steal"),
+            mf::MultiFiberMailbox body_mbc(/*high_water=*/16);
+            aura::serve::Fiber askerc([] {});
+            body_mbc.attach(&askerc);
+            auto reply_mbc = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/16);
+            mf::note_fiber_parked_mailbox(askerc.id(), reply_mbc.get());
+            aura_evaluator_on_steal_complete(&askerc); // steal with an empty queue
+            mf::MailMessage repc;
+            repc.kind = MailKind::Reply;
+            repc.correlation_id = 4506003;
+            repc.payload = format_reply_payload(4506003, "fresh-after-steal");
+            stamp_mail_message_handoff_completed(repc, 4508);
+            CHECK(reply_mbc->push(repc) == PushStatus::Ok, "4506 AC3: post-steal push accepted");
+            bool stale_seen_c = false;
+            auto reply_message_c =
+                reply_mbc->recv(/*wait=*/false, /*timeout_ms=*/0, /*fiber_id=*/0, &stale_seen_c);
+            CHECK(reply_message_c.has_value() && !stale_seen_c &&
+                      reply_message_c->payload ==
+                          format_reply_payload(4506003, "fresh-after-steal"),
                   "4506 AC3: fresh-stamp reply delivers after the steal");
-            mf::clear_fiber_parked_mailbox(asker4506c.id(), reply_mb4506c.get());
+            mf::clear_fiber_parked_mailbox(askerc.id(), reply_mbc.get());
         }
 
         // AC4: end-to-end — agent_ask runs as a real fiber on a scheduler
@@ -1360,109 +1389,109 @@ int run_test_agent_ask_typed_corr() {
             g_orch_module_stats.mailbox_bp_recent_total.store(0, std::memory_order_relaxed);
             (void)aura::orch::reset_scope_bp_map_for_test();
             aura::compiler::typed_audit::apply_production_audit_defaults();
-            Scheduler sched4506d(1);
-            SchedRunner runner4506d(sched4506d);
-            AgentHandle target4506d{};
-            target4506d.ok = true;
-            target4506d.id = 45060042;
-            target4506d.name = "ask4506-target";
-            target4506d.bp_scope_id = "t:ask4506";
-            target4506d.mailbox = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/64);
+            Scheduler schedd(1);
+            SchedRunner runnerd(schedd);
+            AgentHandle targetd{};
+            targetd.ok = true;
+            targetd.id = 45060042;
+            targetd.name = "ask4506-target";
+            targetd.bp_scope_id = "t:ask4506";
+            targetd.mailbox = std::make_shared<mf::MultiFiberMailbox>(/*high_water=*/64);
 
-            AskResult r4506d;
-            std::atomic<bool> ask_done4506d{false};
-            auto* asker4506d = sched4506d.spawn([&] {
-                r4506d = agent_ask(target4506d, "ping-4506", /*timeout_ms=*/30000);
-                ask_done4506d.store(true, std::memory_order_release);
+            AskResult ask_result_d;
+            std::atomic<bool> ask_doned{false};
+            auto* askerd = schedd.spawn([&] {
+                ask_result_d = agent_ask(targetd, "ping-4506", /*timeout_ms=*/30000);
+                ask_doned.store(true, std::memory_order_release);
             });
-            CHECK(asker4506d != nullptr, "4506 AC4: asker fiber spawned on the worker");
+            CHECK(askerd != nullptr, "4506 AC4: asker fiber spawned on the worker");
 
             // Wait for the ask-window registration AND the real recv park
             // (Waiting). From here the asker cannot pop until woken, so
             // the push → steal ordering below is race-free.
-            std::shared_ptr<mf::MultiFiberMailbox> dest4506d;
-            std::uint64_t corr4506d = 0;
-            bool parked4506d = false;
+            std::shared_ptr<mf::MultiFiberMailbox> destd;
+            std::uint64_t corrd = 0;
+            bool parkedd = false;
             for (int i = 0; i < 10000; ++i) {
                 {
                     std::scoped_lock<std::mutex> lock(aura::orch::g_pending_ask_mu);
                     for (const auto& [id, route] : aura::orch::g_pending_asks) {
-                        if (route.target_fiber == target4506d.id && route.mailbox) {
-                            corr4506d = id;
-                            dest4506d = route.mailbox;
+                        if (route.target_fiber == targetd.id && route.mailbox) {
+                            corrd = id;
+                            destd = route.mailbox;
                             break;
                         }
                     }
                 }
-                if (dest4506d && mf::fiber_parked_mailbox(asker4506d->id()) == dest4506d.get() &&
-                    asker4506d->state() == aura::serve::FiberState::Waiting) {
-                    parked4506d = true;
+                if (destd && mf::fiber_parked_mailbox(askerd->id()) == destd.get() &&
+                    askerd->state() == aura::serve::FiberState::Waiting) {
+                    parkedd = true;
                     break;
                 }
                 ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
-            CHECK(parked4506d && dest4506d,
-                  "4506 AC4: reply mailbox registered + asker parked (Waiting)");
+            CHECK(parkedd && destd, "4506 AC4: reply mailbox registered + asker parked (Waiting)");
 
             // Queue the stamped reply and steal the suspended asker.
-            mf::MailMessage rep4506d;
-            rep4506d.kind = MailKind::Reply;
-            rep4506d.correlation_id = corr4506d;
-            rep4506d.payload = format_reply_payload(corr4506d, "stable-ref:4506:9");
-            stamp_mail_message_handoff_completed(rep4506d, 4509);
-            CHECK(dest4506d->push(std::move(rep4506d)) == PushStatus::Ok,
+            mf::MailMessage repd;
+            repd.kind = MailKind::Reply;
+            repd.correlation_id = corrd;
+            repd.payload = format_reply_payload(corrd, "stable-ref:4506:9");
+            stamp_mail_message_handoff_completed(repd, 4509);
+            CHECK(destd->push(std::move(repd)) == PushStatus::Ok,
                   "4506 AC4: stamped reply queued while the asker is parked");
-            aura_evaluator_on_steal_complete(asker4506d);
+            aura_evaluator_on_steal_complete(askerd);
 
             // Wake the stolen asker (the thief requeues it in production;
             // the test uses the fiber's eventfd wake path).
-            const int evfd4506d = asker4506d->eventfd();
-            CHECK(evfd4506d >= 0, "4506 AC4: asker has an eventfd");
-            if (evfd4506d >= 0) {
-                const std::uint64_t one4506d = 1;
-                (void)::write(evfd4506d, &one4506d, sizeof(one4506d));
+            const int evfdd = askerd->eventfd();
+            CHECK(evfdd >= 0, "4506 AC4: asker has an eventfd");
+            if (evfdd >= 0) {
+                const std::uint64_t oned = 1;
+                (void)::write(evfdd, &oned, sizeof(oned));
             }
-            for (int i = 0; i < 10000 && !ask_done4506d.load(std::memory_order_relaxed); ++i)
+            for (int i = 0; i < 10000 && !ask_doned.load(std::memory_order_relaxed); ++i)
                 ::aura::test::pause_for(std::chrono::milliseconds(1));
-            CHECK(ask_done4506d.load(std::memory_order_acquire),
+            CHECK(ask_doned.load(std::memory_order_acquire),
                   "4506 AC4: ask returned after the steal");
-            CHECK(std::string_view(r4506d.status) == "handoff-required",
+            CHECK(std::string_view(ask_result_d.status) == "handoff-required",
                   std::format("4506 AC4: ask stolen mid-reply → handoff-required (status={})",
-                              r4506d.status));
-            CHECK(!r4506d.ok, "4506 AC4: ask not ok");
-            CHECK(r4506d.payload.empty(), "4506 AC4: stale stable-ref payload not delivered");
-            CHECK(dest4506d->size() == 0, "4506 AC4: stale reply consumed (not re-queued)");
+                              ask_result_d.status));
+            CHECK(!ask_result_d.ok, "4506 AC4: ask not ok");
+            CHECK(ask_result_d.payload.empty(), "4506 AC4: stale stable-ref payload not delivered");
+            CHECK(destd->size() == 0, "4506 AC4: stale reply consumed (not re-queued)");
 
             aura::compiler::typed_audit::apply_dev_audit_defaults();
         }
 
         // AC5: source-cite.
         std::println("\n--- #4506 AC5: source-cite ---");
-        const auto mb_src4506 = read_file("src/serve/multi_fiber_mailbox.h");
-        const auto fm_src4506 = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-        const auto spawn_src4506 = read_file("src/orch/agent_spawn.h");
-        const auto prim_src4506 = read_file("src/compiler/evaluator_primitives_agent.cpp");
-        CHECK(mb_src4506.find("Issue #4506: parked-mailbox registry") != std::string::npos,
+        const auto oned_mb_src = read_file("src/serve/multi_fiber_mailbox.h");
+        const auto fm_src = read_file("src/compiler/evaluator_fiber_mutation.cpp");
+        const auto oned_spawn_src = read_file("src/orch/agent_spawn.h");
+        const auto oned_prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
+        CHECK(oned_mb_src.find("Issue #4506: parked-mailbox registry") != std::string::npos,
               "4506 AC5: registry cite in multi_fiber_mailbox.h");
-        CHECK(mb_src4506.find("note_fiber_parked_mailbox") != std::string::npos &&
-                  mb_src4506.find("record the mailbox this fiber parks on") != std::string::npos,
+        CHECK(oned_mb_src.find("note_fiber_parked_mailbox") != std::string::npos &&
+                  oned_mb_src.find("record the mailbox this fiber parks on") != std::string::npos,
               "4506 AC5: recv-park registration wired");
-        CHECK(fm_src4506.find("Issue #4506: the walk must also see the mailbox the fiber is") !=
+        CHECK(fm_src.find("Issue #4506: the walk must also see the mailbox the fiber is") !=
                   std::string::npos,
               "4506 AC5: steal-walk cite in evaluator_fiber_mutation.cpp");
-        CHECK(fm_src4506.find("fiber_parked_mailbox(fiber->id())") != std::string::npos,
+        CHECK(fm_src.find("fiber_parked_mailbox(fiber->id())") != std::string::npos,
               "4506 AC5: steal walk reads the parked mailbox");
-        CHECK(spawn_src4506.find("Issue #4506: the per-ask reply mailbox is the mailbox this "
-                                 "fiber") != std::string::npos,
+        CHECK(oned_spawn_src.find("Issue #4506: the per-ask reply mailbox is the mailbox this "
+                                  "fiber") != std::string::npos,
               "4506 AC5: ask-window cite in agent_spawn.h");
-        CHECK(spawn_src4506.find("note_fiber_parked_mailbox(parked_reply_guard.fid") !=
+        CHECK(oned_spawn_src.find("note_fiber_parked_mailbox(parked_reply_guard.fid") !=
                   std::string::npos,
               "4506 AC5: agent_ask registers the reply mailbox");
-        CHECK(prim_src4506.find("aura::orch::agent_ask(*hp, payload, timeout_ms)") !=
+        CHECK(oned_prim_src.find("aura::orch::agent_ask(*hp, payload, timeout_ms)") !=
                   std::string::npos,
               "4506 AC5: prim publishes the helper result verbatim");
-        CHECK(mb_src4506.find("4506_total") == std::string::npos, "4506 AC5: no new counter");
-        CHECK(spawn_src4506.find("schema-4506") == std::string::npos, "4506 AC5: no new query key");
+        CHECK(oned_mb_src.find("4506_total") == std::string::npos, "4506 AC5: no new counter");
+        CHECK(oned_spawn_src.find("schema-4506") == std::string::npos,
+              "4506 AC5: no new query key");
         CHECK(read_file("docs/design/4506-parked-reply-walk.md").empty(),
               "4506 AC5: no docs/design file");
         CHECK(read_file("tests/issues/test_issue_4506.cpp").empty(),

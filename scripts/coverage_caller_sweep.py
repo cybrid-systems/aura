@@ -117,7 +117,7 @@ def main() -> int:
         fails.append("AC1: sweep must keep the ensure_reclaimed_cleanup SSOT")
     if "wait_reclaimed_body(h" not in sweep_body:
         fails.append("AC1: sweep must keep the wait_reclaimed_body deferred-Done arm")
-    if "ac4136_1_sweep_handles_releases_after_body_exit" not in join_test:
+    if "case1_sweep_handles_releases_after_body_exit" not in join_test:
         fails.append("AC1: raw-vector soak runtime AC missing from the join-drain test")
 
     # -- AC2: no drift / no new force path --
@@ -157,12 +157,19 @@ def main() -> int:
             fails.append("AC3: sweep production gate missing")
         elif loop < 0 or gate > loop:
             fails.append("AC3: production gate must precede the per-handle loop")
-    if "ac4136_2_soft_sweep_noop_zero_wait" not in join_test:
+    if "case2_soft_sweep_noop_zero_wait" not in join_test:
         fails.append("AC3: Soft zero-wait runtime AC missing from the join-drain test")
 
     # -- AC4: hosting / wiring / no invent --
-    defs = re.findall(r"static void (ac4136_\w+)\(\)", join_test)
-    calls = re.findall(r"^\s{4}(ac4136_\w+)\(\);", join_test, re.M)
+    defs = re.findall(
+        r"static void ((?:case1_sweep_handles_releases_after_body_exit|case2_soft_sweep_noop_zero_wait|case3_source_cite_linter_no_invent))\(\)",
+        join_test,
+    )
+    calls = re.findall(
+        r"^\s{4}((?:case1_sweep_handles_releases_after_body_exit|case2_soft_sweep_noop_zero_wait|case3_source_cite_linter_no_invent))\(\);",
+        join_test,
+        re.M,
+    )
     if len(defs) != 3:
         fails.append(f"AC4: expected 3 ac4136 runtime ACs, found {len(defs)}")
     if set(defs) != set(calls):

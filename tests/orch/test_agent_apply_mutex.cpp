@@ -364,9 +364,9 @@ int run_test_agent_apply_mutex() {
         CHECK(acq1 >= acq0 + 2, "3728 AC1: SingleWriter distinct keys take agent_apply_mu_");
         std::println("  3728 AC1 acq {}→{}", acq0, acq1);
 
-        using Ev3728 = std::decay_t<decltype(cs.evaluator())>;
+        using ApplyMutexEvaluator = std::decay_t<decltype(cs.evaluator())>;
         cs.evaluator().set_concurrent_mutation_policy(
-            Ev3728::ConcurrentMutationPolicy::ScopedParallel);
+            ApplyMutexEvaluator::ConcurrentMutationPolicy::ScopedParallel);
         const auto acq_sp0 =
             g_orch_module_stats.agent_apply_lock_acquisitions_total.load(std::memory_order_relaxed);
         // Self-calibrated concurrency proof. A CPU-bound body made this gate
@@ -434,7 +434,7 @@ int run_test_agent_apply_mutex() {
         std::println("  3728 AC1 scoped wall={}ms (best of <=3) solo={}ms acq {}→{}", wall_ms,
                      solo_ms, acq_sp0, acq_sp1);
         cs.evaluator().set_concurrent_mutation_policy(
-            Ev3728::ConcurrentMutationPolicy::SingleWriter);
+            ApplyMutexEvaluator::ConcurrentMutationPolicy::SingleWriter);
         set_prod_a(false);
     }
 
@@ -619,8 +619,9 @@ int run_test_agent_apply_mutex() {
         CHECK(distinct_f_ok.load() == 1, "4394: distinct-key #f batch ok");
         reset_all_agent_scopes_for_test();
 
-        using Ev4394 = std::decay_t<decltype(ev)>;
-        ev.set_concurrent_mutation_policy(Ev4394::ConcurrentMutationPolicy::ScopedParallel);
+        using ApplyMutexPolicyEvaluator = std::decay_t<decltype(ev)>;
+        ev.set_concurrent_mutation_policy(
+            ApplyMutexPolicyEvaluator::ConcurrentMutationPolicy::ScopedParallel);
         const auto sp_same_before =
             g_orch_module_stats.agent_apply_lock_acquisitions_total.load(std::memory_order_relaxed);
         std::atomic<int> sp_same_ok{-1};
@@ -647,7 +648,8 @@ int run_test_agent_apply_mutex() {
         CHECK(sp_finished, "4423: ScopedParallel distinct keys skip agent_apply_mu_");
         CHECK(sp_ok.load() == 1, "4423: ScopedParallel distinct-key watch batch ok");
         CHECK(sp_after == sp_before, "4423: ScopedParallel distinct keys did not take the mutex");
-        ev.set_concurrent_mutation_policy(Ev4394::ConcurrentMutationPolicy::SingleWriter);
+        ev.set_concurrent_mutation_policy(
+            ApplyMutexPolicyEvaluator::ConcurrentMutationPolicy::SingleWriter);
         reset_all_agent_scopes_for_test();
 
         const auto missing_before =
@@ -905,10 +907,11 @@ int run_test_agent_apply_mutex() {
         swev.set_effect_sandbox_mode(0);
         swev.set_workspace_region_concurrency_enabled(true);
         CHECK(!swev.scoped_parallel_enabled(), "4423: default policy is SingleWriter");
-        using Ev4423 = std::decay_t<decltype(swev)>;
-        Ev4423::note_parallel_task_region_key(11);
-        bool ok4423 = true;
-        auto gr = Ev4423::MutationBoundaryGuard::try_acquire_for_region(swev, 11, 1, &ok4423);
+        using SweepPolicyEvaluator = std::decay_t<decltype(swev)>;
+        SweepPolicyEvaluator::note_parallel_task_region_key(11);
+        bool apply_mutex_ok = true;
+        auto gr = SweepPolicyEvaluator::MutationBoundaryGuard::try_acquire_for_region(
+            swev, 11, 1, &apply_mutex_ok);
         if (!gr)
             std::println("  4423 SingleWriter acquire error: {}", gr.error().message);
         CHECK(gr.has_value() && *gr, "4423: SingleWriter try_acquire_for_region admits");
@@ -916,16 +919,18 @@ int run_test_agent_apply_mutex() {
             CHECK(!(*gr)->is_region_mode(), "4423: SingleWriter drops the key to GlobalExclusive");
             gr->reset();
         }
-        swev.set_concurrent_mutation_policy(Ev4423::ConcurrentMutationPolicy::ScopedParallel);
-        bool ok4423b = true;
-        auto gr2 = Ev4423::MutationBoundaryGuard::try_acquire_for_region(swev, 22, 1, &ok4423b);
+        swev.set_concurrent_mutation_policy(
+            SweepPolicyEvaluator::ConcurrentMutationPolicy::ScopedParallel);
+        bool apply_mutex_ok_b = true;
+        auto gr2 = SweepPolicyEvaluator::MutationBoundaryGuard::try_acquire_for_region(
+            swev, 22, 1, &apply_mutex_ok_b);
         if (!gr2)
             std::println("  4423 ScopedParallel acquire error: {}", gr2.error().message);
         CHECK(gr2.has_value() && *gr2 && (*gr2)->is_region_mode(),
               "4423: ScopedParallel try_acquire_for_region stays RegionExclusive");
         if (gr2 && *gr2)
             gr2->reset();
-        Ev4423::clear_parallel_task_region_key();
+        SweepPolicyEvaluator::clear_parallel_task_region_key();
         reset_for_test();
     }
 

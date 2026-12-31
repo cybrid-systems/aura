@@ -969,8 +969,8 @@ Metrics (`query:orch-module-stats`, schema-3125):
 | `cross-scope-directory-wired` | sentinel `1` (presence check) |
 
 Regression: `tests/orch/test_agent_scope` (`ac3125_*`) +
-`tests/orch/test_agent_name_table_isolation` (`ac3125_cross_scope_isolation`)
-+ `tests/orch/test_orch_scope` (`ac3125_cross_scope_directory` — source-cite).
+`tests/orch/test_agent_name_table_isolation` (`cross_scope_isolation`)
++ `tests/orch/test_orch_scope` (`agent_scope_cross_scope_directory` — source-cite).
 
 ## Mailbox BP admission (default on, #2228 / #2535)
 

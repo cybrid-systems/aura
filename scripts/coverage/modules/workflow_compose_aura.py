@@ -76,11 +76,11 @@ def main() -> int:
     must("Issue #2843", "AC4", q)
 
     # AC5 — tests + linter + no invent/design
-    must("ac2843_1_compose_parity_with_cpp", "AC5", t)
-    must("ac2843_2_residual_advisory_only", "AC5", t)
-    must("ac2843_3_schema_and_soft", "AC5", t)
-    must("ac2843_4_project_kwargs_for_prims", "AC5", t)
-    must("ac2843_5_source_linter_mvp", "AC5", t)
+    must("case1_compose_parity_with_cpp", "AC5", t)
+    must("case2_residual_advisory_only", "AC5", t)
+    must("case3_schema_and_soft", "AC5", t)
+    must("case4_project_kwargs_for_prims", "AC5", t)
+    must("case5_source_linter_mvp", "AC5", t)
     must("check_domain_misc", "AC5", wired_text)
     must("orch:compose-workflow", "AC5", readme)
     must("2843", "AC5", readme)

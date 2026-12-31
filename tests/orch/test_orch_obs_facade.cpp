@@ -868,59 +868,66 @@ int run_test_orch_obs_facade() {
                   std::string::npos,
               "4116 AC1: Aura path uses agent_recv_result");
 
-        CompilerService cs4116;
-        CHECK(cs4116.eval(R"((orch:spawn-agent "4116-a" (lambda () 0) :attach-mailbox #t))")
+        CompilerService guard_ok_compiler_service;
+        CHECK(guard_ok_compiler_service
+                  .eval(R"((orch:spawn-agent "4116-a" (lambda () 0) :attach-mailbox #t))")
                   .has_value(),
               "4116 setup: mailbox agent spawned");
-        auto* hp4116 = cs4116.evaluator().agent_names_->find("4116-a");
-        CHECK(hp4116 && hp4116->ok && hp4116->mailbox, "4116 setup: handle");
+        auto* obs_agent_handle = guard_ok_compiler_service.evaluator().agent_names_->find("4116-a");
+        CHECK(obs_agent_handle && obs_agent_handle->ok && obs_agent_handle->mailbox,
+              "4116 setup: handle");
 
         std::println("\n--- #4116 AC2: Soft quiet empty unchanged; hash keys unchanged ---");
         apply_dev_audit_defaults();
-        const auto ok_h = cs4116.eval(R"((hash-ref (orch:agent-recv "4116-a" :wait #f) "ok"))");
+        const auto ok_h = guard_ok_compiler_service.eval(
+            R"((hash-ref (orch:agent-recv "4116-a" :wait #f) "ok"))");
         CHECK(ok_h && is_bool(*ok_h) && !as_bool(*ok_h), "4116 AC2: hash ok key unchanged");
-        const auto empty_h =
-            cs4116.eval(R"((hash-ref (orch:agent-recv "4116-a" :wait #f) "empty"))");
+        const auto empty_h = guard_ok_compiler_service.eval(
+            R"((hash-ref (orch:agent-recv "4116-a" :wait #f) "empty"))");
         CHECK(empty_h && is_bool(*empty_h) && as_bool(*empty_h),
               "ac4116_2_soft_quiet_empty_unchanged");
-        AgentHandle h4116;
-        h4116.ok = true;
-        h4116.mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
+        AgentHandle guard_ok_handle;
+        guard_ok_handle.ok = true;
+        guard_ok_handle.mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
         const auto recv_empty0 =
             g_orch_module_stats.recv_empty_total.load(std::memory_order_relaxed);
-        auto soft_empty = agent_recv_result(h4116, /*wait=*/false, /*timeout_ms=*/0);
+        auto soft_empty = agent_recv_result(guard_ok_handle, /*wait=*/false, /*timeout_ms=*/0);
         CHECK(!soft_empty.ok && std::string_view(soft_empty.status) == "empty" &&
                   !soft_empty.message.has_value(),
               "4116 AC2: typed quiet empty is status=empty");
         CHECK(g_orch_module_stats.recv_empty_total.load(std::memory_order_relaxed) ==
                   recv_empty0 + 1,
               "4116 AC2: quiet empty bumps recv_empty_total");
-        MailMessage msg4116;
-        msg4116.payload = "plain-4116";
-        CHECK(agent_send(h4116, std::move(msg4116)) == PushStatus::Ok, "4116 AC2: plain push Ok");
-        auto soft_got = agent_recv(h4116, /*wait=*/false, /*timeout_ms=*/0);
+        MailMessage obs_mail_message;
+        obs_mail_message.payload = "plain-4116";
+        CHECK(agent_send(guard_ok_handle, std::move(obs_mail_message)) == PushStatus::Ok,
+              "4116 AC2: plain push Ok");
+        auto soft_got = agent_recv(guard_ok_handle, /*wait=*/false, /*timeout_ms=*/0);
         CHECK(soft_got.has_value() && soft_got->payload == "plain-4116",
               "4116 AC2: Soft plain delivery unchanged");
-        CHECK(!agent_recv(h4116, /*wait=*/false, /*timeout_ms=*/0).has_value(),
+        CHECK(!agent_recv(guard_ok_handle, /*wait=*/false, /*timeout_ms=*/0).has_value(),
               "4116 AC2: raw wrapper stays payload-or-empty");
 
         std::println("\n--- #4116 AC3: Guard-live typed recv-under-boundary ---");
         apply_production_audit_defaults();
-        auto& ev4116 = cs4116.evaluator();
-        using Ev4116 = std::remove_reference_t<decltype(ev4116)>;
-        bool guard_ok4116 = true;
+        auto& guard_ok_evaluator = guard_ok_compiler_service.evaluator();
+        using GuardLiveRecvEvaluator = std::remove_reference_t<decltype(guard_ok_evaluator)>;
+        bool orch_obs_facade_guard_ok = true;
         {
-            auto guard_r = Ev4116::MutationBoundaryGuard::try_acquire(ev4116, 1, &guard_ok4116);
+            auto guard_r = GuardLiveRecvEvaluator::MutationBoundaryGuard::try_acquire(
+                guard_ok_evaluator, 1, &orch_obs_facade_guard_ok);
             CHECK(guard_r.has_value(), "4116 AC3: Guard try_acquire");
             if (guard_r) {
                 auto guard = std::move(*guard_r);
-                const auto under = agent_recv_result(*hp4116, /*wait=*/true, /*timeout_ms=*/200);
+                const auto under =
+                    agent_recv_result(*obs_agent_handle, /*wait=*/true, /*timeout_ms=*/200);
                 CHECK(!under.ok && std::string_view(under.status) == "recv-under-boundary" &&
                           !under.message.has_value(),
                       "ac4116_3_guard_live_recv_under_boundary");
                 CHECK(std::string_view(under.status) != "closed", "4116 AC3: not Closed");
-                CHECK(hp4116->last_recv_boundary_reject, "4116 AC3: reject flag rides handle");
-                CHECK(!agent_recv(*hp4116, /*wait=*/true, /*timeout_ms=*/200).has_value(),
+                CHECK(obs_agent_handle->last_recv_boundary_reject,
+                      "4116 AC3: reject flag rides handle");
+                CHECK(!agent_recv(*obs_agent_handle, /*wait=*/true, /*timeout_ms=*/200).has_value(),
                       "4116 AC3: raw recv stays nullopt (typed via status/flags)");
             }
         }
@@ -928,12 +935,13 @@ int run_test_orch_obs_facade() {
         std::println("\n--- #4116 AC4: reused counters, no new mid-schema keys ---");
         const auto recv_empty1 =
             g_orch_module_stats.recv_empty_total.load(std::memory_order_relaxed);
-        bool guard_ok4116b = true;
+        bool guard_okb = true;
         {
-            auto guard_r4 = Ev4116::MutationBoundaryGuard::try_acquire(ev4116, 1, &guard_ok4116b);
+            auto guard_r4 = GuardLiveRecvEvaluator::MutationBoundaryGuard::try_acquire(
+                guard_ok_evaluator, 1, &guard_okb);
             if (guard_r4) {
                 auto guard4 = std::move(*guard_r4);
-                (void)agent_recv_result(*hp4116, /*wait=*/true, /*timeout_ms=*/0);
+                (void)agent_recv_result(*obs_agent_handle, /*wait=*/true, /*timeout_ms=*/0);
             }
         }
         apply_dev_audit_defaults();
@@ -947,13 +955,15 @@ int run_test_orch_obs_facade() {
               "4116 AC4: no new hash schema key (Aura keys unchanged)");
 
         std::println("\n--- #4116 AC5: linter + wiring ---");
-        const auto lint4116 = read_file("scripts/coverage/modules/agent_recv_typed_preference.py");
-        CHECK(!lint4116.empty() && lint4116.find("Issue #4001") != std::string::npos,
+        const auto guard_ok_lint_manifest =
+            read_file("scripts/coverage/modules/agent_recv_typed_preference.py");
+        CHECK(!guard_ok_lint_manifest.empty() &&
+                  guard_ok_lint_manifest.find("Issue #4001") != std::string::npos,
               "ac4116_5_source_and_linter");
-        const auto build4116 = read_file("build.py");
-        CHECK(build4116.find("check_domain_orch") != std::string::npos,
+        const auto guard_ok_build_py_text = read_file("build.py");
+        CHECK(guard_ok_build_py_text.find("check_domain_orch") != std::string::npos,
               "4116 AC5: build.py wiring");
-        CHECK(build4116.find("check_domain_orch") != std::string::npos,
+        CHECK(guard_ok_build_py_text.find("check_domain_orch") != std::string::npos,
               "4116 AC5: #3336 send twin retained");
         CHECK(read_file("tests/orch/test_issue_4116.cpp").empty(),
               "4116 AC5: no test_issue_4116.cpp (#81967)");
@@ -1077,17 +1087,17 @@ int run_test_orch_obs_facade() {
 
         std::println("\n--- #3642 AC1: raw mailbox recv/try_pop consume stale as empty ---");
         apply_production_audit_defaults();
-        AgentHandle h3642;
-        h3642.ok = true;
+        AgentHandle dummy_handle;
+        dummy_handle.ok = true;
         auto mb = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
-        h3642.mailbox = mb;
-        MailMessage stamped3642;
-        stamped3642.payload = "stable-ref:11:1";
-        stamp_mail_message_handoff_completed(stamped3642, 11);
-        CHECK(agent_send(h3642, std::move(stamped3642)) == PushStatus::Ok,
+        dummy_handle.mailbox = mb;
+        MailMessage orch_obs_facade_stamped;
+        orch_obs_facade_stamped.payload = "stable-ref:11:1";
+        stamp_mail_message_handoff_completed(orch_obs_facade_stamped, 11);
+        CHECK(agent_send(dummy_handle, std::move(orch_obs_facade_stamped)) == PushStatus::Ok,
               "3642 AC1: stamped push Ok");
-        Fiber dummy3642([] {});
-        mb->for_each_pending_held_ref_for_fiber(&dummy3642, [](auto& m) {
+        Fiber orch_obs_facade_dummy([] {});
+        mb->for_each_pending_held_ref_for_fiber(&orch_obs_facade_dummy, [](auto& m) {
             if (m.handoff_completed) {
                 m.handoff_completed = false;
                 aura::serve::mf_mailbox::bump_held_ref_stale_after_steal();
@@ -1102,45 +1112,46 @@ int run_test_orch_obs_facade() {
                   rejects0 + 1,
               "3642 AC1: handoff_reject_total bumped on raw consume");
         // Queue not jammed: a later plain message still pops.
-        MailMessage later3642;
-        later3642.payload = "after-stale-3642";
-        CHECK(agent_send(h3642, std::move(later3642)) == PushStatus::Ok,
+        MailMessage orch_obs_facade_later;
+        orch_obs_facade_later.payload = "after-stale-3642";
+        CHECK(agent_send(dummy_handle, std::move(orch_obs_facade_later)) == PushStatus::Ok,
               "3642 AC1: later plain push");
         auto raw2 = mb->recv(/*wait=*/false, /*timeout_ms=*/0);
         CHECK(raw2.has_value() && raw2->payload == "after-stale-3642",
               "3642 AC1: later message pops after stale consume");
         // try_pop: stale consumed as false.
-        MailMessage stamped3642b;
-        stamped3642b.payload = "stable-ref:12:1";
-        stamp_mail_message_handoff_completed(stamped3642b, 12);
-        CHECK(agent_send(h3642, std::move(stamped3642b)) == PushStatus::Ok,
+        MailMessage stampedb;
+        stampedb.payload = "stable-ref:12:1";
+        stamp_mail_message_handoff_completed(stampedb, 12);
+        CHECK(agent_send(dummy_handle, std::move(stampedb)) == PushStatus::Ok,
               "3642 AC1: second stamped push Ok");
-        mb->for_each_pending_held_ref_for_fiber(&dummy3642, [](auto& m) {
+        mb->for_each_pending_held_ref_for_fiber(&orch_obs_facade_dummy, [](auto& m) {
             if (m.handoff_completed) {
                 m.handoff_completed = false;
                 aura::serve::mf_mailbox::bump_held_ref_stale_after_steal();
             }
         });
-        MailMessage popped3642;
-        CHECK(!mb->try_pop(popped3642), "3642 AC1: try_pop on stale returns false");
+        MailMessage popped;
+        CHECK(!mb->try_pop(popped), "3642 AC1: try_pop on stale returns false");
         // AC2 plumbing: agent_recv rides the handle flag for the Aura typed
         // fail (the handoff-required hash itself is asserted by source-cite
         // below, same as #3565 AC2).
-        MailMessage stamped3642c;
-        stamped3642c.payload = "stable-ref:13:1";
-        stamp_mail_message_handoff_completed(stamped3642c, 13);
-        CHECK(agent_send(h3642, std::move(stamped3642c)) == PushStatus::Ok,
+        MailMessage stampedc;
+        stampedc.payload = "stable-ref:13:1";
+        stamp_mail_message_handoff_completed(stampedc, 13);
+        CHECK(agent_send(dummy_handle, std::move(stampedc)) == PushStatus::Ok,
               "3642 AC2: third stamped push Ok");
-        mb->for_each_pending_held_ref_for_fiber(&dummy3642, [](auto& m) {
+        mb->for_each_pending_held_ref_for_fiber(&orch_obs_facade_dummy, [](auto& m) {
             if (m.handoff_completed) {
                 m.handoff_completed = false;
                 aura::serve::mf_mailbox::bump_held_ref_stale_after_steal();
             }
         });
-        auto helper_got = agent_recv(h3642, /*wait=*/false, /*timeout_ms=*/0);
+        auto helper_got = agent_recv(dummy_handle, /*wait=*/false, /*timeout_ms=*/0);
         CHECK(!helper_got.has_value(), "3642 AC2: agent_recv stale is nullopt (AC1)");
-        CHECK(h3642.last_recv_stale_handoff, "3642 AC2: handle flag set for Aura typed fail");
-        h3642.last_recv_stale_handoff = false;
+        CHECK(dummy_handle.last_recv_stale_handoff,
+              "3642 AC2: handle flag set for Aura typed fail");
+        dummy_handle.last_recv_stale_handoff = false;
 
         std::println("\n--- #3642 AC6: source-cite + no invent ---");
         const auto mb_src = read_file("src/serve/multi_fiber_mailbox.h");
@@ -1174,9 +1185,10 @@ int run_test_orch_obs_facade() {
     // ── Issue #3673: Guard-live Policy A reject → typed deny (not empty=#t)
     {
         std::println("\n--- #3673: agent-recv under-boundary typed deny ---");
-        CompilerService cs3673;
+        CompilerService Evaluator_compiler_service;
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        CHECK(cs3673.eval(R"((orch:spawn-agent "3673-a" (lambda () 0) :attach-mailbox #t))")
+        CHECK(Evaluator_compiler_service
+                  .eval(R"((orch:spawn-agent "3673-a" (lambda () 0) :attach-mailbox #t))")
                   .has_value(),
               "3673 setup: mailbox agent spawned");
         // Issue #4756: the production admit gate also consults #2553
@@ -1185,8 +1197,8 @@ int run_test_orch_obs_facade() {
         // in flight, and the next global-exclusive acquire is then refused
         // with `AdmissionRejected: security-schedule:commit-not-ready` — a
         // setup race, not the Policy A face this member measures.
-        auto cr_int = [&cs3673](const char* key) -> std::int64_t {
-            auto r = cs3673.eval(std::format(
+        auto cr_int = [&Evaluator_compiler_service](const char* key) -> std::int64_t {
+            auto r = Evaluator_compiler_service.eval(std::format(
                 "(hash-ref (engine:metrics \"query:type-incremental-fidelity-stats\") \"{}\")",
                 key));
             return (r && is_int(*r)) ? as_int(*r) : -1;
@@ -1194,12 +1206,12 @@ int run_test_orch_obs_facade() {
         std::println("  #3673 setup: commit-readiness reason={} allow={}",
                      cr_int("commit-readiness-force-reason"),
                      cr_int("commit-readiness-would-allow"));
-        auto& ev3673 = cs3673.evaluator();
-        using Evaluator3673 = std::remove_reference_t<decltype(ev3673)>;
+        auto& Evaluator_evaluator = Evaluator_compiler_service.evaluator();
+        using orch_obs_facade_evaluator = std::remove_reference_t<decltype(Evaluator_evaluator)>;
         bool guard_ok = true;
         {
-            auto guard_r =
-                Evaluator3673::MutationBoundaryGuard::try_acquire(ev3673, /*pending=*/1, &guard_ok);
+            auto guard_r = orch_obs_facade_evaluator::MutationBoundaryGuard::try_acquire(
+                Evaluator_evaluator, /*pending=*/1, &guard_ok);
             CHECK(guard_r.has_value(), "3673 setup: Guard try_acquire");
             if (!guard_r)
                 std::println("  #3673 setup: Guard try_acquire rejected: {}",
@@ -1207,24 +1219,26 @@ int run_test_orch_obs_facade() {
             if (guard_r) {
                 auto guard = std::move(*guard_r);
                 // AC1: production + Guard-live + wait=#t → typed deny, not empty.
-                const auto ok1 =
-                    cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "ok"))");
+                const auto ok1 = Evaluator_compiler_service.eval(
+                    R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "ok"))");
                 CHECK(ok1 && is_bool(*ok1) && !as_bool(*ok1), "3673 AC1: ok=#f under Guard");
-                const auto empty1 =
-                    cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "empty"))");
+                const auto empty1 = Evaluator_compiler_service.eval(
+                    R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "empty"))");
                 CHECK(empty1 && is_bool(*empty1) && !as_bool(*empty1),
                       "3673 AC1: empty=#f (typed deny, not quiet empty)");
-                const auto deny1 =
-                    cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "deny-detail"))");
+                const auto deny1 = Evaluator_compiler_service.eval(
+                    R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "deny-detail"))");
                 CHECK(deny1 && is_string(*deny1),
                       "3673 AC1: deny-detail present (recv-under-boundary)");
-                const auto s3251 = cs3673.eval(
+                const auto deny_class_schema_value = Evaluator_compiler_service.eval(
                     R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "schema-aura-orch-k-agent-deny-class"))");
-                CHECK(s3251 && is_int(*s3251) && as_int(*s3251) == 3251,
+                CHECK(deny_class_schema_value && is_int(*deny_class_schema_value) &&
+                          as_int(*deny_class_schema_value) == 3251,
                       "3673 AC1: deny interned (#3251)");
-                const auto s2347 = cs3673.eval(
+                const auto schema_compat_t_value = Evaluator_compiler_service.eval(
                     R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "schema-schema-compat-t"))");
-                CHECK(s2347 && is_int(*s2347) && as_int(*s2347) == 2347,
+                CHECK(schema_compat_t_value && is_int(*schema_compat_t_value) &&
+                          as_int(*schema_compat_t_value) == 2347,
                       "3673 AC1: schema-schema-compat-t row (#2188/#2347 lineage)");
             }
         }
@@ -1238,23 +1252,23 @@ int run_test_orch_obs_facade() {
         // AC2: no Guard, quiet empty (try semantics — wait #t would park
         // forever on a quiet mailbox; Policy A only short-circuits under
         // Guard) → empty=#t, no deny intern.
-        const auto empty2 =
-            cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #f) "empty"))");
+        const auto empty2 = Evaluator_compiler_service.eval(
+            R"((hash-ref (orch:agent-recv "3673-a" :wait #f) "empty"))");
         CHECK(empty2 && is_bool(*empty2) && as_bool(*empty2),
               "3673 AC2: quiet empty stays empty=#t");
-        const auto no_deny = cs3673.eval(
+        const auto no_deny = Evaluator_compiler_service.eval(
             R"((hash-ref (orch:agent-recv "3673-a" :wait #f) "schema-aura-orch-k-agent-deny-class"))");
         CHECK(!(no_deny && is_int(*no_deny)), "3673 AC2: no deny-class on quiet empty");
         // AC4: Soft / Off — even under Guard, empty=#t (zero extra intern;
         // the spawn tenant of the deny path is production-gated).
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         {
-            auto guard_r2 =
-                Evaluator3673::MutationBoundaryGuard::try_acquire(ev3673, /*pending=*/1, &guard_ok);
+            auto guard_r2 = orch_obs_facade_evaluator::MutationBoundaryGuard::try_acquire(
+                Evaluator_evaluator, /*pending=*/1, &guard_ok);
             if (guard_r2) {
                 auto guard2 = std::move(*guard_r2);
-                const auto empty4 =
-                    cs3673.eval(R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "empty"))");
+                const auto empty4 = Evaluator_compiler_service.eval(
+                    R"((hash-ref (orch:agent-recv "3673-a" :wait #t) "empty"))");
                 CHECK(empty4 && is_bool(*empty4) && as_bool(*empty4),
                       "3673 AC4: Soft + Guard-live stays empty=#t (no typed deny)");
             }
@@ -1264,7 +1278,7 @@ int run_test_orch_obs_facade() {
         {
             std::println("\n--- #3732 / #3673: peer recv not recv-under-boundary ---");
             aura::compiler::typed_audit::apply_production_audit_defaults();
-            auto* hp = cs3673.evaluator().agent_names_->find("3673-a");
+            auto* hp = Evaluator_compiler_service.evaluator().agent_names_->find("3673-a");
             CHECK(hp && hp->ok && hp->mailbox, "3732 peer: handle");
             aura::serve::mf_mailbox::MailMessage queued;
             queued.payload = "peer-3673";
@@ -1273,8 +1287,8 @@ int run_test_orch_obs_facade() {
             bool guard_ok2 = true;
             std::atomic<int> delivered{0};
             {
-                auto guard_r3 = Evaluator3673::MutationBoundaryGuard::try_acquire(
-                    ev3673, /*pending=*/1, &guard_ok2);
+                auto guard_r3 = orch_obs_facade_evaluator::MutationBoundaryGuard::try_acquire(
+                    Evaluator_evaluator, /*pending=*/1, &guard_ok2);
                 CHECK(guard_r3.has_value(), "3732 peer: Guard");
                 auto guard3 = std::move(*guard_r3);
                 std::thread peer([&]() {
@@ -1291,18 +1305,20 @@ int run_test_orch_obs_facade() {
 
     {
         std::println("\n--- #3940: Guard-live agent_ask is not Policy A timeout ---");
-        CompilerService cs3940;
+        CompilerService guard_ask_service;
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        CHECK(cs3940.eval(R"((orch:spawn-agent "3940-a" (lambda () 0) :attach-mailbox #t))")
+        CHECK(guard_ask_service
+                  .eval(R"((orch:spawn-agent "3940-a" (lambda () 0) :attach-mailbox #t))")
                   .has_value(),
               "3940 setup: mailbox agent spawned");
-        auto* hp = cs3940.evaluator().agent_names_->find("3940-a");
+        auto* hp = guard_ask_service.evaluator().agent_names_->find("3940-a");
         CHECK(hp && hp->ok && hp->mailbox, "3940 setup: handle");
-        auto& ev3940 = cs3940.evaluator();
-        using Ev3940 = std::remove_reference_t<decltype(ev3940)>;
+        auto& guard_ask_evaluator = guard_ask_service.evaluator();
+        using GuardAskEvaluator = std::remove_reference_t<decltype(guard_ask_evaluator)>;
         bool guard_ok = true;
         {
-            auto guard_r = Ev3940::MutationBoundaryGuard::try_acquire(ev3940, 1, &guard_ok);
+            auto guard_r = GuardAskEvaluator::MutationBoundaryGuard::try_acquire(
+                guard_ask_evaluator, 1, &guard_ok);
             CHECK(guard_r.has_value(), "3940 setup: Guard try_acquire");
             if (guard_r) {
                 auto guard = std::move(*guard_r);
@@ -1376,9 +1392,9 @@ int run_test_orch_obs_facade() {
     {
         aura::compiler::typed_audit::apply_dev_audit_defaults();
         aura_query_hash_set_force_cap(0);
-        CompilerService cs3733;
-        auto href3733 = [&](std::string_view key) -> std::int64_t {
-            auto r = cs3733.eval(
+        CompilerService href_compiler_service;
+        auto orch_obs_facade_href = [&](std::string_view key) -> std::int64_t {
+            auto r = href_compiler_service.eval(
                 std::format("(hash-ref (engine:metrics \"query:orch-module-stats\") \"{}\")", key));
             if (!r || !is_int(*r))
                 return -1;
@@ -1386,48 +1402,52 @@ int run_test_orch_obs_facade() {
         };
 
         std::println("\n--- #3733 AC3: existing keys unchanged ---");
-        CHECK(href3733("agents-spawned") >= 0, "3733 AC3: agents-spawned present");
-        CHECK(href3733("schema") == 1588, "3733 AC3: schema sentinel 1588");
-        CHECK(href3733("schema-parallel-join-drain-source-compat") == 2589,
+        CHECK(orch_obs_facade_href("agents-spawned") >= 0, "3733 AC3: agents-spawned present");
+        CHECK(orch_obs_facade_href("schema") == 1588, "3733 AC3: schema sentinel 1588");
+        CHECK(orch_obs_facade_href("schema-parallel-join-drain-source-compat") == 2589,
               "3733 AC3: schema-parallel-join-drain-source-compat unchanged");
-        CHECK(href3733("schema-aura-orch-k-reclaimed-quota-force-release") == 3529,
+        CHECK(orch_obs_facade_href("schema-aura-orch-k-reclaimed-quota-force-release") == 3529,
               "3733 AC3: schema-aura-orch-k-reclaimed-quota-force-release unchanged");
-        CHECK(href3733("schema-aura-orch-k-reclaimed-name-table-quota-recycle") == 3564,
+        CHECK(orch_obs_facade_href("schema-aura-orch-k-reclaimed-name-table-quota-recycle") == 3564,
               "3733 AC3: schema-aura-orch-k-reclaimed-name-table-quota-recycle unchanged");
-        CHECK(href3733("hash-overflow") != 1, "3733 AC3: production planned cap does not overflow");
-        CHECK(href3733("spawn-tenant-required-total") >= 0,
+        CHECK(orch_obs_facade_href("hash-overflow") != 1,
+              "3733 AC3: production planned cap does not overflow");
+        CHECK(orch_obs_facade_href("spawn-tenant-required-total") >= 0,
               "3733 AC3: spawn-tenant-required-total on hash");
-        CHECK(href3733("spawn-bp-admit-reject-override-total") >= 0,
+        CHECK(orch_obs_facade_href("spawn-bp-admit-reject-override-total") >= 0,
               "3733 AC3: spawn-bp-admit-reject-override-total on hash");
-        CHECK(href3733("join-reclaimed-deferred-cleanup-total") >= 0,
+        CHECK(orch_obs_facade_href("join-reclaimed-deferred-cleanup-total") >= 0,
               "3733 AC3: join-reclaimed-deferred-cleanup-total on hash");
-        CHECK(href3733("handoff-join-via-token-total") >= 0,
+        CHECK(orch_obs_facade_href("handoff-join-via-token-total") >= 0,
               "3733 AC3: handoff-join-via-token-total on hash");
-        CHECK(href3733("handoff-join-via-token-timeout-total") >= 0,
+        CHECK(orch_obs_facade_href("handoff-join-via-token-timeout-total") >= 0,
               "3733 AC3: handoff-join-via-token-timeout-total on hash");
-        CHECK(href3733("reclaimed-dtor-under-account-total") >= 0,
+        CHECK(orch_obs_facade_href("reclaimed-dtor-under-account-total") >= 0,
               "3733 AC3: reclaimed-dtor-under-account-total on hash");
-        CHECK(href3733("workflow-apply-total") >= 0, "3733 AC3: workflow-apply-total on hash");
-        CHECK(href3733("schema-workflow-apply-total-compat") == 3733,
+        CHECK(orch_obs_facade_href("workflow-apply-total") >= 0,
+              "3733 AC3: workflow-apply-total on hash");
+        CHECK(orch_obs_facade_href("schema-workflow-apply-total-compat") == 3733,
               "3733 AC3: schema-workflow-apply-total-compat");
-        CHECK(href3733("orch-module-stats-overflow-wired") == 1,
+        CHECK(orch_obs_facade_href("orch-module-stats-overflow-wired") == 1,
               "3733 AC3: orch-module-stats-overflow-wired");
 
         std::println("\n--- #3733 AC1: force-cap never silent-drops ---");
         {
-            auto r0 = cs3733.eval("(engine:metrics \"query:orch-module-stats\")");
+            auto r0 = href_compiler_service.eval("(engine:metrics \"query:orch-module-stats\")");
             CHECK(r0 && is_hash(*r0), "3733 AC1: default hash is non-void");
             aura_query_hash_set_force_cap(4);
-            auto r = cs3733.eval("(engine:metrics \"query:orch-module-stats\")");
+            auto r = href_compiler_service.eval("(engine:metrics \"query:orch-module-stats\")");
             CHECK(r && is_hash(*r), "3733 AC1: force-cap hash is non-void (never void/silent)");
-            const auto ov = href3733("overflow");
-            const auto ho = href3733("hash-overflow");
+            const auto ov = orch_obs_facade_href("overflow");
+            const auto ho = orch_obs_facade_href("hash-overflow");
             CHECK(ov == 1 || ho == 1,
                   "3733 AC1: overflow=1 or hash-overflow=1 (never silent drop)");
             aura_query_hash_set_force_cap(0);
         }
-        CHECK(href3733("agents-spawned") >= 0, "3733 AC1: restore cap restores agents-spawned");
-        CHECK(href3733("hash-overflow") != 1, "3733 AC1: restore cap clears overflow sentinel");
+        CHECK(orch_obs_facade_href("agents-spawned") >= 0,
+              "3733 AC1: restore cap restores agents-spawned");
+        CHECK(orch_obs_facade_href("hash-overflow") != 1,
+              "3733 AC1: restore cap clears overflow sentinel");
 
         std::println("\n--- #3733 AC2: production tenant-required deny on engine:metrics ---");
         {
@@ -1439,7 +1459,7 @@ int run_test_orch_obs_facade() {
             using aura::orch::spawn_agent_with_mailbox;
             const char* prev_sb = std::getenv("AURA_SANDBOX");
             const std::string prev_sb_s = prev_sb ? prev_sb : "";
-            const auto before = href3733("spawn-tenant-required-total");
+            const auto before = orch_obs_facade_href("spawn-tenant-required-total");
             ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
             apply_production_audit_defaults();
             set_mode(SandboxMode::Restricted);
@@ -1461,18 +1481,19 @@ int run_test_orch_obs_facade() {
                 ::aura::config::test_setenv("AURA_SANDBOX", prev_sb_s.c_str(), 1);
             else
                 ::aura::config::test_unsetenv("AURA_SANDBOX");
-            CHECK(href3733("spawn-tenant-required-total") >= before + 1,
+            CHECK(orch_obs_facade_href("spawn-tenant-required-total") >= before + 1,
                   "3733 AC2: spawn-tenant-required-total ≥ 1 on engine:metrics");
         }
 
         std::println("\n--- #3733 AC4: Soft same hash, no extra atomics, no invent ---");
         {
             aura::compiler::typed_audit::apply_dev_audit_defaults();
-            CHECK(href3733("spawn-tenant-required-total") >= 0,
+            CHECK(orch_obs_facade_href("spawn-tenant-required-total") >= 0,
                   "3733 AC4: Soft still exposes spawn-tenant-required-total");
-            CHECK(href3733("workflow-apply-total") >= 0,
+            CHECK(orch_obs_facade_href("workflow-apply-total") >= 0,
                   "3733 AC4: Soft still exposes workflow-apply-total");
-            CHECK(href3733("agents-spawned") >= 0, "3733 AC4: Soft agents-spawned present");
+            CHECK(orch_obs_facade_href("agents-spawned") >= 0,
+                  "3733 AC4: Soft agents-spawned present");
             const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
             CHECK(agent.find("kOrchModuleStatsPlannedKeys") != std::string::npos,
                   "3733 AC4: planned-keys constant");
@@ -1515,18 +1536,20 @@ int run_test_orch_obs_facade() {
         using aura::orch::kRecvTypedStatusIssue;
         CHECK(kRecvTypedStatusIssue == 4001, "4001: issue stamp");
         aura::compiler::typed_audit::apply_dev_audit_defaults();
-        CompilerService cs4001;
+        CompilerService typed_recv_service;
         aura::compiler::typed_audit::apply_production_audit_defaults();
-        CHECK(cs4001.eval(R"((orch:spawn-agent "4001-a" (lambda () 0) :attach-mailbox #t))")
+        CHECK(typed_recv_service
+                  .eval(R"((orch:spawn-agent "4001-a" (lambda () 0) :attach-mailbox #t))")
                   .has_value(),
               "4001 setup: mailbox agent spawned");
-        auto* hp = cs4001.evaluator().agent_names_->find("4001-a");
+        auto* hp = typed_recv_service.evaluator().agent_names_->find("4001-a");
         CHECK(hp && hp->ok && hp->mailbox, "4001 setup: handle");
-        auto& ev4001 = cs4001.evaluator();
-        using Ev4001 = std::remove_reference_t<decltype(ev4001)>;
+        auto& typed_recv_evaluator = typed_recv_service.evaluator();
+        using TypedRecvEvaluator = std::remove_reference_t<decltype(typed_recv_evaluator)>;
         bool guard_ok = true;
         {
-            auto guard_r = Ev4001::MutationBoundaryGuard::try_acquire(ev4001, 1, &guard_ok);
+            auto guard_r = TypedRecvEvaluator::MutationBoundaryGuard::try_acquire(
+                typed_recv_evaluator, 1, &guard_ok);
             CHECK(guard_r.has_value(), "4001 setup: Guard try_acquire");
             if (guard_r) {
                 auto guard = std::move(*guard_r);
@@ -1541,8 +1564,8 @@ int run_test_orch_obs_facade() {
                 auto raw = agent_recv(*hp, /*wait=*/true, /*timeout_ms=*/1000);
                 CHECK(!raw.has_value(), "4001 AC1: raw agent_recv stays nullopt");
                 CHECK(hp->last_recv_boundary_reject, "4001 AC1: flag still rides the handle");
-                const auto aura_st =
-                    cs4001.eval(R"((hash-ref (orch:agent-recv "4001-a" :wait #t) "status"))");
+                const auto aura_st = typed_recv_service.eval(
+                    R"((hash-ref (orch:agent-recv "4001-a" :wait #t) "status"))");
                 CHECK(aura_st && is_string(*aura_st), "4001 AC2: Aura typed deny unchanged");
             }
         }
@@ -1553,7 +1576,8 @@ int run_test_orch_obs_facade() {
             CHECK(std::string_view(empty.status) == "empty",
                   "4001 AC3: Soft quiet empty status=empty");
             bool guard_ok2 = true;
-            auto guard_r2 = Ev4001::MutationBoundaryGuard::try_acquire(ev4001, 1, &guard_ok2);
+            auto guard_r2 = TypedRecvEvaluator::MutationBoundaryGuard::try_acquire(
+                typed_recv_evaluator, 1, &guard_ok2);
             if (guard_r2) {
                 auto guard2 = std::move(*guard_r2);
                 auto soft_g = agent_recv_result(*hp, /*wait=*/true, /*timeout_ms=*/1000);
@@ -1601,142 +1625,151 @@ int run_test_orch_obs_facade() {
 
         std::println("\n--- #4137 AC1: steal×handoff soak — typed handoff-required + counters ---");
         apply_production_audit_defaults();
-        AgentHandle h4137;
-        h4137.ok = true;
-        h4137.mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
-        MailMessage seed4137;
-        seed4137.payload = "stable-ref:31:1";
-        stamp_mail_message_handoff_completed(seed4137, 31);
-        CHECK(agent_send(h4137, std::move(seed4137)) == PushStatus::Ok,
+        AgentHandle seed_handle;
+        seed_handle.ok = true;
+        seed_handle.mailbox = std::make_shared<MultiFiberMailbox>(/*high_water=*/64);
+        MailMessage orch_obs_facade_seed;
+        orch_obs_facade_seed.payload = "stable-ref:31:1";
+        stamp_mail_message_handoff_completed(orch_obs_facade_seed, 31);
+        CHECK(agent_send(seed_handle, std::move(orch_obs_facade_seed)) == PushStatus::Ok,
               "4137 AC1: stamped seed push Ok");
         // Steal the owning fiber: advance steal_seq (#3967 guard), then run
         // the #3942 attach-time revalidation walk on the fiber's own thread.
-        Fiber owner4137([] {});
-        Fiber* prev_fiber4137 = aura::serve::g_current_fiber;
-        aura::serve::g_current_fiber = &owner4137;
-        owner4137.note_steal_complete_for_held_ref();
-        const auto checks4137_0 =
+        Fiber owner([] {});
+        Fiber* prev_fiber = aura::serve::g_current_fiber;
+        aura::serve::g_current_fiber = &owner;
+        owner.note_steal_complete_for_held_ref();
+        const auto checks_0 =
             g_mf_mailbox_stats.held_ref_post_steal_check_total.load(std::memory_order_relaxed);
-        const auto stale4137_0 =
+        const auto stale_0 =
             g_mf_mailbox_stats.held_ref_stale_after_steal_total.load(std::memory_order_relaxed);
-        maybe_revalidate_held_ref_after_attach(*h4137.mailbox);
-        aura::serve::g_current_fiber = prev_fiber4137;
+        maybe_revalidate_held_ref_after_attach(*seed_handle.mailbox);
+        aura::serve::g_current_fiber = prev_fiber;
         CHECK(g_mf_mailbox_stats.held_ref_post_steal_check_total.load(std::memory_order_relaxed) ==
-                  checks4137_0 + 1,
+                  checks_0 + 1,
               "4137 AC1: held_ref_post_steal_check_total bumped by the steal walk");
         CHECK(g_mf_mailbox_stats.held_ref_stale_after_steal_total.load(std::memory_order_relaxed) >=
-                  stale4137_0 + 1,
+                  stale_0 + 1,
               "4137 AC1: held_ref_stale_after_steal_total bumped (stamp cleared)");
-        auto soak4137 = agent_recv_result(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(!soak4137.ok && std::string_view(soak4137.status) == "handoff-required" &&
-                  !soak4137.message.has_value(),
+        auto orch_obs_facade_soak =
+            agent_recv_result(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(!orch_obs_facade_soak.ok &&
+                  std::string_view(orch_obs_facade_soak.status) == "handoff-required" &&
+                  !orch_obs_facade_soak.message.has_value(),
               "ac4137_1_steal_soak_handoff_required_and_counters");
-        CHECK(h4137.last_recv_stale_handoff, "4137 AC1: stale flag rides the handle");
-        h4137.last_recv_stale_handoff = false;
+        CHECK(seed_handle.last_recv_stale_handoff, "4137 AC1: stale flag rides the handle");
+        seed_handle.last_recv_stale_handoff = false;
         // Re-handoff: freshly stamped message passes the gate → typed Ok.
-        MailMessage rehandoff4137;
-        rehandoff4137.payload = "stable-ref:32:1";
-        stamp_mail_message_handoff_completed(rehandoff4137, 32);
-        CHECK(agent_send(h4137, std::move(rehandoff4137)) == PushStatus::Ok,
+        MailMessage rehandoff;
+        rehandoff.payload = "stable-ref:32:1";
+        stamp_mail_message_handoff_completed(rehandoff, 32);
+        CHECK(agent_send(seed_handle, std::move(rehandoff)) == PushStatus::Ok,
               "4137 AC1: re-handoff push Ok");
-        auto healed4137 = agent_recv_result(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(healed4137.ok && std::string_view(healed4137.status) == "ok" &&
-                  healed4137.message.has_value() &&
-                  healed4137.message->payload == "stable-ref:32:1",
+        auto healed = agent_recv_result(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(healed.ok && std::string_view(healed.status) == "ok" && healed.message.has_value() &&
+                  healed.message->payload == "stable-ref:32:1",
               "4137 AC1: re-handoff delivers typed Ok");
 
         std::println("\n--- #4137 AC2: raw nullopt coincides with last_recv_stale_handoff ---");
-        MailMessage seed4137b;
-        seed4137b.payload = "stable-ref:33:1";
-        stamp_mail_message_handoff_completed(seed4137b, 33);
-        CHECK(agent_send(h4137, std::move(seed4137b)) == PushStatus::Ok, "4137 AC2: seed push Ok");
-        Fiber* prev_fiber4137b = aura::serve::g_current_fiber;
-        aura::serve::g_current_fiber = &owner4137;
-        owner4137.note_steal_complete_for_held_ref();
-        maybe_revalidate_held_ref_after_attach(*h4137.mailbox);
-        aura::serve::g_current_fiber = prev_fiber4137b;
-        auto raw_stale4137 = agent_recv(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(!raw_stale4137.has_value() && h4137.last_recv_stale_handoff,
+        MailMessage seedb;
+        seedb.payload = "stable-ref:33:1";
+        stamp_mail_message_handoff_completed(seedb, 33);
+        CHECK(agent_send(seed_handle, std::move(seedb)) == PushStatus::Ok,
+              "4137 AC2: seed push Ok");
+        Fiber* prev_fiber_b = aura::serve::g_current_fiber;
+        aura::serve::g_current_fiber = &owner;
+        owner.note_steal_complete_for_held_ref();
+        maybe_revalidate_held_ref_after_attach(*seed_handle.mailbox);
+        aura::serve::g_current_fiber = prev_fiber_b;
+        auto raw_stale = agent_recv(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(!raw_stale.has_value() && seed_handle.last_recv_stale_handoff,
               "ac4137_2_raw_nullopt_coincides_with_stale_flag");
-        h4137.last_recv_stale_handoff = false;
-        auto raw_quiet4137 = agent_recv(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(!raw_quiet4137.has_value() && !h4137.last_recv_stale_handoff,
+        seed_handle.last_recv_stale_handoff = false;
+        auto raw_quiet = agent_recv(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(!raw_quiet.has_value() && !seed_handle.last_recv_stale_handoff,
               "4137 AC2: quiet-empty nullopt keeps the flag false (bidirectional)");
 
         std::println("\n--- #4137 AC3: BP storm unrelated — held_ref path stays typed ---");
-        MailMessage seed4137c;
-        seed4137c.payload = "stable-ref:34:1";
-        stamp_mail_message_handoff_completed(seed4137c, 34);
-        CHECK(agent_send(h4137, std::move(seed4137c)) == PushStatus::Ok, "4137 AC3: seed push Ok");
-        Fiber* prev_fiber4137c = aura::serve::g_current_fiber;
-        aura::serve::g_current_fiber = &owner4137;
-        owner4137.note_steal_complete_for_held_ref();
-        maybe_revalidate_held_ref_after_attach(*h4137.mailbox);
-        aura::serve::g_current_fiber = prev_fiber4137c;
+        MailMessage seedc;
+        seedc.payload = "stable-ref:34:1";
+        stamp_mail_message_handoff_completed(seedc, 34);
+        CHECK(agent_send(seed_handle, std::move(seedc)) == PushStatus::Ok,
+              "4137 AC3: seed push Ok");
+        Fiber* prev_fiberc = aura::serve::g_current_fiber;
+        aura::serve::g_current_fiber = &owner;
+        owner.note_steal_complete_for_held_ref();
+        maybe_revalidate_held_ref_after_attach(*seed_handle.mailbox);
+        aura::serve::g_current_fiber = prev_fiberc;
         // Producer BP storm on the same handle: fill to high-water with the
         // self-throttle budget engaged. Unrelated to the held_ref recv face.
-        h4137.producer_bp_budget = 2;
-        int bp_seen4137 = 0;
-        for (int i = 0; i < 128 && !h4137.producer_throttled; ++i) {
-            MailMessage storm4137;
-            storm4137.payload = std::format("bp-storm-4137-{}", i);
-            if (agent_send(h4137, std::move(storm4137)) == PushStatus::Backpressure)
-                ++bp_seen4137;
+        seed_handle.producer_bp_budget = 2;
+        int bp_seen = 0;
+        for (int i = 0; i < 128 && !seed_handle.producer_throttled; ++i) {
+            MailMessage orch_obs_facade_storm;
+            orch_obs_facade_storm.payload = std::format("bp-storm-4137-{}", i);
+            if (agent_send(seed_handle, std::move(orch_obs_facade_storm)) ==
+                PushStatus::Backpressure)
+                ++bp_seen;
         }
-        CHECK(bp_seen4137 >= 2 && h4137.producer_throttled,
+        CHECK(bp_seen >= 2 && seed_handle.producer_throttled,
               "4137 AC3: BP storm engaged producer throttle");
-        auto storm_recv4137 = agent_recv_result(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(!storm_recv4137.ok && std::string_view(storm_recv4137.status) == "handoff-required",
+        auto storm_recv = agent_recv_result(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(!storm_recv.ok && std::string_view(storm_recv.status) == "handoff-required",
               "ac4137_3_bp_storm_held_ref_stays_typed");
-        CHECK(std::string_view(storm_recv4137.status) != "closed",
+        CHECK(std::string_view(storm_recv.status) != "closed",
               "4137 AC3: no silent Closed for the handoff miss");
-        h4137.last_recv_stale_handoff = false;
+        seed_handle.last_recv_stale_handoff = false;
         // Queue not poisoned: queued storm messages still drain as Ok.
-        auto drain4137 = agent_recv_result(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(drain4137.ok && drain4137.message.has_value() &&
-                  drain4137.message->payload == "bp-storm-4137-0",
+        auto orch_obs_facade_drain =
+            agent_recv_result(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(orch_obs_facade_drain.ok && orch_obs_facade_drain.message.has_value() &&
+                  orch_obs_facade_drain.message->payload == "bp-storm-4137-0",
               "4137 AC3: queued storm message drains after the typed deny");
         // Drain the rest of the storm backlog so the Soft face below starts
         // from a quiet mailbox (storm messages are plain — all deliver Ok;
         // the terminating read is quiet empty, status="empty").
         for (;;) {
-            auto tail4137 = agent_recv_result(h4137, /*wait=*/false, /*timeout_ms=*/0);
-            if (!tail4137.ok)
+            auto tail = agent_recv_result(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+            if (!tail.ok)
                 break;
         }
-        h4137.producer_bp_budget = 0;
+        seed_handle.producer_bp_budget = 0;
 
         std::println("\n--- #4137 AC4: Soft unchanged + no invent + wiring ---");
         apply_dev_audit_defaults();
-        MailMessage seed4137d;
-        seed4137d.payload = "stable-ref:35:1";
-        stamp_mail_message_handoff_completed(seed4137d, 35);
-        CHECK(agent_send(h4137, std::move(seed4137d)) == PushStatus::Ok, "4137 AC4: seed push Ok");
-        Fiber* prev_fiber4137d = aura::serve::g_current_fiber;
-        aura::serve::g_current_fiber = &owner4137;
-        owner4137.note_steal_complete_for_held_ref();
-        maybe_revalidate_held_ref_after_attach(*h4137.mailbox);
-        aura::serve::g_current_fiber = prev_fiber4137d;
+        MailMessage seedd;
+        seedd.payload = "stable-ref:35:1";
+        stamp_mail_message_handoff_completed(seedd, 35);
+        CHECK(agent_send(seed_handle, std::move(seedd)) == PushStatus::Ok,
+              "4137 AC4: seed push Ok");
+        Fiber* prev_fiberd = aura::serve::g_current_fiber;
+        aura::serve::g_current_fiber = &owner;
+        owner.note_steal_complete_for_held_ref();
+        maybe_revalidate_held_ref_after_attach(*seed_handle.mailbox);
+        aura::serve::g_current_fiber = prev_fiberd;
         // #3942 hook is production-only: no production defaults → stamp kept.
-        auto soft4137 = agent_recv_result(h4137, /*wait=*/false, /*timeout_ms=*/0);
-        CHECK(soft4137.ok && soft4137.message.has_value() &&
-                  soft4137.message->payload == "stable-ref:35:1",
+        auto orch_obs_facade_soft =
+            agent_recv_result(seed_handle, /*wait=*/false, /*timeout_ms=*/0);
+        CHECK(orch_obs_facade_soft.ok && orch_obs_facade_soft.message.has_value() &&
+                  orch_obs_facade_soft.message->payload == "stable-ref:35:1",
               "4137 AC4: Soft delivers revalidated-held_ref payload (#3111 AC3)");
-        const auto spawn4137 = read_file("src/orch/agent_spawn.h");
-        CHECK(spawn4137.find("kRecvStealHandoffIssue = 4137") != std::string::npos,
+        const auto spawn_source = read_file("src/orch/agent_spawn.h");
+        CHECK(spawn_source.find("kRecvStealHandoffIssue = 4137") != std::string::npos,
               "4137 AC4: issue stamp");
-        CHECK(spawn4137.find("Issue #4137: post-steal stale held_ref nullopt coincides") !=
+        CHECK(spawn_source.find("Issue #4137: post-steal stale held_ref nullopt coincides") !=
                   std::string::npos,
               "4137 AC4: raw-wrapper coincidence documented (AC2 lint leg)");
-        CHECK(spawn4137.find("prod ? \"handoff-required\" : \"empty\"") != std::string::npos,
+        CHECK(spawn_source.find("prod ? \"handoff-required\" : \"empty\"") != std::string::npos,
               "4137 AC4: steal face typed status arm");
-        const auto lint4137 = read_file("scripts/coverage/modules/agent_recv_steal_handoff.py");
-        CHECK(!lint4137.empty() && lint4137.find("Issue #4137") != std::string::npos,
+        const auto seed_lint_manifest =
+            read_file("scripts/coverage/modules/agent_recv_steal_handoff.py");
+        CHECK(!seed_lint_manifest.empty() &&
+                  seed_lint_manifest.find("Issue #4137") != std::string::npos,
               "ac4137_4_source_and_linter");
-        const auto build4137 = read_file("build.py");
-        CHECK(build4137.find("check_domain_orch") != std::string::npos,
+        const auto seed_build_py_text = read_file("build.py");
+        CHECK(seed_build_py_text.find("check_domain_orch") != std::string::npos,
               "4137 AC4: build.py wiring");
-        CHECK(build4137.find("check_domain_orch") != std::string::npos,
+        CHECK(seed_build_py_text.find("check_domain_orch") != std::string::npos,
               "4137 AC4: #4001 Guard-face twin retained");
         CHECK(read_file("tests/orch/test_issue_4137.cpp").empty(),
               "4137 AC4: no test_issue_4137.cpp (#81934)");

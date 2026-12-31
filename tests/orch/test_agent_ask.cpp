@@ -367,11 +367,11 @@ int run_test_agent_ask() {
               (if (string=? (hash-ref h "status") "unknown-corr") 1 0))
         )");
         CHECK(st && is_int(*st) && as_int(*st) == 1, "AC5: status=unknown-corr via Aura");
-        auto s2401 = cs.eval(R"(
+        auto source_text = cs.eval(R"(
             (let ((h (orch:agent-reply 1 "x")))
               (hash-ref h "schema-aura-orch-k-agent-reply"))
         )");
-        CHECK(s2401 && is_int(*s2401) && as_int(*s2401) == 2401,
+        CHECK(source_text && is_int(*source_text) && as_int(*source_text) == 2401,
               "AC5: schema-aura-orch-k-agent-reply");
 
         CHECK(href(cs, "agent-reply-total") >= 0, "AC5: query agent-reply-total");
@@ -476,7 +476,7 @@ int run_test_agent_ask() {
     // wait; the keyword wins when both are present.
     {
         std::println("\n=== Issue #4732: agent-ask :timeout-ms bounds the wait ===");
-        const auto r4732 = cs.eval(R"AURA(
+        const auto ask_eval_result = cs.eval(R"AURA(
             (define sp-4732 (orch:spawn-agent "mute-4732" (lambda () 0) :attach-mailbox #t))
             (define (row4732 r)
               (and (>= (car r) 200) (< (car r) 1500)
@@ -508,17 +508,17 @@ int run_test_agent_ask() {
               (if (row4732 b1-4732) "b" "B")
               ":" (number->string (car k1-4732)))
         )AURA");
-        std::string got4732 = "<no-result>";
-        if (r4732 && is_string(*r4732)) {
-            const auto idx = as_string_idx(*r4732);
+        std::string ask_result_text = "<no-result>";
+        if (ask_eval_result && is_string(*ask_eval_result)) {
+            const auto idx = as_string_idx(*ask_eval_result);
             const auto heap = cs.evaluator().string_heap();
             if (idx < heap.size())
-                got4732 = std::string(heap[idx]);
+                ask_result_text = std::string(heap[idx]);
         }
-        std::println("  #4732 kw/pos/both -> {}", got4732);
-        CHECK(got4732.starts_with("kkpb:"),
+        std::println("  #4732 kw/pos/both -> {}", ask_result_text);
+        CHECK(ask_result_text.starts_with("kkpb:"),
               std::format("4732: :timeout-ms / :timeout_ms / positional / both bound the ask ({})",
-                          got4732));
+                          ask_result_text));
     }
 
     // ── Issue #4722: an in-process responder answers inside the ask window ──
@@ -658,44 +658,46 @@ int run_test_agent_ask() {
     // routes through it now.
     {
         std::println("\n=== Issue #4731: concurrent keyword interning ===");
-        auto& ev4731 = cs.evaluator();
-        const std::size_t base4731 = ev4731.keyword_table().size();
-        constexpr int kThreads4731 = 8;
-        constexpr int kPer4731 = 200;
-        std::atomic<bool> go4731{false};
-        std::vector<std::uint64_t> last4731(kThreads4731, 0);
-        std::vector<std::thread> th4731;
-        for (int t = 0; t < kThreads4731; ++t) {
-            th4731.emplace_back([&ev4731, &go4731, &last4731, t] {
-                while (!go4731.load(std::memory_order_acquire))
+        auto& agent_ask_evaluator = cs.evaluator();
+        const std::size_t base = agent_ask_evaluator.keyword_table().size();
+        constexpr int kThreads = 8;
+        constexpr int kPer = 200;
+        std::atomic<bool> start_flag{false};
+        std::vector<std::uint64_t> last(kThreads, 0);
+        std::vector<std::thread> ask_threads;
+        for (int t = 0; t < kThreads; ++t) {
+            ask_threads.emplace_back([&agent_ask_evaluator, &start_flag, &last, t] {
+                while (!start_flag.load(std::memory_order_acquire))
                     std::this_thread::yield();
-                for (int i = 0; i < kPer4731; ++i) {
+                for (int i = 0; i < kPer; ++i) {
                     const auto name = std::format(":k4731-{}-{}", t, i);
-                    last4731[static_cast<std::size_t>(t)] = ev4731.intern_keyword_slot(name);
+                    last[static_cast<std::size_t>(t)] =
+                        agent_ask_evaluator.intern_keyword_slot(name);
                 }
             });
         }
-        go4731.store(true, std::memory_order_release);
-        for (auto& th : th4731)
+        start_flag.store(true, std::memory_order_release);
+        for (auto& th : ask_threads)
             th.join();
-        bool slots_ok4731 = true;
-        for (int t = 0; t < kThreads4731; ++t) {
-            const auto expect = std::format(":k4731-{}-{}", t, kPer4731 - 1);
-            const auto idx = last4731[static_cast<std::size_t>(t)];
-            if (idx >= ev4731.keyword_table().size() || ev4731.keyword_table()[idx] != expect)
-                slots_ok4731 = false;
+        bool slots_ok = true;
+        for (int t = 0; t < kThreads; ++t) {
+            const auto expect = std::format(":k4731-{}-{}", t, kPer - 1);
+            const auto idx = last[static_cast<std::size_t>(t)];
+            if (idx >= agent_ask_evaluator.keyword_table().size() ||
+                agent_ask_evaluator.keyword_table()[idx] != expect)
+                slots_ok = false;
         }
-        CHECK(slots_ok4731, "4731 AC1: every interning thread lands in its own slot");
-        CHECK(ev4731.keyword_table().size() >= base4731 + kThreads4731 * kPer4731,
+        CHECK(slots_ok, "4731 AC1: every interning thread lands in its own slot");
+        CHECK(agent_ask_evaluator.keyword_table().size() >= base + kThreads * kPer,
               "4731 AC1: no interning thread lost its keyword");
-        const auto kt_src4731 = read_file("src/compiler/evaluator.ixx");
-        const auto ef_src4731 = read_file("src/compiler/evaluator_eval_flat.cpp");
-        CHECK(kt_src4731.find("std::uint64_t intern_keyword_slot(std::string_view name)") !=
+        const auto kt_src = read_file("src/compiler/evaluator.ixx");
+        const auto ef_src = read_file("src/compiler/evaluator_eval_flat.cpp");
+        CHECK(kt_src.find("std::uint64_t intern_keyword_slot(std::string_view name)") !=
                   std::string::npos,
               "4731 AC1: one atomic scan+append helper");
-        CHECK(kt_src4731.find("std::scoped_lock lock(keyword_table_mtx_)") != std::string::npos,
+        CHECK(kt_src.find("std::scoped_lock lock(keyword_table_mtx_)") != std::string::npos,
               "4731 AC1: the helper serializes on keyword_table_mtx_");
-        CHECK(ef_src4731.find("std::scoped_lock kw_lock(keyword_table_mtx_);") != std::string::npos,
+        CHECK(ef_src.find("std::scoped_lock kw_lock(keyword_table_mtx_);") != std::string::npos,
               "4731 AC1: the interpreter intern path takes keyword_table_mtx_");
     }
 

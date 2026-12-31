@@ -190,11 +190,11 @@ def main() -> int:
 
     # AC5 — hosting / wiring.
     for fn in (
-        "ac4138_1_single_join_soak_scope_compact",
-        "ac4138_2_restart_watch_indices_aligned",
-        "ac4138_3_must_wait_survives_compact",
-        "ac4138_4_soft_append_only",
-        "ac4138_5_source_cite_linter_no_invent",
+        "case1_single_join_soak_scope_compact",
+        "case2_restart_watch_indices_aligned",
+        "case3_must_wait_survives_compact",
+        "case4_soft_append_only",
+        "soft_append_source_cite_linter_no_invent",
     ):
         _must(f"static void {fn}()" in test_src, f"AC5: {fn} not defined in the test TU")
         _must(f"{fn}();" in test_src, f"AC5: {fn} not called by the dispatcher")

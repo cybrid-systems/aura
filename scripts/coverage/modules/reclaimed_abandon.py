@@ -49,7 +49,7 @@ def main() -> int:
     must("reclaimed_abandon_total{0}", "AC1 counter at struct end", spawn)
     must("abandon_reclaimed", "AC1 helper", spawn)
     must("AbandonReclaimedOutcome", "AC1 outcome", spawn)
-    must("ac3334_1_abandon_releases_without_body_stack", "AC1 test", test)
+    must("case1_abandon_releases_without_body_stack", "AC1 test", test)
     dtor_pos = spawn.find("reclaimed_dtor_under_account_total{0}")
     ab_pos = spawn.find("reclaimed_abandon_total{0}")
     if ab_pos < 0 or dtor_pos < 0 or ab_pos < dtor_pos:
@@ -57,21 +57,21 @@ def main() -> int:
 
     must("host_forget_reclaimed_risk_total", "AC2 forget path", spawn)
     must("reclaimed_dtor_under_account_total", "AC2 dtor path", spawn)
-    must("ac3334_2_forget_path_unchanged", "AC2 test", test)
+    must("case2_forget_path_unchanged", "AC2 test", test)
     must("Issue #3297", "AC2 3297 linter retained", linter_check)
 
     must("if (!h.must_wait_reclaimed)", "AC3 Soft gate", spawn)
-    must("ac3334_3_soft_zero_cost", "AC3 test", test)
+    must("case3_soft_zero_cost", "AC3 test", test)
 
     must("AbandonReclaimedOutcome::Cleaned", "AC4 Cleaned", spawn)
-    must("ac3334_4_cleaned_when_body_done", "AC4 test", test)
+    must("case4_cleaned_when_body_done", "AC4 test", test)
     if "fiber->is_done()" not in spawn[spawn.find("abandon_reclaimed") :]:
         fails.append("AC1/AC4: abandon must consult fiber->is_done() (#2661)")
 
     must("reclaimed-abandon-total", "AC5 stats key", prim)
     must("schema-aura-orch-k-reclaimed-abandon", "AC5 schema on existing query", prim)
     must("check_domain_gc", "AC5 wiring", wired_text)
-    must("ac3334_5_source_and_linter", "AC5 test", test)
+    must("case5_source_and_linter", "AC5 test", test)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.
     must("check_domain_gc", "AC5: linter must be gated by run_checks.py (both gated)", wired_text)

@@ -55,33 +55,33 @@ def main() -> int:
     must("SingleOwner = 0", "AC1", scope)
     must("struct AgentScopeOptions", "AC1", scope)
     must("AgentScopeOptions opts = {}", "AC1", scope)
-    must("ac2976_1_default_single_owner", "AC1", t)
+    must("case1_default_single_owner", "AC1", t)
     must("agent_scope_concurrent_misuse_total", "AC1 preserved", scope)
 
     # AC2 — MutexGuarded concurrent spawn.
     must("MutexGuarded = 1", "AC2", scope)
     must("recursive_mutex", "AC2", scope)
     must("agent_scope_mutex_guarded_enter_total", "AC2", spawn)
-    must("ac2976_2_mutex_guarded_concurrent_spawn", "AC2", t)
+    must("case2_mutex_guarded_concurrent_spawn", "AC2", t)
     must("no misuse bump", "AC2", t)
 
     # AC3 — join/cancel under concurrent spawn.
-    must("ac2976_3_mutex_guarded_join_cancel_concurrent", "AC3", t)
+    must("case3_mutex_guarded_join_cancel_concurrent", "AC3", t)
     must("#2782", "AC3", t)
     must("parent-before-child", "AC3 hierarchy", scope)
 
     # AC4 — Soft / unit default zero-lock.
     must("zero lock", "AC4", scope)
-    must("ac2976_4_soft_unit_zero_lock", "AC4", t)
+    must("case4_soft_unit_zero_lock", "AC4", t)
     must("Taken only when mode_ == MutexGuarded", "AC4", scope)
 
     # AC5 — tests + linter + README + no design/invent.
-    must("ac2976_1_default_single_owner", "AC5", t)
-    must("ac2976_2_mutex_guarded_concurrent_spawn", "AC5", t)
-    must("ac2976_3_mutex_guarded_join_cancel_concurrent", "AC5", t)
-    must("ac2976_4_soft_unit_zero_lock", "AC5", t)
-    must("ac2976_5_source_linter", "AC5", t)
-    must("ac2976_6_mvp", "AC5", t)
+    must("case1_default_single_owner", "AC5", t)
+    must("case2_mutex_guarded_concurrent_spawn", "AC5", t)
+    must("case3_mutex_guarded_join_cancel_concurrent", "AC5", t)
+    must("case4_soft_unit_zero_lock", "AC5", t)
+    must("case5_source_linter", "AC5", t)
+    must("case6_mvp", "AC5", t)
     must("check_domain_orch", "AC5", wired_text)
     must("2976", "AC5", readme)
     must("MutexGuarded", "AC5", readme)

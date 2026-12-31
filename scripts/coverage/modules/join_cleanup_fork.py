@@ -63,7 +63,7 @@ def main() -> int:
     must("!h.fiber->is_done()", "AC1 liveness still-running arm", spawn)
     must("local.status = serve::JoinStatus::Reclaimed", "AC1 derive", spawn)
     must("complete_agent_join_cleanup(h, jr)", "AC1 cleanup routed", spawn)
-    must("ac3433_1_timeout_live_defers_like_reclaimed", "AC1 test", test)
+    must("case1_timeout_live_defers_like_reclaimed", "AC1 test", test)
 
     # AC1 must-wait / abandon path reused: production auto-wait +
     # host_forget risk counter (AC4 reuse).
@@ -72,11 +72,11 @@ def main() -> int:
 
     # AC2: Ok + Done unchanged — the derive never fires on Ok.
     must("local.status != serve::JoinStatus::Ok", "AC2 Ok-guard", spawn)
-    must("ac3433_2_ok_done_unchanged", "AC2 test", test)
+    must("case2_ok_done_unchanged", "AC2 test", test)
 
     # AC3: Soft / sandbox=off / explicit wait_reclaimed_ms — no new wait.
     must("production_reclaimed_must_wait()", "AC3 production gate", spawn)
-    must("ac3433_3_soft_no_new_wait", "AC3 test", test)
+    must("case3_soft_no_new_wait", "AC3 test", test)
 
     # AC4: batch join_agents per-handle unified policy + no registry /
     # no new query key. join_agents derivation must mirror single-handle.
@@ -92,12 +92,12 @@ def main() -> int:
         fails.append("AC4: process-global AgentRegistry present (forbidden)")
     if "query:join-cleanup" in spawn or "query:reclaim-live" in spawn:
         fails.append("AC4: new query key invented (forbidden)")
-    must("ac3433_4_batch_unified_and_held_flags", "AC4 test", test)
+    must("case4_batch_unified_and_held_flags", "AC4 test", test)
 
     # AC5: extend test_join_drain_reclaim.cpp; abandon attach-only;
     # linter wired AFTER #3334; no test_issue / no docs/design.
-    must("ac3433_5_abandon_attach_only", "AC5 abandon test", test)
-    must("ac3433_6_source_and_linter", "AC5 source-cite test", test)
+    must("case5_abandon_attach_only", "AC5 abandon test", test)
+    must("case6_source_and_linter", "AC5 source-cite test", test)
     must("check_domain_misc", "AC5 wiring", wired_text)
     # Ordering was a property of the deleted sequential chain (#5246):
     # both checks are gated by run_checks.py discovery now.

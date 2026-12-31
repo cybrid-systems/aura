@@ -90,8 +90,8 @@ def main() -> int:
 
     must("region_key_missing_admit_deny_unlocked_", "AC3", scope)
 
-    must("static void ac4280_name_table_region_key_admit()", "AC4", test)
-    must("ac4280_name_table_region_key_admit();", "AC4", test)
+    must("static void name_table_region_key_admit()", "AC4", test)
+    must("name_table_region_key_admit();", "AC4", test)
     for ac in ("4280 AC1", "4280 AC2", "4280 AC3", "4280 AC4", "4280 AC5", "4280 AC6"):
         must(ac, "AC4", test)
     if _read("tests/orch/test_issue_4280.cpp"):

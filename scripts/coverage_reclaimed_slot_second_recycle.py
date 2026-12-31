@@ -100,11 +100,11 @@ def _rows(spawn: str, name_table: str, scope: str, prim: str, test: str, build: 
             fails.append(f"AC4: {rel} exists")
 
     # AC5 — suite rows + build registration.
-    must("ac3644_1_done_body_full_cleanup_on_find", "AC5 test AC1 row", test)
-    must("ac3644_2_live_body_abandon_shape_on_later_find", "AC5 test AC2 row", test)
-    must("ac3644_3_soft_no_recycle", "AC5 test AC3 row", test)
-    must("ac3644_4_not_stuck_no_recycle_deny_and_wait_intact", "AC5 test AC4 row", test)
-    must("ac3644_5_source_cite_and_no_invent", "AC5 test AC5 row", test)
+    must("case1_done_body_full_cleanup_on_find", "AC5 test AC1 row", test)
+    must("case2_live_body_abandon_shape_on_later_find", "AC5 test AC2 row", test)
+    must("case3_soft_no_recycle", "AC5 test AC3 row", test)
+    must("case4_not_stuck_no_recycle_deny_and_wait_intact", "AC5 test AC4 row", test)
+    must("done_body_cleanup_source_cite_and_no_invent", "AC5 test AC5 row", test)
     must(LINTER, "AC5 build registration", wired_text)
 
     return fails

@@ -531,7 +531,7 @@
           "ac": "AC5",
           "path": "tests/orch/test_agent_scope.cpp",
           "contains": [
-            "ac2777_read_apis_guarded"
+            "read_apis_guarded"
           ]
         },
         {
@@ -713,9 +713,9 @@
           "ac": "AC4",
           "path": "tests/orch/test_agent_scope_hierarchy.cpp",
           "contains": [
-            "ac2781_hierarchy_cancel_no_misuse",
-            "ac2781_stress_deep_cancel",
-            "ac2781_source_and_query"
+            "hierarchy_cancel_no_misuse",
+            "stress_deep_cancel",
+            "source_and_query"
           ]
         },
         {
@@ -1088,7 +1088,7 @@
           "ac": "AC5",
           "path": "tests/orch/test_agent_scope.cpp",
           "contains": [
-            "ac3125_cross_scope_directory",
+            "agent_scope_cross_scope_directory",
             "kCrossScopeDirectoryIssue = 3125",
             "cross_scope_directory(std::span<AgentScope* const>",
             "cross_scope_directory_sources_total"
@@ -1098,7 +1098,7 @@
           "ac": "AC5",
           "path": "tests/orch/test_agent_name_table_isolation.cpp",
           "contains": [
-            "ac3125_cross_scope_isolation",
+            "cross_scope_isolation",
             "#3125",
             "cross_scope_directory",
             "agent_name_table.h does NOT reference cross_scope_directory"
@@ -1390,9 +1390,9 @@
           "ac": "AC5-3208-test",
           "path": "tests/orch/test_agent_failure_policy.cpp",
           "contains": [
-            "ac3208_1_soft_explicit_report_only",
-            "ac3208_2_prod_unset_cancel",
-            "ac3208_3_reclaimed_skip"
+            "case1_soft_explicit_report_only",
+            "case2_prod_unset_cancel",
+            "case3_reclaimed_skip"
           ]
         },
         {
@@ -1426,7 +1426,7 @@
           "ac": "AC4",
           "path": "tests/orch/test_agent_failure_policy.cpp",
           "contains": [
-            "ac3208_4_hash_and_soak",
+            "case4_hash_and_soak",
             "HardDeny"
           ]
         },
@@ -1494,10 +1494,10 @@
           "ac": "AC1-test",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac3529_1_dtor_timeout_force_releases",
-            "ac3529_2_soft_zero_cost",
-            "ac3529_3_ensure_timeout_force_releases",
-            "ac3529_4_source_cite_and_no_invent"
+            "case1_dtor_timeout_force_releases",
+            "case2_soft_zero_cost",
+            "case3_ensure_timeout_force_releases",
+            "case4_source_cite_and_no_invent"
           ]
         },
         {
@@ -1549,11 +1549,11 @@
           "ac": "AC5-test",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac3564_1_name_table_find_recycles",
-            "ac3564_2_soft_find_zero_cost",
-            "ac3564_3_scope_find_recycles",
-            "ac3564_4_put_other_name_walks",
-            "ac3564_5_source_cite_and_no_invent"
+            "case1_name_table_find_recycles",
+            "case2_soft_find_zero_cost",
+            "case3_scope_find_recycles",
+            "case4_put_other_name_walks",
+            "name_table_find_source_cite_and_no_invent"
           ]
         },
         {
@@ -1713,11 +1713,11 @@
           "ac": "AC5",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac3805_1_put_retires_abandoned_live_not_move_assign",
-            "ac3805_2_directory_scope_skip_abandoned_ghost",
-            "ac3805_3_soft_and_done_path_unchanged",
-            "ac3805_4_no_body_stack_free_on_retire",
-            "ac3805_5_source_cite_and_linter"
+            "case1_put_retires_abandoned_live_not_move_assign",
+            "case2_directory_scope_skip_abandoned_ghost",
+            "case3_soft_and_done_path_unchanged",
+            "case4_no_body_stack_free_on_retire",
+            "case5_source_cite_and_linter"
           ]
         },
         {
@@ -1766,11 +1766,11 @@
           "ac": "AC4-test",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac3841_1_ensure_keeps_must_wait_after_quota_recycle",
-            "ac3841_2_auto_wait_not_done_from_quota_alone",
-            "ac3841_3_abandon_after_quota_recycle_not_invalid",
-            "ac3841_4_batch_keeps_must_wait_after_quota_recycle",
-            "ac3841_5_soft_and_source_cite"
+            "case1_ensure_keeps_must_wait_after_quota_recycle",
+            "case2_auto_wait_not_done_from_quota_alone",
+            "case3_abandon_after_quota_recycle_not_invalid",
+            "case4_batch_keeps_must_wait_after_quota_recycle",
+            "case5_soft_and_source_cite"
           ]
         },
         {
@@ -1808,11 +1808,11 @@
           "ac": "AC4-test",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac3842_1_scope_sweep_cleans_vector_host_after_body_exit",
-            "ac3842_2_scope_sweep_timeout_keeps_pending_no_force",
-            "ac3842_3_soft_zero_cost_no_force",
-            "ac3842_4_spawn_registers_with_scope_lifetime",
-            "ac3842_5_source_cite_linter_no_invent"
+            "case1_scope_sweep_cleans_vector_host_after_body_exit",
+            "case2_scope_sweep_timeout_keeps_pending_no_force",
+            "case3_soft_zero_cost_no_force",
+            "case4_spawn_registers_with_scope_lifetime",
+            "scope_lifetime_source_cite_linter_no_invent"
           ]
         },
         {
@@ -1843,7 +1843,7 @@
           "contains": [
             "3880 AC1: Fiber::mailbox_ cleared after live dtor",
             "3880 AC2: Soft does not detach (Soft/Off zero-cost)",
-            "ac3880_1_live_dtor_detaches_mailbox"
+            "case1_live_dtor_detaches_mailbox"
           ]
         },
         {
@@ -1882,11 +1882,11 @@
           "ac": "AC3-runtime-acs",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac4645_1_abandon_closes_source_mailbox_proxy_send_closed",
-            "ac4645_2_name_table_resolve_retires_abandoned_source",
-            "ac4645_3_live_dtor_closes_source_mailbox",
-            "ac4645_4_soft_face_unchanged",
-            "ac4645_5_source_cite_three_writers_no_invent",
+            "case1_abandon_closes_source_mailbox_proxy_send_closed",
+            "case2_name_table_resolve_retires_abandoned_source",
+            "case3_live_dtor_closes_source_mailbox",
+            "case4_soft_face_unchanged",
+            "case5_source_cite_three_writers_no_invent",
             "4645 AC1: proxy send is Closed after the owner drop"
           ]
         },
@@ -1926,10 +1926,10 @@
           "ac": "AC3",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac4658_1_bare_spawn_adopt_then_sweep_cleans",
-            "ac4658_2_bare_spawn_no_adopt_contract_unchanged",
-            "ac4658_3_soft_face_zero_cost_adopt_opt_in",
-            "ac4658_4_adopt_rejects_and_source_cite"
+            "case1_bare_spawn_adopt_then_sweep_cleans",
+            "case2_bare_spawn_no_adopt_contract_unchanged",
+            "case3_soft_face_zero_cost_adopt_opt_in",
+            "case4_adopt_rejects_and_source_cite"
           ]
         },
         {
@@ -1967,11 +1967,11 @@
           "ac": "AC3",
           "path": "tests/orch/test_join_drain_reclaim.cpp",
           "contains": [
-            "ac4659_1_zero_drain_batch_floor_cleans_late_exit",
-            "ac4659_2_budget_formula_floor",
-            "ac4659_3_drain_window_unchanged",
-            "ac4659_4_single_join_one_shot_window_unchanged",
-            "ac4659_6_source_cite"
+            "case1_zero_drain_batch_floor_cleans_late_exit",
+            "case2_budget_formula_floor",
+            "case3_drain_window_unchanged",
+            "case4_single_join_one_shot_window_unchanged",
+            "case6_source_cite"
           ]
         },
         {

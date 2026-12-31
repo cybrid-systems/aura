@@ -115,7 +115,7 @@ def main() -> int:
         or "Soft / Off" not in scope_raw[max(0, sweep_call_raw - 1200) : sweep_call_raw]
     ):
         fails.append("AC2: join_all sweep must document the Soft/Off zero-cost contract")
-    if "ac4115_2_soft_join_all_no_sweep_zero_wait" not in join_test:
+    if "case2_soft_join_all_no_sweep_zero_wait" not in join_test:
         fails.append("AC2: Soft zero-wait runtime AC missing from the join-drain test")
 
     # -- AC3: prim publishes the sweep outcome --
@@ -138,8 +138,15 @@ def main() -> int:
         fails.append("AC4: explicit orch:scope-sweep-reclaimed-pending prim must stay (#3924)")
 
     # -- AC5: hosting / wiring / no invent --
-    defs = re.findall(r"static void (ac4115_\w+)\(\)", join_test)
-    calls = re.findall(r"^\s{4}(ac4115_\w+)\(\);", join_test, re.M)
+    defs = re.findall(
+        r"static void ((?:case1_join_all_sweep_records_still_pending|case2_soft_join_all_no_sweep_zero_wait|case3_join_all_drains_deferred_done_name_reuse_ok|case4_quota_recycle_must_wait_kept_through_sweep|case5_scope_soak_two_agents_pending_bounded_by_join|case6_source_cite_linter_no_invent))\(\)",
+        join_test,
+    )
+    calls = re.findall(
+        r"^\s{4}((?:case1_join_all_sweep_records_still_pending|case2_soft_join_all_no_sweep_zero_wait|case3_join_all_drains_deferred_done_name_reuse_ok|case4_quota_recycle_must_wait_kept_through_sweep|case5_scope_soak_two_agents_pending_bounded_by_join|case6_source_cite_linter_no_invent))\(\);",
+        join_test,
+        re.M,
+    )
     if len(defs) != 6:
         fails.append(f"AC5: expected 6 ac4115 runtime ACs, found {len(defs)}")
     if set(defs) != set(calls):

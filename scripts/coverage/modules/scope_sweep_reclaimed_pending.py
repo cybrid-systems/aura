@@ -95,14 +95,14 @@ def main() -> int:
     must_not("struct AgentRegistry", "AC2 forbid struct AgentRegistry in spawn", spawn)
 
     # AC3 — Soft test present.
-    must("ac3842_3_soft_zero_cost_no_force", "AC3 Soft test", test)
+    must("case3_soft_zero_cost_no_force", "AC3 Soft test", test)
 
     # AC4 — tests + wiring + no invent.
-    must("ac3842_1_scope_sweep_cleans_vector_host_after_body_exit", "AC4 test AC1", test)
-    must("ac3842_2_scope_sweep_timeout_keeps_pending_no_force", "AC4 test AC2", test)
-    must("ac3842_3_soft_zero_cost_no_force", "AC4 test AC3", test)
-    must("ac3842_4_spawn_registers_with_scope_lifetime", "AC4 test AC4", test)
-    must("ac3842_5_source_cite_linter_no_invent", "AC4 test AC5", test)
+    must("case1_scope_sweep_cleans_vector_host_after_body_exit", "AC4 test AC1", test)
+    must("case2_scope_sweep_timeout_keeps_pending_no_force", "AC4 test AC2", test)
+    must("case3_soft_zero_cost_no_force", "AC4 test AC3", test)
+    must("case4_spawn_registers_with_scope_lifetime", "AC4 test AC4", test)
+    must("scope_lifetime_source_cite_linter_no_invent", "AC4 test AC5", test)
     must(LINTER, "AC4 build registration", wired_text)
     must("check_domain_gc", "AC4 build cite", wired_text)
     must(f"{LINTER}.py", "AC4 grandfather basename", gf)

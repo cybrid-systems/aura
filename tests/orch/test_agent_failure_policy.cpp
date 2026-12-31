@@ -114,7 +114,7 @@ void sleep_no_progress_body(AgentHandle& h, std::atomic<bool>& keep_running) {
     }
 }
 
-void ac3208_set_prod(bool on) {
+void set_prod(bool on) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         on ? 1u : 0u, std::memory_order_relaxed);
     // #3899: a production claim with the harden cache explicitly stored 0
@@ -123,7 +123,7 @@ void ac3208_set_prod(bool on) {
     aura::core::cpp26::note_hot_contract_harden_armed(on);
 }
 
-static void ac3208_stop(AgentScope& scope, std::atomic<bool>& keep) {
+static void agent_failure_policy_stop(AgentScope& scope, std::atomic<bool>& keep) {
     keep.store(false, std::memory_order_relaxed);
     for (auto& h : scope.handles_mut()) {
         if (!h.fiber)
@@ -194,10 +194,10 @@ static void ac_loop_until_cancel(std::atomic<bool>& keep) {
 
 // ── Issue #3208: production default on_join_fail Cancel when unset ──
 
-static void ac3208_1_soft_explicit_report_only() {
+static void case1_soft_explicit_report_only() {
     std::println("\n--- #3208 AC1: Soft / explicit ReportOnly zero extra action ---");
     CHECK(kJoinFailProductionDefaultIssue == 3208, "3208 AC1: issue stamp");
-    ac3208_set_prod(false);
+    set_prod(false);
     CHECK(resolve_on_join_fail(nullptr) == AgentFailureAction::ReportOnly,
           "AC1: Soft unset → ReportOnly");
     AgentFailurePolicy explicit_report;
@@ -222,25 +222,25 @@ static void ac3208_1_soft_explicit_report_only() {
     jp.drain_ms = 0;
     (void)scope.join_all(jp); // unset, Soft
     CHECK(scope.last_on_join_fail_effective() == AgentFailureAction::ReportOnly,
-          "ac3208_1_soft_explicit_report_only: Soft effective ReportOnly");
+          "case1_soft_explicit_report_only: Soft effective ReportOnly");
     CHECK(scope.last_join_fail_action_taken() == 0, "AC1: Soft no action taken");
     CHECK(g_orch_module_stats.agent_join_fail_action_cancel_total.load() == c0,
           "AC1: Soft cancel-total unchanged");
 
     AgentFailurePolicy pol; // explicit ReportOnly even under production
-    ac3208_set_prod(true);
+    set_prod(true);
     (void)scope.join_all(jp, pol);
     CHECK(scope.last_on_join_fail_effective() == AgentFailureAction::ReportOnly,
           "AC1: explicit ReportOnly under production stays ReportOnly");
     CHECK(g_orch_module_stats.agent_join_fail_action_cancel_total.load() == c0,
           "AC1: explicit ReportOnly does not bump cancel-total");
-    ac3208_set_prod(false);
-    ac3208_stop(scope, keep);
+    set_prod(false);
+    agent_failure_policy_stop(scope, keep);
 }
 
-static void ac3208_2_prod_unset_cancel() {
+static void case2_prod_unset_cancel() {
     std::println("\n--- #3208 AC2: production + unset Timeout → Cancel ---");
-    ac3208_set_prod(true);
+    set_prod(true);
     CHECK(resolve_on_join_fail(nullptr) == AgentFailureAction::Cancel,
           "AC2: production unset → Cancel");
     Scheduler sched(1);
@@ -261,7 +261,7 @@ static void ac3208_2_prod_unset_cancel() {
     // empty handles() so handles()[0] is UB after Cancel settles.
     aura::serve::Fiber* fiber0 = scope.handles().empty() ? nullptr : scope.handles()[0].fiber;
     const auto jr = scope.join_all(jp); // unset → production Cancel
-    CHECK(jr.status != aura::serve::JoinStatus::Ok, "ac3208_2_prod_unset_cancel: join not Ok");
+    CHECK(jr.status != aura::serve::JoinStatus::Ok, "case2_prod_unset_cancel: join not Ok");
     CHECK(scope.last_on_join_fail_effective() == AgentFailureAction::Cancel,
           "AC2: effective Cancel");
     CHECK(scope.last_join_fail_action_taken() >= 1, "AC2: action taken");
@@ -271,8 +271,8 @@ static void ac3208_2_prod_unset_cancel() {
     if (fiber0)
         CHECK(fiber0->is_cancel_requested() || fiber0->is_done(),
               "AC2: Cancel path request_cancel");
-    ac3208_set_prod(false);
-    ac3208_stop(scope, keep);
+    set_prod(false);
+    agent_failure_policy_stop(scope, keep);
 }
 
 // #3208 AC3: keep the reclaimed fiber deterministically live until the test
@@ -280,9 +280,9 @@ static void ac3208_2_prod_unset_cancel() {
 // join_all ran, turning the handle into a Done husk that gets compacted away.
 static std::atomic<bool> g_reclaim_release{false};
 
-static void ac3208_3_reclaimed_skip() {
+static void case3_reclaimed_skip() {
     std::println("\n--- #3208 AC3: Reclaimed still-running skip Cancel (#2661) ---");
-    ac3208_set_prod(true);
+    set_prod(true);
     Scheduler sched(1);
     SchedRunner runner(sched);
     AgentScope scope(sched);
@@ -305,15 +305,15 @@ static void ac3208_3_reclaimed_skip() {
     (void)scope.join_all(jp); // production unset Cancel — must skip reclaimed
     // Reclaimed live agents are not Done-husk-compacted (#3776).
     const bool retained = !scope.handles().empty();
-    CHECK(retained, "ac3208_3_reclaimed_skip: handle retained");
+    CHECK(retained, "case3_reclaimed_skip: handle retained");
     if (!retained) {
         g_reclaim_release.store(true, std::memory_order_relaxed);
-        ac3208_set_prod(false);
+        set_prod(false);
         return;
     }
     CHECK(scope.handles()[0].reclaimed_deferred_cleanup ||
               (scope.handles()[0].fiber && scope.handles()[0].fiber->is_reclaimed()),
-          "ac3208_3_reclaimed_skip: still reclaimed");
+          "case3_reclaimed_skip: still reclaimed");
     CHECK(g_orch_module_stats.agent_join_fail_total.load() == f0,
           "AC3: reclaimed is not join_fail fuel");
     CHECK(g_orch_module_stats.agent_join_fail_action_cancel_total.load() == c0,
@@ -324,15 +324,15 @@ static void ac3208_3_reclaimed_skip() {
         scope.handles()[0].fiber->note_body_exit_if_reclaimed();
         scope.handles_mut()[0].finish_reclaimed_cleanup_on_dtor();
     }
-    ac3208_set_prod(false);
+    set_prod(false);
 }
 
-static void ac3208_4_hash_and_soak() {
+static void case4_hash_and_soak() {
     std::println("\n--- #3208 AC4/AC5: hash keys + multi-agent Timeout soak + HardDeny ---");
     const char* sb0 = std::getenv("AURA_SANDBOX");
     const std::string saved_sandbox = sb0 ? sb0 : "";
     const bool had_sandbox = sb0 != nullptr;
-    ac3208_set_prod(true);
+    set_prod(true);
     ::aura::config::test_unsetenv("AURA_SANDBOX");
     ::aura::config::test_unsetenv("AURA_AGENT_SCOPE_CONCURRENT_ABORT");
     CHECK(aura::orch::resolve_agent_scope_concurrent_policy() ==
@@ -345,7 +345,7 @@ static void ac3208_4_hash_and_soak() {
     // from test_agent_ask; batch rc=1 with 0 CHECK FAILs. Standalone
     // still runs the soak. Hash keys below still cover AC4.
     CHECK(true, "AC5: skip multi-worker join-fail soak in orch batch");
-    ac3208_set_prod(false);
+    set_prod(false);
 #else
     Scheduler sched(2);
     SchedRunner runner(sched);
@@ -363,10 +363,10 @@ static void ac3208_4_hash_and_soak() {
     jp.drain_ms = kJoinFailDrainMs;
     (void)scope.join_all(jp);
     CHECK(scope.last_on_join_fail_effective() == AgentFailureAction::Cancel,
-          "ac3208_4_hash_and_soak: soak effective Cancel");
+          "case4_hash_and_soak: soak effective Cancel");
     CHECK(scope.last_join_fail_action_taken() >= 1, "AC5: soak action taken");
-    ac3208_set_prod(false);
-    ac3208_stop(scope, keep);
+    set_prod(false);
+    agent_failure_policy_stop(scope, keep);
 #endif
     // #3586: restore inherited AURA_SANDBOX so later Scheduler(N>1)
     // in this member does not abort (ci/issues isolate signal=6).
@@ -1043,10 +1043,10 @@ int run_test_agent_failure_policy() {
         CHECK(href(cs, "agent-join-fail-total") >= 0, "3052: query key");
     }
 
-    ac3208_1_soft_explicit_report_only();
-    ac3208_2_prod_unset_cancel();
-    ac3208_3_reclaimed_skip();
-    ac3208_4_hash_and_soak();
+    case1_soft_explicit_report_only();
+    case2_prod_unset_cancel();
+    case3_reclaimed_skip();
+    case4_hash_and_soak();
 
     // ── Issue #3250: RestartN specs_ boundary ─────────────────────
     {
@@ -1091,7 +1091,7 @@ int run_test_agent_failure_policy() {
             CHECK(scope.last_restart_ok() == 2, "3250 AC2: last_restart_ok");
             CHECK(scope.last_restart_skipped_no_spec() == 0, "3250 AC2: no skip");
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
         }
 
         std::println("\n--- #3250 AC3: name-table only + production skip/Cancel ---");
@@ -1117,7 +1117,7 @@ int run_test_agent_failure_policy() {
             AgentFailurePolicy pol;
             pol.on_join_fail = AgentFailureAction::RestartN;
             pol.max_restarts = 3;
-            ac3208_set_prod(true);
+            set_prod(true);
             // #3776: capture fiber before join — production Cancel degrade
             // + Done-husk compact can empty handles() before the Cancel check.
             aura::serve::Fiber* fiber0 =
@@ -1133,9 +1133,9 @@ int run_test_agent_failure_policy() {
             CHECK(scope.last_restart_ok() == 0, "3250 AC3: not ok");
             CHECK(fiber0 && fiber0->is_cancel_requested(),
                   "3250 AC3: production degrades to Cancel");
-            ac3208_set_prod(false);
+            set_prod(false);
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
         }
 
         std::println("\n--- #3250 AC5: Soft name-table skip is silent ---");
@@ -1160,7 +1160,7 @@ int run_test_agent_failure_policy() {
             AgentFailurePolicy pol;
             pol.on_join_fail = AgentFailureAction::RestartN;
             pol.max_restarts = 3;
-            ac3208_set_prod(false);
+            set_prod(false);
             (void)scope.join_all(jp, pol);
             CHECK(g_orch_module_stats.agent_restart_skipped_no_spec_total.load(
                       std::memory_order_relaxed) == skip0,
@@ -1170,7 +1170,7 @@ int run_test_agent_failure_policy() {
                   "3250 AC5: Soft no extra Cancel metric");
             CHECK(scope.last_restart_skipped_no_spec() == 1, "3250 AC5: local skip still counted");
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
         }
 
         std::println("\n--- #3250 AC4: Reclaimed still-running never restart ---");
@@ -1195,7 +1195,7 @@ int run_test_agent_failure_policy() {
             AgentFailurePolicy pol;
             pol.on_join_fail = AgentFailureAction::RestartN;
             pol.max_restarts = 3;
-            ac3208_set_prod(true);
+            set_prod(true);
             (void)scope.join_all(jp, pol);
             CHECK(g_orch_module_stats.agent_restart_total.load(std::memory_order_relaxed) == rst0,
                   "3250 AC4: no restart while reclaimed live");
@@ -1203,7 +1203,7 @@ int run_test_agent_failure_policy() {
                       std::memory_order_relaxed) == skip0,
                   "3250 AC4: reclaimed is not no-spec skip");
             CHECK(scope.last_restart_attempted() == 0, "3250 AC4: not attempted");
-            ac3208_set_prod(false);
+            set_prod(false);
             if (scope.handles()[0].fiber) {
                 scope.handles()[0].fiber->set_state(FiberState::Done);
                 scope.handles()[0].fiber->note_body_exit_if_reclaimed();
@@ -1221,7 +1221,7 @@ int run_test_agent_failure_policy() {
                 g_orch_module_stats.agent_restart_total.load(std::memory_order_relaxed);
             const auto skip0 = g_orch_module_stats.agent_restart_skipped_no_spec_total.load(
                 std::memory_order_relaxed);
-            ac3208_set_prod(true);
+            set_prod(true);
             // Restart while the scope agent is the only spec. Adopting a
             // bare handle first would store a second keyless mutate spec
             // and #4281 would deny the replay (the old bypass).
@@ -1260,9 +1260,9 @@ int run_test_agent_failure_policy() {
             CHECK(g_orch_module_stats.agent_restart_skipped_no_spec_total.load(
                       std::memory_order_relaxed) >= skip0 + 1,
                   "3250 soak: at least one no-spec skip");
-            ac3208_set_prod(false);
+            set_prod(false);
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
         }
 
         {
@@ -1295,7 +1295,7 @@ int run_test_agent_failure_policy() {
         const auto rst0 = g_orch_module_stats.agent_restart_total.load(std::memory_order_relaxed);
         const auto skip0 =
             g_orch_module_stats.agent_restart_skipped_no_spec_total.load(std::memory_order_relaxed);
-        ac3208_set_prod(false);
+        set_prod(false);
         auto wr_soft = scope.watch_all(20, pol);
         CHECK(wr_soft.closed >= 1, "3730 AC3: Soft Closed (no stall fuel)");
         CHECK(wr_soft.restart_ok == 0, "3730 AC3: Soft no silent restart");
@@ -1304,7 +1304,7 @@ int run_test_agent_failure_policy() {
               "3730 AC3: Soft no extra atomic");
         CHECK(g_orch_module_stats.agent_restart_total.load(std::memory_order_relaxed) == rst0,
               "3730 AC3: Soft restart_total unchanged");
-        ac3208_set_prod(true);
+        set_prod(true);
         auto wr_prod = scope.watch_all(20, pol);
         CHECK(wr_prod.closed >= 1, "3730 AC3: production Closed");
         CHECK(wr_prod.restart_ok == 0, "3730 AC3: production no silent restart");
@@ -1315,14 +1315,14 @@ int run_test_agent_failure_policy() {
               "3730 AC3: production restart-skipped-no-spec +1");
         CHECK(g_orch_module_stats.agent_restart_total.load(std::memory_order_relaxed) == rst0,
               "3730 AC3: production restart_total unchanged");
-        ac3208_set_prod(false);
+        set_prod(false);
     }
 
     {
         std::println("\n--- #4003 AC1: production undrainable stall defers RestartN ---");
         using aura::orch::kRestartNDrainBeforeReplaceIssue;
         CHECK(kRestartNDrainBeforeReplaceIssue == 4003, "4003: stamp");
-        ac3208_set_prod(true);
+        set_prod(true);
         Scheduler sched(1);
         SchedRunner runner(sched);
         std::atomic<bool> keep{true};
@@ -1358,13 +1358,13 @@ int run_test_agent_failure_policy() {
         CHECK(scope.handles()[0].reserved_memory_bytes == reserved0,
               "4003 AC1: reservation not released");
         keep.store(false, std::memory_order_relaxed);
-        ac3208_stop(scope, keep);
-        ac3208_set_prod(false);
+        agent_failure_policy_stop(scope, keep);
+        set_prod(false);
     }
 
     {
         std::println("\n--- #4003 AC2: Soft still immediate RestartN ---");
-        ac3208_set_prod(false);
+        set_prod(false);
         Scheduler sched(1);
         SchedRunner runner(sched);
         std::atomic<bool> keep{true};
@@ -1391,12 +1391,12 @@ int run_test_agent_failure_policy() {
         const auto new_id = scope.handles()[0].fiber ? scope.handles()[0].fiber->id() : 0;
         CHECK(new_id != first_id, "4003 AC2: Soft replacement fiber");
         keep.store(false, std::memory_order_relaxed);
-        ac3208_stop(scope, keep);
+        agent_failure_policy_stop(scope, keep);
     }
 
     {
         std::println("\n--- #4003 AC3: production Done-path surfaces mailbox depth ---");
-        ac3208_set_prod(true);
+        set_prod(true);
         Scheduler sched(1);
         SchedRunner runner(sched);
         std::atomic<bool> keep{true};
@@ -1437,8 +1437,8 @@ int run_test_agent_failure_policy() {
                   "4003 AC3: drain miss still defers (no twin)");
         }
         keep.store(false, std::memory_order_relaxed);
-        ac3208_stop(scope, keep);
-        ac3208_set_prod(false);
+        agent_failure_policy_stop(scope, keep);
+        set_prod(false);
     }
 
     {
@@ -1473,7 +1473,7 @@ int run_test_agent_failure_policy() {
         // does not burn max_restarts / agent_restart_total, husk remains.
         {
             std::println("--- #4022 AC1: Soft quota deny → restart_denied, no false ok ---");
-            ac3208_set_prod(false);
+            set_prod(false);
             reset_process_resource_quota_for_test();
             auto& pq = process_resource_quota();
             Scheduler sched(1);
@@ -1527,17 +1527,17 @@ int run_test_agent_failure_policy() {
             CHECK(scope.last_restart_deny_class() == AgentDenyClass::Quota,
                   "4022 AC1: last_restart_deny_class=quota");
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
             pq.release(Dimension::Fibers, 1);
             reset_process_resource_quota_for_test();
-            ac3208_set_prod(false);
+            set_prod(false);
         }
 
         // AC2: production drainable stall + quota deny → same observe,
         // max_restarts not burned (exhausted stays flat).
         {
             std::println("--- #4022 AC2: production quota deny after drain ---");
-            ac3208_set_prod(true);
+            set_prod(true);
             reset_process_resource_quota_for_test();
             auto& pq = process_resource_quota();
             Scheduler sched(1);
@@ -1593,10 +1593,10 @@ int run_test_agent_failure_policy() {
                 CHECK(!scope.handles()[0].ok, "4022 AC2: husk !ok");
             }
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
             pq.release(Dimension::Fibers, 1);
             reset_process_resource_quota_for_test();
-            ac3208_set_prod(false);
+            set_prod(false);
         }
 
         // Soft zero-force: Soft only gains additive observe fields/counts —
@@ -1605,7 +1605,7 @@ int run_test_agent_failure_policy() {
         // is unchanged (#4003).
         {
             std::println("--- #4022 Soft zero-force: observe-only on deny ---");
-            ac3208_set_prod(false);
+            set_prod(false);
             reset_process_resource_quota_for_test();
             auto& pq = process_resource_quota();
             Scheduler sched(1);
@@ -1641,7 +1641,7 @@ int run_test_agent_failure_policy() {
                       std::memory_order_relaxed) == cancel0,
                   "4022 Soft ZF: no Soft Cancel-degrade on deny");
             keep.store(false, std::memory_order_relaxed);
-            ac3208_stop(scope, keep);
+            agent_failure_policy_stop(scope, keep);
             pq.release(Dimension::Fibers, 1);
             reset_process_resource_quota_for_test();
         }

@@ -69,43 +69,43 @@ using aura::test::g_passed;
 } // namespace
 
 // Issue #2852: forward decl so run_test_failure_policy_bridge() can call
-// ac2852_run_added_tests() below the original AC1-AC5 inline tests.
+// mapping_policies_run_added_tests() below the original AC1-AC5 inline tests.
 // Defined at end of file (after the original run_test body).
-static void ac2852_run_added_tests();
+static void mapping_policies_run_added_tests();
 // Issue #2843: Aura orch:compose-workflow surface (extend-in-place).
-static void ac2843_run_added_tests();
+static void case3_schema_and_run_added_tests();
 // Issue #2974: multi-stage workflow primitive (extend-in-place).
-static void ac2974_run_added_tests();
+static void case5_additive_metrics_run_added_tests();
 // Issue #3206: residual cancel / join-drain action (extend-in-place).
-static void ac3206_run_added_tests();
+static void set_prod_run_added_tests();
 // Issue #3495: Aura supervise-batch / run-workflow call apply_workflow.
-static void ac3495_run_added_tests();
+static void case2_soft_observe_run_added_tests();
 // Issue #3726: supervise-batch population split (child scope).
-static void ac3726_run_added_tests();
-static void ac3926_supervise_batch_isolation_honest();
-static void ac3969_run_added_tests();
-static void ac4000_run_added_tests();
+static void keepalive_run_added_tests();
+static void supervise_batch_isolation_honest();
+static void SchedRunner_run_added_tests();
+static void case3_skip_mu_run_added_tests();
 // Issue #4050: supervise-batch watch path joins the child; one-shot
 // supervise bodies are not cancelled for a missing agent_poll.
-static void ac4050_run_added_tests();
+static void CoopEnv_run_added_tests();
 // Issue #4114: production FailFast compose arms on_join_fail=Cancel
 // (extend-in-place at end of file).
-static void ac4114_run_added_tests();
+static void supervised_join_run_added_tests();
 // Issue #4236: production CircuitBreaker compose arms on_join_fail=Cancel.
-static void ac4236_run_added_tests();
+static void circuit_breaker_run_added_tests();
 // Issue #4237: RetryN compose arms RestartN with max_restarts=0 —
 // restart belief without re-spawn fuel (extend-in-place at end of file).
-static void ac4237_run_added_tests();
+static void case3_soft_face_run_added_tests();
 // Issue #4401: orch:run-workflow outer ok + child scope for watch/residual.
-static void ac4401_run_added_tests();
+static void parked_run_added_tests();
 // Issue #4444: retire idle supervise-batch / run-workflow children.
-static void ac4444_run_added_tests();
+static void pending_child_stays_run_added_tests();
 // Issue #4723: default :watch-scope runs the batch and reports real counts.
-static void ac4723_run_added_tests();
+static void eval_str_run_added_tests();
 // #3206 production-face toggle (defined mid-file; the #2539 AC2 dev-face
 // pin and the #3052 AC4 both-face fixture below call it before its
 // definition point).
-static void ac3206_set_prod(bool on);
+static void failure_policy_bridge_set_prod(bool on);
 
 int run_test_failure_policy_bridge() {
     std::println("=== Issue #2539: FailurePolicy → AgentFailurePolicy bridge ===");
@@ -129,7 +129,7 @@ int run_test_failure_policy_bridge() {
         std::println("\n--- AC2: mapping table ---");
 
         {
-            ac3206_set_prod(false); // #4114 face pin: dev / Soft / Off face
+            failure_policy_bridge_set_prod(false); // #4114 face pin: dev / Soft / Off face
             auto p = to_agent_policy(FailurePolicy::FailFast);
             CHECK(p.on_stall == AgentFailureAction::Cancel, "AC2: FailFast → Cancel");
             CHECK(p.max_restarts == 0, "AC2: FailFast max_restarts default 0");
@@ -428,40 +428,40 @@ int run_test_failure_policy_bridge() {
     // after ~3 idle ticks and ensure() never restarts it, so the runtime ACs
     // need the pristine scheduler this member creates. Later ACs behave
     // exactly as before (they create/consume the same holder).
-    ac4723_run_added_tests();
+    eval_str_run_added_tests();
     // Issue #4050: watch-scope child join + one-shot body clock (extend-in-place).
-    ac4050_run_added_tests();
+    CoopEnv_run_added_tests();
     // Issue #2852: supervised-batch apply sugar (per #81967 extend-in-place).
     // Calls ac2852_* AC1-AC6 below — see function bodies for details.
-    ac2852_run_added_tests(); // forward-declared below (defined at file end).
+    mapping_policies_run_added_tests(); // forward-declared below (defined at file end).
     // Issue #2843: Aura orch:compose-workflow surface (per #81967).
-    ac2843_run_added_tests();
+    case3_schema_and_run_added_tests();
     // Issue #2974: multi-stage workflow (per #81967 extend-in-place).
-    ac2974_run_added_tests();
+    case5_additive_metrics_run_added_tests();
     // Issue #3206: residual action (per #81967 extend-in-place).
-    ac3206_run_added_tests();
+    set_prod_run_added_tests();
     // Issue #3495: Aura sugar calls apply_workflow (per #81967).
-    ac3495_run_added_tests();
+    case2_soft_observe_run_added_tests();
     // Issue #3726: one population per apply_workflow call.
-    ac3726_run_added_tests();
-    ac3926_supervise_batch_isolation_honest();
-    ac3969_run_added_tests();
+    keepalive_run_added_tests();
+    supervise_batch_isolation_honest();
+    SchedRunner_run_added_tests();
     // Issue #4114: production FailFast compose arms on_join_fail=Cancel.
     // Runs before the #4000 CompilerService block so the runtime ACs below
     // exercise Scheduler(1)+spawn+apply_workflow on a clean scheduler — the
     // same shape as the proven #3969 fixtures.
-    ac4114_run_added_tests();
+    supervised_join_run_added_tests();
     // Issue #4236: production CircuitBreaker compose arms on_join_fail=Cancel.
     // Same clean-scheduler shape as the proven #4114 / #3969 runtime fixtures.
-    ac4236_run_added_tests();
-    ac4000_run_added_tests();
+    circuit_breaker_run_added_tests();
+    case3_skip_mu_run_added_tests();
     // Issue #4237: RestartN fuel face (pure policy-level ACs — no
     // scheduler involvement, safe anywhere in the runner).
-    ac4237_run_added_tests();
+    case3_soft_face_run_added_tests();
     // Issue #4401: run-workflow outer ok + child watch/residual.
-    ac4401_run_added_tests();
+    parked_run_added_tests();
     // Issue #4444: idle batch / workflow children do not accumulate.
-    ac4444_run_added_tests();
+    pending_child_stays_run_added_tests();
 
     // Issue #3052: RetryN projects on_join_fail; explicit policy not overwritten.
     {
@@ -480,17 +480,17 @@ int run_test_failure_policy_bridge() {
         // Issue #4114 supersedes the pre-fix outcome: FailFast arms
         // on_join_fail=Cancel under production defaults; Soft / Off keep
         // ReportOnly (zero-cost). Both faces pinned here.
-        ac3206_set_prod(false);
+        failure_policy_bridge_set_prod(false);
         auto ff_dev = to_agent_policy(FailurePolicy::FailFast);
         CHECK(ff_dev.on_join_fail == AgentFailureAction::ReportOnly,
               "3052 AC4: FailFast dev face keeps on_join_fail ReportOnly (#4114)");
-        ac3206_set_prod(true);
+        failure_policy_bridge_set_prod(true);
         auto ff = to_agent_policy(FailurePolicy::FailFast);
         CHECK(ff.on_join_fail == AgentFailureAction::Cancel,
               "3052 AC4: FailFast production arms on_join_fail Cancel (#4114)");
         CHECK(ff.on_stall == AgentFailureAction::Cancel,
               "3052 AC4: FailFast on_stall still Cancel (#4114)");
-        ac3206_set_prod(false);
+        failure_policy_bridge_set_prod(false);
         auto header = read_file("src/orch/agent_spawn.h");
         auto scope = read_file("src/orch/agent_scope.h");
         auto t = read_file("tests/orch/test_agent_failure_policy.cpp");
@@ -512,7 +512,7 @@ int run_test_failure_policy_bridge() {
 }
 
 // ── #2852 AC1: apply_workflow helper callable (Phase A/B/C) ──
-static void ac2852_apply_workflow_callable() {
+static void apply_workflow_callable() {
     std::println("\n--- #2852 AC1: apply_workflow helper callable ---");
     // Compile-time + run-time: apply_workflow is callable under aura::orch.
     // Signature check: scheduler (default ctor), span<TaskSpec>,
@@ -538,7 +538,7 @@ static void ac2852_apply_workflow_callable() {
 }
 
 // ── #2852 AC2: residual observation only — #2661 contract preserved ──
-static void ac2852_residual_observe_only() {
+static void residual_observe_only() {
     std::println("\n--- #2852 AC2: residual observe only ---");
     const auto before = g_orch_module_stats.workflow_residual_reclaim_under_policy_total.load();
     WorkflowFailurePolicy w;
@@ -552,7 +552,7 @@ static void ac2852_residual_observe_only() {
 }
 
 // ── #2852 AC3: additive apply-total + preserved counters ──
-static void ac2852_apply_total_additive() {
+static void apply_total_additive() {
     std::println("\n--- #2852 AC3: additive apply-total + preserved counters ---");
     const auto compose_before = g_orch_module_stats.workflow_compose_total.load();
     const auto retry_before = g_orch_module_stats.workflow_retry_total.load();
@@ -586,7 +586,7 @@ static void ac2852_apply_total_additive() {
 }
 
 // ── #2852 AC4: FailFast→Cancel + RetryN→RestartN mapping ──
-static void ac2852_mapping_policies() {
+static void mapping_policies() {
     std::println("\n--- #2852 AC4: FailurePolicy → AgentFailureAction mapping ---");
     // FailFast batch maps to Cancel stall (Phase B AgentFailureAction).
     auto p_fail = compose_workflow_policy(FailurePolicy::FailFast);
@@ -616,7 +616,7 @@ static void ac2852_mapping_policies() {
 }
 
 // ── #2852 AC5: source-cite + no docs/design + linter present ──
-static void ac2852_source_cite() {
+static void mapping_policies_source_cite() {
     std::println("\n--- #2852 AC5: source-cite + no design doc + linter ---");
     auto header = read_file("src/orch/agent_spawn.h");
     auto readme = read_file("src/orch/README.md");
@@ -657,7 +657,7 @@ static void ac2852_source_cite() {
 }
 
 // ── #2852 AC6: Soft / sandbox=off never hard-denies ──
-static void ac2852_soft_no_hard_deny() {
+static void soft_no_hard_deny() {
     std::println("\n--- #2852 AC6: Soft / sandbox=off no hard-deny ---");
     // Soft mapping still maps FailFast → Cancel (existing #2539 behavior);
     // apply_workflow does NOT introduce new hard-deny under Soft. We use the
@@ -678,23 +678,23 @@ static void ac2852_soft_no_hard_deny() {
 // above (lines 70-383). The #2852 AC1-AC6 calls are appended here per
 // #81967 extend-in-place so the existing #2539 + #2756 AC1-AC5 inline tests
 // keep running unchanged.
-// Forward decl: run_test calls ac2852_run_added_tests before its definition
+// Forward decl: run_test calls mapping_policies_run_added_tests before its definition
 // below. (Definition kept after the original run_test body to keep the
 // diff readable; forward decl above ensures visibility at the call site.)
 // (Already declared above at line 70.)
-static void ac2852_run_added_tests();
+static void mapping_policies_run_added_tests();
 
-static void ac2852_run_added_tests() {
-    ac2852_apply_workflow_callable();
-    ac2852_residual_observe_only();
-    ac2852_apply_total_additive();
-    ac2852_mapping_policies();
-    ac2852_source_cite();
-    ac2852_soft_no_hard_deny();
+static void mapping_policies_run_added_tests() {
+    apply_workflow_callable();
+    residual_observe_only();
+    apply_total_additive();
+    mapping_policies();
+    mapping_policies_source_cite();
+    soft_no_hard_deny();
 }
 
 // ── Issue #2843: Aura orch:compose-workflow surface ──
-static void ac2843_1_compose_parity_with_cpp() {
+static void case1_compose_parity_with_cpp() {
     std::println("\n--- #2843 AC1: compose maps FailFast/CollectAll/RetryN/CircuitBreaker ---");
     using aura::orch::agent_failure_action_name;
     using aura::orch::failure_policy_name;
@@ -737,7 +737,7 @@ static void ac2843_1_compose_parity_with_cpp() {
           "AC1: prim calls C++ compose_workflow_policy");
 }
 
-static void ac2843_2_residual_advisory_only() {
+static void case2_residual_advisory_only() {
     std::println("\n--- #2843 AC2: residual preference advisory (#2661 preserved) ---");
     const auto before = g_orch_module_stats.workflow_residual_reclaim_under_policy_total.load();
     auto w = compose_workflow_policy(FailurePolicy::FailFast, ResidualReclaimPreference::Cancel);
@@ -753,7 +753,7 @@ static void ac2843_2_residual_advisory_only() {
           "AC2: residual documented advisory / #2661");
 }
 
-static void ac2843_3_schema_and_soft() {
+static void case3_schema_and_soft() {
     std::println("\n--- #2843 AC3: schema-aura-orch-k-workflow-failure-policy lineage + "
                  "schema-aura-orch-k-workflow-compose-aura; Soft never denies ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -776,7 +776,7 @@ static void ac2843_3_schema_and_soft() {
           "AC3: aura compose counter bumps");
 }
 
-static void ac2843_4_project_kwargs_for_prims() {
+static void case4_project_kwargs_for_prims() {
     std::println("\n--- #2843 AC4: compose projects parallel-intend + scope-watch kwargs ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     // Hash carries parallel-intend + scope-watch ready fields.
@@ -797,7 +797,7 @@ static void ac2843_4_project_kwargs_for_prims() {
           "AC4: both prims project compose hash");
 }
 
-static void ac2843_5_source_linter_mvp() {
+static void case5_source_linter_mvp() {
     std::println("\n--- #2843 AC5/AC6: source-cite + linter + MVP + no docs/design ---");
     const auto header = read_file("src/orch/agent_spawn.h");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
@@ -817,11 +817,11 @@ static void ac2843_5_source_linter_mvp() {
           "AC5: agent prims cite #2843");
     CHECK(readme.find("2843") != std::string::npos, "AC5: README Aura surface");
     CHECK(readme.find("orch:compose-workflow") != std::string::npos, "AC5: README documents prim");
-    CHECK(t.find("ac2843_1_compose_parity_with_cpp") != std::string::npos, "AC5: AC1 test");
-    CHECK(t.find("ac2843_2_residual_advisory_only") != std::string::npos, "AC5: AC2 test");
-    CHECK(t.find("ac2843_3_schema_and_soft") != std::string::npos, "AC5: AC3 test");
-    CHECK(t.find("ac2843_4_project_kwargs_for_prims") != std::string::npos, "AC5: AC4 test");
-    CHECK(t.find("ac2843_5_source_linter_mvp") != std::string::npos, "AC5: self-test");
+    CHECK(t.find("case1_compose_parity_with_cpp") != std::string::npos, "AC5: AC1 test");
+    CHECK(t.find("case2_residual_advisory_only") != std::string::npos, "AC5: AC2 test");
+    CHECK(t.find("case3_schema_and_soft") != std::string::npos, "AC5: AC3 test");
+    CHECK(t.find("case4_project_kwargs_for_prims") != std::string::npos, "AC5: AC4 test");
+    CHECK(t.find("case5_source_linter_mvp") != std::string::npos, "AC5: self-test");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC5: build.py wires linter");
     CHECK(!lint.empty() &&
               (lint.find("2843") != std::string::npos || lint.find("#2843") != std::string::npos),
@@ -836,16 +836,16 @@ static void ac2843_5_source_linter_mvp() {
           "AC5: no invent test file per #81967");
 }
 
-static void ac2843_run_added_tests() {
-    ac2843_1_compose_parity_with_cpp();
-    ac2843_2_residual_advisory_only();
-    ac2843_3_schema_and_soft();
-    ac2843_4_project_kwargs_for_prims();
-    ac2843_5_source_linter_mvp();
+static void case3_schema_and_run_added_tests() {
+    case1_compose_parity_with_cpp();
+    case2_residual_advisory_only();
+    case3_schema_and_soft();
+    case4_project_kwargs_for_prims();
+    case5_source_linter_mvp();
 }
 
 // ── Issue #2974: multi-stage workflow primitive ──
-static void ac2974_1_ordered_stages_stop_on_fail() {
+static void case1_ordered_stages_stop_on_fail() {
     std::println("\n--- #2974 AC1: two+ stages in order; stop_on_batch_fail ---");
     using aura::orch::AgentScope;
     using aura::orch::kWorkflowRunIssue;
@@ -888,7 +888,7 @@ static void ac2974_1_ordered_stages_stop_on_fail() {
     CHECK(r_cont.stopped_at == 0, "AC1: no stop when stop_on_batch_fail=false");
 }
 
-static void ac2974_2_per_stage_policy_projection() {
+static void case2_per_stage_policy_projection() {
     std::println("\n--- #2974 AC2: per-stage policy matches #2539/#2756 ---");
     using aura::orch::make_workflow_stage;
     using aura::serve::parallel_orch::TaskSpec;
@@ -917,7 +917,7 @@ static void ac2974_2_per_stage_policy_projection() {
     }
 }
 
-static void ac2974_3_residual_observe_only() {
+static void case3_residual_observe_only() {
     std::println("\n--- #2974 AC3: residual only note_workflow_residual_reclaim_under_policy ---");
     using aura::orch::AgentScope;
     using aura::orch::run_workflow;
@@ -944,7 +944,7 @@ static void ac2974_3_residual_observe_only() {
           "AC3: residual observe-only documented");
 }
 
-static void ac2974_4_defaults_unchanged() {
+static void case4_defaults_unchanged() {
     std::println("\n--- #2974 AC4: unused callers keep #2007/#2229/#2852 defaults ---");
     AgentFailurePolicy def;
     CHECK(def.on_stall == AgentFailureAction::Cancel, "AC4: AgentFailurePolicy default Cancel");
@@ -960,7 +960,7 @@ static void ac2974_4_defaults_unchanged() {
           "AC4: apply_workflow still present");
 }
 
-static void ac2974_5_additive_metrics() {
+static void case5_additive_metrics() {
     std::println("\n--- #2974 AC5: workflow-run-total / stage-fail-total / "
                  "schema-aura-orch-k-workflow-run ---");
     using aura::orch::AgentScope;
@@ -996,7 +996,7 @@ static void ac2974_5_additive_metrics() {
     CHECK(q.find("orch:run-workflow") != std::string::npos, "AC5: Aura prim registered");
 }
 
-static void ac2974_6_tests_linter_mvp() {
+static void case6_tests_linter_mvp() {
     std::println("\n--- #2974 AC6: extend test_failure_policy_bridge + linter + no design ---");
     const auto header = read_file("src/orch/agent_spawn.h");
     const auto scope = read_file("src/orch/agent_scope.h");
@@ -1013,11 +1013,11 @@ static void ac2974_6_tests_linter_mvp() {
     CHECK(q.find("orch:run-workflow") != std::string::npos, "AC6: prim registered");
     CHECK(readme.find("2974") != std::string::npos, "AC6: README cites #2974");
     CHECK(readme.find("orch:run-workflow") != std::string::npos, "AC6: README documents prim");
-    CHECK(t.find("ac2974_1_ordered_stages_stop_on_fail") != std::string::npos, "AC6: AC1 test");
-    CHECK(t.find("ac2974_2_per_stage_policy_projection") != std::string::npos, "AC6: AC2 test");
-    CHECK(t.find("ac2974_3_residual_observe_only") != std::string::npos, "AC6: AC3 test");
-    CHECK(t.find("ac2974_4_defaults_unchanged") != std::string::npos, "AC6: AC4 test");
-    CHECK(t.find("ac2974_5_additive_metrics") != std::string::npos, "AC6: AC5 test");
+    CHECK(t.find("case1_ordered_stages_stop_on_fail") != std::string::npos, "AC6: AC1 test");
+    CHECK(t.find("case2_per_stage_policy_projection") != std::string::npos, "AC6: AC2 test");
+    CHECK(t.find("case3_residual_observe_only") != std::string::npos, "AC6: AC3 test");
+    CHECK(t.find("case4_defaults_unchanged") != std::string::npos, "AC6: AC4 test");
+    CHECK(t.find("case5_additive_metrics") != std::string::npos, "AC6: AC5 test");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC6: build.py wires linter");
     CHECK(!lint.empty() && lint.find("2974") != std::string::npos, "AC6: linter present");
     CHECK(header.find("class AgentRegistry") == std::string::npos, "AC6: no AgentRegistry");
@@ -1029,33 +1029,33 @@ static void ac2974_6_tests_linter_mvp() {
           "AC6: no invent test file per #81967");
 }
 
-static void ac2974_run_added_tests() {
-    ac2974_1_ordered_stages_stop_on_fail();
-    ac2974_2_per_stage_policy_projection();
-    ac2974_3_residual_observe_only();
-    ac2974_4_defaults_unchanged();
-    ac2974_5_additive_metrics();
-    ac2974_6_tests_linter_mvp();
+static void case5_additive_metrics_run_added_tests() {
+    case1_ordered_stages_stop_on_fail();
+    case2_per_stage_policy_projection();
+    case3_residual_observe_only();
+    case4_defaults_unchanged();
+    case5_additive_metrics();
+    case6_tests_linter_mvp();
 }
 
-static void ac3206_set_prod(bool on) {
+static void failure_policy_bridge_set_prod(bool on) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         on ? 1u : 0u, std::memory_order_relaxed);
     // #3899: a production claim with the harden cache explicitly stored 0
     // (reset_member_face's dev defaults) aborts the ABI gate — keep the
-    // cache in sync with the face (same shape as ac4050_set_prod below).
+    // cache in sync with the face (same shape as CoopEnv_set_prod below).
     aura::core::cpp26::note_hot_contract_harden_armed(on);
 }
 
 // ── Issue #3206: residual Cancel/JoinDrain act under production ──
-static void ac3206_1_soft_unset_observe_only() {
+static void case1_soft_unset_observe_only() {
     std::println("\n--- #3206 AC1: Soft / unset residual stays observe-only ---");
     using aura::orch::AgentScope;
     using aura::orch::kWorkflowResidualActionIssue;
     using aura::orch::run_workflow;
     using aura::orch::WorkflowStage;
     CHECK(kWorkflowResidualActionIssue == 3206, "3206 AC1: issue stamp");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     aura::serve::Scheduler sched;
     AgentScope scope(sched);
     WorkflowStage fail{};
@@ -1075,12 +1075,12 @@ static void ac3206_1_soft_unset_observe_only() {
     CHECK(!r2.residual_acted, "3206 AC1: unset Report does not act");
 }
 
-static void ac3206_2_production_cancel_on_residual() {
+static void case2_production_cancel_on_residual() {
     std::println("\n--- #3206 AC2: production + CancelOnResidual → cancel_all ---");
     using aura::orch::AgentScope;
     using aura::orch::run_workflow;
     using aura::orch::WorkflowStage;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     aura::serve::Scheduler sched;
     AgentScope scope(sched);
     WorkflowStage fail{};
@@ -1093,15 +1093,15 @@ static void ac3206_2_production_cancel_on_residual() {
     CHECK(std::string(r.residual_action) == "cancel", "3206 AC2: residual-action=cancel");
     CHECK(g_orch_module_stats.workflow_residual_cancel_total.load() == c0 + 1,
           "3206 AC2: cancel-total +1");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3206_3_production_join_drain() {
+static void case3_production_join_drain() {
     std::println("\n--- #3206 AC3: production + JoinDrainOnResidual ---");
     using aura::orch::AgentScope;
     using aura::orch::run_workflow;
     using aura::orch::WorkflowStage;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     aura::serve::Scheduler sched;
     AgentScope scope(sched);
     WorkflowStage fail{};
@@ -1113,10 +1113,10 @@ static void ac3206_3_production_join_drain() {
     CHECK(std::string(r.residual_action) == "join-drain", "3206 AC3: residual-action=join-drain");
     CHECK(g_orch_module_stats.workflow_residual_join_drain_total.load() == d0 + 1,
           "3206 AC3: join-drain-total +1");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3206_4_source_linter_no_registry() {
+static void case4_source_linter_no_registry() {
     std::println("\n--- #3206 AC4/AC5: residual-action hash + no registry + no invent ---");
     const auto header = read_file("src/orch/agent_spawn.h");
     const auto scope = read_file("src/orch/agent_scope.h");
@@ -1139,18 +1139,18 @@ static void ac3206_4_source_linter_no_registry() {
     CHECK(header.find("class AgentRegistry") == std::string::npos, "3206 AC4: no AgentRegistry");
     CHECK(read_file("docs/design/3206-residual-action.md").empty(), "3206 AC5: no docs/design");
     CHECK(read_file("tests/orch/test_issue_3206.cpp").empty(), "3206 AC5: no invent");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3206_run_added_tests() {
-    ac3206_1_soft_unset_observe_only();
-    ac3206_2_production_cancel_on_residual();
-    ac3206_3_production_join_drain();
-    ac3206_4_source_linter_no_registry();
+static void set_prod_run_added_tests() {
+    case1_soft_unset_observe_only();
+    case2_production_cancel_on_residual();
+    case3_production_join_drain();
+    case4_source_linter_no_registry();
 }
 
 // ── Issue #3495: Aura orch:supervise-batch calls apply_workflow ──
-static void ac3495_1_prod_cancel_residual_action() {
+static void case1_prod_cancel_residual_action() {
     std::println(
         "\n--- #3495 AC1: production + Cancel + non-Ok batch → residual-action=cancel ---");
     using aura::compiler::CompilerService;
@@ -1163,7 +1163,7 @@ static void ac3495_1_prod_cancel_residual_action() {
     const auto c0 = g_orch_module_stats.workflow_residual_cancel_total.load();
     const auto apply0 = g_orch_module_stats.workflow_apply_total.load();
     CompilerService cs;
-    ac3206_set_prod(true); // after ctor: CompilerService may reset Soft
+    failure_policy_bridge_set_prod(true); // after ctor: CompilerService may reset Soft
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'fail-fast :residual 'cancel))
               (tasks (list (lambda () (error "boom")))))
@@ -1176,21 +1176,21 @@ static void ac3495_1_prod_cancel_residual_action() {
           "3495 AC1: workflow_residual_cancel_total +1");
     CHECK(g_orch_module_stats.workflow_apply_total.load() == apply0 + 1,
           "3495 AC1: apply_workflow bumped apply-total");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3495_2_soft_observe() {
+static void case2_soft_observe() {
     std::println("\n--- #3495 AC2: Soft / Report / Defer still observe ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
     const auto c0 = g_orch_module_stats.workflow_residual_cancel_total.load();
     CompilerService cs;
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'fail-fast :residual 'cancel))
               (tasks (list (lambda () (error "boom")))))
@@ -1210,7 +1210,7 @@ static void ac3495_2_soft_observe() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3495_3_policy_not_dropped() {
+static void case3_policy_not_dropped() {
     std::println("\n--- #3495 AC3: policy hash reaches apply_workflow ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto header = read_file("src/orch/agent_spawn.h");
@@ -1224,13 +1224,13 @@ static void ac3495_3_policy_not_dropped() {
           "3495 AC3: issue stamp");
 }
 
-static void ac3495_4_watch_scope_false() {
+static void case4_watch_scope_false() {
     std::println("\n--- #3495 AC4: watch-scope=#f skips Phase B ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
     CompilerService cs;
     auto r = cs.eval(R"(
@@ -1250,13 +1250,12 @@ static void ac3495_4_watch_scope_false() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3495_5_extend_no_invent() {
+static void case5_extend_no_invent() {
     std::println("\n--- #3495 AC5: extend test_failure_policy_bridge + no invent ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto t = read_file("tests/orch/test_failure_policy_bridge.cpp");
     const auto readme = read_file("src/orch/README.md");
-    CHECK(t.find("ac3495_1_prod_cancel_residual_action") != std::string::npos,
-          "3495 AC5: AC1 test");
+    CHECK(t.find("case1_prod_cancel_residual_action") != std::string::npos, "3495 AC5: AC1 test");
     CHECK(q.find("Issue #3495") != std::string::npos, "3495 AC5: prim cites #3495");
     CHECK(readme.find("#3495") != std::string::npos, "3495 AC5: README cites #3495");
     CHECK(q.find("query:supervise-batch") == std::string::npos, "3495 AC5: no new query key");
@@ -1269,7 +1268,7 @@ static void ac3495_5_extend_no_invent() {
 // string to an interned symbol. The #3495 policy grammar must keep reading
 // the quoted spelling: a silently ignored atom leaves residual=report /
 // batch=collect-all, which is exactly the #3495 AC1 regression face.
-static void ac3495_6_quoted_atom_policy_symbols() {
+static void case6_quoted_atom_policy_symbols() {
     std::println("\n--- #3495 AC6: quoted policy atoms (#4727 symbols) still map ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1277,7 +1276,7 @@ static void ac3495_6_quoted_atom_policy_symbols() {
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
     CompilerService cs;
-    ac3206_set_prod(true); // after ctor: CompilerService may reset Soft
+    failure_policy_bridge_set_prod(true); // after ctor: CompilerService may reset Soft
     const auto c0 = g_orch_module_stats.workflow_residual_cancel_total.load();
     auto quoted = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'fail-fast :residual 'cancel)))
@@ -1297,28 +1296,28 @@ static void ac3495_6_quoted_atom_policy_symbols() {
           "3495 AC6: string spelling still maps");
     CHECK(g_orch_module_stats.workflow_residual_cancel_total.load() == c0,
           "3495 AC6: compose alone observes no residual");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac3495_run_added_tests() {
-    ac3495_1_prod_cancel_residual_action();
-    ac3495_2_soft_observe();
-    ac3495_3_policy_not_dropped();
-    ac3495_4_watch_scope_false();
-    ac3495_5_extend_no_invent();
-    ac3495_6_quoted_atom_policy_symbols();
+static void case2_soft_observe_run_added_tests() {
+    case1_prod_cancel_residual_action();
+    case2_soft_observe();
+    case3_policy_not_dropped();
+    case4_watch_scope_false();
+    case5_extend_no_invent();
+    case6_quoted_atom_policy_symbols();
 }
 
 // ── Issue #3726: supervise-batch must not watch/cancel session-root S ──
 
-struct Ac3726KeepaliveS {
+struct KeepaliveS {
     std::atomic<bool> stop{false};
     aura::serve::Fiber* fiber = nullptr;
     aura::orch::AgentScope* root = nullptr;
 };
 
-static bool ac3726_arm_s(aura::compiler::CompilerService& cs, Ac3726KeepaliveS& s) {
+static bool keepalive_arm_s(aura::compiler::CompilerService& cs, KeepaliveS& s) {
     // Probe creates orch_sched + session root. S is a named root handle.
     // Do not park a live yield loop on the 2-worker orch scheduler — that
     // starves supervise-batch. cancel_all skips Done fibers; the oracle
@@ -1339,12 +1338,12 @@ static bool ac3726_arm_s(aura::compiler::CompilerService& cs, Ac3726KeepaliveS& 
     return h.ok && s.fiber != nullptr;
 }
 
-static void ac3726_disarm(Ac3726KeepaliveS& s) {
+static void keepalive_disarm(KeepaliveS& s) {
     s.stop.store(true, std::memory_order_relaxed);
     aura::orch::reset_all_agent_scopes_for_test();
 }
 
-static void ac3726_1_s_not_cancelled_on_batch_residual() {
+static void case1_s_not_cancelled_on_batch_residual() {
     std::println("\n--- #3726 AC1: session S survives supervise-batch FailFast residual ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1354,11 +1353,11 @@ static void ac3726_1_s_not_cancelled_on_batch_residual() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
     CompilerService cs;
-    Ac3726KeepaliveS s;
-    CHECK(ac3726_arm_s(cs, s), "3726 AC1: session-root S armed");
+    KeepaliveS s;
+    CHECK(keepalive_arm_s(cs, s), "3726 AC1: session-root S armed");
     // Residual Cancel acts under production defaults (#3206), same face as
     // #3495 AC1. Restricted+MT does not change the child-population split.
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     CHECK(s.fiber && !s.fiber->is_cancel_requested(), "3726 AC1: S not cancelled before batch");
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'fail-fast :residual 'cancel))
@@ -1398,11 +1397,11 @@ static void ac3726_1_s_not_cancelled_on_batch_residual() {
     // production child is retired before return, so it does not stay.
     CHECK(s.root && s.root->child_count() == 0,
           "3726 AC1: empty batch child retired; S stays on the session root");
-    ac3726_disarm(s);
-    ac3206_set_prod(false);
+    keepalive_disarm(s);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3726_2_restartn_has_batch_specs_not_s() {
+static void case2_restartn_has_batch_specs_not_s() {
     std::println("\n--- #3726 AC2: RestartN fuel is batch child specs, not S ---");
     using aura::compiler::CompilerService;
     using aura::orch::reset_all_agent_scopes_for_test;
@@ -1410,9 +1409,9 @@ static void ac3726_2_restartn_has_batch_specs_not_s() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
     CompilerService cs;
-    Ac3726KeepaliveS s;
-    CHECK(ac3726_arm_s(cs, s), "3726 AC2: session-root S armed");
-    ac3206_set_prod(true);
+    KeepaliveS s;
+    CHECK(keepalive_arm_s(cs, s), "3726 AC2: session-root S armed");
+    failure_policy_bridge_set_prod(true);
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'retry-n :residual 'cancel :max-retries 2))
               (tasks (list (lambda () (error "boom")))))
@@ -1452,23 +1451,23 @@ static void ac3726_2_restartn_has_batch_specs_not_s() {
     // the live call shape so the AC tracks the source instead of a stale name.
     CHECK(q.find("apply_workflow(orch_scheduler(), child, tasks, w") != std::string::npos,
           "3726 AC2: apply_workflow watches the child, not session root");
-    ac3726_disarm(s);
-    ac3206_set_prod(false);
+    keepalive_disarm(s);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3726_3_soft_observe() {
+static void case3_soft_observe() {
     std::println("\n--- #3726 AC3: Soft/Report residual still observe-only ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
     const auto c0 = g_orch_module_stats.workflow_residual_cancel_total.load();
     CompilerService cs;
-    ac3206_set_prod(false);
-    Ac3726KeepaliveS s;
-    CHECK(ac3726_arm_s(cs, s), "3726 AC3: session-root S armed");
+    failure_policy_bridge_set_prod(false);
+    KeepaliveS s;
+    CHECK(keepalive_arm_s(cs, s), "3726 AC3: session-root S armed");
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'fail-fast :residual 'cancel))
               (tasks (list (lambda () (error "boom")))))
@@ -1479,10 +1478,10 @@ static void ac3726_3_soft_observe() {
     CHECK(s.fiber && !s.fiber->is_cancel_requested(), "3726 AC3: Soft did not cancel S");
     CHECK(g_orch_module_stats.workflow_residual_cancel_total.load() == c0,
           "3726 AC3: zero extra cancel under Soft");
-    ac3726_disarm(s);
+    keepalive_disarm(s);
 }
 
-static void ac3726_4_decide_isolation_ssot() {
+static void case4_decide_isolation_ssot() {
     std::println("\n--- #3726 AC4: decide_isolation still SSOT; default 0 Serialized ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto orch = read_file("src/serve/parallel_orch.h");
@@ -1499,12 +1498,12 @@ static void ac3726_4_decide_isolation_ssot() {
           "3726 AC4: Serialized default documented on this path");
 }
 
-static void ac3726_5_no_invent() {
+static void case5_no_invent() {
     std::println("\n--- #3726 AC5: no new query key; no test_issue_N; no AgentRegistry ---");
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto t = read_file("tests/orch/test_failure_policy_bridge.cpp");
     const auto header = read_file("src/orch/agent_spawn.h");
-    CHECK(t.find("ac3726_1_s_not_cancelled_on_batch_residual") != std::string::npos,
+    CHECK(t.find("case1_s_not_cancelled_on_batch_residual") != std::string::npos,
           "3726 AC5: population-split soak in this file");
     CHECK(q.find("query:supervise-batch") == std::string::npos, "3726 AC5: no new query key");
     CHECK(q.find("query:3726") == std::string::npos, "3726 AC5: no query:3726");
@@ -1514,15 +1513,15 @@ static void ac3726_5_no_invent() {
           "3726 AC5: no docs/design/3726-*");
 }
 
-static void ac3726_run_added_tests() {
-    ac3726_1_s_not_cancelled_on_batch_residual();
-    ac3726_2_restartn_has_batch_specs_not_s();
-    ac3726_3_soft_observe();
-    ac3726_4_decide_isolation_ssot();
-    ac3726_5_no_invent();
+static void keepalive_run_added_tests() {
+    case1_s_not_cancelled_on_batch_residual();
+    case2_restartn_has_batch_specs_not_s();
+    case3_soft_observe();
+    case4_decide_isolation_ssot();
+    case5_no_invent();
 }
 
-static void ac3926_supervise_batch_isolation_honest() {
+static void supervise_batch_isolation_honest() {
     std::println("\n--- #3926: supervise-batch does not advertise region-concurrent 1-wide ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_bool;
@@ -1560,20 +1559,20 @@ static void ac3926_supervise_batch_isolation_honest() {
 }
 
 // ── Issue #3969: compose_supervised_batch FailFast → Scope on_join_fail ──
-struct Ac3969SchedRunner {
+struct SchedRunner {
     aura::serve::Scheduler& sched;
     std::thread thr;
-    explicit Ac3969SchedRunner(aura::serve::Scheduler& s)
+    explicit SchedRunner(aura::serve::Scheduler& s)
         : sched(s)
         , thr([&s] { s.run(); }) {}
-    ~Ac3969SchedRunner() {
+    ~SchedRunner() {
         sched.stop();
         if (thr.joinable())
             thr.join();
     }
 };
 
-static void ac3969_1_report_only_failfast_does_not_cancel() {
+static void case1_report_only_failfast_does_not_cancel() {
     std::println("\n--- #3969 AC1: FailFast + ReportOnly does not cancel scope agents ---");
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
@@ -1584,9 +1583,9 @@ static void ac3969_1_report_only_failfast_does_not_cancel() {
     using aura::serve::parallel_orch::TaskResult;
     using aura::serve::parallel_orch::TaskSpec;
     CHECK(kComposeSupervisedBatchIssue == 3969, "3969: issue stamp");
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     Scheduler sched(1);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     AgentScope scope(sched);
     std::atomic<bool> hold{true};
     AgentSpec spec;
@@ -1626,10 +1625,10 @@ static void ac3969_1_report_only_failfast_does_not_cancel() {
     CHECK(h.fiber && !h.fiber->is_cancel_requested(),
           "3969 AC1: ReportOnly FailFast does not request_cancel");
     hold.store(false, std::memory_order_relaxed);
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3969_2_explicit_cancel_failfast_cancels() {
+static void case2_explicit_cancel_failfast_cancels() {
     std::println("\n--- #3969 AC2: explicit on_join_fail=Cancel + FailFast request_cancel ---");
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
@@ -1638,9 +1637,9 @@ static void ac3969_2_explicit_cancel_failfast_cancels() {
     using aura::serve::Scheduler;
     using aura::serve::parallel_orch::TaskResult;
     using aura::serve::parallel_orch::TaskSpec;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     Scheduler sched(1);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     // The Fiber owner must outlive the scope: ~AgentScope joins the adopted
     // handle, so a fiber_owned declared after `scope` is deleted first and
     // that join reads a freed Fiber (CI x86_64: malloc(): mismatching
@@ -1679,10 +1678,10 @@ static void ac3969_2_explicit_cancel_failfast_cancels() {
           "3969 AC2: FailFast/Partial/Timeout batch");
     CHECK(slot.fiber->is_cancel_requested() || scope.last_join_fail_action_taken() > 0,
           "3969 AC2: request_cancel or join-fail Cancel taken");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3969_3_restartn_bare_adopt_skips() {
+static void case3_restartn_bare_adopt_skips() {
     std::println("\n--- #3969 AC3: RestartN on bare adopted handle skip+Cancel (#3250) ---");
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
@@ -1691,9 +1690,9 @@ static void ac3969_3_restartn_bare_adopt_skips() {
     using aura::serve::Scheduler;
     using aura::serve::parallel_orch::TaskResult;
     using aura::serve::parallel_orch::TaskSpec;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     Scheduler sched(1);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     // The Fiber owner must outlive the scope: ~AgentScope joins the adopted
     // handle, so a fiber_owned declared after `scope` is deleted first and
     // that join reads a freed Fiber (CI x86_64: malloc(): mismatching
@@ -1723,17 +1722,17 @@ static void ac3969_3_restartn_bare_adopt_skips() {
     (void)compose_supervised_batch(sched, scope, tasks, w, 0, false);
     CHECK(scope.last_restart_skipped_no_spec() > 0 || scope.last_restart_attempted() == 0,
           "3969 AC3: bare adopt is not RestartN fuel (#3250)");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3969_4_missing_keys_invalid() {
+static void case4_missing_keys_invalid() {
     std::println("\n--- #3969 AC4: production missing region keys → Invalid (#3353) ---");
     using aura::orch::AgentScope;
     using aura::orch::compose_supervised_batch;
     using aura::serve::Scheduler;
     using aura::serve::parallel_orch::TaskResult;
     using aura::serve::parallel_orch::TaskSpec;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
     Scheduler sched(1);
     AgentScope scope(sched);
@@ -1755,10 +1754,10 @@ static void ac3969_4_missing_keys_invalid() {
           "3969 AC4: missing keys fail-closed Invalid");
     CHECK(out.batch.isolation_level == aura::serve::parallel_orch::IsolationLevel::Serialized,
           "3969 AC4: isolation still from decide_isolation");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac3969_5_source_cite() {
+static void sched_runner_source_cite() {
     std::println("\n--- #3969 AC5: source-cite + no AgentRegistry + no new query key ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto scope = read_file("src/orch/agent_scope.h");
@@ -1767,7 +1766,7 @@ static void ac3969_5_source_cite() {
     CHECK(scope.find("compose_supervised_batch") != std::string::npos, "3969: adapter");
     CHECK(scope.find("decide_isolation") != std::string::npos, "3969: isolation SSOT");
     CHECK(scope.find("Issue #3969") != std::string::npos, "3969: cite");
-    CHECK(t.find("ac3969_1_report_only_failfast_does_not_cancel") != std::string::npos,
+    CHECK(t.find("case1_report_only_failfast_does_not_cancel") != std::string::npos,
           "3969: ReportOnly AC");
     CHECK(scope.find("class AgentRegistry") == std::string::npos, "3969: no AgentRegistry");
     CHECK(scope.find("schema-3969") == std::string::npos, "3969: no new query key");
@@ -1777,16 +1776,16 @@ static void ac3969_5_source_cite() {
           "3969: no docs/design");
 }
 
-static void ac3969_run_added_tests() {
-    ac3969_1_report_only_failfast_does_not_cancel();
-    ac3969_2_explicit_cancel_failfast_cancels();
-    ac3969_3_restartn_bare_adopt_skips();
-    ac3969_4_missing_keys_invalid();
-    ac3969_5_source_cite();
+static void SchedRunner_run_added_tests() {
+    case1_report_only_failfast_does_not_cancel();
+    case2_explicit_cancel_failfast_cancels();
+    case3_restartn_bare_adopt_skips();
+    case4_missing_keys_invalid();
+    sched_runner_source_cite();
 }
 
 // ── Issue #4000: supervise-batch :region-keys → RegionConcurrent ──
-static void ac4000_1_missing_keys_serialized() {
+static void case1_missing_keys_serialized() {
     std::println("\n--- #4000 AC1: supervise-batch without keys stays Serialized ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1796,7 +1795,7 @@ static void ac4000_1_missing_keys_serialized() {
     CHECK(kSuperviseBatchRegionKeysIssue == 4000, "4000: issue stamp");
     reset_all_agent_scopes_for_test();
     CompilerService cs;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     cs.evaluator().set_workspace_region_concurrency_enabled(true);
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'collect-all))
@@ -1809,11 +1808,11 @@ static void ac4000_1_missing_keys_serialized() {
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1, "4000 AC1: no keys → Serialized + eval-serialized=#t "
                                               "+ schema-aura-orch-k-supervise-batch-region-keys");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4000_2_overlap_keys_serialized() {
+static void case2_overlap_keys_serialized() {
     std::println("\n--- #4000 AC2: overlap :region-keys stay Serialized (no auto-invent) ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -1834,7 +1833,7 @@ static void ac4000_2_overlap_keys_serialized() {
     CHECK(ov.level == IsolationLevel::Serialized, "4000 AC2: overlap keys stay Serialized");
     reset_all_agent_scopes_for_test();
     CompilerService cs;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     cs.evaluator().set_workspace_region_concurrency_enabled(true);
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'collect-all))
@@ -1848,11 +1847,11 @@ static void ac4000_2_overlap_keys_serialized() {
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 1,
           "4000 AC2: overlap keys → Serialized + eval-serialized=#t (skip_mu off)");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4000_3_skip_mu_matches() {
+static void case3_skip_mu_matches() {
     std::println("\n--- #4000 AC3: skip_mu matches parallel-intend #3840; TLS stamped ---");
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto intend = agent.find("ash->region_concurrent_skip_eval_mu");
@@ -1875,16 +1874,16 @@ static void ac4000_3_skip_mu_matches() {
     CHECK(slice.find("invent keys when") != std::string::npos, "4000 AC3: do not auto-invent keys");
 }
 
-static void ac4000_4_soft_keys_stay_serialized() {
+static void case4_soft_keys_stay_serialized() {
     std::println("\n--- #4000 AC4: Soft + :region-keys stays eval-serialized ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     reset_all_agent_scopes_for_test();
     CompilerService cs;
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     cs.evaluator().set_workspace_region_concurrency_enabled(true);
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'collect-all))
@@ -1900,7 +1899,7 @@ static void ac4000_4_soft_keys_stay_serialized() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4000_5_source_cite() {
+static void skip_mutex_source_cite() {
     std::println("\n--- #4000 AC5: source-cite + no AgentRegistry + no new query key ---");
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto spawn = read_file("src/orch/agent_spawn.h");
@@ -1924,21 +1923,21 @@ static void ac4000_5_source_cite() {
     CHECK(readme.find("Issue #4000") != std::string::npos ||
               readme.find("#4000") != std::string::npos,
           "4000 AC5: README cites :region-keys");
-    CHECK(t.find("ac4000_2_overlap_keys_serialized") != std::string::npos,
+    CHECK(t.find("case2_overlap_keys_serialized") != std::string::npos,
           "4000 AC5: overlap/Serialized live AC in this file");
-    CHECK(t.find("ac4000_3_skip_mu_matches") != std::string::npos,
+    CHECK(t.find("case3_skip_mu_matches") != std::string::npos,
           "4000 AC5: skip_mu/#3840 source-cite in this file");
     CHECK(read_file("tests/orch/test_issue_4000.cpp").empty(), "4000 AC5: no test_issue_4000.cpp");
     CHECK(read_file("docs/design/4000-supervise-region-keys.md").empty(),
           "4000 AC5: no docs/design/4000-*");
 }
 
-static void ac4000_run_added_tests() {
-    ac4000_1_missing_keys_serialized();
-    ac4000_2_overlap_keys_serialized();
-    ac4000_3_skip_mu_matches();
-    ac4000_4_soft_keys_stay_serialized();
-    ac4000_5_source_cite();
+static void case3_skip_mu_run_added_tests() {
+    case1_missing_keys_serialized();
+    case2_overlap_keys_serialized();
+    case3_skip_mu_matches();
+    case4_soft_keys_stay_serialized();
+    skip_mutex_source_cite();
 }
 
 // Issue #4050: production face for a scheduler-bearing AC. The raw
@@ -1947,7 +1946,7 @@ static void ac4000_run_added_tests() {
 // Scheduler::run() trips the #3866/#3899 production ABI self-check
 // (fail bit 9 = unarmed hot contracts). Same pairing as test_agent_scope's
 // #2946 set_prod helper.
-static void ac4050_set_prod(bool on) {
+static void CoopEnv_set_prod(bool on) {
     aura::compiler::typed_audit::g_typed_mutation_audit_counters.production_defaults_active.store(
         on ? 1u : 0u, std::memory_order_relaxed);
     aura::core::cpp26::note_hot_contract_harden_armed(on);
@@ -1958,12 +1957,12 @@ static void ac4050_set_prod(bool on) {
 
 // #2585 coop window available to the spawn path (sandbox not "off", no
 // operator opt-out). Restores the previous environment on scope exit.
-struct Ac4050CoopEnv {
+struct CoopEnv {
     bool had_sandbox = false;
     std::string sandbox;
     bool had_no_yield = false;
     std::string no_yield;
-    Ac4050CoopEnv() {
+    CoopEnv() {
         if (const char* v = std::getenv("AURA_SANDBOX")) {
             had_sandbox = true;
             sandbox = v;
@@ -1975,7 +1974,7 @@ struct Ac4050CoopEnv {
         ::aura::config::test_setenv("AURA_SANDBOX", "", 1);
         ::aura::config::test_unsetenv("AURA_AGENT_MAX_NO_YIELD_MS");
     }
-    ~Ac4050CoopEnv() {
+    ~CoopEnv() {
         if (had_sandbox)
             ::aura::config::test_setenv("AURA_SANDBOX", sandbox.c_str(), 1);
         else
@@ -1990,17 +1989,17 @@ struct Ac4050CoopEnv {
 // Soft face for the same ACs: AURA_SANDBOX=off keeps a multi-worker
 // Scheduler::run() legal without the production bootstrap (#3586) and makes
 // the spawn path skip the #2585 coop default. Restores the previous value.
-struct Ac4050SoftEnv {
+struct SoftEnv {
     bool had_sandbox = false;
     std::string sandbox;
-    Ac4050SoftEnv() {
+    SoftEnv() {
         if (const char* v = std::getenv("AURA_SANDBOX")) {
             had_sandbox = true;
             sandbox = v;
         }
         ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     }
-    ~Ac4050SoftEnv() {
+    ~SoftEnv() {
         if (had_sandbox)
             ::aura::config::test_setenv("AURA_SANDBOX", sandbox.c_str(), 1);
         else
@@ -2009,15 +2008,15 @@ struct Ac4050SoftEnv {
 };
 
 // Last child scope of the session root (the #3726 population split).
-static aura::orch::AgentScope* ac4050_last_child(aura::orch::AgentScope* root) {
+static aura::orch::AgentScope* last_child(aura::orch::AgentScope* root) {
     if (!root || root->child_count() == 0)
         return nullptr;
     return &root->child_at(root->child_count() - 1);
 }
 
 // Rows + reservation bytes still owned by a child scope.
-static void ac4050_child_rows(aura::orch::AgentScope* child, bool& row_present,
-                              std::uint64_t& reserved, std::size_t& rows) {
+static void child_rows(aura::orch::AgentScope* child, bool& row_present, std::uint64_t& reserved,
+                       std::size_t& rows) {
     row_present = false;
     reserved = 0;
     rows = 0;
@@ -2031,24 +2030,24 @@ static void ac4050_child_rows(aura::orch::AgentScope* child, bool& row_present,
     }
 }
 
-static void ac4050_1_watch_path_joins_child() {
+static void case1_watch_path_joins_child() {
     std::println("\n--- #4050 AC1: watch-scope path closes the child before return ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
     CHECK(aura::orch::kSuperviseBatchScopeJoinIssue == 4050, "4050 AC1: issue stamp");
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
-    Ac4050CoopEnv coop_env;
+    CoopEnv coop_env;
     CompilerService cs;
     // #3586: the first multi-worker Scheduler::run() in this process needs
     // production latched (or AURA_SANDBOX=off) before it starts.
-    ac4050_set_prod(true);
-    Ac3726KeepaliveS s;
-    CHECK(ac3726_arm_s(cs, s), "4050 AC1: session-root S armed");
+    CoopEnv_set_prod(true);
+    KeepaliveS s;
+    CHECK(keepalive_arm_s(cs, s), "4050 AC1: session-root S armed");
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'collect-all))
               (tasks (list (lambda () 1))))
@@ -2061,21 +2060,21 @@ static void ac4050_1_watch_path_joins_child() {
     CHECK(r && is_int(*r) && as_int(*r) == 1,
           "4050 AC1: watch path returns schema-aura-orch-k-supervise-batch-scope-join, clean (no "
           "stall, ok)");
-    auto* child = ac4050_last_child(s.root);
+    auto* child = last_child(s.root);
     bool row_present = false;
     std::uint64_t reserved = 0;
     std::size_t rows = 0;
-    ac4050_child_rows(child, row_present, reserved, rows);
+    child_rows(child, row_present, reserved, rows);
     CHECK(child == nullptr, "4050 AC1: empty supervise child retired after watch join");
     CHECK(!row_present, "4050 AC1: no live/done supervise-batch-0 row after return");
     CHECK(reserved == 0, "4050 AC1: child reservation released (reserved_memory_bytes 0)");
     CHECK(s.fiber && !s.fiber->is_cancel_requested(), "4050 AC1: session-root S untouched (#3726)");
-    ac3726_disarm(s);
-    ac4050_set_prod(false);
+    keepalive_disarm(s);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4050_2_long_closure_defers_not_cancels() {
+static void case2_long_closure_defers_not_cancels() {
     std::println("\n--- #4050 AC2: long one-shot body → deferred replace (no cancel) + ok=#f ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
@@ -2088,13 +2087,13 @@ static void ac4050_2_long_closure_defers_not_cancels() {
     using aura::serve::Scheduler;
     // (a) prim-level clean retry-n path: the supervision keys exist and a
     //     completed run reports no stall / no restart / no skip.
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
-    Ac4050CoopEnv coop_env;
+    CoopEnv coop_env;
     CompilerService cs;
-    ac4050_set_prod(true);
+    CoopEnv_set_prod(true);
     const auto cancel0 = g_orch_module_stats.keepalive_cancels_total.load();
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'retry-n :max-retries 2))
@@ -2116,7 +2115,7 @@ static void ac4050_2_long_closure_defers_not_cancels() {
     //     agent_poll contract), and production RetryN defers the replace
     //     instead of killing/replacing the live body.
     Scheduler sched(2);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     AgentScope scope(sched);
     AgentSpec spec;
     spec.name = "supervise-batch-0";
@@ -2154,17 +2153,17 @@ static void ac4050_2_long_closure_defers_not_cancels() {
     CHECK(wr.restart_ok == 0, "4050 AC2: no live body was replaced");
     CHECK(scope.handles().size() == 1, "4050 AC2: no same-name twin spawned");
     (void)scope.join_all(std::optional<std::uint64_t>{1000});
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4050_3_coop_off_no_skip() {
+static void case3_coop_off_no_skip() {
     std::println("\n--- #4050 AC3: AURA_AGENT_MAX_NO_YIELD_MS=0 + retry-n + stored spec ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
@@ -2172,9 +2171,9 @@ static void ac4050_3_coop_off_no_skip() {
     const std::string prev_opt_s = prev_opt ? prev_opt : "";
     ::aura::config::test_setenv("AURA_AGENT_MAX_NO_YIELD_MS", "0", 1);
     CompilerService cs;
-    ac4050_set_prod(true);
-    Ac3726KeepaliveS s;
-    CHECK(ac3726_arm_s(cs, s), "4050 AC3: session-root S armed");
+    CoopEnv_set_prod(true);
+    KeepaliveS s;
+    CHECK(keepalive_arm_s(cs, s), "4050 AC3: session-root S armed");
     const auto skip0 = g_orch_module_stats.agent_restart_skipped_no_spec_total.load();
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'retry-n :max-retries 2))
@@ -2186,15 +2185,15 @@ static void ac4050_3_coop_off_no_skip() {
           "4050 AC3: coop-off supervise slot is not a restart-skipped-no-spec");
     CHECK(g_orch_module_stats.agent_restart_skipped_no_spec_total.load() == skip0,
           "4050 AC3: no restart-skipped-no-spec atomic despite a stored spec");
-    auto* child = ac4050_last_child(s.root);
+    auto* child = last_child(s.root);
     bool row_present = false;
     std::uint64_t reserved = 0;
     std::size_t rows = 0;
-    ac4050_child_rows(child, row_present, reserved, rows);
+    child_rows(child, row_present, reserved, rows);
     CHECK(!row_present, "4050 AC3: no live/done supervise-batch-0 row (reservation released)");
     CHECK(reserved == 0, "4050 AC3: reservation not held");
-    ac3726_disarm(s);
-    ac4050_set_prod(false);
+    keepalive_disarm(s);
+    CoopEnv_set_prod(false);
     if (prev_opt)
         ::aura::config::test_setenv("AURA_AGENT_MAX_NO_YIELD_MS", prev_opt_s.c_str(), 1);
     else
@@ -2202,17 +2201,17 @@ static void ac4050_3_coop_off_no_skip() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4050_4_soft_no_extra_wait() {
+static void case4_soft_no_extra_wait() {
     std::println("\n--- #4050 AC4: Soft keeps the child (no extra join) + #2585 intact ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_bool;
     using aura::compiler::types::is_bool;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
-    Ac4050SoftEnv soft_env;
+    SoftEnv soft_env;
     CompilerService cs;
     auto probe = cs.eval(R"((orch:scope-spawn "probe-4050"))");
     (void)probe;
@@ -2225,11 +2224,11 @@ static void ac4050_4_soft_no_extra_wait() {
     )");
     CHECK(r && is_bool(*r) && as_bool(*r),
           "4050 AC4: Soft watch path still returns the supervise hash");
-    auto* child = ac4050_last_child(root);
+    auto* child = last_child(root);
     bool row_present = false;
     std::uint64_t reserved = 0;
     std::size_t rows = 0;
-    ac4050_child_rows(child, row_present, reserved, rows);
+    child_rows(child, row_present, reserved, rows);
     CHECK(child != nullptr && rows >= 1, "4050 AC4: Soft left the child rows in place");
     CHECK(row_present, "4050 AC4: Soft adds no extra join (supervise-batch-0 row kept)");
     const auto spawn = read_file("src/orch/agent_spawn.h");
@@ -2246,19 +2245,19 @@ static void ac4050_4_soft_no_extra_wait() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4050_5_keys_and_no_invent() {
+static void case5_keys_and_no_invent() {
     std::println("\n--- #4050 AC5: supervision keys projected; no query key / registry / docs ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
-    Ac4050CoopEnv coop_env;
+    CoopEnv coop_env;
     CompilerService cs;
-    ac4050_set_prod(true);
+    CoopEnv_set_prod(true);
     auto r = cs.eval(R"(
         (let ((pol (orch:compose-workflow 'collect-all))
               (tasks (list (lambda () 1))))
@@ -2272,7 +2271,7 @@ static void ac4050_5_keys_and_no_invent() {
     )");
     CHECK(r && is_int(*r) && as_int(*r) == 4050,
           "4050 AC5: five supervision keys present on the hash (clean run)");
-    ac4050_set_prod(false);
+    CoopEnv_set_prod(false);
     reset_all_agent_scopes_for_test();
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto spawn = read_file("src/orch/agent_spawn.h");
@@ -2303,26 +2302,26 @@ static void ac4050_5_keys_and_no_invent() {
           "4050 AC5: linter registered in build.py");
     CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4050 AC5: linter allowlisted for the coverage policy gate");
-    CHECK(t.find("ac4050_2_long_closure_defers_not_cancels") != std::string::npos,
+    CHECK(t.find("case2_long_closure_defers_not_cancels") != std::string::npos,
           "4050 AC5: soak lives in this file (#81967)");
     CHECK(read_file("tests/orch/test_issue_4050.cpp").empty(), "4050 AC5: no test_issue_4050.cpp");
     CHECK(read_file("docs/design/4050-supervise-join.md").empty(),
           "4050 AC5: no docs/design/4050-*");
 }
 
-static void ac4050_run_added_tests() {
-    ac4050_1_watch_path_joins_child();
-    ac4050_2_long_closure_defers_not_cancels();
-    ac4050_3_coop_off_no_skip();
-    ac4050_4_soft_no_extra_wait();
-    ac4050_5_keys_and_no_invent();
+static void CoopEnv_run_added_tests() {
+    case1_watch_path_joins_child();
+    case2_long_closure_defers_not_cancels();
+    case3_coop_off_no_skip();
+    case4_soft_no_extra_wait();
+    case5_keys_and_no_invent();
 }
 
 // ── Issue #4114: production FailFast compose arms on_join_fail=Cancel ──
-static void ac4114_1_bridge_and_compose_production_arm() {
+static void supervised_join_bridge_and_compose_production_arm() {
     std::println(
         "\n--- #4114 AC1: production bridge/compose FailFast arms on_join_fail=Cancel ---");
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     auto p = to_agent_policy(FailurePolicy::FailFast);
     CHECK(p.on_stall == AgentFailureAction::Cancel, "4114 AC1: on_stall still Cancel");
     CHECK(p.on_join_fail == AgentFailureAction::Cancel,
@@ -2341,7 +2340,7 @@ static void ac4114_1_bridge_and_compose_production_arm() {
     CHECK(cb.on_join_fail == AgentFailureAction::Cancel,
           "4114 AC4: CircuitBreaker on_join_fail armed Cancel under production (#4236 supersedes)");
     // Soft / Off keep ReportOnly (zero-cost).
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     auto dev = to_agent_policy(FailurePolicy::FailFast);
     CHECK(dev.on_join_fail == AgentFailureAction::ReportOnly,
           "4114 AC1: Soft / Off keeps on_join_fail ReportOnly");
@@ -2350,9 +2349,9 @@ static void ac4114_1_bridge_and_compose_production_arm() {
           "4114 AC1: Soft / Off compose keeps on_join_fail ReportOnly");
 }
 
-static void ac4114_2_explicit_report_only_after_compose_honored() {
+static void case2_explicit_report_only_after_compose_honored() {
     std::println("\n--- #4114 AC2: explicit ReportOnly after production compose still honored ---");
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     auto w = compose_workflow_policy(FailurePolicy::FailFast);
     CHECK(w.agent_policy.on_join_fail == AgentFailureAction::Cancel,
           "4114 AC2: compose default armed Cancel under production");
@@ -2371,13 +2370,13 @@ static void ac4114_2_explicit_report_only_after_compose_honored() {
           "4114 AC2: composed+overridden policy routes observe-first (no Scope cancel)");
     CHECK(to_parallel_policy(w).failure_policy == FailurePolicy::FailFast,
           "4114 AC2: batch face unchanged by the override");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac4114_3_production_compose_routes_supervised_join() {
+static void case3_production_compose_routes_supervised_join() {
     std::println(
         "\n--- #4114 AC3: production compose routes the supervised join (no manual knob) ---");
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     auto w = compose_workflow_policy(FailurePolicy::FailFast);
     CHECK(w.agent_policy.on_join_fail == AgentFailureAction::Cancel,
           "4114 AC3: compose armed on_join_fail=Cancel (production)");
@@ -2398,10 +2397,10 @@ static void ac4114_3_production_compose_routes_supervised_join() {
           "4114 AC3: batch-fail join arm gates on the armed on_join_fail");
     CHECK(scope_hdr.find("(void)scope.join_all(jp, to_agent_policy(w));") != std::string::npos,
           "4114 AC3: supervised join runs under the composed agent policy");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac4114_4_source_cite_no_invent() {
+static void supervised_join_source_cite_no_invent() {
     std::println("\n--- #4114 AC5: source-cite + no AgentRegistry + no new query key ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto scope_hdr = read_file("src/orch/agent_scope.h");
@@ -2425,15 +2424,15 @@ static void ac4114_4_source_cite_no_invent() {
           "4114: linter registered in build.py");
     CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4114: linter allowlisted for the coverage policy gate");
-    CHECK(t.find("ac4114_3_production_compose_routes_supervised_join") != std::string::npos,
+    CHECK(t.find("case3_production_compose_routes_supervised_join") != std::string::npos,
           "4114: runtime ACs live in this file (#81967)");
 }
 
-static void ac4114_run_added_tests() {
-    ac4114_1_bridge_and_compose_production_arm();
-    ac4114_2_explicit_report_only_after_compose_honored();
-    ac4114_3_production_compose_routes_supervised_join();
-    ac4114_4_source_cite_no_invent();
+static void supervised_join_run_added_tests() {
+    supervised_join_bridge_and_compose_production_arm();
+    case2_explicit_report_only_after_compose_honored();
+    case3_production_compose_routes_supervised_join();
+    supervised_join_source_cite_no_invent();
 }
 
 // ── Issue #4237: RetryN compose arms RestartN with max_restarts=0 —
@@ -2443,10 +2442,10 @@ static void ac4114_run_added_tests() {
 // missing-fuel face — closed-loop, no silent commercial-restart promise.
 // The derived face is pure (face-independent); policy behaviour itself is
 // unchanged in both faces (AC3 pins that).
-static void ac4237_1_compose_retryn_default_fuel_missing() {
+static void case1_compose_retryn_default_fuel_missing() {
     std::println("\n--- #4237 AC1: compose(RetryN) default → fuel-missing face ---");
     for (int face = 0; face < 2; ++face) {
-        ac3206_set_prod(face == 1);
+        failure_policy_bridge_set_prod(face == 1);
         auto w = compose_workflow_policy(FailurePolicy::RetryN);
         CHECK(w.agent_policy.on_stall == AgentFailureAction::RestartN,
               "4237 AC1: on_stall belief armed (RestartN)");
@@ -2456,12 +2455,12 @@ static void ac4237_1_compose_retryn_default_fuel_missing() {
         CHECK(w.restart_fuel_missing,
               "4237 AC1: compose flags restart-fuel-missing (belief without fuel)");
     }
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
 // AC2: fuel present → no fuel-missing face. RetryN with explicit
 // max_retries (either compose overload) is live restart fuel.
-static void ac4237_2_retryn_with_fuel_not_missing() {
+static void case2_retryn_with_fuel_not_missing() {
     std::println("\n--- #4237 AC2: RetryN with max_retries>0 → fuel present ---");
     auto w = compose_workflow_policy(FailurePolicy::RetryN, ResidualReclaimPreference::Report,
                                      /*max_retries=*/3);
@@ -2480,26 +2479,26 @@ static void ac4237_2_retryn_with_fuel_not_missing() {
 
 // AC3: Soft / Off unchanged — the face adds observation only (no deny,
 // no counter, no policy flip); the #2539 AC2 mapping pins hold verbatim.
-static void ac4237_3_soft_face_unchanged_no_deny() {
+static void case3_soft_face_unchanged_no_deny() {
     std::println("\n--- #4237 AC3: Soft / Off unchanged (observe-only face) ---");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     auto p = to_agent_policy(FailurePolicy::RetryN);
     CHECK(p.on_stall == AgentFailureAction::RestartN,
           "4237 AC3: Soft bridge still arms RestartN (#2539 AC2 pin intact)");
     CHECK(p.max_restarts == 0, "4237 AC3: Soft default max_restarts=0 (no re-spawn)");
     CHECK(agent_restart_fuel_missing(p), "4237 AC3: predicate observes the 0-fuel arm");
     // Production face: same policy, same observation — no deny either face.
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     auto prod = to_agent_policy(FailurePolicy::RetryN);
     CHECK(prod.on_stall == AgentFailureAction::RestartN && prod.max_restarts == 0,
           "4237 AC3: production compose face unchanged (observe-only, no deny)");
     CHECK(agent_restart_fuel_missing(prod), "4237 AC3: production observes fuel-missing too");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
 // AC4: only a RestartN arm can be fuel-missing; other mappings never set
 // the face (FailFast #4114 / CollectAll / CircuitBreaker compose paths).
-static void ac4237_4_other_policies_never_fuel_missing() {
+static void case4_other_policies_never_fuel_missing() {
     std::println("\n--- #4237 AC4: non-RestartN mappings → no fuel-missing face ---");
     auto ff = compose_workflow_policy(FailurePolicy::FailFast);
     CHECK(!ff.restart_fuel_missing, "4237 AC4: FailFast compose → false");
@@ -2518,7 +2517,7 @@ static void ac4237_4_other_policies_never_fuel_missing() {
 }
 
 // AC5: source-cite + no new query key + no invented runtime model.
-static void ac4237_5_source_cite_no_invent() {
+static void restart_fuel_source_cite_no_invent() {
     std::println("\n--- #4237 AC5: source-cite + no new query key ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto scope_hdr = read_file("src/orch/agent_scope.h");
@@ -2544,23 +2543,23 @@ static void ac4237_5_source_cite_no_invent() {
           "4237: linter registered in build.py");
     CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4237: linter allowlisted for the coverage policy gate");
-    CHECK(t.find("ac4237_run_added_tests") != std::string::npos,
+    CHECK(t.find("case3_soft_face_run_added_tests") != std::string::npos,
           "4237: runtime ACs live in this file (#81967)");
 }
 
-static void ac4237_run_added_tests() {
-    ac4237_1_compose_retryn_default_fuel_missing();
-    ac4237_2_retryn_with_fuel_not_missing();
-    ac4237_3_soft_face_unchanged_no_deny();
-    ac4237_4_other_policies_never_fuel_missing();
-    ac4237_5_source_cite_no_invent();
+static void case3_soft_face_run_added_tests() {
+    case1_compose_retryn_default_fuel_missing();
+    case2_retryn_with_fuel_not_missing();
+    case3_soft_face_unchanged_no_deny();
+    case4_other_policies_never_fuel_missing();
+    restart_fuel_source_cite_no_invent();
 }
 
 // ── Issue #4236: production CircuitBreaker compose arms on_join_fail=Cancel ──
-static void ac4236_1_bridge_and_compose_production_arm() {
+static void circuit_breaker_bridge_and_compose_production_arm() {
     std::println(
         "\n--- #4236 AC1: production bridge/compose CircuitBreaker arms on_join_fail=Cancel ---");
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     auto p = to_agent_policy(FailurePolicy::CircuitBreaker);
     CHECK(p.on_stall == AgentFailureAction::Cancel, "4236 AC1: on_stall still Cancel");
     CHECK(p.consecutive_stall_limit == 3, "4236 AC1: consecutive_stall_limit default aligned");
@@ -2590,7 +2589,7 @@ static void ac4236_1_bridge_and_compose_production_arm() {
     CHECK(ca.on_join_fail == AgentFailureAction::ReportOnly,
           "4236 AC1: CollectAll on_join_fail mapping unchanged");
     // Soft / Off keep ReportOnly (zero-cost observe-first).
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     auto dev = to_agent_policy(FailurePolicy::CircuitBreaker);
     CHECK(dev.on_stall == AgentFailureAction::Cancel, "4236 AC1: on_stall Cancel in Soft / Off");
     CHECK(dev.on_join_fail == AgentFailureAction::ReportOnly,
@@ -2600,7 +2599,7 @@ static void ac4236_1_bridge_and_compose_production_arm() {
           "4236 AC1: Soft / Off compose keeps on_join_fail ReportOnly");
 }
 
-static void ac4236_2_circuit_breaker_residual_cancels_scope() {
+static void case2_circuit_breaker_residual_cancels_scope() {
     std::println("\n--- #4236 AC2: composed CircuitBreaker batch residual cancels live Scope ---");
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
@@ -2609,9 +2608,9 @@ static void ac4236_2_circuit_breaker_residual_cancels_scope() {
     using aura::serve::Scheduler;
     using aura::serve::parallel_orch::TaskResult;
     using aura::serve::parallel_orch::TaskSpec;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     Scheduler sched(1);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     // The Fiber owner must outlive the scope: ~AgentScope joins the adopted
     // handle, so a fiber_owned declared after `scope` is deleted first and
     // that join reads a freed Fiber (CI x86_64: malloc(): mismatching
@@ -2653,10 +2652,10 @@ static void ac4236_2_circuit_breaker_residual_cancels_scope() {
           "4236 AC2: circuit-open batch residual (FailFast face)");
     CHECK(slot.fiber->is_cancel_requested() || scope.last_join_fail_action_taken() > 0,
           "4236 AC2: armed Cancel reaches the live Scope agent (same face as FailFast #4114)");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac4236_3_explicit_report_only_observe_first() {
+static void case3_explicit_report_only_observe_first() {
     std::println("\n--- #4236 AC3: explicit post-compose ReportOnly stays observe-first ---");
     using aura::orch::AgentScope;
     using aura::orch::AgentSpec;
@@ -2665,9 +2664,9 @@ static void ac4236_3_explicit_report_only_observe_first() {
     using aura::serve::Scheduler;
     using aura::serve::parallel_orch::TaskResult;
     using aura::serve::parallel_orch::TaskSpec;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     Scheduler sched(1);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     AgentScope scope(sched);
     std::atomic<bool> hold{true};
     AgentSpec spec;
@@ -2705,10 +2704,10 @@ static void ac4236_3_explicit_report_only_observe_first() {
     CHECK(h.fiber && !h.fiber->is_cancel_requested(),
           "4236 AC3: explicit ReportOnly keeps the live agent running (observe-first)");
     hold.store(false, std::memory_order_relaxed);
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac4236_4_source_cite_no_invent() {
+static void circuit_breaker_source_cite_no_invent() {
     std::println("\n--- #4236 AC4: source-cite + no AgentRegistry + no new query key ---");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto scope_hdr = read_file("src/orch/agent_scope.h");
@@ -2738,36 +2737,36 @@ static void ac4236_4_source_cite_no_invent() {
           "4236: linter registered in build.py");
     CHECK(allow.find("check_domain_misc.py") != std::string::npos,
           "4236: linter allowlisted for the coverage policy gate");
-    CHECK(t.find("ac4236_2_circuit_breaker_residual_cancels_scope") != std::string::npos,
+    CHECK(t.find("case2_circuit_breaker_residual_cancels_scope") != std::string::npos,
           "4236: runtime ACs live in this file (#81934)");
 }
 
-static void ac4236_run_added_tests() {
-    ac4236_1_bridge_and_compose_production_arm();
-    ac4236_2_circuit_breaker_residual_cancels_scope();
-    ac4236_3_explicit_report_only_observe_first();
-    ac4236_4_source_cite_no_invent();
+static void circuit_breaker_run_added_tests() {
+    circuit_breaker_bridge_and_compose_production_arm();
+    case2_circuit_breaker_residual_cancels_scope();
+    case3_explicit_report_only_observe_first();
+    circuit_breaker_source_cite_no_invent();
 }
 
 // ── Issue #4401: run-workflow outer ok + child watch/residual ──
 
-struct Ac4401ParkedS {
+struct ParkedS {
     std::unique_ptr<aura::serve::Fiber> fiber;
     aura::orch::AgentScope* root = nullptr;
     aura::serve::Fiber* raw = nullptr;
 };
 
-static void ac4401_face_off() {
+static void face_off() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     aura::core::provenance::set_multi_tenant_env_active(false);
     ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
 // Session-root S is a not-Done handle with no liveness and no coop, so
 // watch_all classifies it Closed (RestartN bumps the skip counter) and
 // cancel_all would request_cancel. The fiber is never scheduled.
-static bool ac4401_arm_s(aura::compiler::CompilerService& cs, Ac4401ParkedS& s) {
+static bool parked_arm_s(aura::compiler::CompilerService& cs, ParkedS& s) {
     auto probe = cs.eval(R"((orch:scope-spawn "probe-4401"))");
     (void)probe;
     s.root = aura::orch::find_agent_scope(static_cast<void*>(&cs.evaluator()));
@@ -2784,17 +2783,17 @@ static bool ac4401_arm_s(aura::compiler::CompilerService& cs, Ac4401ParkedS& s) 
     return slot.ok && s.raw && !s.raw->is_done() && !s.raw->is_cancel_requested();
 }
 
-static void ac4401_disarm(Ac4401ParkedS& s) {
+static void parked_disarm(ParkedS& s) {
     if (s.raw)
         s.raw->set_state(aura::serve::FiberState::Done);
     aura::orch::reset_all_agent_scopes_for_test();
     s.fiber.reset();
     s.raw = nullptr;
     s.root = nullptr;
-    ac4401_face_off();
+    face_off();
 }
 
-static bool ac4401_s_on_root(const Ac4401ParkedS& s) {
+static bool failure_policy_bridge_s_on_root(const ParkedS& s) {
     if (!s.root)
         return false;
     for (const auto& h : s.root->handles()) {
@@ -2804,7 +2803,7 @@ static bool ac4401_s_on_root(const Ac4401ParkedS& s) {
     return false;
 }
 
-static std::string ac4401_run_workflow_slice() {
+static std::string run_workflow_slice() {
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto b = q.find("add(\"orch:run-workflow\"");
     const auto e =
@@ -2814,16 +2813,16 @@ static std::string ac4401_run_workflow_slice() {
     return q.substr(b, e - b);
 }
 
-static void ac4401_1_outer_ok_tracks_stage_status() {
+static void case1_outer_ok_tracks_stage_status() {
     std::println("\n--- #4401 AC1: outer ok=#f when a stage status is not ok ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
-    ac4401_face_off();
+    face_off();
     CompilerService cs;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     ::aura::config::test_unsetenv("AURA_PARALLEL_REQUIRE_REGION_KEYS");
     auto invalid = cs.eval(R"(
         (let ((h (hash "tasks" (list (lambda () 1) (lambda () 2)))))
@@ -2864,22 +2863,22 @@ static void ac4401_1_outer_ok_tracks_stage_status() {
     )");
     CHECK(empty && is_int(*empty) && as_int(*empty) == 1,
           "4401 AC1: empty stages stay ok=#t (no hard deny)");
-    ac4401_face_off();
+    face_off();
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4401_2_residual_cancel_spares_session_s() {
+static void case2_residual_cancel_spares_session_s() {
     std::println("\n--- #4401 AC2: production residual cancel hits the child, not S ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
-    ac4401_face_off();
+    face_off();
     CompilerService cs;
-    Ac4401ParkedS s;
-    CHECK(ac4401_arm_s(cs, s), "4401 AC2: session-root S armed");
-    ac3206_set_prod(true);
+    ParkedS s;
+    CHECK(parked_arm_s(cs, s), "4401 AC2: session-root S armed");
+    failure_policy_bridge_set_prod(true);
     CHECK(s.raw && !s.raw->is_cancel_requested(), "4401 AC2: S not cancelled before workflow");
     const auto children0 = s.root->child_count();
     const auto cancel0 = g_orch_module_stats.workflow_residual_cancel_total.load();
@@ -2899,24 +2898,24 @@ static void ac4401_2_residual_cancel_spares_session_s() {
           "4401 AC2: residual cancel still recorded");
     CHECK(s.raw && !s.raw->is_cancel_requested(),
           "4401 AC2: session-root S was not request_cancel'd");
-    CHECK(ac4401_s_on_root(s), "4401 AC2: S handle remains on the session root");
+    CHECK(failure_policy_bridge_s_on_root(s), "4401 AC2: S handle remains on the session root");
     CHECK(s.root && s.root->child_count() == children0,
           "4401 AC2: empty workflow child retired; S stays on the root");
-    ac4401_disarm(s);
+    parked_disarm(s);
 }
 
-static void ac4401_3_watch_does_not_restart_s() {
+static void case3_watch_does_not_restart_s() {
     std::println("\n--- #4401 AC3: :watch-scope #t does not RestartN session-root S ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
-    ac4401_face_off();
+    face_off();
     CompilerService cs;
-    Ac4401ParkedS s;
-    CHECK(ac4401_arm_s(cs, s), "4401 AC3: session-root S armed");
-    ac3206_set_prod(true);
+    ParkedS s;
+    CHECK(parked_arm_s(cs, s), "4401 AC3: session-root S armed");
+    failure_policy_bridge_set_prod(true);
     const auto children0 = s.root->child_count();
     const auto skip0 = g_orch_module_stats.agent_restart_skipped_no_spec_total.load();
     auto r = cs.eval(R"(
@@ -2936,24 +2935,24 @@ static void ac4401_3_watch_does_not_restart_s() {
     CHECK(g_orch_module_stats.agent_restart_skipped_no_spec_total.load() == skip0,
           "4401 AC3: RestartN did not see session-root S");
     CHECK(s.raw && !s.raw->is_cancel_requested(), "4401 AC3: watch did not cancel S");
-    CHECK(ac4401_s_on_root(s), "4401 AC3: S stays on the session root");
+    CHECK(failure_policy_bridge_s_on_root(s), "4401 AC3: S stays on the session root");
     CHECK(s.root && s.root->child_count() == children0,
           "4401 AC3: empty watch child retired; S stays on the root");
-    ac4401_disarm(s);
+    parked_disarm(s);
 }
 
-static void ac4401_4_join_drain_report_defer_soft() {
+static void case4_join_drain_report_defer_soft() {
     std::println("\n--- #4401 AC4: join-drain child; Report/Defer/Soft stay observe ---");
     using aura::compiler::CompilerService;
     using aura::compiler::types::as_int;
     using aura::compiler::types::is_int;
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
-    ac4401_face_off();
+    face_off();
     CompilerService cs;
-    Ac4401ParkedS s;
-    CHECK(ac4401_arm_s(cs, s), "4401 AC4: session-root S armed");
-    ac3206_set_prod(true);
+    ParkedS s;
+    CHECK(parked_arm_s(cs, s), "4401 AC4: session-root S armed");
+    failure_policy_bridge_set_prod(true);
     const auto drain0 = g_orch_module_stats.workflow_residual_join_drain_total.load();
     const auto cancel0 = g_orch_module_stats.workflow_residual_cancel_total.load();
     auto jd = cs.eval(R"(
@@ -2983,7 +2982,7 @@ static void ac4401_4_join_drain_report_defer_soft() {
     CHECK(g_orch_module_stats.workflow_residual_cancel_total.load() == cancel0,
           "4401 AC4: Report/Defer/join-drain did not bump cancel");
     CHECK(s.raw && !s.raw->is_cancel_requested(), "4401 AC4: Report/Defer did not cancel S");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     const auto soft_cancel0 = g_orch_module_stats.workflow_residual_cancel_total.load();
     auto soft = cs.eval(R"(
         (let ((h (hash "tasks" (list (lambda () (error "boom")))
@@ -3007,12 +3006,12 @@ static void ac4401_4_join_drain_report_defer_soft() {
     )");
     CHECK(soft_ok && is_int(*soft_ok) && as_int(*soft_ok) == 1,
           "4401 AC4: Soft two-task stage still runs (region-key deny stays production)");
-    ac4401_disarm(s);
+    parked_disarm(s);
 }
 
-static void ac4401_5_source_cite_no_invent() {
+static void parked_child_scope_source_cite_no_invent() {
     std::println("\n--- #4401 AC5: child scope cite; no new query key; no invent ---");
-    const auto slice = ac4401_run_workflow_slice();
+    const auto slice = run_workflow_slice();
     const auto q = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto t = read_file("tests/orch/test_failure_policy_bridge.cpp");
     CHECK(!slice.empty(), "4401 AC5: run-workflow slice found");
@@ -3040,32 +3039,32 @@ static void ac4401_5_source_cite_no_invent() {
           "4401 AC5: query:orch-module-stats unchanged");
     CHECK(q.find("query:4401") == std::string::npos, "4401 AC5: no query:4401");
     CHECK(q.find("class AgentRegistry") == std::string::npos, "4401 AC5: no AgentRegistry");
-    CHECK(t.find("ac4401_1_outer_ok_tracks_stage_status") != std::string::npos,
+    CHECK(t.find("case1_outer_ok_tracks_stage_status") != std::string::npos,
           "4401 AC5: tests live in this file");
     CHECK(read_file("tests/orch/test_issue_4401.cpp").empty(), "4401 AC5: no test_issue_4401.cpp");
     CHECK(read_file("docs/design/4401-run-workflow-ok.md").empty(),
           "4401 AC5: no docs/design/4401-*");
 }
 
-static void ac4401_run_added_tests() {
-    ac4401_1_outer_ok_tracks_stage_status();
-    ac4401_2_residual_cancel_spares_session_s();
-    ac4401_3_watch_does_not_restart_s();
-    ac4401_4_join_drain_report_defer_soft();
-    ac4401_5_source_cite_no_invent();
+static void parked_run_added_tests() {
+    case1_outer_ok_tracks_stage_status();
+    case2_residual_cancel_spares_session_s();
+    case3_watch_does_not_restart_s();
+    case4_join_drain_report_defer_soft();
+    parked_child_scope_source_cite_no_invent();
 }
 
 // Issue #4444: production retires an idle supervise-batch / run-workflow
 // child. A must_wait handle keeps it. An explicit scope-child stays.
 // Soft/Off stays append-only.
-static void ac4444_pending_child_stays_until_idle() {
+static void pending_child_stays_until_idle() {
     std::println("\n--- #4444: must_wait child stays; idle batch child retires ---");
     using aura::orch::AgentHandle;
     using aura::orch::AgentScope;
     using aura::serve::Scheduler;
-    ac3206_set_prod(true);
+    failure_policy_bridge_set_prod(true);
     Scheduler sched(1);
-    Ac3969SchedRunner runner(sched);
+    SchedRunner runner(sched);
     AgentScope root(sched);
     auto& plain = root.spawn_child();
     root.retire_idle_ephemeral_child(&plain);
@@ -3128,17 +3127,17 @@ static void ac4444_pending_child_stays_until_idle() {
     root.retire_idle_ephemeral_child(&failed);
     CHECK(root.child_count() == 1, "4444: spawn-failed batch child retires");
 
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
     auto& soft = root.spawn_child();
     soft.mark_ephemeral_batch_child();
     const auto soft_n = root.child_count();
     root.retire_idle_ephemeral_child(&soft);
     (void)root.sweep_reclaimed_pending();
     CHECK(root.child_count() == soft_n, "4444: Soft/Off keeps an empty batch child");
-    ac3206_set_prod(false);
+    failure_policy_bridge_set_prod(false);
 }
 
-static void ac4444_source_cite() {
+static void pending_child_stays_source_cite() {
     std::println("\n--- #4444: cite retire; no new query key ---");
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto scope = read_file("src/orch/agent_scope.h");
@@ -3183,9 +3182,9 @@ static void ac4444_source_cite() {
           "4444: no docs/design/4444-*");
 }
 
-static void ac4444_run_added_tests() {
-    ac4444_pending_child_stays_until_idle();
-    ac4444_source_cite();
+static void pending_child_stays_run_added_tests() {
+    pending_child_stays_until_idle();
+    pending_child_stays_source_cite();
 }
 
 // ── Issue #4723: default :watch-scope must run the batch and report it ──
@@ -3198,7 +3197,7 @@ static void ac4444_run_added_tests() {
 // err-count=0 with no side effects while a failing task stayed invisible.
 // The fix tallies each body's real outcome and joins the child in every mode.
 
-static std::string ac4723_eval_str(aura::compiler::CompilerService& cs, const std::string& prog) {
+static std::string eval_str(aura::compiler::CompilerService& cs, const std::string& prog) {
     using aura::compiler::types::as_string_idx;
     using aura::compiler::types::is_string;
     auto r = cs.eval(prog);
@@ -3211,14 +3210,14 @@ static std::string ac4723_eval_str(aura::compiler::CompilerService& cs, const st
     return std::string(heap[idx]);
 }
 
-static void ac4723_1_default_watch_reports_failure() {
+static void case1_default_watch_reports_failure() {
     std::println("\n--- #4723 AC1: default :watch-scope reports partial 1/1 + ran bodies ---");
     using aura::compiler::CompilerService;
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
     // #3586: the first multi-worker Scheduler::run() in this member needs the
     // production bootstrap or AURA_SANDBOX=off; these ACs pin the Soft face.
-    Ac4050SoftEnv soft_env;
+    SoftEnv soft_env;
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     // No apply_dev_audit_defaults() here: it rewrites the process-wide face
     // that later production ACs in this member re-latch (the prim's TU copy
@@ -3228,7 +3227,7 @@ static void ac4723_1_default_watch_reports_failure() {
     // body spins long enough that a pre-fix fire-and-forget return cannot
     // have applied the hash-set! yet, so the side effect doubles as proof
     // that the prim waited.
-    const auto got = ac4723_eval_str(cs, R"AURA(
+    const auto got = eval_str(cs, R"AURA(
 (define (hg h k) (try (hash-ref h k) (catch (e) "-")))
 (define (spin n) (if (= n 0) 0 (spin (- n 1))))
 (define H (hash))
@@ -3250,18 +3249,18 @@ static void ac4723_1_default_watch_reports_failure() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4723_2_success_counts() {
+static void case2_success_counts() {
     std::println("\n--- #4723 AC2: green watch batch reports real ok-count ---");
     using aura::compiler::CompilerService;
     using aura::orch::reset_all_agent_scopes_for_test;
     reset_all_agent_scopes_for_test();
-    Ac4050SoftEnv soft_env;
+    SoftEnv soft_env;
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
     // No apply_dev_audit_defaults() here: it rewrites the process-wide face
     // that later production ACs in this member re-latch (the prim's TU copy
     // would stay dev). The member harness already applied dev defaults.
     CompilerService cs;
-    const auto got = ac4723_eval_str(cs, R"AURA(
+    const auto got = eval_str(cs, R"AURA(
 (define (hg h k) (try (hash-ref h k) (catch (e) "-")))
 (define pol (orch:compose-workflow (quote collect-all)))
 (define h (orch:supervise-batch
@@ -3277,7 +3276,7 @@ static void ac4723_2_success_counts() {
     reset_all_agent_scopes_for_test();
 }
 
-static void ac4723_3_source_cite() {
+static void case3_source_cite() {
     std::println("\n--- #4723 AC3: tally + unconditional join cited; no new query key ---");
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
     const auto test = read_file("tests/orch/test_failure_policy_bridge.cpp");
@@ -3302,7 +3301,7 @@ static void ac4723_3_source_cite() {
               std::string::npos,
           "4723 AC3: watch join is unconditional");
     CHECK(agent.find("query:4723") == std::string::npos, "4723 AC3: no new query key");
-    CHECK(test.find("ac4723_1_default_watch_reports_failure") != std::string::npos,
+    CHECK(test.find("case1_default_watch_reports_failure") != std::string::npos,
           "4723 AC3: runtime ACs live in this file");
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "4723 AC3: manifest SSOT present");
@@ -3311,10 +3310,10 @@ static void ac4723_3_source_cite() {
           "4723 AC3: no docs/design/4723-*");
 }
 
-static void ac4723_run_added_tests() {
-    ac4723_1_default_watch_reports_failure();
-    ac4723_2_success_counts();
-    ac4723_3_source_cite();
+static void eval_str_run_added_tests() {
+    case1_default_watch_reports_failure();
+    case2_success_counts();
+    case3_source_cite();
 }
 
 #ifndef AURA_ISSUE_BATCH_MEMBER

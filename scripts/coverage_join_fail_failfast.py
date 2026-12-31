@@ -110,7 +110,7 @@ def main() -> int:
     # -- AC2: explicit post-compose ReportOnly still honored --
     if "w.agent_policy.on_join_fail != AgentFailureAction::ReportOnly" not in scope:
         fails.append("AC2: apply_workflow #3969 route gate missing (explicit override wins)")
-    if "ac4114_2_explicit_report_only_after_compose_honored" not in test_src:
+    if "case2_explicit_report_only_after_compose_honored" not in test_src:
         fails.append("AC2: explicit-ReportOnly runtime AC missing from the bridge test")
     if "3969 AC1: ReportOnly FailFast does not request_cancel" not in test_src:
         fails.append("AC2: #3969 AC1 explicit-ReportOnly fixture must stay pinned")
@@ -118,7 +118,7 @@ def main() -> int:
     # -- AC3: production compose routes through compose_supervised_batch --
     if "compose_supervised_batch(sched, scope, tasks, w, stall_timeout_ms, watch_scope)" not in scope:
         fails.append("AC3: apply_workflow must route to compose_supervised_batch")
-    if "ac4114_3_production_compose_routes_supervised_join" not in test_src:
+    if "case3_production_compose_routes_supervised_join" not in test_src:
         fails.append("AC3: supervised-route AC missing from the bridge test")
     if "4114 AC3: batch-fail join arm gates on the armed on_join_fail" not in test_src:
         fails.append("AC3: batch-fail join-arm source pin missing from the bridge test")
@@ -147,8 +147,8 @@ def main() -> int:
             fails.append("AC4: CircuitBreaker on_join_fail arm must be gated on production_defaults_active()")
 
     # -- AC5: runtime ACs hosted + no invent + registration --
-    if "ac4114_run_added_tests();" not in test_src:
-        fails.append("AC5: bridge-test dispatcher must call ac4114_run_added_tests")
+    if "supervised_join_run_added_tests();" not in test_src:
+        fails.append("AC5: bridge-test dispatcher must call supervised_join_run_added_tests")
     if (ROOT / "tests/orch/test_issue_4114.cpp").exists():
         fails.append("AC5: tests/orch/test_issue_4114.cpp must not exist (per #81934)")
     if list((ROOT / "docs" / "design").glob("4114-*")):

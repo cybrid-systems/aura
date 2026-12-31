@@ -21,7 +21,7 @@ Children shipped under this umbrella:
       name (sit->first != name) so the same-name retire path (#3598 /
       #3467) is untouched.
   AC2  #3944 test-wired: test_agent_name_table_isolation.cpp carries
-      "3944 AC1/AC2/AC3" and ac3944_1_prod_sweeps_cross_name_husks is
+      "3944 AC1/AC2/AC3" and case1_prod_sweeps_cross_name_husks is
       wired into run_test_agent_name_table_isolation.
   AC3  #3943 helpers: agent_spawn.h cites Issue #3943, defines
       g_scope_bp_refs + note_scope_bp_gauge_ref +
@@ -68,8 +68,8 @@ def ac1_sweep(nt_text: str) -> bool:
 def ac2_nt_test(nt_test_text: str) -> bool:
     return (
         all(f"3944 AC{n}" in nt_test_text for n in (1, 2, 3))
-        and "ac3944_1_prod_sweeps_cross_name_husks" in nt_test_text
-        and "ac3944_1_prod_sweeps_cross_name_husks();" in nt_test_text
+        and "case1_prod_sweeps_cross_name_husks" in nt_test_text
+        and "case1_prod_sweeps_cross_name_husks();" in nt_test_text
     )
 
 
