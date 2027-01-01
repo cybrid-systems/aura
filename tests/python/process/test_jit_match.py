@@ -141,6 +141,16 @@ CASES = (
         "jit_std_inline.TestJitStdInlining.test_std_sort_is_native",
     ),
     (
+        6369,
+        "test_diamond_require_preserves_mutable_state",
+        "jit_std_inline.TestJitStdInlining.test_diamond_require_preserves_mutable_state",
+    ),
+    (
+        6369,
+        "test_diamond_require_relative_subdir_path",
+        "jit_std_inline.TestJitStdInlining.test_diamond_require_relative_subdir_path",
+    ),
+    (
         5724,
         "test_foldl_matches_interpreter",
         "jit_foldl.TestJitNativeFoldl.test_foldl_matches_interpreter",

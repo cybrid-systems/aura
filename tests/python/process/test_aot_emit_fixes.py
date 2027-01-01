@@ -50,8 +50,8 @@ CASES = (
     ),
     (
         6365,
-        "test_aot_reverse_repeated_317_element_lists",
-        "TestAotEmitFixes.test_aot_reverse_repeated_317_element_lists",
+        "test_aot_reverse_repeated_long_lists",
+        "TestAotEmitFixes.test_aot_reverse_repeated_long_lists",
     ),
     (
         6366,
@@ -467,7 +467,7 @@ class TestAotEmitFixes(unittest.TestCase):
                 self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
                 self.assertEqual(aot.stdout, expected)
 
-    def test_aot_reverse_repeated_317_element_lists(self) -> None:
+    def test_aot_reverse_repeated_long_lists(self) -> None:
         """Issue #6365: reverse of a 317-element list must stay complete across GC stress."""
         src = (
             "(define (build i n acc)\n"

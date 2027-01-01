@@ -3422,9 +3422,16 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
         std::set<std::string> visited;
         std::function<std::string(const std::string&)> inline_module;
         inline_module = [&](const std::string& path) -> std::string {
-            if (visited.count(path))
+            // Issue #6369: canonicalize the visited key so relative edges
+            // (e.g. sub/b requiring "../a" while main requires "a") dedup.
+            std::error_code key_ec;
+            const auto canon = std::filesystem::weakly_canonical(path, key_ec);
+            const std::string key = (!key_ec && !canon.empty())
+                                        ? canon.string()
+                                        : std::filesystem::path(path).lexically_normal().string();
+            if (visited.count(key))
                 return "";
-            visited.insert(path);
+            visited.insert(key);
             if (visited_modules)
                 visited_modules->push_back(path);
             std::ifstream mf(path);
@@ -3560,7 +3567,10 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
                 break;
             }
             std::string module_path = resolve_path(module_name, from_path);
-            visited.clear();
+            // Issue #6369: keep `visited` across top-level requires so a
+            // diamond (main→A, B→A, C→A) inlines A once. Clearing here
+            // re-inlined A's top-level defines on every edge and wiped
+            // mutable state registered by earlier modules under --jit.
             resolved += inline_module(module_path);
             resolved += '\n';
             pos = close_paren + 1;
