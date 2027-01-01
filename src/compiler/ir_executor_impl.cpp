@@ -1248,7 +1248,11 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
                 return *tw;
             }
             if (auto arity = take_ir_apply_arity(nullptr, context_.evaluator)) {
-                if (context_.evaluator && arity->kind == ErrorKind::ArityMismatch)
+                // Issue #6362: catchable only under an open try; otherwise the
+                // IR face must fail with the #4467 Diagnostic (CompilerService
+                // / force-soa treat Ok(error-value) as success).
+                if (context_.evaluator && arity->kind == ErrorKind::ArityMismatch &&
+                    !ex_stack_.empty())
                     return ir_arity_error_value(*arity, context_.evaluator);
                 return std::unexpected(std::move(*arity));
             }
@@ -1267,7 +1271,7 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
     auto& callee_func = module_.functions[closure.func_id];
     // Issue #4467: user args only. closure.env is the capture prefix.
     if (auto arity = ir_user_arity_diag(nullptr, callee_func, args.size(), context_.evaluator)) {
-        if (context_.evaluator) {
+        if (context_.evaluator && !ex_stack_.empty()) {
             (void)take_pending_user_arity();
             return ir_arity_error_value(*arity, context_.evaluator);
         }
@@ -2868,11 +2872,12 @@ namespace {
                                 .with_suggestion("internal error: IR module corrupted")));
                     auto& callee_func = st.module.functions[closure.func_id];
                     // Issue #4467 / #6362: compare the call's user arguments to
-                    // arg_count. When an enclosing try handler is active, return
-                    // a catchable RefError value so try/catch intercepts it.
+                    // arg_count. Only under an open try (ex_stack) return a
+                    // catchable RefError so try/catch intercepts it; otherwise
+                    // fail with the Diagnostic (#4467 force-soa / CompilerService).
                     if (auto arity = ir_user_arity_diag(&instr, callee_func, call_args.size(),
                                                         st.context.evaluator)) {
-                        if (st.context.evaluator) {
+                        if (st.context.evaluator && !st.ex_stack.empty()) {
                             (void)take_pending_user_arity();
                             locals[ops[3]] = ir_arity_error_value(*arity, st.context.evaluator);
                             break;
@@ -3183,7 +3188,8 @@ namespace {
                             } else if (auto arity =
                                            take_ir_apply_arity(&instr, st.context.evaluator)) {
                                 if (st.context.evaluator &&
-                                    arity->kind == ErrorKind::ArityMismatch) {
+                                    arity->kind == ErrorKind::ArityMismatch &&
+                                    !st.ex_stack.empty()) {
                                     locals[ops[2]] =
                                         ir_arity_error_value(*arity, st.context.evaluator);
                                     break;
@@ -3207,7 +3213,7 @@ namespace {
                     // Issue #4467 / #6362: same user-arity gate as IROpcode::Call.
                     if (auto arity = ir_user_arity_diag(&instr, callee_func, apply_args.size(),
                                                         st.context.evaluator)) {
-                        if (st.context.evaluator) {
+                        if (st.context.evaluator && !st.ex_stack.empty()) {
                             (void)take_pending_user_arity();
                             locals[ops[2]] = ir_arity_error_value(*arity, st.context.evaluator);
                             break;
