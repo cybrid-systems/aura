@@ -63,14 +63,19 @@ std::string aura_binary() {
 
 CliRun run_aura_file(const std::string& bin, const std::string& src, const char* face,
                      const char* outp = "/tmp/aura-4461-out.txt",
-                     const char* errp = "/tmp/aura-4461-err.txt") {
+                     const char* errp = "/tmp/aura-4461-err.txt", const char* extra_args = "") {
     CliRun r;
     std::string cmd = "timeout 15 env -u AURA_SANDBOX -u AURA_PIPELINE_STRICT ";
     if (face && face[0] != '\0')
         cmd += face;
     cmd += " '";
     cmd += bin;
-    cmd += "' '";
+    cmd += "' ";
+    if (extra_args && extra_args[0] != '\0') {
+        cmd += extra_args;
+        cmd += " ";
+    }
+    cmd += "'";
     cmd += src;
     cmd += "' >'";
     cmd += outp;
@@ -606,8 +611,8 @@ int main() {
                                   "(display (> (g 1) 0)) (newline)\n"
                                   "(display \"after\") (newline)\n"),
                   "4483: write script");
-            auto run = run_aura_file(bin, src, "AURA_SANDBOX=off AURA_PIPELINE_STRICT=0",
-                                     "/tmp/aura-4483-out.txt", "/tmp/aura-4483-err.txt");
+            auto run = run_aura_file(bin, src, "AURA_PIPELINE_STRICT=0", "/tmp/aura-4483-out.txt",
+                                     "/tmp/aura-4483-err.txt", "--quiet --preset ci --grant ffi");
             CHECK(run.rc == 0, "4483: out-of-range c-func Int result does not abort");
             CHECK(run.out == "#t\n#t\nafter\n", "4483: out-of-range results promote");
         } else {

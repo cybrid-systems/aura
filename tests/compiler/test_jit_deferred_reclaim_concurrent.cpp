@@ -102,9 +102,9 @@ SubprocessResult run_aura(const std::filesystem::path& bin, const std::filesyste
     const auto dir = prog.parent_path();
     const auto out_path = dir / "out.txt";
     const auto err_path = dir / "err.txt";
-    std::string cmd = "env " + std::string(extra_env) + " " + shell_quote(bin) + " " +
-                      shell_quote(prog) + " > " + shell_quote(out_path) + " 2> " +
-                      shell_quote(err_path);
+    std::string cmd = "env " + std::string(extra_env) + " " + shell_quote(bin) +
+                      " --quiet --preset ci " + shell_quote(prog) + " > " + shell_quote(out_path) +
+                      " 2> " + shell_quote(err_path);
     SubprocessResult r;
     r.rc = std::system(cmd.c_str());
     r.out = read_text_file(out_path);

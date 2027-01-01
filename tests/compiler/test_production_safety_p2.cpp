@@ -821,7 +821,8 @@ void check_libcurl_unavailable() {
                 "/g\") (catch (e) e))) (newline) (display (try (http-post "
                 "\"http://127.0.0.1:" +
                 std::to_string(port) + "/p\" \"{\\\"a\\\":1}\") (catch (e) e))) (newline))";
-            ::execl(bin.c_str(), bin.c_str(), "-e", expr.c_str(), nullptr);
+            ::execl(bin.c_str(), bin.c_str(), "--quiet", "--preset", "ci", "--grant", "network",
+                    "-e", expr.c_str(), nullptr);
             ::_exit(127);
         }
         ::close(out_pipe[1]);

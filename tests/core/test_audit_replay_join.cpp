@@ -2069,8 +2069,14 @@ static void last_se_op_survives_reason_cap() {
     };
     CHECK(decision_str_is(cs, q(430301, "last-se-op"), "composite-linear-synth-hard-fail"),
           "4303: long deny last-se-op is the full operator");
-    CHECK(decision_str_is(cs, q(430301, "last-se-reason"), long_reason.substr(0, 63).c_str()),
-          "4303: last-se-reason stays the 63-byte prefix");
+    CHECK(decision_str_is(cs, q(430301, "last-se-reason"), long_reason.c_str()),
+          "4303: last-se-reason preserves 83-byte reason inside reason[256]");
+    const std::string over_cap_reason(300, 'x');
+    append_security_event(g_security_event_ring(), SecurityEventKind::InvariantFail,
+                          /*tenant=*/1, /*mid=*/430303, /*epoch=*/1, /*effect=*/0, "over-cap-op",
+                          over_cap_reason, /*denied=*/true, /*fiber=*/0);
+    CHECK(decision_str_is(cs, q(430303, "last-se-reason"), over_cap_reason.substr(0, 255).c_str()),
+          "4303: last-se-reason truncates over-cap reason to 255-byte prefix");
     CHECK(decision_str_is(cs, q(430302, "last-se-reason"), short_reason.c_str()),
           "4303: short deny last-se-reason equals the formatter output");
     CHECK(decision_str_is(cs, q(430302, "last-se-op"), "structural"),

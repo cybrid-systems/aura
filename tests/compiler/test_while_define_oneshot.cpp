@@ -368,8 +368,8 @@ static OneshotDefineCli run_file_a(const std::string& bin, const std::string& sr
     const char* outp = "/tmp/aura-4466-out.txt";
     const char* errp = "/tmp/aura-4466-err.txt";
     std::string cmd = "timeout 8 env -u AURA_SANDBOX -u AURA_PIPELINE_STRICT -u AURA_PATH " +
-                      assignments + " '" + bin + "' '" + src + "' >'" + std::string(outp) +
-                      "' 2>'" + std::string(errp) + "'";
+                      assignments + " '" + bin + "' --quiet --preset ci '" + src + "' >'" +
+                      std::string(outp) + "' 2>'" + std::string(errp) + "'";
     const int raw = std::system(cmd.c_str());
     r.rc = (raw != -1 && WIFEXITED(raw)) ? WEXITSTATUS(raw) : raw;
     {

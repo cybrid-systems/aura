@@ -589,18 +589,19 @@ void run_o() {
                   "4575: multi-tenant refused");
             CHECK(mten.out.find("SET-OK") == std::string::npos, "4575: multi-tenant does not run");
 
+            // Issue #6241: AURA_SANDBOX=off is ignored on default Restricted,
+            // so `aura soft` warns and still enters the Restricted soft session.
             auto off = run_aura(bin,
                                 "env -u AURA_SOFT -u AURA_MULTI_TENANT AURA_SANDBOX=off "
                                 "AURA_PIPELINE_STRICT=0",
                                 "soft /tmp/aura-4575-ok.aura");
-            CHECK(off.rc == 1, "4575: off refuses the grant");
-            CHECK(off.err.find("soft auto-grant: refused") != std::string::npos,
-                  "4575: off refused");
-            CHECK(off.err.find("aura: sandbox=off (dev escape hatch), soft auto-grant: refused") !=
-                      std::string::npos,
-                  "4575: off refuse carries the hatch phrase");
+            CHECK(off.rc == 0, "4575: ignored sandbox=off stays restricted and runs soft");
+            CHECK(off.err.find("ignoring AURA_SANDBOX=off") != std::string::npos,
+                  "4575: ignored sandbox=off emits warning");
+            CHECK(off.err.find("token=soft-auto-grant") != std::string::npos,
+                  "4575: ignored sandbox=off still mints soft token");
             CHECK(count_sub(off.err, "aura: sandbox=off (dev escape hatch)\n") == 0,
-                  "4575: off does not double-print the hatch");
+                  "4575: off does not print the retired hatch");
 
             write_text("/tmp/aura-4575-plain.aura", "(display \"PLAIN\")\n(newline)\n");
             auto hatch = run_aura(bin,
