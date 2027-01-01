@@ -9057,14 +9057,15 @@ public:
             std::uint64_t gen = 0;
             std::shared_ptr<TierSlot> slot;
         };
-        static thread_local std::array<TwFast, ::aura::scale::kBits64> tw_fast;
+        static thread_local std::array<TwFast, ::aura::scale::kTwoHundredFiftySix> tw_fast;
         const std::uint64_t bind_gen = evaluator_.top_bind_generation();
-        auto& fast = tw_fast[fnv.val & 63u];
+        auto& fast = tw_fast[fnv.val & 255u];
         auto maybe_upgrade_tier2 = [&](TierSlot& s, const std::shared_ptr<TierSlot>& sp) {
             if (s.tier.load(std::memory_order_acquire) >= 2 ||
                 s.upgrading.load(std::memory_order_acquire))
                 return;
-            if (s.native_calls.load(std::memory_order_relaxed) < ::aura::scale::kOneTwentyEight)
+            const auto nc = s.native_calls.load(std::memory_order_relaxed);
+            if (nc < ::aura::scale::kOneTwentyEight || (nc & 127u) != 0)
                 return;
             if (!adaptive::storm_check(s.load_adaptive_key(), adaptive::adaptive_now_ms()).allow)
                 return;
@@ -9153,10 +9154,6 @@ public:
         auto it = tw_state().entries.find(fnv.val);
         if (it == tw_state().entries.end()) {
             if (!tw_tier_binding_ok(name, fnv)) {
-                std::string canonical;
-                canonical = tw_canonical_define_name(flat, pool, body_id);
-                if (!canonical.empty() && canonical != name && tw_tier_binding_ok(canonical, fnv))
-                    return tw_tier_try(fnv, canonical, flat, pool, body_id, lv, env_id, args);
                 return tw_loop_tier_try(fnv, name, flat, pool, body_id, lv, env_id, args);
             }
             tw_tier_prune();
@@ -9850,11 +9847,7 @@ public:
         if (args.size() != slot.arg_count || aura_jit_deopt_frame_host_armed() != 0)
             return std::nullopt;
         slot.native_calls.fetch_add(1, std::memory_order_relaxed);
-        if (slot.tier.load(std::memory_order_acquire) >= 2) {
-            const bool spec_trace = [] {
-                const char* e = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
-                return e && e[0] != '\0' && e[0] != '0';
-            }();
+        if (!slot.spec_const_args.empty() && slot.tier.load(std::memory_order_acquire) >= 2) {
             for (const auto& [arg_index, expected] : slot.spec_const_args) {
                 const bool ok = arg_index < args.size() && types::is_int(args[arg_index]) &&
                                 types::as_int(args[arg_index]) == expected;
@@ -9863,7 +9856,8 @@ public:
                                                        adaptive::adaptive_now_ms());
                     adaptive::trace_event("guard-fail", slot.debug_name);
                     adaptive::trace_event("deopt", slot.debug_name);
-                    if (spec_trace) {
+                    const char* e = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
+                    if (e && e[0] != '\0' && e[0] != '0') {
                         const long long got =
                             arg_index < args.size() && types::is_int(args[arg_index])
                                 ? static_cast<long long>(types::as_int(args[arg_index]))
@@ -9975,7 +9969,7 @@ public:
             const std::int64_t v = types::is_string(args[i])
                                        ? convert_str_for_jit(args[i].val, &evaluator_.primitives())
                                        : args[i].val;
-            std::atomic_ref<std::int64_t>(locals[i]).store(v, std::memory_order_seq_cst);
+            std::atomic_ref<std::int64_t>(locals[i]).store(v, std::memory_order_release);
             if (types::is_string(args[i]))
                 aura_jit_string_pool_touch(v);
         }
@@ -10052,7 +10046,7 @@ public:
         }
         const std::int64_t raw = fn(locals, slot.arg_count);
         const bool tier1_fallback = is_tier1 && aura::jit::tier1::end_call();
-        std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_seq_cst);
+        std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_release);
         if (is_str_val(raw))
             aura_jit_string_pool_touch(raw);
         (void)aura_jit_exchange_native_self_id(prev_self);
@@ -10080,7 +10074,7 @@ public:
             tier_stats.fallbacks.fetch_add(1, std::memory_order_relaxed);
             return std::nullopt;
         }
-        if (tier_jit_trace() && !slot.traced_native) {
+        if (!slot.traced_native && tier_jit_trace()) {
             slot.traced_native = true;
             std::println(stderr, "[tier4682] {} native call ok", slot.debug_name);
         }

@@ -432,6 +432,46 @@ namespace {
         evaluator_.set_flat_pool(flat_ptr, pool_ptr);
         evaluator_.set_current_flat(flat_ptr);
         evaluator_.set_current_pool(pool_ptr);
+        // Fast-path: if the parsed flat defines a procedural legacy `defmacro`
+        // and actually invokes it (e.g. DSL macros like aura-sim's `definst`),
+        // `lower_to_ir` cannot expand it and will always fall back via
+        // `unbound_globals` to `eval_flat`. Skip doomed TypeCheckWrap +
+        // lower_to_ir on the unexpanded AST when not in strict mode.
+        if (!strict_mode_) {
+            std::unordered_set<aura::ast::SymId> legacy_macros;
+            const auto n_nodes = flat_ptr->size();
+            for (aura::ast::NodeId nid = 0; nid < n_nodes; ++nid) {
+                auto v = flat_ptr->get(nid);
+                if (v.tag == aura::ast::NodeTag::MacroDef && (v.int_value & 6) == 0)
+                    legacy_macros.insert(v.sym_id);
+            }
+            if (!legacy_macros.empty()) {
+                aura::ast::SymId hit_sym = 0;
+                bool called = false;
+                for (aura::ast::NodeId nid = 0; nid < n_nodes; ++nid) {
+                    auto v = flat_ptr->get(nid);
+                    if (v.tag == aura::ast::NodeTag::Call && !v.children.empty()) {
+                        auto callee = flat_ptr->get(v.child(0));
+                        if (callee.tag == aura::ast::NodeTag::Variable &&
+                            legacy_macros.count(callee.sym_id)) {
+                            hit_sym = callee.sym_id;
+                            called = true;
+                            break;
+                        }
+                    }
+                }
+                if (called) {
+                    if (std::getenv("AURA_JIT_COMPILE_TRACE") != nullptr)
+                        std::println(std::cerr, "[jit] fallback: procedural defmacro call ({})",
+                                     pool_ptr->resolve(hit_sym));
+                    auto expanded_root_a =
+                        aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
+                    mutate_read.release();
+                    return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root_a,
+                                                evaluator_.top_env());
+                }
+            }
+        }
         // Issue #73 Phase 5: run typecheck before lowering so the
         // FlatAST's type_id column is populated. Without this, the
         // JIT path compiles type-blind IR (every instruction's
@@ -513,6 +553,16 @@ namespace {
                                              &type_registry_,
                                              /*narrowing_evidence=*/0, &unbound_globals);
         if (!unbound_globals.empty()) {
+            if (std::getenv("AURA_JIT_COMPILE_TRACE") != nullptr) {
+                std::string names;
+                for (std::size_t i = 0; i < unbound_globals.size() && i < 16; ++i) {
+                    if (i > 0)
+                        names += ", ";
+                    names += unbound_globals[i].first;
+                }
+                std::println(std::cerr, "[jit] fallback: {} unbound global(s): {}",
+                             unbound_globals.size(), names);
+            }
             // Issue #4607: the tree walker is the eval face -- the
             // reference face for "unbound variable: <name>". Expand
             // macros first (eval()/eval_ir() do the same; the JIT path
