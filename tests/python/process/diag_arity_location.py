@@ -24,7 +24,12 @@ def run(args: list[str], cwd: str | None = None, sandbox: str = "off") -> subpro
         env["AURA_SANDBOX"] = sandbox
     env.pop("AURA_IR_PIPELINE_TRACE", None)
     return subprocess.run(
-        [str(AURA_BIN), *(["--quiet", "--preset", "ci"] if sandbox == "off" else []), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+        [str(AURA_BIN), *(["--quiet", "--preset", "ci"] if sandbox == "off" else []), *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 

@@ -85,7 +85,8 @@ class TestStdRequireNoEffect(unittest.TestCase):
 
     def test_bool_type_with_eq(self) -> None:
         p = _run(
-            '(require "std/fs")\n(display (eq? (file-exists? "/etc/hostname") #t))\n', argv=("--quiet", "--preset", "ci")
+            '(require "std/fs")\n(display (eq? (file-exists? "/etc/hostname") #t))\n',
+            argv=("--quiet", "--preset", "ci"),
         )
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stdout.strip(), "#t")

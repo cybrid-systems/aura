@@ -34,7 +34,12 @@ def _run(source: str, direct: bool, strict: str, sandbox: str | None = None):
     if sandbox is not None:
         env["AURA_SANDBOX"] = sandbox
     env["AURA_PIPELINE_STRICT"] = strict
-    argv = [str(AURA_BIN)] + (["--quiet", "--preset", "ci"] if sandbox == "off" else []) + ([] if direct else ["--load"]) + [path]
+    argv = (
+        [str(AURA_BIN)]
+        + (["--quiet", "--preset", "ci"] if sandbox == "off" else [])
+        + ([] if direct else ["--load"])
+        + [path]
+    )
     try:
         return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60))
     finally:

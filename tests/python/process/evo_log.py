@@ -53,7 +53,23 @@ def env_for(log: Path | None) -> dict[str, str]:
 
 def aura(args: list[str], cwd: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(AURA_BIN), *(args if args[:1] == ["evo"] else ([args[0], "--quiet", "--preset", "ci", *args[1:]] if args[:1] == ["run"] else ["--quiet", "--preset", "ci", *args]))], cwd=cwd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+        [
+            str(AURA_BIN),
+            *(
+                args
+                if args[:1] == ["evo"]
+                else (
+                    [args[0], "--quiet", "--preset", "ci", *args[1:]]
+                    if args[:1] == ["run"]
+                    else ["--quiet", "--preset", "ci", *args]
+                )
+            ),
+        ],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 

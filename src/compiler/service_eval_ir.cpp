@@ -426,9 +426,9 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
                 const auto& bf = ir_mod_ptr->functions[snap->func_id];
                 if (user_arity_mismatch(static_cast<std::size_t>(bf.arg_count), bf.variadic,
                                         args.size())) {
-                    set_pending_user_arity(user_arity_message(
-                        snap->func_name, static_cast<std::size_t>(bf.arg_count), bf.variadic,
-                        args.size()));
+                    set_pending_user_arity(
+                        user_arity_message(snap->func_name, static_cast<std::size_t>(bf.arg_count),
+                                           bf.variadic, args.size()));
                     return std::nullopt;
                 }
                 if (bf.variadic && !snap->func_params.empty()) {

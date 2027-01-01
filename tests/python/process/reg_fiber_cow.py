@@ -50,7 +50,9 @@ def _run(
         path = f.name
     try:
         return subprocess.run(
-            [str(AURA_BIN), *args, path, "--quiet", "--preset", "ci"] if args[:1] == ("--serve-async-bench",) else [str(AURA_BIN), *([] if "--preset" in args else ["--quiet", "--preset", "ci"]), *args, path],
+            [str(AURA_BIN), *args, path, "--quiet", "--preset", "ci"]
+            if args[:1] == ("--serve-async-bench",)
+            else [str(AURA_BIN), *([] if "--preset" in args else ["--quiet", "--preset", "ci"]), *args, path],
             capture_output=True,
             text=True,
             env=env,

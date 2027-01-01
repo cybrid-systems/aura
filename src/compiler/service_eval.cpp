@@ -4,8 +4,8 @@ module;
 #include "compiler/messaging_bridge.h" // CliMainEvalBodyLock
 #include "compiler/pipeline_policy.hh" // TreeWalkerFallbackDisposition
 #include "compiler/user_arity.hh"
-#include "core/ownership.hh"           // NoCopy
-#include "core/workspace_epoch.hh"     // current_mutation_epoch
+#include "core/ownership.hh"       // NoCopy
+#include "core/workspace_epoch.hh" // current_mutation_epoch
 #include "core/runtime_config.hh"
 module aura.compiler.service;
 import std;
@@ -997,9 +997,9 @@ namespace aura::compiler {
                 const auto& bf = ir_mod_ptr->functions[snap->func_id];
                 if (user_arity_mismatch(static_cast<std::size_t>(bf.arg_count), bf.variadic,
                                         args.size())) {
-                    set_pending_user_arity(user_arity_message(
-                        snap->func_name, static_cast<std::size_t>(bf.arg_count), bf.variadic,
-                        args.size()));
+                    set_pending_user_arity(
+                        user_arity_message(snap->func_name, static_cast<std::size_t>(bf.arg_count),
+                                           bf.variadic, args.size()));
                     return std::nullopt;
                 }
                 if (bf.variadic && !snap->func_params.empty()) {
