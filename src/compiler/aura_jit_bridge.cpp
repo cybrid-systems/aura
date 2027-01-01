@@ -5881,6 +5881,7 @@ extern "C" int aura_link_emitted_c(const char* c_path, const char* out_path) {
         return 1;
     }
     std::vector<std::string> argv = cc_argv_prefix();
+    argv.emplace_back("-O2");
     argv.emplace_back("-std=c17");
     argv.emplace_back("-pedantic");
     argv.emplace_back("-Wall");

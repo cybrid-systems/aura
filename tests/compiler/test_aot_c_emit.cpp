@@ -189,6 +189,184 @@ void compile_cross_mode(const std::filesystem::path& dir) {
     expect(files >= 29, std::format("cross_mode has {} aura files", files));
 }
 
+void verify_inline_prims_and_unboxed_cells(const std::filesystem::path& dir) {
+    const std::filesystem::path aura_bin = aura_binary();
+    if (!std::filesystem::is_regular_file(aura_bin))
+        return;
+
+    const std::filesystem::path src_unboxed = dir / "inline_prims_unboxed.aura";
+    {
+        std::ofstream out(src_unboxed);
+        out << R"AURA(
+(define (run-prims)
+  (let ((v (make-vector 4 0))
+        (acc 0)
+        (i 0))
+    (vector-set! v 0 10)
+    (vector-set! v 1 25)
+    (vector-set! v 2 -7)
+    (vector-set! v 3 (vector-length v))
+    (while (< i 4)
+      (set! acc (+ acc (vector-ref v i)))
+      (set! i (+ i 1)))
+    (display acc) (newline)
+    (display (modulo -7 4)) (newline)
+    (display (quotient -7 4)) (newline)
+    (display (remainder -7 4)) (newline)
+    (display (bitwise-and 255 42)) (newline)
+    (display (bitwise-ior 40 2)) (newline)
+    (display (bitwise-xor 63 21)) (newline)
+    (display (bitwise-not 0)) (newline)
+    (display (arithmetic-shift 3 4)) (newline)
+    (display (arithmetic-shift -64 -2)) (newline)
+    (display (abs -42)) (newline)
+    (display (number? 42)) (newline)
+    (display (number? "x")) (newline)
+    (try (vector-ref v 9) (catch e (display "oob-ref\n")))
+    (try (vector-ref 7 0) (catch e (display "not-vec\n")))
+    (try (modulo 5 0) (catch e (display "mod-zero\n")))))
+(run-prims)
+)AURA";
+    }
+    const std::filesystem::path c_unboxed = dir / "inline_prims_unboxed.c";
+    const std::filesystem::path bin_unboxed = dir / "inline_prims_unboxed.bin";
+    const std::filesystem::path err_unboxed = dir / "inline_prims_unboxed.err";
+    const std::filesystem::path out_aot = dir / "inline_prims_unboxed.aot.out";
+    const std::filesystem::path out_interp = dir / "inline_prims_unboxed.interp.out";
+
+    const auto emit_cmd =
+        std::format("{} --emit-c {} {} > /dev/null 2> {}", shell_quote(aura_bin.string()),
+                    shell_quote(src_unboxed.string()), shell_quote(c_unboxed.string()),
+                    shell_quote(err_unboxed.string()));
+    expect(std::system(emit_cmd.c_str()) == 0 && std::filesystem::is_regular_file(c_unboxed),
+           "emit-c inline_prims_unboxed");
+    std::string c_src;
+    {
+        std::ifstream in(c_unboxed);
+        c_src.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    expect(c_src.find("aura_c_vec_ref(") != std::string::npos, "emits inline aura_c_vec_ref");
+    expect(c_src.find("aura_c_vec_set(") != std::string::npos, "emits inline aura_c_vec_set");
+    expect(c_src.find("aura_c_vec_len(") != std::string::npos, "emits inline aura_c_vec_len");
+    expect(c_src.find("aura_c_modulo(") != std::string::npos, "emits inline aura_c_modulo");
+    expect(c_src.find("aura_c_quotient(") != std::string::npos, "emits inline aura_c_quotient");
+    expect(c_src.find("aura_c_remainder(") != std::string::npos, "emits inline aura_c_remainder");
+    expect(c_src.find("aura_c_bitwise_and2(") != std::string::npos,
+           "emits inline aura_c_bitwise_and2");
+    expect(c_src.find("aura_c_bitwise_ior2(") != std::string::npos,
+           "emits inline aura_c_bitwise_ior2");
+    expect(c_src.find("aura_c_bitwise_xor2(") != std::string::npos,
+           "emits inline aura_c_bitwise_xor2");
+    expect(c_src.find("aura_c_bitwise_not1(") != std::string::npos,
+           "emits inline aura_c_bitwise_not1");
+    expect(c_src.find("aura_c_ash2(") != std::string::npos, "emits inline aura_c_ash2");
+    // Non-escaping set! locals in a pure loop must not allocate heap cells.
+    const std::filesystem::path src_loop = dir / "unboxed_loop.aura";
+    {
+        std::ofstream out(src_loop);
+        out << R"AURA(
+(define (sum-loop n)
+  (let ((acc 0) (i 0))
+    (while (< i n)
+      (set! acc (+ acc i))
+      (set! i (+ i 1)))
+    acc))
+(display (sum-loop 10)) (newline)
+)AURA";
+    }
+    const std::filesystem::path c_loop = dir / "unboxed_loop.c";
+    expect(std::system(std::format("{} --emit-c {} {} > /dev/null 2>&1",
+                                   shell_quote(aura_bin.string()), shell_quote(src_loop.string()),
+                                   shell_quote(c_loop.string()))
+                           .c_str()) == 0,
+           "emit-c unboxed_loop");
+    std::string loop_c;
+    {
+        std::ifstream in(c_loop);
+        loop_c.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const auto fn0_pos = loop_c.find("static aura_v fn_0(AuraCAct* aura_c_act) {");
+    expect(fn0_pos != std::string::npos &&
+               loop_c.find("aura_c_cell_new(", fn0_pos) == std::string::npos,
+           "non-escaping set! locals avoid aura_c_cell_new");
+
+    const auto bin_cmd =
+        std::format("{} --emit-binary {} {} > /dev/null 2> {}", shell_quote(aura_bin.string()),
+                    shell_quote(src_unboxed.string()), shell_quote(bin_unboxed.string()),
+                    shell_quote(err_unboxed.string()));
+    expect(std::system(bin_cmd.c_str()) == 0 && std::filesystem::is_regular_file(bin_unboxed),
+           "emit-binary inline_prims_unboxed");
+    const auto run_aot = std::format("{} > {} 2>&1", shell_quote(bin_unboxed.string()),
+                                     shell_quote(out_aot.string()));
+    const auto run_interp =
+        std::format("{} --preset ci {} > {} 2>/dev/null", shell_quote(aura_bin.string()),
+                    shell_quote(src_unboxed.string()), shell_quote(out_interp.string()));
+    expect(std::system(run_aot.c_str()) == 0, "run inline_prims_unboxed binary");
+    expect(std::system(run_interp.c_str()) == 0, "run inline_prims_unboxed interp");
+    std::string aot_text;
+    std::string interp_text;
+    {
+        std::ifstream in(out_aot);
+        aot_text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    {
+        std::ifstream in(out_interp);
+        interp_text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    expect(aot_text == interp_text, "inline_prims_unboxed AOT stdout matches interpreter");
+    if (aot_text != interp_text) {
+        std::println(std::cerr, "AOT:\n[{}]\nINTERP:\n[{}]", aot_text, interp_text);
+    }
+    expect(aot_text.find("32\n1\n-1\n-3\n42\n42\n42\n-1\n48\n-16\n42\n#t\n#f\n"
+                         "oob-ref\nnot-vec\nmod-zero\n") != std::string::npos,
+           "inline_prims_unboxed exact values and errors");
+
+    // Escaping set! local captured by a closure must stay heap-boxed and share state.
+    const std::filesystem::path src_esc = dir / "escaping_cell.aura";
+    {
+        std::ofstream out(src_esc);
+        out << R"AURA(
+(define (make-counter)
+  (let ((n 0))
+    (lambda () (set! n (+ n 1)) n)))
+(define c (make-counter))
+(display (c)) (display ",") (display (c)) (display ",") (display (c)) (newline)
+)AURA";
+    }
+    const std::filesystem::path c_esc = dir / "escaping_cell.c";
+    const std::filesystem::path bin_esc = dir / "escaping_cell.bin";
+    const std::filesystem::path out_esc = dir / "escaping_cell.out";
+    expect(std::system(std::format("{} --emit-c {} {} > /dev/null 2>&1",
+                                   shell_quote(aura_bin.string()), shell_quote(src_esc.string()),
+                                   shell_quote(c_esc.string()))
+                           .c_str()) == 0,
+           "emit-c escaping_cell");
+    std::string esc_c;
+    {
+        std::ifstream in(c_esc);
+        esc_c.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const auto esc_fn_pos = esc_c.find("static aura_v fn_0(AuraCAct* aura_c_act) {");
+    expect(esc_fn_pos != std::string::npos &&
+               esc_c.find("aura_c_cell_new(", esc_fn_pos) != std::string::npos,
+           "escaping set! local keeps aura_c_cell_new");
+    expect(std::system(std::format("{} --emit-binary {} {} > /dev/null 2>&1",
+                                   shell_quote(aura_bin.string()), shell_quote(src_esc.string()),
+                                   shell_quote(bin_esc.string()))
+                           .c_str()) == 0,
+           "emit-binary escaping_cell");
+    expect(std::system(std::format("{} > {} 2>&1", shell_quote(bin_esc.string()),
+                                   shell_quote(out_esc.string()))
+                           .c_str()) == 0,
+           "run escaping_cell binary");
+    std::string esc_out;
+    {
+        std::ifstream in(out_esc);
+        esc_out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    expect(esc_out == "1,2,3\n", "escaping_cell counter output is 1,2,3");
+}
+
 class TempDir {
 public:
     TempDir() {
@@ -274,6 +452,7 @@ int main() {
         if (!clang_ok)
             std::println(std::cerr, "{}", clang_log);
         compile_cross_mode(dir.path());
+        verify_inline_prims_and_unboxed_cells(dir.path());
     }
 
     if (g_failed != 0)

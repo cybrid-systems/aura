@@ -44,6 +44,7 @@ void aura_rt_set_roots(aura_rt_root_fn fn, void* root_ctx);
  * installs the barrier so old->young edges are recorded. */
 typedef void (*aura_rt_write_barrier_fn)(int64_t old_val, int64_t new_val, void* ctx);
 void aura_rt_set_write_barrier(aura_rt_write_barrier_fn fn, void* ctx);
+extern aura_rt_write_barrier_fn aura_rt_write_barrier_hook;
 
 /* 0 writes a pair ref. -1 when the live set cannot grow under the limit. */
 int aura_rt_cons(int64_t car, int64_t cdr, int64_t* out);
@@ -114,6 +115,14 @@ int aura_rt_vec_new(const int64_t* items, uint32_t n, int64_t* out);
 int aura_rt_vec_ref(int64_t vec, int64_t idx, int64_t* out);
 int aura_rt_vec_set(int64_t vec, int64_t idx, int64_t val);
 int aura_rt_vec_len(int64_t vec, uint32_t* out);
+
+typedef struct AuraRtVec {
+    int64_t* item;
+    uint32_t len;
+    uint8_t layout;
+} AuraRtVec;
+extern AuraRtVec* aura_rt_vecs;
+extern uint32_t aura_rt_vec_count;
 
 /* Mark or rewrite pair slots owned by this library. */
 void aura_rt_visit_owned(aura_rt_slot_fn visit, void* ctx);

@@ -40,11 +40,7 @@ typedef struct AuraRtClos {
  * rejected longer input and list->vector/vector-copy truncated it. The
  * vector TABLE still reallocs (refs are indices), so the per-vector item
  * storage is kept out of line and its address stays stable. */
-typedef struct AuraRtVec {
-    int64_t* item; /* len entries; owned by this table, freed on reset */
-    uint32_t len;
-    uint8_t layout;
-} AuraRtVec;
+/* AuraRtVec is declared in aura_rt.h for inline AOT fast paths. */
 
 /* Issue #5689: the closure/cell/vector tables used to be fixed arrays
  * (4096/4096/256) with no reclaim, so a long-running AOT image failed with
@@ -56,21 +52,28 @@ static uint32_t g_clos_cap;
 static int64_t* g_cells;
 static uint32_t g_cell_n;
 static uint32_t g_cell_cap;
-static AuraRtVec* g_vecs;
-static uint32_t g_vec_n;
+typedef struct {
+    int64_t* item;
+    uint32_t len;
+    uint8_t layout;
+} VecLayoutCheck;
+_Static_assert(sizeof(VecLayoutCheck) == sizeof(AuraRtVec), "AuraRtVec layout mismatch");
+AuraRtVec* aura_rt_vecs;
+#define g_vecs aura_rt_vecs
+uint32_t aura_rt_vec_count;
 static uint32_t g_vec_cap;
 /* Issue #6140: optional host barrier hook for reference writes. */
-static aura_rt_write_barrier_fn g_write_barrier;
+aura_rt_write_barrier_fn aura_rt_write_barrier_hook;
 static void* g_write_barrier_ctx;
 
 void aura_rt_set_write_barrier(aura_rt_write_barrier_fn fn, void* ctx) {
-    g_write_barrier = fn;
+    aura_rt_write_barrier_hook = fn;
     g_write_barrier_ctx = ctx;
 }
 
 static void aura_rt_write_barrier(int64_t old_val, int64_t new_val) {
-    if (g_write_barrier != 0)
-        g_write_barrier(old_val, new_val, g_write_barrier_ctx);
+    if (aura_rt_write_barrier_hook != 0)
+        aura_rt_write_barrier_hook(old_val, new_val, g_write_barrier_ctx);
 }
 
 static int aura_rt_clos_reserve(uint32_t need) {
@@ -113,10 +116,10 @@ static int aura_rt_vec_reserve(uint32_t need) {
     cap = g_vec_cap == 0 ? 64u : g_vec_cap;
     while (cap < need)
         cap *= 2u;
-    grown = (AuraRtVec*)realloc(g_vecs, (size_t)cap * sizeof *grown);
+    grown = (AuraRtVec*)realloc(aura_rt_vecs, (size_t)cap * sizeof *grown);
     if (grown == 0)
         return -1;
-    g_vecs = grown;
+    aura_rt_vecs = grown;
     g_vec_cap = cap;
     return 0;
 }
@@ -362,7 +365,7 @@ int aura_rt_vec_new(const int64_t* items, uint32_t n, int64_t* out) {
     uint32_t idx;
     int64_t* cells = 0;
     uint8_t layout = AURA_RT_LAYOUT_NO_PTR;
-    if (out == 0 || aura_rt_vec_reserve(g_vec_n + 1u) != 0)
+    if (out == 0 || aura_rt_vec_reserve(aura_rt_vec_count + 1u) != 0)
         return -1;
     if (n != 0u) {
         cells = (int64_t*)malloc((size_t)n * sizeof *cells);
@@ -375,11 +378,11 @@ int aura_rt_vec_new(const int64_t* items, uint32_t n, int64_t* out) {
                 layout = AURA_RT_LAYOUT_MIXED;
         }
     }
-    g_vecs[g_vec_n].item = cells;
-    g_vecs[g_vec_n].len = n;
-    g_vecs[g_vec_n].layout = layout;
-    *out = aura_rt_obj_ref(AURA_RT_TY_VECTOR, g_vec_n);
-    g_vec_n++;
+    aura_rt_vecs[aura_rt_vec_count].item = cells;
+    aura_rt_vecs[aura_rt_vec_count].len = n;
+    aura_rt_vecs[aura_rt_vec_count].layout = layout;
+    *out = aura_rt_obj_ref(AURA_RT_TY_VECTOR, aura_rt_vec_count);
+    aura_rt_vec_count++;
     return 0;
 }
 
@@ -390,9 +393,9 @@ int aura_rt_vec_ref(int64_t vec, int64_t idx_v, int64_t* out) {
         return -1;
     vid = aura_rt_obj_idx(vec);
     idx = idx_v >> 1;
-    if (vid >= g_vec_n || idx < 0 || (uint32_t)idx >= g_vecs[vid].len)
+    if (vid >= aura_rt_vec_count || idx < 0 || (uint32_t)idx >= aura_rt_vecs[vid].len)
         return -1;
-    *out = g_vecs[vid].item[idx];
+    *out = aura_rt_vecs[vid].item[idx];
     return 0;
 }
 
@@ -403,12 +406,12 @@ int aura_rt_vec_set(int64_t vec, int64_t idx_v, int64_t val) {
         return -1;
     vid = aura_rt_obj_idx(vec);
     idx = idx_v >> 1;
-    if (vid >= g_vec_n || idx < 0 || (uint32_t)idx >= g_vecs[vid].len)
+    if (vid >= aura_rt_vec_count || idx < 0 || (uint32_t)idx >= aura_rt_vecs[vid].len)
         return -1;
-    aura_rt_write_barrier(g_vecs[vid].item[idx], val);
-    g_vecs[vid].item[idx] = val;
-    if (g_vecs[vid].layout == AURA_RT_LAYOUT_NO_PTR && !aura_rt_val_is_no_ptr(val))
-        g_vecs[vid].layout = AURA_RT_LAYOUT_MIXED;
+    aura_rt_write_barrier(aura_rt_vecs[vid].item[idx], val);
+    aura_rt_vecs[vid].item[idx] = val;
+    if (aura_rt_vecs[vid].layout == AURA_RT_LAYOUT_NO_PTR && !aura_rt_val_is_no_ptr(val))
+        aura_rt_vecs[vid].layout = AURA_RT_LAYOUT_MIXED;
     return 0;
 }
 
@@ -417,9 +420,9 @@ int aura_rt_vec_len(int64_t vec, uint32_t* out) {
     if (out == 0 || !aura_rt_obj_is(vec, AURA_RT_TY_VECTOR))
         return -1;
     vid = aura_rt_obj_idx(vec);
-    if (vid >= g_vec_n)
+    if (vid >= aura_rt_vec_count)
         return -1;
-    *out = g_vecs[vid].len;
+    *out = aura_rt_vecs[vid].len;
     return 0;
 }
 
@@ -433,21 +436,21 @@ void aura_rt_visit_owned(aura_rt_slot_fn visit, void* ctx) {
             visit(&g_clos[i].env[j], ctx);
     for (i = 0; i < g_cell_n; ++i)
         visit(&g_cells[i], ctx);
-    for (i = 0; i < g_vec_n; ++i) {
-        if (g_vecs[i].layout == AURA_RT_LAYOUT_NO_PTR)
+    for (i = 0; i < aura_rt_vec_count; ++i) {
+        if (aura_rt_vecs[i].layout == AURA_RT_LAYOUT_NO_PTR)
             continue;
         for (j = 0; j < g_vecs[i].len; ++j)
-            visit(&g_vecs[i].item[j], ctx);
+            visit(&aura_rt_vecs[i].item[j], ctx);
     }
 }
 
 void aura_rt_objects_reset(void) {
     uint32_t i;
-    for (i = 0; i < g_vec_n; ++i)
-        free(g_vecs[i].item);
+    for (i = 0; i < aura_rt_vec_count; ++i)
+        free(aura_rt_vecs[i].item);
     g_clos_n = 0;
     g_cell_n = 0;
-    g_vec_n = 0;
+    aura_rt_vec_count = 0;
     g_float_n = 0;
     free(g_floats);
     free(g_float_slots);
