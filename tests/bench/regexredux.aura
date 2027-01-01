@@ -12,7 +12,7 @@
 ;      post-replace len.
 ;
 ; Usage:
-;   INPUT=/path/to/fasta ./build-gcc16/aura < tests/bench/regexredux.aura
+;   INPUT=/path/to/fasta ./build-gcc16/aura --quiet --grant read < tests/bench/regexredux.aura
 ;       INPUT env var = path to the FASTA input file (default /tmp/dna1k.fasta).
 ;
 ; WHY file input (not stdin): Aura's stdin doubles as the CODE source — the

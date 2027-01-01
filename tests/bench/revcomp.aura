@@ -9,7 +9,7 @@
 ; at 60 chars per line.
 ;
 ; Usage:
-;   INPUT=/path/to/fasta ./build-gcc16/aura < tests/bench/revcomp.aura
+;   INPUT=/path/to/fasta ./build-gcc16/aura --quiet --grant read < tests/bench/revcomp.aura
 ;       INPUT env var = path to the FASTA input file.
 ;
 ; WHY file input: Aura's stdin doubles as the program-text stream — the parser

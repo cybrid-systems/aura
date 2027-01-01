@@ -438,7 +438,7 @@ def cc_bin(kind: str) -> str | None:
 
 def bench_env() -> dict[str, str]:
     env = os.environ.copy()
-    env["AURA_SANDBOX"] = "off"
+    env["AURA_PRESET"] = "ci"
     env["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
     env["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
     env["AURA_PATH"] = str(ROOT / "lib")
@@ -618,11 +618,11 @@ def compile_workload(name: str, src: Path, work: Path, interp: str, env: dict[st
 
 def face_cmd(face: str, src: Path, work: Path, interp: str, jit: str) -> list[str] | None:
     if face == "interp":
-        return [interp, str(src)]
+        return [interp, "--quiet", "--preset", "ci", str(src)]
     if face == "ir":
-        return [interp, "--ir", str(src)]
+        return [interp, "--quiet", "--preset", "ci", "--ir", str(src)]
     if face == "jit":
-        return [jit, "--jit", str(src)]
+        return [jit, "--quiet", "--preset", "ci", "--jit", str(src)]
     binary = work / face
     if not binary.is_file():
         return None

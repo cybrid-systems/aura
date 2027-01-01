@@ -13,7 +13,7 @@
 ; flip count and the checksum (sum of flips over all permutations).
 ;
 ; Usage:
-;   N=7 ./build-gcc16/aura < tests/bench/fannkuchredux.aura
+;   N=7 ./build-gcc16/aura --quiet --grant mutate < tests/bench/fannkuchredux.aura
 ;       N = permutation size (default 7, the canonical check size).
 ;       Official game sizes are 10…12; interpreted evaluation makes those
 ;       impractical (n=10 alone is 3.6M permutations × 22.2M flips total).
