@@ -1295,16 +1295,17 @@ void Evaluator::flush_frame_budget_deferred() const noexcept {
 // evaluator.ixx so the interface unit no longer carries ~370 lines of
 // checkpoint / rollback / typed-audit / impact telemetry.
 void Evaluator::enter_mutation_boundary() {
-    // Issue #5321: outermost entry snapshots the pre-mutation diagnostic
-    // baseline before anything is rewritten.
-    if (active_mutation_stack().empty())
-        snapshot_mutation_type_baseline();
     // Issue #4346: consume the heap-slot arm even when this enter is not
     // a heap guard, so a rejected path cannot leak it onto a later AST
     // boundary. maybe_auto_guard clears it itself when try_acquire fails
     // before this function runs.
     const bool heap_slot_enter = heap_slot_quiet_for_next_boundary_;
     heap_slot_quiet_for_next_boundary_ = false;
+    // Issue #5321: outermost entry snapshots the pre-mutation diagnostic
+    // baseline before anything is rewritten. Heap-slot guards (vector-set!,
+    // hash-set!, set-car!) never mutate FlatAST or type diagnostics.
+    if (active_mutation_stack().empty() && !heap_slot_enter)
+        snapshot_mutation_type_baseline();
     // Issue #3658: outermost enter starts a new type-txn window.
     // Nested lockless helpers must not infer; outer Guard runs once.
     if (active_mutation_stack().empty()) {

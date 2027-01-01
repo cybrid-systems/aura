@@ -376,12 +376,34 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             return err("bytes-length: expected bytes");
         return make_int(static_cast<std::int64_t>(n));
     });
+    struct KindCacheEntry {
+        std::uint64_t instance = 0;
+        std::int64_t raw = 0;
+        Kind kind{};
+    };
+    auto resolve_kind_fast = [&ev, symbol_name](const EvalValue& v, Kind& out) -> bool {
+        if (is_symbol(v)) {
+            static thread_local std::array<KindCacheEntry, 16> kcache{};
+            const auto inst = ev.instance_id();
+            auto& slot = kcache[static_cast<std::size_t>(v.val ^ (v.val >> 7)) & 15u];
+            if (slot.instance == inst && slot.raw == v.val) {
+                out = slot.kind;
+                return true;
+            }
+            std::string kname;
+            if (!symbol_name(v, kname) || !parse_kind(kname, out))
+                return false;
+            slot = KindCacheEntry{inst, v.val, out};
+            return true;
+        }
+        std::string kname;
+        return symbol_name(v, kname) && parse_kind(kname, out);
+    };
     // (bytes-ref b offset [kind]) → int | float. kind defaults to u8.
     ev.defer_std_host_prim(
-        "bytes-ref", [err, resolve_fast, symbol_name](const auto& a) -> EvalValue {
+        "bytes-ref", [err, resolve_fast, resolve_kind_fast](const auto& a) -> EvalValue {
             Kind k;
-            std::string kname = "u8";
-            if (a.size() >= 3 && (!symbol_name(a[2], kname) || !parse_kind(kname, k)))
+            if (a.size() >= 3 && !resolve_kind_fast(a[2], k))
                 return err("bytes-ref: kind must be u8 i8 u16le u16be i16le i16be u32le u32be "
                            "i32le i32be u64le u64be i64le i64be f32le f32be f64le f64be");
             if (a.size() < 2 || !is_int(a[1]))
@@ -453,17 +475,21 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         });
     // (bytes-set! b offset value [kind]) → void.
     ev.defer_std_host_prim(
-        "bytes-set!", [err, resolve_fast, symbol_name](const auto& a) -> EvalValue {
+        "bytes-set!",
+        [err, resolve_fast, symbol_name, resolve_kind_fast](const auto& a) -> EvalValue {
             Kind k;
-            std::string kname = "u8";
-            if (a.size() >= 4 && (!symbol_name(a[3], kname) || !parse_kind(kname, k)))
+            if (a.size() >= 4 && !resolve_kind_fast(a[3], k))
                 return err("bytes-set!: kind must be u8 i8 u16le u16be i16le i16be u32le u32be "
                            "i32le i32be u64le u64be i64le i64be f32le f32be f64le f64be");
             if (a.size() < 3 || !is_int(a[1]) || !(is_int(a[2]) || is_float(a[2])))
                 return err("bytes-set!: expected (bytes-set! bytes offset value [kind])");
             const bool fl = k.s == Scalar::F32 || k.s == Scalar::F64;
-            if (!fl && !is_int(a[2]))
+            if (!fl && !is_int(a[2])) {
+                std::string kname = "u8";
+                if (a.size() >= 4)
+                    (void)symbol_name(a[3], kname);
                 return err(std::format("bytes-set!: {} needs an integer", kname));
+            }
             std::array<unsigned char, 8> buf{};
             const auto w = scalar_width(k.s);
             if (fl) {
@@ -489,8 +515,12 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                 } else if (!sgn) {
                     ok = x >= 0;
                 }
-                if (!ok)
+                if (!ok) {
+                    std::string kname = "u8";
+                    if (a.size() >= 4)
+                        (void)symbol_name(a[3], kname);
                     return err(std::format("bytes-set!: {} out of range for {}", x, kname));
+                }
                 const auto u = static_cast<std::uint64_t>(x);
                 std::memcpy(buf.data(), &u, 8); // low w bytes in native order (little or big)
                 if constexpr (std::endian::native == std::endian::big)

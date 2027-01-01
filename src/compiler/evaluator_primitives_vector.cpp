@@ -1002,15 +1002,17 @@ void RegSplitParts::register_vector_core_primitives(
                 ev.inc_gc_satb_push(a[2]);
             }
             vector_heap[idx][pos] = a[2];
-            if ((barrier & kAuraGcBarrierCard) != 0)
-                ev.gc_card_mark_vector(idx, a[2]);
             ev.note_vector_write_layout(idx, a[2]);
-            if (ev.vector_is_workspace_reachable(idx))
-                seal_on_return.arm(a[2]);
-            if ((barrier & kAuraGcBarrierArena) != 0) {
-                if (auto* req_frame = aura::req_arena::current_frame()) {
-                    if (ev.arena_owner_for_vector(idx) != req_frame->id)
-                        seal_on_return.arm_promote(a[2]);
+            if (!(types::is_int(a[2]) || types::is_bool(a[2]) || types::is_void(a[2]))) {
+                if ((barrier & kAuraGcBarrierCard) != 0)
+                    ev.gc_card_mark_vector(idx, a[2]);
+                if (ev.vector_is_workspace_reachable(idx))
+                    seal_on_return.arm(a[2]);
+                if ((barrier & kAuraGcBarrierArena) != 0) {
+                    if (auto* req_frame = aura::req_arena::current_frame()) {
+                        if (ev.arena_owner_for_vector(idx) != req_frame->id)
+                            seal_on_return.arm_promote(a[2]);
+                    }
                 }
             }
             return make_void();
