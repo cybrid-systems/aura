@@ -46,7 +46,11 @@ def invoke_aura_load(
     }
     if cwd is not None:
         kwargs["cwd"] = str(cwd)
-    return subprocess.run([str(aura_bin), "--load", str(path)], **kwargs)
+    cmd = [str(aura_bin)]
+    if env.get("AURA_SANDBOX", "").lower() == "off" and not env.get("AURA_PRESET"):
+        cmd.extend(["--quiet", "--preset", "ci", "--grant", "write,exec,network,ffi"])
+    cmd.extend(["--load", str(path)])
+    return subprocess.run(cmd, **kwargs)
 
 
 SUITE_MODE_MARKER = ";; suite-mode:"
