@@ -1165,6 +1165,15 @@ static std::optional<Diagnostic> take_ir_apply_arity(const IRInstruction* instr,
                                                                    : ErrorKind::ArityMismatch;
     return Diagnostic{kind, std::move(*msg), ir_call_arity_loc(instr, ev)};
 }
+// Issue #6362: turn an arity mismatch Diagnostic into a catchable RefError
+// value carrying its ErrorKind and SourceLocation so try/catch (lowered via
+// IsError) intercepts it while uncaught errors keep the exact diagnostic.
+static EvalValue ir_arity_error_value(const Diagnostic& diag, Evaluator* ev) {
+    EvalValue err = ev->make_typed_error(diag.message, diag.kind);
+    if (diag.location.line != 0)
+        ev->note_error_location(err, diag.location);
+    return err;
+}
 EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const EvalValue> args) {
     // Issue #4450: mints made while executing a CALL are runtime escapes
     // (register in runtime_minted_ids_); mints made during define-binding
@@ -1238,8 +1247,11 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
                 }
                 return *tw;
             }
-            if (auto arity = take_ir_apply_arity(nullptr, context_.evaluator))
+            if (auto arity = take_ir_apply_arity(nullptr, context_.evaluator)) {
+                if (context_.evaluator && arity->kind == ErrorKind::ArityMismatch)
+                    return ir_arity_error_value(*arity, context_.evaluator);
                 return std::unexpected(std::move(*arity));
+            }
             return std::unexpected(
                 Diagnostic{ErrorKind::InvalidClosure,
                            "stale IR closure after mutation (bridge_epoch/env_version mismatch)"}
@@ -1254,8 +1266,13 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
     }
     auto& callee_func = module_.functions[closure.func_id];
     // Issue #4467: user args only. closure.env is the capture prefix.
-    if (auto arity = ir_user_arity_diag(nullptr, callee_func, args.size(), context_.evaluator))
+    if (auto arity = ir_user_arity_diag(nullptr, callee_func, args.size(), context_.evaluator)) {
+        if (context_.evaluator) {
+            (void)take_pending_user_arity();
+            return ir_arity_error_value(*arity, context_.evaluator);
+        }
         return std::unexpected(std::move(*arity));
+    }
     // Issue #5421: the IR interpreter used to pass a dotted-rest slot the
     // argument as-is. Bind the trailing actual arguments as a pair list,
     // exactly like the tree walker and the #5222 JIT path.
@@ -2850,11 +2867,18 @@ namespace {
                             Diagnostic{ErrorKind::IRCorruption, "invalid closure function id"}
                                 .with_suggestion("internal error: IR module corrupted")));
                     auto& callee_func = st.module.functions[closure.func_id];
-                    // Issue #4467: compare the call's user arguments to
-                    // arg_count. Do not subtract the capture prefix.
+                    // Issue #4467 / #6362: compare the call's user arguments to
+                    // arg_count. When an enclosing try handler is active, return
+                    // a catchable RefError value so try/catch intercepts it.
                     if (auto arity = ir_user_arity_diag(&instr, callee_func, call_args.size(),
-                                                        st.context.evaluator))
+                                                        st.context.evaluator)) {
+                        if (st.context.evaluator) {
+                            (void)take_pending_user_arity();
+                            locals[ops[3]] = ir_arity_error_value(*arity, st.context.evaluator);
+                            break;
+                        }
                         return IrFlow::ret_eval(std::unexpected(std::move(*arity)));
+                    }
                     // Issue #5491: a hot body compiled by the service runs
                     // native here. The hook re-checks every argument and the
                     // self word; nullopt means interpret exactly as before.
@@ -3157,9 +3181,15 @@ namespace {
                                 }
                                 locals[ops[2]] = *tw;
                             } else if (auto arity =
-                                           take_ir_apply_arity(&instr, st.context.evaluator))
+                                           take_ir_apply_arity(&instr, st.context.evaluator)) {
+                                if (st.context.evaluator &&
+                                    arity->kind == ErrorKind::ArityMismatch) {
+                                    locals[ops[2]] =
+                                        ir_arity_error_value(*arity, st.context.evaluator);
+                                    break;
+                                }
                                 return IrFlow::ret_eval(std::unexpected(std::move(*arity)));
-                            else
+                            } else
                                 return IrFlow::ret_eval(std::unexpected(Diagnostic{
                                     ErrorKind::InvalidClosure, "invalid closure in apply"}));
                             break;
@@ -3174,10 +3204,16 @@ namespace {
                             Diagnostic{ErrorKind::IRCorruption, "invalid function id in apply"}
                                 .with_suggestion("internal error: IR module corrupted")));
                     auto& callee_func = st.module.functions[closure.func_id];
-                    // Issue #4467: same user-arity gate as IROpcode::Call.
+                    // Issue #4467 / #6362: same user-arity gate as IROpcode::Call.
                     if (auto arity = ir_user_arity_diag(&instr, callee_func, apply_args.size(),
-                                                        st.context.evaluator))
+                                                        st.context.evaluator)) {
+                        if (st.context.evaluator) {
+                            (void)take_pending_user_arity();
+                            locals[ops[2]] = ir_arity_error_value(*arity, st.context.evaluator);
+                            break;
+                        }
                         return IrFlow::ret_eval(std::unexpected(std::move(*arity)));
+                    }
                     std::vector<EvalValue> packed_args;
                     const auto user_args = ir_pack_rest_args(callee_func, apply_args,
                                                              st.context.evaluator, &packed_args);

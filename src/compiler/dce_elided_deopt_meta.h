@@ -34,6 +34,18 @@ namespace aura::compiler::dce_deopt {
            static_cast<std::uint64_t>(result_slot);
 }
 
+// Issue #6367: AST coercion elision sites carry two 32-bit FlatAST NodeIds
+// (original_child, parent_id) which can exceed 0xFFFF in large programs.
+// Keep the compact make_site_key(0, child, parent) layout when both fit,
+// and use a full 32+32-bit packing otherwise.
+[[nodiscard]] inline std::uint64_t make_ast_site_key(std::uint32_t original_child,
+                                                     std::uint32_t parent_id) noexcept {
+    if (original_child <= 0x00FFFFFFu && parent_id <= 0xFFFFu)
+        return make_site_key(0, original_child, parent_id);
+    return (static_cast<std::uint64_t>(original_child) << ::aura::scale::kBits32) |
+           static_cast<std::uint64_t>(parent_id);
+}
+
 struct ElidedCastDeoptMeta {
     std::uint64_t site_key = 0;
     std::uint64_t mutation_id = 0;
@@ -42,6 +54,8 @@ struct ElidedCastDeoptMeta {
     // Issue #3547: type_id payload so dirty-cone reuse can re-verify
     // against live FlatAST (site-key-only cache was the G2 residual).
     std::uint32_t type_id = 0;
+    // Issue #6367: full 32-bit AST node id for wide AST elision sites.
+    std::uint32_t ast_node = 0;
 };
 
 // Bounded ring capacity — Agent dashboards only need recent elide→deopt joins.
@@ -74,8 +88,8 @@ namespace detail {
 //   + narrow_evidence without replaying the DCE pass
 inline void stamp_elided_cast_deopt_meta(std::uint64_t site_key, std::uint64_t mutation_id,
                                          std::uint32_t narrow_evidence,
-                                         std::uint32_t original_type_tag,
-                                         std::uint32_t type_id = 0) noexcept {
+                                         std::uint32_t original_type_tag, std::uint32_t type_id = 0,
+                                         std::uint32_t ast_node = 0) noexcept {
     // AC2: elide without evidence → no meta stamp; zero extra map growth.
     if (narrow_evidence == 0) {
         dce_deopt_meta_skipped_no_evidence.fetch_add(1, std::memory_order_relaxed);
@@ -85,8 +99,8 @@ inline void stamp_elided_cast_deopt_meta(std::uint64_t site_key, std::uint64_t m
     // means absence of stamp is not a hard failure; we still stamp for Agents.
     {
         std::scoped_lock<std::mutex> lock(detail::g_meta_mu);
-        detail::g_meta_ring[detail::g_meta_head] =
-            ElidedCastDeoptMeta{site_key, mutation_id, narrow_evidence, original_type_tag, type_id};
+        detail::g_meta_ring[detail::g_meta_head] = ElidedCastDeoptMeta{
+            site_key, mutation_id, narrow_evidence, original_type_tag, type_id, ast_node};
         detail::g_meta_head = (detail::g_meta_head + 1) % kElidedCastDeoptMetaCap;
         if (detail::g_meta_count < kElidedCastDeoptMetaCap)
             ++detail::g_meta_count;
@@ -195,7 +209,8 @@ inline bool reverify_elided_cast_deopt_site(std::uint64_t site_key, std::uint32_
     for (std::size_t i = 0; i < n; ++i) {
         if (snap[i].site_key == 0 || snap[i].type_id == 0)
             continue;
-        const auto node = site_key_ast_node(snap[i].site_key);
+        const auto node =
+            snap[i].ast_node != 0 ? snap[i].ast_node : site_key_ast_node(snap[i].site_key);
         if (node == 0)
             continue;
         const auto live_tid = aura_tls_workspace_type_id(node);
@@ -214,7 +229,10 @@ inline bool reverify_elided_cast_deopt_site(std::uint64_t site_key, std::uint32_
     for (std::size_t n = 0; n < detail::g_meta_count; ++n) {
         const std::size_t idx =
             (detail::g_meta_head + kElidedCastDeoptMetaCap - 1 - n) % kElidedCastDeoptMetaCap;
-        if (site_key_ast_node(detail::g_meta_ring[idx].site_key) == node)
+        const auto entry_node = detail::g_meta_ring[idx].ast_node != 0
+                                    ? detail::g_meta_ring[idx].ast_node
+                                    : site_key_ast_node(detail::g_meta_ring[idx].site_key);
+        if (entry_node == node)
             return detail::g_meta_ring[idx].narrow_evidence;
     }
     return 0;

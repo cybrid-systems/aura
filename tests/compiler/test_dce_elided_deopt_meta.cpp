@@ -226,6 +226,30 @@ static void ac5_no_docs() {
     CHECK(true, "AC5: no design docs (enforced by check_domain_misc.py)");
 }
 
+// ── Large FlatAST node IDs (> 65535) must not trip 16-bit IR slot asserts ──
+static void ac_large_ast_site_key() {
+    using namespace aura::compiler::dce_deopt;
+    std::println("\n--- large FlatAST node IDs (> 65535) site key ---");
+    clear_elided_cast_deopt_meta_for_test();
+    constexpr std::uint32_t big_child = 70000U;
+    constexpr std::uint32_t big_parent = 80000U;
+    const auto big_key = make_ast_site_key(big_child, big_parent);
+    const auto small_key = make_ast_site_key(12U, 34U);
+    CHECK(small_key == make_site_key(0U, 12U, 34U),
+          "small AST IDs preserve legacy make_site_key(0, parent, child)");
+    CHECK(big_key != small_key, "large AST site key distinct from small key");
+
+    stamp_elided_cast_deopt_meta(big_key, 7U, 42U, 0U, 0U, big_child);
+    auto found = lookup_elided_cast_deopt_meta(big_key);
+    CHECK(found.has_value(), "large AST site key lookup hits");
+    if (found) {
+        CHECK(found->ast_node == big_child, "large AST site key preserves full 32-bit ast_node");
+        CHECK(found->narrow_evidence == 42U, "large AST site key preserves narrow_evidence");
+        CHECK(found->mutation_id == 7U, "large AST site key preserves mutation_id");
+    }
+    clear_elided_cast_deopt_meta_for_test();
+}
+
 } // namespace
 
 int run_test_dce_elided_deopt_meta() {
@@ -235,6 +259,7 @@ int run_test_dce_elided_deopt_meta() {
     ac3_soft_empty_cone();
     ac4_schema_source_cite();
     ac5_no_docs();
+    ac_large_ast_site_key();
     std::println("\n{} passed, {} failed", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -558,6 +558,37 @@ static bool test_jit_closure_tagging_and_deep_nested_tco() {
     return true;
 }
 
+static bool test_jit_arity_try_catch_and_symbol_to_string() {
+    std::println("\n=== JIT try/catch arity mismatch and symbol->string narrowing ===");
+    const std::string bin = sibling_aura();
+    if (::access(bin.c_str(), X_OK) != 0)
+        return true;
+    const std::string runtime = repo_root_from_aura(bin);
+
+    // try/catch must intercept arity mismatches across indirect and direct calls.
+    const char* arity_try = "(define (f st) 0)"
+                            "(define (g fn) (fn (quote (0 1)) 4))"
+                            "(define c1 #f)"
+                            "(try (g f) (catch e (set! c1 #t)))"
+                            "(define c2 #f)"
+                            "(try (f 1 2) (catch e (set! c2 #t)))"
+                            "(display (if (and c1 c2) 1 0))";
+    expect_match(bin, runtime, arity_try, nullptr, nullptr,
+                 "try/catch intercepts indirect and direct arity mismatches", "1");
+
+    // symbol->string in an untaken branch must not narrow its parameter to String
+    // and trigger a runtime CastOp mismatch when called with a Symbol.
+    const char* sym_to_str = "(define (defcomp type-sym)"
+                             "  (let ((ok (symbol? type-sym)))"
+                             "    (if (not ok)"
+                             "        (error (string-append \"bad: \" (symbol->string type-sym)))"
+                             "        (symbol->string type-sym))))"
+                             "(display (defcomp (quote gen)))";
+    expect_match(bin, runtime, sym_to_str, nullptr, nullptr,
+                 "symbol->string in untaken error branch accepts Symbol", "gen");
+    return true;
+}
+
 int main() {
     std::println("═══ JIT consistency / observability tests (Issue #427) ═══");
 
@@ -571,6 +602,7 @@ int main() {
     test_jit_matches_interpreter();
     test_jit_wide_arena_capture_and_fast_prims();
     test_jit_closure_tagging_and_deep_nested_tco();
+    test_jit_arity_try_catch_and_symbol_to_string();
 
     std::println("\n──────────────────────────────────────");
     std::println("Total: {} passed, {} failed", g_passed, g_failed);

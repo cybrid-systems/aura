@@ -1185,11 +1185,12 @@ export std::size_t apply_coercion_map(aura::ast::FlatAST& flat, const CoercionMa
             if (e.narrow_evidence != 0) {
                 g_dead_coercion_ast_elided_with_evidence_total.fetch_add(1,
                                                                          std::memory_order_relaxed);
-                const auto site =
-                    dce_deopt::make_site_key(0, static_cast<std::uint32_t>(e.original_child),
-                                             static_cast<std::uint32_t>(e.parent_id));
+                const auto child_node = static_cast<std::uint32_t>(e.original_child);
+                const auto site = dce_deopt::make_ast_site_key(
+                    child_node, static_cast<std::uint32_t>(e.parent_id));
                 dce_deopt::stamp_elided_cast_deopt_meta(site, e.source_mutation_id,
-                                                        e.narrow_evidence, e.type_tag, e.type_id);
+                                                        e.narrow_evidence, e.type_tag, e.type_id,
+                                                        child_node);
                 // Issue #3560 AC3: narrow_evidence cache write (sibling,
                 // NOT metrics middle). Bumps per identity-elision with
                 // evidence — drives the per-site re-verify in
@@ -1218,11 +1219,12 @@ export std::size_t apply_coercion_map(aura::ast::FlatAST& flat, const CoercionMa
             if (e.narrow_evidence != 0) {
                 g_dead_coercion_ast_elided_with_evidence_total.fetch_add(1,
                                                                          std::memory_order_relaxed);
-                const auto site =
-                    dce_deopt::make_site_key(0, static_cast<std::uint32_t>(e.original_child),
-                                             static_cast<std::uint32_t>(e.parent_id));
+                const auto child_node = static_cast<std::uint32_t>(e.original_child);
+                const auto site = dce_deopt::make_ast_site_key(
+                    child_node, static_cast<std::uint32_t>(e.parent_id));
                 dce_deopt::stamp_elided_cast_deopt_meta(site, e.source_mutation_id,
-                                                        e.narrow_evidence, e.type_tag, e.type_id);
+                                                        e.narrow_evidence, e.type_tag, e.type_id,
+                                                        child_node);
             }
             if (persist_elim_cone) {
                 elim_ast.push_back(e.original_child);

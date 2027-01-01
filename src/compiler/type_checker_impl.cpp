@@ -9791,10 +9791,24 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, const StringPool& pool
         TypeId then_type = synthesize_flat(flat, pool, then_id, flat.get(then_id));
         ownership_env_.pop_scope();
         env_.pop_scope();
-        // Else-branch: no refinement (keeps original type)
+        // Else-branch: Issue #6363 — if var_name is still an unbound TypeVar
+        // (unannotated parameter tested by a runtime predicate like symbol?),
+        // shadow it with a fresh TypeVar in the else-branch so constraints from
+        // the negative branch (e.g. string-append) do not unify the outer
+        // parameter to String and reject valid inputs of the predicate's type.
         TypeId else_type = reg_.void_type();
-        if (v.children.size() >= 3 && v.child(2) != NULL_NODE)
+        if (v.children.size() >= 3 && v.child(2) != NULL_NODE) {
+            auto orig_ty = env_.lookup(occ->var_name);
+            const bool shadow_var =
+                orig_ty.valid() && reg_.tag_of(orig_ty) == aura::core::TypeTag::TYPE_VAR;
+            if (shadow_var) {
+                env_.push_scope();
+                env_.bind(occ->var_name, cs_.fresh_var());
+            }
             else_type = synthesize_flat(flat, pool, v.child(2), flat.get(v.child(2)));
+            if (shadow_var)
+                env_.pop_scope();
+        }
         // Issue #282: record provenance for the narrowing
         // application. Captures: var name, predicate source,
         // refined type as string, IfExpr + cond NodeIds,
@@ -9863,8 +9877,17 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, const StringPool& pool
         return lub(then_type, else_type);
     }
     if (occ && occ->is_negation) {
-        // Then-branch: no refinement
+        // Then-branch: Issue #6363 — mirror the opposite-branch TypeVar shadow.
+        auto orig_ty = env_.lookup(occ->var_name);
+        const bool shadow_var =
+            orig_ty.valid() && reg_.tag_of(orig_ty) == aura::core::TypeTag::TYPE_VAR;
+        if (shadow_var) {
+            env_.push_scope();
+            env_.bind(occ->var_name, cs_.fresh_var());
+        }
         TypeId then_type = synthesize_flat(flat, pool, then_id, flat.get(then_id));
+        if (shadow_var)
+            env_.pop_scope();
         // Else-branch: variable has refined type
         TypeId else_type = reg_.void_type();
         env_.push_scope();
@@ -11225,8 +11248,17 @@ void InferenceEngine::check_flat_if_narrowing(FlatAST& flat, const StringPool& p
             }
             ownership_env_.pop_scope();
             env_.pop_scope();
-            // Then-branch: no refinement
+            // Then-branch: Issue #6363 — shadow unbound TypeVar in opposite branch.
+            auto orig_ty = env_.lookup(occ->var_name);
+            const bool shadow_var =
+                orig_ty.valid() && reg_.tag_of(orig_ty) == aura::core::TypeTag::TYPE_VAR;
+            if (shadow_var) {
+                env_.push_scope();
+                env_.bind(occ->var_name, cs_.fresh_var());
+            }
             check_flat(flat, pool, then_id, expected);
+            if (shadow_var)
+                env_.pop_scope();
         } else {
             // No narrowing predicate — fall back to original
             // uniform check.
