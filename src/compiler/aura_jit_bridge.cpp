@@ -29,6 +29,8 @@
 #include <cstring>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <string_view>
 #include <sys/stat.h> // Issue #2095: private reemit directory
 #include <stdlib.h>   // mkdtemp
 #include <poll.h>
@@ -5861,6 +5863,117 @@ static std::vector<std::string> rt_source_files(const std::string& dir) {
     std::sort(out.begin(), out.end());
     return out;
 }
+// #6358 links emitted C with -O2, which also re-optimizes every lib/rt/*.c on
+// each --emit-binary (about 4 s instead of 1 s per binary; the bash harness
+// runs ~70 of them and overran its CI budget). The runtime objects depend
+// only on the runtime sources, headers, compiler and flags, so compile them
+// once into a content-addressed cache and link the cached objects. The
+// emitted C is still compiled with -O2 in the final link, so the produced
+// binary is the same optimized build.
+static void aot_rt_hash_bytes(std::uint64_t& hash, std::string_view bytes) noexcept {
+    for (const char byte : bytes) {
+        hash ^= static_cast<unsigned char>(byte);
+        hash *= aura::compiler::hash::kFnvPrime;
+    }
+}
+static bool aot_rt_hash_file(std::uint64_t& hash, const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    aot_rt_hash_bytes(hash, path.filename().string());
+    char buffer[65536];
+    while (in) {
+        in.read(buffer, sizeof(buffer));
+        aot_rt_hash_bytes(hash, std::string_view(buffer, static_cast<std::size_t>(in.gcount())));
+    }
+    return true;
+}
+static std::filesystem::path aot_rt_cache_root() {
+    if (const char* cache_home = std::getenv("XDG_CACHE_HOME");
+        cache_home != nullptr && cache_home[0] != '\0')
+        return std::filesystem::path(cache_home) / "aura" / "aot-rt";
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+        return std::filesystem::path(home) / ".cache" / "aura" / "aot-rt";
+    std::error_code ec;
+    const auto tmp = std::filesystem::temp_directory_path(ec);
+    if (ec)
+        return {};
+    return tmp / "aura-aot-rt";
+}
+// Returns cached -O2 objects for every runtime source, or an empty vector
+// when the cache cannot be built (the caller then compiles the sources).
+static std::vector<std::string> aot_rt_cached_objects(const std::string& rt_dir,
+                                                      const std::vector<std::string>& sources) {
+    namespace fs = std::filesystem;
+    std::uint64_t hash = aura::compiler::hash::kFnvOffsetBasis;
+    const AuraCcProbe& probe = aura_cc_probe();
+    for (const auto& token : probe.argv)
+        aot_rt_hash_bytes(hash, token + '\n');
+    aot_rt_hash_bytes(hash, probe.version + '\n' + probe.triple + "\n-O2 -std=c17 -fPIC\n");
+    std::error_code ec;
+    std::vector<fs::path> inputs;
+    for (fs::directory_iterator it(rt_dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code file_ec;
+        if (it->is_regular_file(file_ec) && !file_ec)
+            inputs.push_back(it->path());
+    }
+    if (ec)
+        return {};
+    const fs::path rt_path(rt_dir);
+    inputs.push_back(rt_path / ".." / "aura_value_abi.h");
+    inputs.push_back(rt_path / ".." / ".." / "include" / "aura_ext.h");
+    std::sort(inputs.begin(), inputs.end());
+    for (const auto& input : inputs) {
+        if (!fs::exists(input, ec))
+            continue;
+        if (!aot_rt_hash_file(hash, input))
+            return {};
+    }
+    const fs::path root = aot_rt_cache_root();
+    if (root.empty())
+        return {};
+    char key[32];
+    std::snprintf(key, sizeof(key), "%016llx", static_cast<unsigned long long>(hash));
+    const fs::path dir = root / key;
+    fs::create_directories(dir, ec);
+    if (ec)
+        return {};
+    std::vector<std::string> objects;
+    for (const auto& src : sources) {
+        const fs::path object = dir / (fs::path(src).stem().string() + ".o");
+        std::error_code size_ec;
+        const auto size = fs::file_size(object, size_ec);
+        if (size_ec || size == 0) {
+            const fs::path temp =
+                dir / (fs::path(src).stem().string() + "." + std::to_string(::getpid()) + ".tmp.o");
+            std::vector<std::string> compile = cc_argv_prefix();
+            compile.emplace_back("-O2");
+            compile.emplace_back("-std=c17");
+            compile.emplace_back("-pedantic");
+            compile.emplace_back("-Wall");
+            compile.emplace_back("-Werror");
+            compile.emplace_back("-fPIC");
+            compile.emplace_back("-I");
+            compile.push_back(rt_dir);
+            compile.emplace_back("-c");
+            compile.push_back(src);
+            compile.emplace_back("-o");
+            compile.push_back(temp.string());
+            if (run_argv(compile) != 0) {
+                fs::remove(temp, size_ec);
+                return {};
+            }
+            fs::rename(temp, object, size_ec);
+            if (size_ec) {
+                fs::remove(temp, size_ec);
+                if (!fs::exists(object, size_ec))
+                    return {};
+            }
+        }
+        objects.push_back(object.string());
+    }
+    return objects;
+}
 // Link one --emit-c translation unit with libaura_rt. The argv matches
 // the three-way harness default (no AURA_C_FLAGS): the probe compiler,
 // C17, pedantic, PIC, the emitted file, every lib/rt/*.c, and libm.
@@ -5890,7 +6003,8 @@ extern "C" int aura_link_emitted_c(const char* c_path, const char* out_path) {
     argv.emplace_back("-I");
     argv.push_back(rt_dir);
     argv.emplace_back(c_path);
-    for (const auto& src : sources)
+    const std::vector<std::string> cached = aot_rt_cached_objects(rt_dir, sources);
+    for (const auto& src : (cached.empty() ? sources : cached))
         argv.push_back(src);
     argv.emplace_back("-lm");
     argv.emplace_back("-ldl");
