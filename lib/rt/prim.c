@@ -582,44 +582,48 @@ static int64_t p_map(int64_t* a, uint32_t n, int keep) {
     }
 }
 static int64_t p_filter(int64_t* a, uint32_t n) {
-    int64_t lst;
     int64_t* got = 0;
     uint32_t got_cap = 0;
     uint32_t count = 0;
-    int64_t arg;
     int64_t r;
     AuraRtFrame fr;
+    AuraRtFrame cur_fr;
     int frame_on = 0;
-    int64_t slot[1];
+    int64_t cur[3];
     if (n < 2)
         return p_err("filter: too few args");
-    lst = a[1];
-    while (p_is_pair(lst)) {
+    cur[0] = a[0];
+    cur[1] = a[1];
+    cur[2] = AURA_V_VOID;
+    aura_rt_frame_push(&cur_fr, cur, 3);
+    while (p_is_pair(cur[1])) {
         int64_t* grown;
-        arg = p_car(lst);
-        slot[0] = a[0];
+        cur[2] = p_car(cur[1]);
         if (frame_on)
             aura_rt_frame_pop(&fr);
         grown = p_grow_i64(got, &got_cap, count + 1u);
         if (grown == 0) {
+            aura_rt_frame_pop(&cur_fr);
             free(got);
             return p_err("filter: out of memory");
         }
         got = grown;
         aura_rt_frame_push(&fr, got, got_cap);
         frame_on = 1;
-        r = p_call(slot[0], &arg, 1);
+        r = p_call(cur[0], &cur[2], 1);
         if (p_is_err(r)) {
             aura_rt_frame_pop(&fr);
+            aura_rt_frame_pop(&cur_fr);
             free(got);
             return r;
         }
         if (r != AURA_V_FALSE)
-            got[count++] = arg;
-        lst = p_cdr(lst);
+            got[count++] = cur[2];
+        cur[1] = p_cdr(cur[1]);
     }
     if (frame_on)
         aura_rt_frame_pop(&fr);
+    aura_rt_frame_pop(&cur_fr);
     {
         const int64_t out = p_reverse_n(got, count);
         free(got);
@@ -1689,7 +1693,647 @@ static int64_t p_clock_ms(int monotonic) {
                                : "current-time-ms: clock_gettime failed");
     return p_box((int64_t)ts.tv_sec * 1000 + (int64_t)ts.tv_nsec / 1000000);
 }
+
+/* --- JSON codec (json-encode / json-parse) --- */
+static int p_json_is_str(int64_t v) { return (v & 0xFF) == AURA_STRING_LOW8; }
+static int p_json_is_sym(int64_t v) { return (v & 0xFF) == AURA_SYMBOL_LOW8; }
+struct PrimJsonBuf {
+    char* data;
+    size_t len;
+    size_t cap;
+    int oom;
+};
+static void p_jbuf_reserve(struct PrimJsonBuf* b, size_t extra) {
+    size_t need;
+    size_t next;
+    char* p;
+    if (b->oom)
+        return;
+    need = b->len + extra + 1u;
+    if (need <= b->cap)
+        return;
+    next = b->cap == 0 ? 128u : b->cap;
+    while (next < need)
+        next *= 2u;
+    p = (char*)realloc(b->data, next);
+    if (p == 0) {
+        b->oom = 1;
+        return;
+    }
+    b->data = p;
+    b->cap = next;
+}
+static void p_jbuf_puts(struct PrimJsonBuf* b, const char* s, size_t n) {
+    if (b->oom || n == 0)
+        return;
+    p_jbuf_reserve(b, n);
+    if (b->oom)
+        return;
+    memcpy(b->data + b->len, s, n);
+    b->len += n;
+    b->data[b->len] = 0;
+}
+static void p_jbuf_putc(struct PrimJsonBuf* b, char c) {
+    p_jbuf_reserve(b, 1u);
+    if (b->oom)
+        return;
+    b->data[b->len++] = c;
+    b->data[b->len] = 0;
+}
+static void p_jbuf_cstr(struct PrimJsonBuf* b, const char* s) {
+    p_jbuf_puts(b, s, strlen(s));
+}
+static void p_jbuf_escape(struct PrimJsonBuf* b, const char* s, size_t n) {
+    static const char hex[] = "0123456789abcdef";
+    size_t i;
+    p_jbuf_putc(b, '"');
+    for (i = 0; i < n; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        switch (c) {
+            case '"': p_jbuf_puts(b, "\\\"", 2u); break;
+            case '\\': p_jbuf_puts(b, "\\\\", 2u); break;
+            case '\b': p_jbuf_puts(b, "\\b", 2u); break;
+            case '\f': p_jbuf_puts(b, "\\f", 2u); break;
+            case '\n': p_jbuf_puts(b, "\\n", 2u); break;
+            case '\r': p_jbuf_puts(b, "\\r", 2u); break;
+            case '\t': p_jbuf_puts(b, "\\t", 2u); break;
+            default:
+                if (c < 0x20u) {
+                    char esc[6];
+                    esc[0] = '\\';
+                    esc[1] = 'u';
+                    esc[2] = '0';
+                    esc[3] = '0';
+                    esc[4] = hex[c >> 4];
+                    esc[5] = hex[c & 0x0fu];
+                    p_jbuf_puts(b, esc, 6u);
+                } else {
+                    p_jbuf_putc(b, (char)c);
+                }
+                break;
+        }
+    }
+    p_jbuf_putc(b, '"');
+}
+static void p_json_encode_val(struct PrimJsonBuf* b, int64_t v, int depth);
+struct PrimJsonHashCtx {
+    struct PrimJsonBuf* buf;
+    int first;
+    int depth;
+};
+static void p_json_encode_hash_entry(int64_t key, int64_t val, void* ctx) {
+    struct PrimJsonHashCtx* hc = (struct PrimJsonHashCtx*)ctx;
+    size_t klen = 0;
+    const char* ks;
+    if (hc->buf->oom)
+        return;
+    if (!hc->first)
+        p_jbuf_putc(hc->buf, ',');
+    hc->first = 0;
+    if (p_json_is_str(key) || p_json_is_sym(key)) {
+        ks = p_bytes(key, &klen);
+        p_jbuf_escape(hc->buf, ks != 0 ? ks : "", klen);
+    } else if (p_is_int(key)) {
+        char num[32];
+        int m = snprintf(num, sizeof num, "%lld", (long long)p_unbox(key));
+        p_jbuf_escape(hc->buf, num, m > 0 ? (size_t)m : 0u);
+    } else {
+        struct PrimJsonBuf kb;
+        memset(&kb, 0, sizeof kb);
+        p_json_encode_val(&kb, key, hc->depth + 1);
+        p_jbuf_escape(hc->buf, kb.data != 0 ? kb.data : "", kb.len);
+        free(kb.data);
+    }
+    p_jbuf_putc(hc->buf, ':');
+    p_json_encode_val(hc->buf, val, hc->depth + 1);
+}
+static void p_json_encode_val(struct PrimJsonBuf* b, int64_t v, int depth) {
+    if (b->oom)
+        return;
+    if (depth > 512) {
+        p_jbuf_cstr(b, "null");
+        return;
+    }
+    if (p_is_int(v)) {
+        char num[32];
+        int m = snprintf(num, sizeof num, "%lld", (long long)p_unbox(v));
+        if (m > 0)
+            p_jbuf_puts(b, num, (size_t)m);
+        return;
+    }
+    if (AURA_IS_FLOAT(v)) {
+        double d = aura_rt_float_of(v);
+        char num[64];
+        size_t len;
+        if (!isfinite(d)) {
+            p_jbuf_cstr(b, "null");
+            return;
+        }
+        len = (size_t)snprintf(num, sizeof num, "%.6f", d);
+        if (memchr(num, '.', len) != 0) {
+            while (len > 0 && num[len - 1u] == '0')
+                --len;
+            if (len > 0 && num[len - 1u] == '.')
+                --len;
+        }
+        p_jbuf_puts(b, num, len);
+        return;
+    }
+    if (p_json_is_str(v) || p_json_is_sym(v)) {
+        size_t slen = 0;
+        const char* s = p_bytes(v, &slen);
+        p_jbuf_escape(b, s != 0 ? s : "", slen);
+        return;
+    }
+    if (v == AURA_V_TRUE) {
+        p_jbuf_cstr(b, "true");
+        return;
+    }
+    if (v == AURA_V_FALSE) {
+        p_jbuf_cstr(b, "false");
+        return;
+    }
+    if (p_is_nil(v)) {
+        p_jbuf_cstr(b, "null");
+        return;
+    }
+    if (p_is_pair(v)) {
+        int first = 1;
+        int64_t cur = v;
+        p_jbuf_putc(b, '[');
+        while (p_is_pair(cur)) {
+            if (!first)
+                p_jbuf_putc(b, ',');
+            first = 0;
+            p_json_encode_val(b, p_car(cur), depth + 1);
+            cur = p_cdr(cur);
+        }
+        if (!p_is_nil(cur)) {
+            p_jbuf_putc(b, ',');
+            p_json_encode_val(b, cur, depth + 1);
+        }
+        p_jbuf_putc(b, ']');
+        return;
+    }
+    if (p_is_ty(v, 3u)) {
+        uint32_t vlen = 0;
+        uint32_t i;
+        if (aura_rt_vec_len(v, &vlen) != 0) {
+            p_jbuf_cstr(b, "null");
+            return;
+        }
+        p_jbuf_putc(b, '[');
+        for (i = 0; i < vlen; ++i) {
+            int64_t elem = AURA_V_VOID;
+            if (i > 0)
+                p_jbuf_putc(b, ',');
+            if (aura_rt_vec_ref(v, p_box((int64_t)i), &elem) == 0)
+                p_json_encode_val(b, elem, depth + 1);
+            else
+                p_jbuf_cstr(b, "null");
+        }
+        p_jbuf_putc(b, ']');
+        return;
+    }
+    if (p_is_ty(v, 4u)) {
+        uint32_t hid = p_hash_id(v);
+        struct PrimJsonHashCtx hc;
+        if (hid == UINT32_MAX) {
+            p_jbuf_cstr(b, "null");
+            return;
+        }
+        hc.buf = b;
+        hc.first = 1;
+        hc.depth = depth;
+        p_jbuf_putc(b, '{');
+        aura_rt_hash_each_id(hid, p_json_encode_hash_entry, &hc);
+        p_jbuf_putc(b, '}');
+        return;
+    }
+    p_jbuf_cstr(b, "null");
+}
+static int64_t p_json_encode(int64_t* a, uint32_t n) {
+    struct PrimJsonBuf b;
+    int64_t out;
+    if (n == 0)
+        return g_host.string != 0 ? g_host.string("null", 4u) : p_void();
+    memset(&b, 0, sizeof b);
+    p_json_encode_val(&b, a[0], 0);
+    if (b.oom || g_host.string == 0) {
+        free(b.data);
+        return p_err("json-encode: out of memory");
+    }
+    out = g_host.string(b.data != 0 ? b.data : "", b.len);
+    free(b.data);
+    return out;
+}
+static uint64_t p_json_key_hash(int64_t key, void* ctx) {
+    uint64_t h = 14695981039346656037ull;
+    (void)ctx;
+    if (p_json_is_str(key)) {
+        size_t len = 0;
+        const char* s = p_bytes(key, &len);
+        size_t i;
+        if (s == 0)
+            return h;
+        for (i = 0; i < len; ++i) {
+            h ^= (unsigned char)s[i];
+            h *= 1099511628211ull;
+        }
+        return h;
+    }
+    h = (uint64_t)key + 0x9e3779b97f4a7c15ull;
+    h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ull;
+    h = (h ^ (h >> 27)) * 0x94d049bb133111ebull;
+    return h ^ (h >> 31);
+}
+static int p_json_key_same(int64_t left, int64_t right, void* ctx) {
+    (void)ctx;
+    if (left == right)
+        return 1;
+    if (p_json_is_str(left) && p_json_is_str(right))
+        return p_str_eq(left, right);
+    return 0;
+}
+struct PrimJsonParser {
+    const char* s;
+    size_t len;
+    size_t pos;
+    int depth;
+};
+static void p_jp_ws(struct PrimJsonParser* jp) {
+    while (jp->pos < jp->len) {
+        char c = jp->s[jp->pos];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
+            jp->pos++;
+        else
+            break;
+    }
+}
+static int p_jp_hex4(const char* s, uint32_t* out) {
+    uint32_t v = 0;
+    int i;
+    for (i = 0; i < 4; ++i) {
+        char c = s[i];
+        uint32_t d;
+        if (c >= '0' && c <= '9')
+            d = (uint32_t)(c - '0');
+        else if (c >= 'a' && c <= 'f')
+            d = 10u + (uint32_t)(c - 'a');
+        else if (c >= 'A' && c <= 'F')
+            d = 10u + (uint32_t)(c - 'A');
+        else
+            return 0;
+        v = (v << 4) | d;
+    }
+    *out = v;
+    return 1;
+}
+static void p_jbuf_utf8(struct PrimJsonBuf* b, uint32_t cp) {
+    if (cp <= 0x7fu) {
+        p_jbuf_putc(b, (char)cp);
+    } else if (cp <= 0x7ffu) {
+        p_jbuf_putc(b, (char)(0xc0u | (cp >> 6)));
+        p_jbuf_putc(b, (char)(0x80u | (cp & 0x3fu)));
+    } else if (cp <= 0xffffu) {
+        p_jbuf_putc(b, (char)(0xe0u | (cp >> 12)));
+        p_jbuf_putc(b, (char)(0x80u | ((cp >> 6) & 0x3fu)));
+        p_jbuf_putc(b, (char)(0x80u | (cp & 0x3fu)));
+    } else if (cp <= 0x10ffffu) {
+        p_jbuf_putc(b, (char)(0xf0u | (cp >> 18)));
+        p_jbuf_putc(b, (char)(0x80u | ((cp >> 12) & 0x3fu)));
+        p_jbuf_putc(b, (char)(0x80u | ((cp >> 6) & 0x3fu)));
+        p_jbuf_putc(b, (char)(0x80u | (cp & 0x3fu)));
+    }
+}
+static int64_t p_jp_string(struct PrimJsonParser* jp) {
+    struct PrimJsonBuf b;
+    int closed = 0;
+    int64_t out;
+    if (jp->pos >= jp->len || jp->s[jp->pos] != '"')
+        return p_err("json-parse: expected string");
+    jp->pos++;
+    memset(&b, 0, sizeof b);
+    while (jp->pos < jp->len) {
+        unsigned char c = (unsigned char)jp->s[jp->pos++];
+        if (c == '"') {
+            closed = 1;
+            break;
+        }
+        if (c < 0x20u) {
+            free(b.data);
+            return p_err("json-parse: unescaped control character in string");
+        }
+        if (c == '\\') {
+            char esc;
+            if (jp->pos >= jp->len) {
+                free(b.data);
+                return p_err("json-parse: unterminated string");
+            }
+            esc = jp->s[jp->pos++];
+            switch (esc) {
+                case '"': p_jbuf_putc(&b, '"'); break;
+                case '\\': p_jbuf_putc(&b, '\\'); break;
+                case '/': p_jbuf_putc(&b, '/'); break;
+                case 'b': p_jbuf_putc(&b, '\b'); break;
+                case 'f': p_jbuf_putc(&b, '\f'); break;
+                case 'n': p_jbuf_putc(&b, '\n'); break;
+                case 'r': p_jbuf_putc(&b, '\r'); break;
+                case 't': p_jbuf_putc(&b, '\t'); break;
+                case 'u': {
+                    uint32_t cp = 0;
+                    if (jp->pos + 4u > jp->len || !p_jp_hex4(jp->s + jp->pos, &cp)) {
+                        free(b.data);
+                        return p_err("json-parse: invalid unicode escape");
+                    }
+                    jp->pos += 4u;
+                    if (cp >= 0xd800u && cp <= 0xdbffu && jp->pos + 6u <= jp->len &&
+                        jp->s[jp->pos] == '\\' && jp->s[jp->pos + 1u] == 'u') {
+                        uint32_t lo = 0;
+                        if (p_jp_hex4(jp->s + jp->pos + 2u, &lo) && lo >= 0xdc00u && lo <= 0xdfffu) {
+                            cp = 0x10000u + (((cp - 0xd800u) << 10) | (lo - 0xdc00u));
+                            jp->pos += 6u;
+                        }
+                    }
+                    p_jbuf_utf8(&b, cp);
+                    break;
+                }
+                default:
+                    free(b.data);
+                    return p_err("json-parse: invalid escape sequence");
+            }
+        } else {
+            p_jbuf_putc(&b, (char)c);
+        }
+    }
+    if (!closed) {
+        free(b.data);
+        return p_err("json-parse: unterminated string");
+    }
+    if (b.oom || g_host.string == 0) {
+        free(b.data);
+        return p_err("json-parse: out of memory");
+    }
+    out = g_host.string(b.data != 0 ? b.data : "", b.len);
+    free(b.data);
+    return out;
+}
+static int64_t p_jp_value(struct PrimJsonParser* jp);
+static int64_t p_jp_array(struct PrimJsonParser* jp) {
+    int64_t* items = 0;
+    uint32_t cap = 0;
+    uint32_t count = 0;
+    AuraRtFrame fr;
+    int frame_on = 0;
+    int64_t out;
+    if (++jp->depth > 512) {
+        --jp->depth;
+        return p_err("json-parse: nesting too deep");
+    }
+    jp->pos++; /* '[' */
+    p_jp_ws(jp);
+    if (jp->pos < jp->len && jp->s[jp->pos] == ']') {
+        jp->pos++;
+        --jp->depth;
+        return AURA_V_VOID;
+    }
+    for (;;) {
+        int64_t val = p_jp_value(jp);
+        int64_t* grown;
+        if (p_is_err(val)) {
+            if (frame_on)
+                aura_rt_frame_pop(&fr);
+            free(items);
+            --jp->depth;
+            return val;
+        }
+        if (frame_on) {
+            aura_rt_frame_pop(&fr);
+            frame_on = 0;
+        }
+        grown = p_grow_i64(items, &cap, count + 1u);
+        if (grown == 0) {
+            free(items);
+            --jp->depth;
+            return p_err("json-parse: out of memory");
+        }
+        items = grown;
+        items[count++] = val;
+        aura_rt_frame_push(&fr, items, cap);
+        frame_on = 1;
+        p_jp_ws(jp);
+        if (jp->pos >= jp->len) {
+            aura_rt_frame_pop(&fr);
+            free(items);
+            --jp->depth;
+            return p_err("json-parse: unterminated array");
+        }
+        if (jp->s[jp->pos] == ']') {
+            jp->pos++;
+            break;
+        }
+        if (jp->s[jp->pos] != ',') {
+            aura_rt_frame_pop(&fr);
+            free(items);
+            --jp->depth;
+            return p_err("json-parse: expected ',' or ']'");
+        }
+        jp->pos++;
+        p_jp_ws(jp);
+    }
+    if (frame_on)
+        aura_rt_frame_pop(&fr);
+    out = p_reverse_n(items, count);
+    free(items);
+    --jp->depth;
+    return out;
+}
+static int64_t p_jp_object(struct PrimJsonParser* jp) {
+    uint32_t hid;
+    int64_t slot[3];
+    AuraRtFrame fr;
+    if (++jp->depth > 512) {
+        --jp->depth;
+        return p_err("json-parse: nesting too deep");
+    }
+    hid = aura_rt_hash_new(p_json_key_hash, p_json_key_same, 0);
+    if (hid == UINT32_MAX) {
+        --jp->depth;
+        return p_err("json-parse: hash table allocation failed");
+    }
+    slot[0] = (int64_t)(((uint64_t)hid << 6) | (4u << 2) | 1u);
+    slot[1] = AURA_V_VOID;
+    slot[2] = AURA_V_VOID;
+    aura_rt_frame_push(&fr, slot, 3);
+    jp->pos++; /* '{' */
+    p_jp_ws(jp);
+    if (jp->pos < jp->len && jp->s[jp->pos] == '}') {
+        jp->pos++;
+        aura_rt_frame_pop(&fr);
+        --jp->depth;
+        return slot[0];
+    }
+    for (;;) {
+        slot[1] = p_jp_string(jp);
+        if (p_is_err(slot[1])) {
+            int64_t err = slot[1];
+            aura_rt_frame_pop(&fr);
+            --jp->depth;
+            return err;
+        }
+        p_jp_ws(jp);
+        if (jp->pos >= jp->len || jp->s[jp->pos] != ':') {
+            aura_rt_frame_pop(&fr);
+            --jp->depth;
+            return p_err("json-parse: expected ':' after object key");
+        }
+        jp->pos++;
+        p_jp_ws(jp);
+        slot[2] = p_jp_value(jp);
+        if (p_is_err(slot[2])) {
+            int64_t err = slot[2];
+            aura_rt_frame_pop(&fr);
+            --jp->depth;
+            return err;
+        }
+        if (aura_rt_hash_set(hid, slot[1], slot[2]) != 0) {
+            aura_rt_frame_pop(&fr);
+            --jp->depth;
+            return p_err("json-parse: hash table insert failed");
+        }
+        p_jp_ws(jp);
+        if (jp->pos >= jp->len) {
+            aura_rt_frame_pop(&fr);
+            --jp->depth;
+            return p_err("json-parse: unterminated object");
+        }
+        if (jp->s[jp->pos] == '}') {
+            jp->pos++;
+            break;
+        }
+        if (jp->s[jp->pos] != ',') {
+            aura_rt_frame_pop(&fr);
+            --jp->depth;
+            return p_err("json-parse: expected ',' or '}'");
+        }
+        jp->pos++;
+        p_jp_ws(jp);
+    }
+    {
+        int64_t out = slot[0];
+        aura_rt_frame_pop(&fr);
+        --jp->depth;
+        return out;
+    }
+}
+static int64_t p_jp_number(struct PrimJsonParser* jp) {
+    size_t start = jp->pos;
+    int is_float = 0;
+    char tmp[128];
+    size_t n;
+    char* end = 0;
+    if (jp->pos < jp->len && jp->s[jp->pos] == '-')
+        jp->pos++;
+    if (jp->pos >= jp->len || jp->s[jp->pos] < '0' || jp->s[jp->pos] > '9')
+        return p_err("json-parse: invalid number");
+    if (jp->s[jp->pos] == '0') {
+        jp->pos++;
+    } else {
+        while (jp->pos < jp->len && jp->s[jp->pos] >= '0' && jp->s[jp->pos] <= '9')
+            jp->pos++;
+    }
+    if (jp->pos < jp->len && jp->s[jp->pos] == '.') {
+        is_float = 1;
+        jp->pos++;
+        if (jp->pos >= jp->len || jp->s[jp->pos] < '0' || jp->s[jp->pos] > '9')
+            return p_err("json-parse: invalid number");
+        while (jp->pos < jp->len && jp->s[jp->pos] >= '0' && jp->s[jp->pos] <= '9')
+            jp->pos++;
+    }
+    if (jp->pos < jp->len && (jp->s[jp->pos] == 'e' || jp->s[jp->pos] == 'E')) {
+        is_float = 1;
+        jp->pos++;
+        if (jp->pos < jp->len && (jp->s[jp->pos] == '+' || jp->s[jp->pos] == '-'))
+            jp->pos++;
+        if (jp->pos >= jp->len || jp->s[jp->pos] < '0' || jp->s[jp->pos] > '9')
+            return p_err("json-parse: invalid number");
+        while (jp->pos < jp->len && jp->s[jp->pos] >= '0' && jp->s[jp->pos] <= '9')
+            jp->pos++;
+    }
+    n = jp->pos - start;
+    if (n >= sizeof tmp)
+        return p_err("json-parse: number too long");
+    memcpy(tmp, jp->s + start, n);
+    tmp[n] = 0;
+    if (!is_float) {
+        long long iv = strtoll(tmp, &end, 10);
+        if (end != tmp + n)
+            return p_err("json-parse: invalid number");
+        return p_box((int64_t)iv);
+    }
+    {
+        double dv = strtod(tmp, &end);
+        if (end != tmp + n)
+            return p_err("json-parse: invalid number");
+        return aura_rt_box_f64(dv);
+    }
+}
+static int64_t p_jp_value(struct PrimJsonParser* jp) {
+    char c;
+    p_jp_ws(jp);
+    if (jp->pos >= jp->len)
+        return p_err("json-parse: unexpected end of input");
+    c = jp->s[jp->pos];
+    if (c == '"')
+        return p_jp_string(jp);
+    if (c == '[')
+        return p_jp_array(jp);
+    if (c == '{')
+        return p_jp_object(jp);
+    if (c == 't' && jp->pos + 4u <= jp->len && memcmp(jp->s + jp->pos, "true", 4u) == 0) {
+        jp->pos += 4u;
+        return AURA_V_TRUE;
+    }
+    if (c == 'f' && jp->pos + 5u <= jp->len && memcmp(jp->s + jp->pos, "false", 5u) == 0) {
+        jp->pos += 5u;
+        return AURA_V_FALSE;
+    }
+    if (c == 'n' && jp->pos + 4u <= jp->len && memcmp(jp->s + jp->pos, "null", 4u) == 0) {
+        jp->pos += 4u;
+        return AURA_V_VOID;
+    }
+    if (c == '-' || (c >= '0' && c <= '9'))
+        return p_jp_number(jp);
+    return p_err("json-parse: invalid token");
+}
+static int64_t p_json_parse(int64_t* a, uint32_t n) {
+    struct PrimJsonParser jp;
+    size_t len = 0;
+    const char* s;
+    int64_t val;
+    if (n < 1 || !p_json_is_str(a[0]))
+        return p_err("json-parse: expected string");
+    s = p_bytes(a[0], &len);
+    if (s == 0)
+        return p_err("json-parse: expected string");
+    jp.s = s;
+    jp.len = len;
+    jp.pos = 0;
+    jp.depth = 0;
+    val = p_jp_value(&jp);
+    if (p_is_err(val))
+        return val;
+    p_jp_ws(&jp);
+    if (jp.pos != jp.len)
+        return p_err("json-parse: trailing characters");
+    return val;
+}
+
 static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
+    if (strcmp(name, "json-encode") == 0)
+        return p_json_encode(a, n);
+    if (strcmp(name, "json-parse") == 0)
+        return p_json_parse(a, n);
     if (strcmp(name, "current-time") == 0)
         return p_wall_seconds();
     if (strcmp(name, "current-time-ms") == 0)
@@ -1929,20 +2573,22 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
     }
     if (strcmp(name, "reverse") == 0) {
         /* p_reverse_n keeps encounter order for map/filter. Reverse conses
-         * the other way: the first element becomes the last. */
-        int64_t v = n ? a[0] : AURA_V_VOID;
+         * the other way: the first element becomes the last.
+         * Root the input cursor in slot[2] so mark-compact GC during p_cons
+         * updates it alongside the accumulator in slot[0]. */
+        int64_t v;
         AuraRtFrame fr;
-        int64_t slot[2];
+        int64_t slot[3];
         slot[0] = AURA_V_VOID;
         slot[1] = AURA_V_VOID;
-        aura_rt_frame_push(&fr, slot, 2);
-        /* Issue #5681: no fixed cap — the list length is the loop bound. */
-        while (p_is_pair(v)) {
-            slot[1] = p_car(v);
+        slot[2] = n ? a[0] : AURA_V_VOID;
+        aura_rt_frame_push(&fr, slot, 3);
+        while (p_is_pair(slot[2])) {
+            slot[1] = p_car(slot[2]);
             slot[0] = p_cons(slot[1], slot[0]);
             if (p_is_err(slot[0]))
                 break;
-            v = p_cdr(v);
+            slot[2] = p_cdr(slot[2]);
         }
         v = slot[0];
         aura_rt_frame_pop(&fr);
@@ -2592,7 +3238,7 @@ static int p_known_name(const char* name) {
         /* Issue #5682 */
         "bitwise-and", "bitwise-ior", "bitwise-xor", "bitwise-not", "bit-count", "integer-length",
         "arithmetic-shift", "string-upcase", "string-downcase", "string-fnv1-32",
-        "string-split-words", "caaaar", "caaadr", "caadar", "caaddr", "cadaar", "cadadr", "caddar",
+        "json-encode", "json-parse", "string-split-words", "caaaar", "caaadr", "caadar", "caaddr", "cadaar", "cadadr", "caddar",
         "cadddr", "cdaaar", "cdaadr", "cdadar", "cdaddr", "cddaar", "cddadr", "cdddar", "cddddr"};
     uint32_t i;
     if (name == 0)

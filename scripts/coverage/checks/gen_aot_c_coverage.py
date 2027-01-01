@@ -34,6 +34,8 @@ NATIVE_DIFF = "tests/cross_mode/three_way/native_core.aura"
 NATIVE = frozenset(
     {
         "display",
+        "json-encode",
+        "json-parse",
         "write",
         "newline",
         "car",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regressions for #5678, #5679, #5680 (AOT-C emit path)."""
+"""Regressions for #5678, #5679, #5680, #6364, #6365, #6366 (AOT-C emit path)."""
 
 from __future__ import annotations
 
@@ -42,6 +42,21 @@ CASES = (
         6361,
         "test_aot_deep_nested_if_let_tail_call_eliminated",
         "TestAotEmitFixes.test_aot_deep_nested_if_let_tail_call_eliminated",
+    ),
+    (
+        6364,
+        "test_aot_vector_set_pair_and_hash_survive_return",
+        "TestAotEmitFixes.test_aot_vector_set_pair_and_hash_survive_return",
+    ),
+    (
+        6365,
+        "test_aot_reverse_repeated_317_element_lists",
+        "TestAotEmitFixes.test_aot_reverse_repeated_317_element_lists",
+    ),
+    (
+        6366,
+        "test_aot_json_encode_parse_and_local_hashes_name",
+        "TestAotEmitFixes.test_aot_json_encode_parse_and_local_hashes_name",
     ),
 )
 
@@ -407,3 +422,106 @@ class TestAotEmitFixes(unittest.TestCase):
             self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
             self.assertEqual(aot.stdout, interp.stdout)
             self.assertEqual(aot.stdout.strip(), "225000")
+
+
+    def test_aot_vector_set_pair_and_hash_survive_return(self) -> None:
+        """Issue #6364: vector-set! of a pair/hash inside a function must survive return."""
+        pair_src = (
+            "(define (mk)\n"
+            "  (let ((v (make-vector 2 #f)))\n"
+            "    (let ((lst (list 1 2)))\n"
+            "      (vector-set! v 0 lst)\n"
+            "      v)))\n"
+            "(display (car (vector-ref (mk) 0))) (newline)\n"
+        )
+        hash_src = (
+            "(define (mk) (let ((v (make-vector 2 #f))) (vector-set! v 0 (hash)) v))\n"
+            "(define k (mk))\n"
+            "(define t (vector-ref k 0))\n"
+            "(display (hash? t)) (newline)\n"
+            "(hash-set! t 2 #t)\n"
+            "(display (hash-ref t 2 #f)) (newline)\n"
+        )
+        for name, src, expected in (
+            ("pair.aura", pair_src, "1\n"),
+            ("hash.aura", hash_src, "#t\n#t\n"),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as td:
+                work = Path(td)
+                (work / name).write_text(src)
+                # vector-set! / hash-set! need mutate; match the issue repro with --preset ci.
+                interp = run_aura(["--preset", "ci", name], cwd=work)
+                self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+                self.assertEqual(interp.stdout, expected)
+                out = work / "out"
+                emitted = run_aura(
+                    ["--preset", "ci", "--emit-binary", name, str(out)],
+                    cwd=work,
+                )
+                self.assertEqual(emitted.returncode, 0, emitted.stderr[-1000:])
+                aot = subprocess.run(
+                    [str(out)],
+                    capture_output=True,
+                    text=True,
+                    timeout=wait_utils.scaled_timeout(60),
+                )
+                self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+                self.assertEqual(aot.stdout, expected)
+
+    def test_aot_reverse_repeated_317_element_lists(self) -> None:
+        """Issue #6365: reverse of a 317-element list must stay complete across GC stress."""
+        src = (
+            "(define (build i n acc)\n"
+            "  (if (>= i n) acc (build (+ i 1) n (cons i acc))))\n"
+            "(define r 0)\n"
+            "(while (< r 12)\n"
+            "  (let ((lst (build 0 317 '())))\n"
+            "    (let ((rv (reverse lst)))\n"
+            '      (display "r ") (display r) (display " len ") (display (length lst))\n'
+            '      (display " rev ") (display (length rv)) (display " head ") (display (car rv))\n'
+            "      (newline)))\n"
+            "  (set! r (+ r 1)))\n"
+        )
+        expected = "".join(f"r {i} len 317 rev 317 head 0\n" for i in range(12))
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "rev.aura").write_text(src)
+            interp = run_aura(["rev.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            self.assertEqual(interp.stdout, expected)
+            aot = emit_and_run("rev.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, expected)
+
+    def test_aot_json_encode_parse_and_local_hashes_name(self) -> None:
+        """Issue #6366: json-encode/json-parse emit natively; local `hashes` is not a prim refusal."""
+        json_src = (
+            '(display (json-encode (list 1 2))) (newline)\n'
+            '(display (car (json-parse "[1,2]"))) (newline)\n'
+        )
+        hashes_src = (
+            "(define (f)\n"
+            "  (let ((hashes (list 1 2 3 4)))\n"
+            "    (length hashes)))\n"
+            "(display (f)) (newline)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "json.aura").write_text(json_src)
+            interp = run_aura(["json.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            self.assertEqual(interp.stdout, "[1,2]\n1\n")
+            aot = emit_and_run("json.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            (work / "hashes.aura").write_text(hashes_src)
+            emitted = run_aura(["--emit-c", "hashes.aura", "hashes.c"], cwd=work)
+            self.assertEqual(emitted.returncode, 0, emitted.stderr[-800:])
+            self.assertNotIn("cannot emit C: hashes", emitted.stderr)
+            aot_h = emit_and_run("hashes.aura", work, out_name="hashes2")
+            self.assertEqual(aot_h.returncode, 0, aot_h.stderr[-1000:])
+            self.assertEqual(aot_h.stdout, "4\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2174,10 +2174,10 @@ static void aura_c_visit_roots(aura_rt_slot_fn visit, void* ctx, void* root_ctx)
         AuraCAct* act;
         uint32_t n;
         for (act = aura_c_live; act != 0; act = act->link_next) {
-            if (act->slots == 0)
-                continue;
-            for (n = 0; n < act->span; ++n)
-                visit(&act->slots[n], ctx);
+            if (act->slots != 0 && act->frame.slots == 0) {
+                for (n = 0; n < act->span; ++n)
+                    visit(&act->slots[n], ctx);
+            }
             visit(&act->req_callee, ctx);
             visit(&act->result, ctx);
         }
@@ -3958,9 +3958,9 @@ static void aura_c_use_runtime(void) {
                                 loaded.func_id = found->second;
                                 loaded.defined_user = false;
                                 loaded.name = std::string(name);
-                            } else if (named_in_support(table, known, name)) {
+                            } else if (known.contains(name)) {
                                 consider_name(result, saw_unbound, saw_other, known, user_defines,
-                                              table, where.site, name, known.contains(name));
+                                              table, where.site, name, true);
                             }
                         }
                         remember_slot(facts, ops[0], loaded);

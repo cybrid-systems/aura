@@ -96,8 +96,11 @@ void aura_rt_frame_push(AuraRtFrame* frame, int64_t* slots, uint32_t n) {
 }
 
 void aura_rt_frame_pop(AuraRtFrame* frame) {
-    if (frame != 0 && g_frame == frame)
+    if (frame != 0 && g_frame == frame) {
         g_frame = frame->prev;
+        frame->slots = 0;
+        frame->n = 0;
+    }
 }
 
 void aura_rt_set_roots(aura_rt_root_fn fn, void* root_ctx) {

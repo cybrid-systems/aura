@@ -1350,6 +1350,8 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 case IrOp::RefCountOp:
                 case IrOp::GuardShape:
                     prop(instr.ops[0], instr.ops[1]);
+                    if (instr.ops[0] < local_count && !slot_is_scalar[instr.ops[0]])
+                        prop(instr.ops[1], instr.ops[0]);
                     if (instr.ops[0] < local_count && instr.ops[1] < local_count) {
                         const EscapeTier content_tier =
                             tier_from_byte(content_escape[instr.ops[0]]);
@@ -1407,10 +1409,18 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 case IrOp::CellGet:
                     // Extracting value from cell: if result escapes, cell's stored values escape.
                     prop_content(instr.ops[0], instr.ops[1]);
-                    if (instr.ops[1] < local_count && !slot_is_local_cell[instr.ops[1]] &&
-                        instr.ops[0] < local_count) {
-                        if (set_tier(instr.ops[0], EscapeTier::Escape))
-                            changed = true;
+                    if (instr.ops[1] < local_count && instr.ops[0] < local_count) {
+                        if (!slot_is_local_cell[instr.ops[1]]) {
+                            if (set_tier(instr.ops[0], EscapeTier::Escape))
+                                changed = true;
+                        } else if (!slot_is_scalar[instr.ops[0]]) {
+                            // Propagate container escape forward to alias loads from the same
+                            // local cell so vector-set!/hash-set! on an alias sees the escape.
+                            const EscapeTier cell_tier = container_out_tier(instr.ops[1]);
+                            if (cell_tier != EscapeTier::NoEscape &&
+                                set_tier(instr.ops[0], cell_tier))
+                                changed = true;
+                        }
                     }
                     break;
                 case IrOp::CellSet: {

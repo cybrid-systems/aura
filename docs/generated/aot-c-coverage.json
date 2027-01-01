@@ -22,9 +22,9 @@
   },
   "progress": {
     "by_class": {
-      "native": 186,
+      "native": 188,
       "reject-nontarget": 113,
-      "todo": 160
+      "todo": 158
     },
     "by_batch": {
       "B1": 0,
@@ -35,7 +35,7 @@
       "B6": 1,
       "B7": 21,
       "E1": 15,
-      "host": 123
+      "host": 121
     },
     "by_nontarget": {
       "agent": 16,
@@ -70,9 +70,9 @@
         "todo": 0
       },
       "other": {
-        "native": 186,
+        "native": 188,
         "reject-nontarget": 109,
-        "todo": 150
+        "todo": 148
       },
       "query": {
         "native": 0,
@@ -1526,8 +1526,8 @@
     },
     {
       "name": "json-encode",
-      "class": "todo",
-      "batch": "host"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "json-get-string",
@@ -1536,8 +1536,8 @@
     },
     {
       "name": "json-parse",
-      "class": "todo",
-      "batch": "host"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "keyword->string",

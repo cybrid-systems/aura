@@ -412,3 +412,8 @@
 (write (if (> (current-time) 0) 1 0)) (newline)
 (write (if (> (current-time-ms) 0) 1 0)) (newline)
 (write (if (>= (monotonic-ms) 0) 1 0)) (newline)
+
+(display (json-encode (list 1 2)))
+(newline)
+(display (car (json-parse "[1,2]")))
+(newline)
