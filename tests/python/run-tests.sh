@@ -32,6 +32,16 @@ else
     AURA_ASAN=0
 fi
 
+# AURA_SANDBOX=off is ignored on the default Restricted face, so the
+# harness grants what these tests need explicitly: the ci preset (mutate,
+# read, write under out/, macro) plus write for workspace persistence
+# outside out/. --quiet drops the preset caps banner from compared output.
+_aura_real=$(readlink -f "$AURA")
+_aura_wrap=$(mktemp -d)/aura
+printf '#!/bin/bash\nexec %q --quiet --preset ci --grant write "$@"\n' "$_aura_real" > "$_aura_wrap"
+chmod +x "$_aura_wrap"
+AURA="$_aura_wrap"
+
 green() { printf "  \033[32m✓\033[0m %s\n" "$1"; }
 red()   { printf "  \033[31m✗\033[0m %s\n" "$1"; }
 
