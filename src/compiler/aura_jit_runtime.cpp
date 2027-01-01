@@ -188,21 +188,13 @@ inline double jit_ffi_call_f64(void* fn_ptr, const std::int64_t* ic, int ni, con
         ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
 }
 // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-// Lock-free seqlock reader for hot Int/Float/String FFI calls (#5717).
-inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, std::int32_t argc,
-                                std::int64_t* out) {
-    if (fidx >= kJitFfiFastCap || out == nullptr)
-        return false;
-    contract_assert(fidx < kJitFfiFastCap);
-    const void* cur_owner = g_jit_ffi_fast_owner.load(std::memory_order_acquire);
-    if (cur_owner == nullptr)
-        return false;
-    const auto& slot = g_jit_ffi_fast_slots.at(static_cast<std::size_t>(fidx));
-    const std::uint32_t s1 = slot.seq.load(std::memory_order_acquire);
-    if ((s1 & 1u) != 0u)
-        return false;
-    // Issue #6347: snapshot every payload field before the acquire fence;
-    // nothing reads the payload after the fence.
+// Slow/general path for jit_ffi_fast_invoke (multi-arg, Float, String, or
+// aura_ext). Kept out-of-line so jit_ffi_fast_invoke has no stack arrays,
+// no stack canary, and inlines cleanly into aura_jit_call_closure_variadic.
+[[gnu::noinline]] bool jit_ffi_fast_invoke_general(const JitFfiFastDesc& slot,
+                                                   const void* cur_owner, std::uint32_t seq_before,
+                                                   const std::int64_t* args, std::int32_t argc,
+                                                   std::int64_t* out) {
     const bool fast_ok = slot.fast_ok.load(std::memory_order_relaxed);
     const void* owner_sh = slot.owner_sh.load(std::memory_order_relaxed);
     void* fn_ptr = slot.fn_ptr.load(std::memory_order_relaxed);
@@ -216,9 +208,9 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
             *dst = src->load(std::memory_order_relaxed);
     }
     aura::util::thread_fence(std::memory_order_acquire);
-    if (slot.seq.load(std::memory_order_relaxed) != s1)
+    if (slot.seq.load(std::memory_order_relaxed) != seq_before)
         return false;
-    contract_assert((s1 & 1u) == 0u);
+    contract_assert((seq_before & 1u) == 0u);
     if (nargs < 0 || nargs > kJitFfiMaxArgs)
         return false;
     if (!fast_ok || owner_sh != cur_owner || fn_ptr == nullptr || nargs != argc)
@@ -231,10 +223,8 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
         // Issue #5903: an error word is the result. Do not enter C.
         // Strings are immediates and are not errors.
         if (args != nullptr && argc > 0) {
-            for (int index = 0; index < argc; ++index) {
-                // args has argc elements; the count is the call's arity.
-                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-                const std::int64_t word = args[index];
+            const std::span<const std::int64_t> arg_span(args, static_cast<std::size_t>(argc));
+            for (const std::int64_t word : arg_span) {
                 const bool error_word =
                     aura::compiler::types::is_ref(word) &&
                     aura::compiler::types::ref_type(word) == aura::compiler::types::RefError &&
@@ -261,10 +251,12 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
     int string_index = 0;
     int ni = 0;
     int nd = 0;
+    const std::span<const std::int64_t> arg_span(
+        args, nargs > 0 && args != nullptr ? static_cast<std::size_t>(nargs) : 0);
     for (int i = 0; i < nargs; ++i) {
-        const int at = arg_types[static_cast<std::size_t>(i)];
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-        const std::int64_t a = args[i];
+        const auto ui = static_cast<std::size_t>(i);
+        const int at = arg_types[ui];
+        const std::int64_t a = arg_span[ui];
         if (at == 1) { // Int
             if ((static_cast<std::uint64_t>(a) & 1u) != 0u)
                 return false; // let fallback produce canonical type error
@@ -321,8 +313,66 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
             return false;
     }
 }
-} // namespace
 
+// Lock-free seqlock reader for hot Int/Float/String FFI calls (#5717).
+inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, std::int32_t argc,
+                                std::int64_t* out) {
+    if (fidx >= kJitFfiFastCap || out == nullptr)
+        return false;
+    contract_assert(fidx < kJitFfiFastCap);
+    const void* cur_owner = g_jit_ffi_fast_owner.load(std::memory_order_acquire);
+    if (cur_owner == nullptr)
+        return false;
+    const auto& slot = g_jit_ffi_fast_slots.at(static_cast<std::size_t>(fidx));
+    const std::uint32_t s1 = slot.seq.load(std::memory_order_acquire);
+    if ((s1 & 1u) != 0u)
+        return false;
+    // Register-only fast path for 0/1/2-arg Int->Int calls (zero stack arrays,
+    // zero stack canary, inlines cleanly into aura_jit_call_closure_variadic).
+    const int ret_type = slot.ret_type.load(std::memory_order_relaxed);
+    const int nargs = slot.nargs.load(std::memory_order_relaxed);
+    if (ret_type == 1 && nargs >= 0 && nargs <= 2 && nargs == argc) {
+        const bool fast_ok = slot.fast_ok.load(std::memory_order_relaxed);
+        const void* owner_sh = slot.owner_sh.load(std::memory_order_relaxed);
+        void* fn_ptr = slot.fn_ptr.load(std::memory_order_relaxed);
+        const int at0 = nargs >= 1 ? slot.arg_types[0].load(std::memory_order_relaxed) : 1;
+        const int at1 = nargs >= 2 ? slot.arg_types[1].load(std::memory_order_relaxed) : 1;
+        aura::util::thread_fence(std::memory_order_acquire);
+        if (slot.seq.load(std::memory_order_relaxed) != s1)
+            return false;
+        contract_assert((s1 & 1u) == 0u);
+        if (!fast_ok || owner_sh != cur_owner || fn_ptr == nullptr)
+            return false;
+        if (at0 == 1 && at1 == 1) {
+            std::int64_t ret_val = 0;
+            if (nargs == 0) {
+                ret_val = reinterpret_cast<std::int64_t (*)()>(fn_ptr)();
+            } else if (nargs == 1) {
+                const std::span<const std::int64_t> arg_span(args, 1);
+                const std::int64_t arg0 = arg_span[0];
+                if ((static_cast<std::uint64_t>(arg0) & 1u) != 0u)
+                    return false;
+                ret_val = reinterpret_cast<std::int64_t (*)(std::int64_t)>(fn_ptr)(arg0 >> 1);
+            } else {
+                const std::span<const std::int64_t> arg_span(args, 2);
+                const std::int64_t arg0 = arg_span[0];
+                const std::int64_t arg1 = arg_span[1];
+                if (((static_cast<std::uint64_t>(arg0) | static_cast<std::uint64_t>(arg1)) & 1u) !=
+                    0u)
+                    return false;
+                ret_val = reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t)>(fn_ptr)(
+                    arg0 >> 1, arg1 >> 1);
+            }
+            if (ret_val > AURA_FIXNUM_MAX || ret_val < AURA_FIXNUM_MIN)
+                *out = aura_alloc_float(static_cast<double>(ret_val));
+            else
+                *out = static_cast<std::int64_t>(static_cast<std::uint64_t>(ret_val) << 1);
+            return true;
+        }
+    }
+    return jit_ffi_fast_invoke_general(slot, cur_owner, s1, args, argc, out);
+}
+} // namespace
 // Issue #6347: test seam for the seqlock snapshot contract above.
 extern "C" int aura_jit_ffi_fast_invoke_test(std::uint64_t fidx, const std::int64_t* args,
                                              std::int32_t argc, std::int64_t* out) {
@@ -7157,6 +7207,38 @@ extern "C" int64_t aura_new_cell_tenant(int64_t owner_tenant) {
 // shape: light-link test binaries shadow the strong owner hooks with weak
 // fail-closed stubs, so tests drive caller/face explicitly; same body, no
 // second model).
+struct CellGetTlsCache {
+    std::uint64_t epoch = 0;
+    std::uint64_t caller_tenant = 0;
+    int sandbox_mode = -1;
+    int64_t cell_id = -1;
+    int64_t value = 0;
+};
+constexpr std::size_t kCellGetTlsCacheSlots = 8;
+static thread_local std::array<CellGetTlsCache, kCellGetTlsCacheSlots> g_cell_get_tls_cache{};
+static inline bool cell_get_tls_hit(int64_t cell_id, std::uint64_t caller_tenant, int sandbox_mode,
+                                    std::uint64_t epoch, int64_t* out) noexcept {
+    if (cell_id < 0)
+        return false;
+    const auto& entry =
+        g_cell_get_tls_cache[static_cast<std::size_t>(cell_id) & (kCellGetTlsCacheSlots - 1u)];
+    if (entry.cell_id == cell_id && entry.epoch == epoch && entry.caller_tenant == caller_tenant &&
+        entry.sandbox_mode == sandbox_mode) {
+        *out = entry.value;
+        return true;
+    }
+    return false;
+}
+static inline void cell_get_tls_put(int64_t cell_id, std::uint64_t caller_tenant, int sandbox_mode,
+                                    std::uint64_t epoch, int64_t value) noexcept {
+    auto& entry =
+        g_cell_get_tls_cache[static_cast<std::size_t>(cell_id) & (kCellGetTlsCacheSlots - 1u)];
+    entry.epoch = epoch;
+    entry.caller_tenant = caller_tenant;
+    entry.sandbox_mode = sandbox_mode;
+    entry.cell_id = cell_id;
+    entry.value = value;
+}
 extern "C" int64_t aura_cell_get_checked(int64_t cell_id, std::uint64_t caller_tenant,
                                          int sandbox_mode) {
     // Issue #5640: an interpreter cell handed across the OSR boundary.
@@ -7168,11 +7250,16 @@ extern "C" int64_t aura_cell_get_checked(int64_t cell_id, std::uint64_t caller_t
             return rebase_ir_cell_out(out);
         return 0;
     }
+    const std::uint64_t epoch = __atomic_load_n(&aura_cell_heap_epoch, __ATOMIC_ACQUIRE);
+    int64_t cached = 0;
+    if (cell_get_tls_hit(cell_id, caller_tenant, sandbox_mode, epoch, &cached))
+        return cached;
     // Issue #157 Phase 2: read lock — read g_cell_heap[id]. A
     // concurrent aura_cell_set / aura_new_cell would race without
     // the lock (vector resize, slot mutation).
     aura_lock_workspace_read();
     int64_t result = 0;
+    bool cacheable = false;
     if (cell_id >= 0 && static_cast<size_t>(cell_id) < g_cell_heap.size()) {
         // Issue #4093: production-face tenant gate on the read — a foreign
         // (or Strict/MT-unstamped) cell reads as the OOB default (0) with
@@ -7190,8 +7277,12 @@ extern "C" int64_t aura_cell_get_checked(int64_t cell_id, std::uint64_t caller_t
             }
         }
         result = g_cell_heap[static_cast<size_t>(cell_id)];
+        cacheable = true;
     }
+    const std::uint64_t post_epoch = __atomic_load_n(&aura_cell_heap_epoch, __ATOMIC_ACQUIRE);
     aura_unlock_workspace_read();
+    if (cacheable && post_epoch == epoch)
+        cell_get_tls_put(cell_id, caller_tenant, sandbox_mode, epoch, result);
     return result;
 }
 int64_t aura_cell_get(int64_t cell_id) {
