@@ -423,7 +423,6 @@ class TestAotEmitFixes(unittest.TestCase):
             self.assertEqual(aot.stdout, interp.stdout)
             self.assertEqual(aot.stdout.strip(), "225000")
 
-
     def test_aot_vector_set_pair_and_hash_survive_return(self) -> None:
         """Issue #6364: vector-set! of a pair/hash inside a function must survive return."""
         pair_src = (
@@ -495,16 +494,8 @@ class TestAotEmitFixes(unittest.TestCase):
 
     def test_aot_json_encode_parse_and_local_hashes_name(self) -> None:
         """Issue #6366: json-encode/json-parse emit natively; local `hashes` is not a prim refusal."""
-        json_src = (
-            '(display (json-encode (list 1 2))) (newline)\n'
-            '(display (car (json-parse "[1,2]"))) (newline)\n'
-        )
-        hashes_src = (
-            "(define (f)\n"
-            "  (let ((hashes (list 1 2 3 4)))\n"
-            "    (length hashes)))\n"
-            "(display (f)) (newline)\n"
-        )
+        json_src = '(display (json-encode (list 1 2))) (newline)\n(display (car (json-parse "[1,2]"))) (newline)\n'
+        hashes_src = "(define (f)\n  (let ((hashes (list 1 2 3 4)))\n    (length hashes)))\n(display (f)) (newline)\n"
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             (work / "json.aura").write_text(json_src)
