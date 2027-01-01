@@ -29,11 +29,18 @@ from _aura_harness import fail, ok, warn
 SIG_MAP = {-6: "SIGABRT", -8: "SIGFPE", -11: "SIGSEGV"}
 
 
-def _aura_cmd(aura_bin: str | Path, env: dict[str, str]) -> list[str]:
-    cmd = [str(aura_bin)]
+# Modes whose parser only accepts the mode as argv[1]: leading --quiet /
+# --preset / --grant options make them "unknown option".
+_ARGV1_ONLY_MODES = frozenset({"--serve-async", "--serve-async-bench", "--concurrent-metrics", "--freeze"})
+
+
+def _aura_cmd(aura_bin: str | Path, env: dict[str, str], *args: str) -> list[str]:
+    grants: list[str] = []
     if env.get("AURA_SANDBOX", "").lower() == "off" and not env.get("AURA_PRESET"):
-        cmd.extend(["--quiet", "--preset", "ci", "--grant", "write,exec,network,ffi"])
-    return cmd
+        grants = ["--quiet", "--preset", "ci", "--grant", "write,exec,network,ffi"]
+    if args and args[0] in _ARGV1_ONLY_MODES:
+        return [str(aura_bin), args[0], *grants, *args[1:]]
+    return [str(aura_bin), *grants, *args]
 
 
 def invoke_aura_load(
@@ -53,7 +60,7 @@ def invoke_aura_load(
     }
     if cwd is not None:
         kwargs["cwd"] = str(cwd)
-    cmd = [*_aura_cmd(aura_bin, env), "--load", str(path)]
+    cmd = _aura_cmd(aura_bin, env, "--load", str(path))
     return subprocess.run(cmd, **kwargs)
 
 
@@ -111,7 +118,7 @@ def invoke_aura_serve_async(
 
     request = json.dumps({"cmd": "exec", "code": text}) + "\n"
     proc = subprocess.run(
-        [*_aura_cmd(aura_bin, env), "--serve-async"],
+        _aura_cmd(aura_bin, env, "--serve-async"),
         input=request,
         capture_output=True,
         text=True,
@@ -366,7 +373,7 @@ def run_snippet_suite(
     def run_one(spec: SnippetSpec) -> tuple[str, bool, str]:
         try:
             proc = subprocess.run(
-                [*_aura_cmd(aura_bin, env), *spec.extra_args],
+                _aura_cmd(aura_bin, env, *spec.extra_args),
                 input=spec.code + spec.stdin_suffix,
                 capture_output=True,
                 text=True,
