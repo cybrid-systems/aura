@@ -12154,6 +12154,11 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                                                tier_lv, tier_env,
                                                                std::span<const types::EvalValue>(
                                                                    pin_buf.data() + 1, nargs))) {
+                                        if (compiler_metrics_)
+                                            note_tw_closure_call(
+                                                static_cast<CompilerMetrics*>(compiler_metrics_),
+                                                this);
+                                        note_tw_meta_probe(*this, true);
                                         return EvalResult(*tr);
                                     }
                                     return std::nullopt;
@@ -12628,6 +12633,9 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             if (auto tr = tw_tier_hook(
                     tw_tier_ctx_a, fn_val, tier_name, tier_flat, tier_pool, tier_body, tier_lv,
                     tier_env, std::span<const types::EvalValue>(pin_buf.data() + 1, nargs))) {
+                if (compiler_metrics_)
+                    note_tw_closure_call(static_cast<CompilerMetrics*>(compiler_metrics_), this);
+                note_tw_meta_probe(*this, true);
                 return EvalResult(*tr);
             }
             return std::nullopt;
