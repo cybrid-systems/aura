@@ -968,7 +968,7 @@ add_executable(test_offload_pool tests/serve/test_offload_pool.cpp
     src/core/fiber_context.cpp)
 target_include_directories(test_offload_pool PRIVATE src)
 aura_test_compile_options(test_offload_pool)
-target_link_libraries(test_offload_pool PRIVATE pthread)
+target_link_libraries(test_offload_pool PRIVATE pthread stdc++exp)
 add_test(NAME offload_pool COMMAND ./test_offload_pool)
 
 # ─────────────────────────────────────────────────────────────────
