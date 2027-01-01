@@ -237,8 +237,11 @@ static void ac4_combined_scenario() {
     // (5) The process-wide HygieneProvenanceStamp struct is readable
     //     directly — this is the same field the primitive exposes.
     const auto& hs = g_provenance_tracker().last_hygiene;
-    std::println("  last_hygiene: node={} tenant={} mutation={} fiber={} seq={}", hs.node_id,
-                 hs.tenant_id, hs.source_mutation_id, hs.fiber_id, hs.seq);
+    std::println(
+        "  last_hygiene: node={} tenant={} mutation={} fiber={} seq={}",
+        hs.node_id.load(std::memory_order_relaxed), hs.tenant_id.load(std::memory_order_relaxed),
+        hs.source_mutation_id.load(std::memory_order_relaxed),
+        hs.fiber_id.load(std::memory_order_relaxed), hs.seq.load(std::memory_order_relaxed));
     CHECK(true, "HygieneProvenanceStamp readable from process-wide tracker");
 
     // (6) Stamp remains observable under concurrent probes (shared state).
