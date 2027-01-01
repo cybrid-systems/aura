@@ -242,7 +242,14 @@ static_assert(sizeof(ReadScopeOpenHow) == 24, "openat2 how must match the kernel
 // resolved above (SYS_openat2 or the asm-generic 437).
 [[nodiscard]] inline long read_scope_call_openat2(int dirfd, const char* rel,
                                                   const ReadScopeOpenHow* how) noexcept {
-    return ::syscall(kReadScopeSysOpenat2, dirfd, rel, how, sizeof(ReadScopeOpenHow));
+    // Typed alias of the libc syscall entry point: the libc declaration is a
+    // C vararg function, which cppcoreguidelines-pro-type-vararg rejects, and
+    // older libc sysroots (e.g. conda) have no openat2 wrapper to call instead.
+    using ReadScopeSyscallFn =
+        long (*)(long, long, const char*, const ReadScopeOpenHow*, unsigned long) noexcept;
+    const auto raw_syscall = reinterpret_cast<ReadScopeSyscallFn>(&::syscall);
+    return raw_syscall(kReadScopeSysOpenat2, dirfd, rel, how,
+                       static_cast<unsigned long>(sizeof(ReadScopeOpenHow)));
 }
 
 [[nodiscard]] inline int read_scope_open_directory(const char* path) noexcept {
