@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.18
+
+v0.3.18 是 Agent 范式安全收口、JIT/AOT/解释器热路径性能提升与 GC/JIT 正确性加固版本：全面落地 Agent 主体/衰减委托/绑定审批/凭据保护与显式沙箱授权；完成多层 JIT、AOT 与解释器热路径优化；根治 `swarm.aura` 偶现失败背后的三项 GC/JIT 根因并固化回归测试。API 仍未稳定。
+
+- Agent 范式安全与沙箱硬化(#6237–#6252/#6267–#6271)：新增 Agent 主体与衰减委托、按操作/目标/主体绑定的审批与提案/overlay 校验、network/exec/ffi 目标作用域限制、Agent 凭据明文保护、生产读作用域（`openat2`）强制、禁用 `sandbox-off` 后门、`atomic-batch` 子操作逐项鉴权与失败回滚，以及统一的 `change_id` / provenance / budget 审计与文档。
+- 显式能力授权与 `MacroSelfEvo`：`dev`/`ci` 预设与 `--grant macro/ffi/write/exec/network` 显式授权贯通测试套件、benchmark、AOT `--emit-c` 与 process 探针，移除隐式 `AURA_SANDBOX=off`。
+- JIT / AOT / 解释器性能与正确性(#6357–#6370)：新增寄存器直传 Int FFI 快路径与 `aura_cell_get_checked` TLS 缓存；AOT 内联热原语、非逃逸 cell 拆箱、`-O2` `libaura_rt` 目标缓存与原生 JSON 编解码；消除 tier-JIT 热路径屏障/系统调用并优化位运算 FastIOp、嵌套环境查找与闭包调用；修复 IR 参数个数错误捕获(#4467/#6362)、菱形 `require` 依赖(#6369)、`vector-set!` GC 根与 TCO 栈上限(#6360/#6361)。
+- GC / JIT 正确性与内存安全(#6372)：解绑 GC pair sweep / tail-trim / panic rollback 后的陈旧 IR 镜像 `g_pair_slots`（新增带 C++26 `pre` 契约的 `detach_eval_pair_mirror`）；在 `reclaim_file_mode_unreachable` 与增量 GC 新周期前强制排空 `post_stw` 延迟清帧队列并加 `contract_assert` 守护；补齐 `alloc_env_frame_from_env` 复用路径的 `fr.version_` 恢复；修复 `HeapSlotShared` 退出与 densify 同步。
+- 工程治理与测试：全仓清理 `tests/` 中带 issue 编号的标识符命名，`clang_tidy_changed_lines.py` 扩展至 C++ 测试，`aura --fmt` 对齐 Scheme 缩进约定。
+
 ## 0.3.17
 
 v0.3.17 是具身常识层标准库与并发安全收口版本：在零新增内核公开原语的前提下，以纯 Aura + `.aura-type` 交付六个 System 2 常识模块、无硬件端到端试点、亚毫秒 tick 性能门禁与 RFC/用法/索引文档；同时完成多 Fiber 并发 × Mutation 安全生产化、弱内存序/seqlock/原子操作审计、GC 增量停顿收口与 CI/测试治理。API 仍未稳定。
