@@ -511,6 +511,8 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
     return packets_done;
 }
 bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
+    if (post_stw_sweep_pending_.load(std::memory_order_acquire))
+        (void)tw_post_stw_sweep_drain(0, /*flush_all=*/true);
     if (in_startup_phase()) {
         constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
         constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
@@ -1130,8 +1132,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                     static const bool trace_void = std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
                     if (trace_void)
                         std::fprintf(stderr, "[5518] pairs-void id=%zu\n", i);
-                    g_pair_slots[i]->car = voidv.val;
-                    g_pair_slots[i]->cdr = voidv.val;
+                    detach_eval_pair_mirror(i, voidv.val);
                 }
             }
             pairs_.set_slot_freelist(i);
@@ -1943,8 +1944,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     if (i < g_pair_slots.size() && g_pair_slots[i]) {
                         if (trace_void)
                             std::fprintf(stderr, "[5518] pairs-void id=%zu\n", i);
-                        g_pair_slots[i]->car = voidv.val;
-                        g_pair_slots[i]->cdr = voidv.val;
+                        detach_eval_pair_mirror(i, voidv.val);
                     }
                 },
                 &trim_keep);

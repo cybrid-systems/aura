@@ -272,8 +272,10 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const Mark> seen_pair,
             --keep;
         }
     }
-    if (keep == pairs_.size())
+    const std::size_t old_size = pairs_.size();
+    if (keep == old_size)
         return;
+    detach_eval_pair_mirrors_range(keep, old_size, types::make_void().val);
     pairs_.resize(keep);
     if (pair_slot_tenants_.size() > keep)
         pair_slot_tenants_.resize(keep);
@@ -2924,6 +2926,8 @@ bool Evaluator::tw_post_stw_sweep_drain(std::uint64_t budget_us, bool flush_all)
                         const EnvId id = shard_dead[k];
                         if (id >= n_frames)
                             continue;
+                        contract_assert(id >= env_frame_on_freelist_.size() ||
+                                        env_frame_on_freelist_[id] != 0);
                         EnvFrame& fr = env_frames_[id];
                         fr.invalidate_lookup_index();
                         fr.bindings_.clear();
@@ -5044,10 +5048,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     continue;
                                 (void)pairs_.store_slot(PairSlotId::from_size(i),
                                                         Pair{voidv, voidv});
-                                if (i < g_pair_slots.size() && g_pair_slots[i]) {
-                                    g_pair_slots[i]->car = voidv.val;
-                                    g_pair_slots[i]->cdr = voidv.val;
-                                }
+                                detach_eval_pair_mirror(i, voidv.val);
                                 pairs_.set_slot_freelist(i);
                                 pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
                                 ++st.freed_pairs;
@@ -5137,10 +5138,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             pairs_.slot_on_freelist(i))
                             continue;
                         (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
-                        if (i < g_pair_slots.size() && g_pair_slots[i]) {
-                            g_pair_slots[i]->car = voidv.val;
-                            g_pair_slots[i]->cdr = voidv.val;
-                        }
+                        detach_eval_pair_mirror(i, voidv.val);
                         pairs_.set_slot_freelist(i);
                         pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
                         ++st.freed_pairs;
@@ -5624,6 +5622,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             ef_barrier[ef_i] =
                                 std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
                         std::unique_lock<std::shared_mutex> wlock(env_frames_mtx_);
+                        contract_assert(!st.post_stw.frame_armed);
                         const std::size_t ef_n = std::min(st.n_frames, env_frames_.size());
                         if (env_frame_on_freelist_.size() < env_frames_.size())
                             env_frame_on_freelist_.resize(env_frames_.size(), 0);
@@ -7758,10 +7757,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                     }
                     if (id < pairs_.size()) {
                         (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{voidv, voidv});
-                        if (id < g_pair_slots.size() && g_pair_slots[id]) {
-                            g_pair_slots[id]->car = voidv.val;
-                            g_pair_slots[id]->cdr = voidv.val;
-                        }
+                        detach_eval_pair_mirror(id, voidv.val);
                         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                             [[unlikely]] {
                             if (id < inc_gc_->marks.marks<HeapKind::Pair>().size())

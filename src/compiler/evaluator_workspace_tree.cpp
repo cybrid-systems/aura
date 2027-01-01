@@ -461,6 +461,9 @@ bool Evaluator::restore_panic_checkpoint() {
                     std::scoped_lock storage_lock(alloc_storage_lock_);
                     drain_all_pair_tlabs_locked();
                 }
+                if (panic_safe_pairs_size_ < pairs_.size())
+                    detach_eval_pair_mirrors_range(panic_safe_pairs_size_, pairs_.size(),
+                                                   types::make_void().val);
                 pairs_.resize(panic_safe_pairs_size_);
                 // Issue #5856 stage 11: clear the dropped tail so a bulk
                 // append over it starts from zero bits.

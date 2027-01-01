@@ -1,0 +1,56 @@
+;; Regression test for GC/JIT bugs uncovered by swarm.aura:
+;;   1. Stale IR-mirrored g_pair_slots entries surviving GC pair sweep / tail
+;;      trim and returning stale car/cdr to JIT pair reads after slot reuse.
+;;   2. reclaim_file_mode_unreachable rebuilding env_frame_reuse_ without
+;;      flushing pending post_stw EnvFrame clears, plus alloc_env_frame_from_env
+;;      leaving reused capture frames at INVALID_VERSION.
+;; expect: gc-pair-mirror-and-envframe-reuse ok
+
+(require "std/test" all:)
+
+(define *reg-base* 1000)
+
+(define (build-and-sum n seed)
+  (let loop ((i 0) (acc '()))
+    (if (>= i n)
+        (let sum-loop ((xs acc) (s 0))
+          (if (null? xs)
+              s
+              (sum-loop (cdr xs) (+ s (car xs)))))
+        (loop (+ i 1) (cons (+ seed i) acc)))))
+
+;; Part 1: Repeatedly build pairs in IR/JIT, force GC + tail trim, then
+;; reallocate same slot ids and read via JIT.
+(define (check-pair-mirror-detach)
+  (let loop ((round 0))
+    (if (< round 80)
+        (begin
+          (let ((s1 (build-and-sum 200 round)))
+            (let ((expected (+ (* 200 round) (/ (* 199 200) 2))))
+              (assert (= s1 expected) "pair mirror detach sum")))
+          (if (= (mod round 8) 0)
+              (gc-heap))
+          (loop (+ round 1)))
+        #t)))
+
+;; Part 2: Interleave closure-capture EnvFrame churn with IR/JIT work and GC
+;; so reused EnvFrames and post_stw deferred clears are exercised heavily.
+(define (make-adder k)
+  (lambda (x) (+ *reg-base* k x)))
+
+(define (check-envframe-reuse)
+  (let loop ((round 0) (acc 0))
+    (if (< round 120)
+        (let ((f (make-adder round))
+              (g (make-adder (+ round 1))))
+          (let ((v (+ (f 10) (g 20) (build-and-sum 60 round))))
+            (let ((exp-pair (+ (* 60 round) (/ (* 59 60) 2)))
+                  (exp-cl (+ (* 2 *reg-base*) (* 2 round) 31)))
+              (assert (= v (+ exp-pair exp-cl)) "envframe reuse capture")))
+          (loop (+ round 1) (+ acc 1)))
+        (= acc 120))))
+
+(assert (check-pair-mirror-detach) "pair mirror detach ok")
+(assert (check-envframe-reuse) "envframe reuse ok")
+(display "gc-pair-mirror-and-envframe-reuse ok
+")

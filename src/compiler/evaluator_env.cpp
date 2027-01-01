@@ -2750,6 +2750,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
         fr.parent_id = pid;
         fr.primitives_ = nullptr;
         fr.live_safe_top_ = false;
+        fr.version_ = defuse_version_.load(std::memory_order_acquire);
         fr.env_gen_stamp_ = env_generation_;
         fr.set_tlab_spare(false);
         (void)fr.bump_slot_generation();

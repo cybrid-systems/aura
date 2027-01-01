@@ -597,6 +597,35 @@ extern "C" std::uint32_t aura_pair_roots_last_overflow_depth();
 extern "C" std::uint32_t aura_pair_roots_max_overflow_depth();
 extern "C" std::uint64_t aura_pair_roots_conservative_fallbacks_total();
 extern "C" std::uint32_t aura_pair_gc_armed();
+extern "C" std::uint64_t aura_pair_jit_base();
+// Detach a stale IR-mirrored g_pair_slots entry when an evaluator pair slot is
+// reclaimed, tail-trimmed, or rolled back. Leaving a non-null PairSlot* behind
+// causes JIT pair reads (L2 inline + pair_field_locked) to read stale car/cdr
+// after TLAB/push_back/mint_pair_run re-allocates the same slot id.
+inline void detach_eval_pair_mirror(std::size_t id, std::int64_t void_val) noexcept
+#if defined(__cpp_contracts)
+    pre(id < aura_pair_jit_base())
+#endif
+{
+    if (id < g_pair_slots.size()) {
+        if (PairSlot* slot = g_pair_slots[id]) {
+            slot->car = void_val;
+            slot->cdr = void_val;
+            (void)g_pair_slots.release(id, slot);
+        }
+    }
+}
+inline void detach_eval_pair_mirrors_range(std::size_t begin, std::size_t end,
+                                           std::int64_t void_val) noexcept
+#if defined(__cpp_contracts)
+    pre(begin <= end)
+#endif
+{
+    const std::size_t limit = std::min<std::size_t>(
+        end, std::min<std::size_t>(g_pair_slots.size(), aura_pair_jit_base()));
+    for (std::size_t id = begin; id < limit; ++id)
+        detach_eval_pair_mirror(id, void_val);
+}
 // Issue #6131 test hook: force conservative fallback on overflow so tests can
 // deterministically verify conservative full-root scanning and unwind recovery.
 extern "C" std::uint32_t aura_pair_roots_set_force_conservative_for_test(std::uint32_t enable);
