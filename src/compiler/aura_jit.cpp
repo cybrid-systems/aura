@@ -2412,12 +2412,18 @@ public:
     // the Call and the merge Return, so "the next opcode is Return"
     // misses the named-let loop. A call used as an operand is not tail.
     bool self_call_is_tail(const FlatFunction& fn, uint32_t result_slot) const {
+        if (cur_block >= fn.num_blocks)
+            return false;
         uint32_t live = result_slot;
         uint32_t block = cur_block;
         uint32_t instr = cur_instr + 1;
-        uint32_t seen[8] = {};
-        int seen_n = 0;
-        for (int hops = 0; hops < 8; ++hops) {
+        // Issue #6361: nested if/let chains emit Local+Jump per level, easily
+        // exceeding the old 8-hop cap. Track visited blocks directly; each
+        // Local advances instr within its block and each Jump enters an
+        // unvisited block, guaranteeing termination without a fixed hop cap.
+        std::vector<uint8_t> seen(fn.num_blocks, 0);
+        seen[block] = 1;
+        for (;;) {
             if (block >= fn.num_blocks)
                 return false;
             const auto& blk = fn.blocks[block];
@@ -2438,13 +2444,9 @@ public:
                         break;
                     }
                 }
-                if (di >= fn.num_blocks)
+                if (di >= fn.num_blocks || seen[di] != 0)
                     return false;
-                for (int s = 0; s < seen_n; ++s)
-                    if (seen[s] == di)
-                        return false;
-                if (seen_n < 8)
-                    seen[seen_n++] = di;
+                seen[di] = 1;
                 block = di;
                 instr = 0;
                 continue;
@@ -2453,7 +2455,6 @@ public:
                 return in.ops[0] == live;
             return false;
         }
-        return false;
     }
     // Issue #4601: guarded direct self-call. The callee word must equal
     // this activation's closure id (reproducible recursion on the same
@@ -4010,19 +4011,31 @@ public:
                     aura_note_ir_func_owner(static_cast<int64_t>(inst.ops[1]), fn.name);
                 // Check 3-tier escape analysis (#5735): NoEscape (0) and FiberLocal (2)
                 // use arena allocation; Escape (1) or AURA_ESCAPE=0 uses shared heap.
+                llvm::Value* call = nullptr;
                 if (aura::escape::escape_enabled() && fn.escape_map &&
                     result_slot < fn.local_count &&
                     !aura::escape::is_escaped(fn.escape_map[result_slot])) {
                     // NoEscape / FiberLocal: arena-allocated closure
-                    auto call = irb->CreateCall(llvm::FunctionCallee(fn_alloc_closure_arena),
-                                                llvm::ArrayRef<llvm::Value*>{c64(inst.ops[1])});
-                    store(result_slot, call);
+                    call = irb->CreateCall(llvm::FunctionCallee(fn_alloc_closure_arena),
+                                           llvm::ArrayRef<llvm::Value*>{c64(inst.ops[1])});
                 } else {
                     // ESCAPED or unknown: heap-allocated closure
-                    auto call = irb->CreateCall(llvm::FunctionCallee(fn_alloc_closure),
-                                                llvm::ArrayRef<llvm::Value*>{c64(inst.ops[1])});
-                    store(result_slot, call);
+                    call = irb->CreateCall(llvm::FunctionCallee(fn_alloc_closure),
+                                           llvm::ArrayRef<llvm::Value*>{c64(inst.ops[1])});
                 }
+                if (!aot_mode) {
+                    // Issue #6360: tag JIT closures as RefClosure with
+                    // kJitClosureIdHighBit so raw slot ids (e.g. 33 == 0x21 ==
+                    // RefError(0)) never collide with Aura's tagged value space.
+                    auto* with_ns =
+                        irb->CreateOr(call, c64(static_cast<int64_t>(types::kJitClosureIdHighBit)));
+                    auto* shifted =
+                        irb->CreateShl(with_ns, c64(static_cast<int64_t>(types::kRefPoolShift)));
+                    constexpr int64_t kClosureTag = static_cast<int64_t>(
+                        (types::RefClosure << types::kRefTypeShift) | types::kRefLowTag);
+                    call = irb->CreateOr(shifted, c64(kClosureTag));
+                }
+                store(result_slot, call);
                 return true;
             }
             case OpCapture: {

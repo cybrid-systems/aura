@@ -517,6 +517,47 @@ bool test_jit_wide_arena_capture_and_fast_prims() {
     return true;
 }
 
+static bool test_jit_closure_tagging_and_deep_nested_tco() {
+    std::println("\n=== JIT closure tagging (#6360) and deep nested if/let TCO (#6361) ===");
+    const std::string bin = sibling_aura();
+    if (::access(bin.c_str(), X_OK) != 0)
+        return true;
+    const std::string runtime = repo_root_from_aura(bin);
+
+    // Creating >= 100 closures in JIT allocates slots whose raw indices match
+    // RefError(0) (33 == 0x21, 97 == 0x61), #f (3), #t (7), void (11), etc.
+    // Tagged RefClosure ids must never collide with errors or specials.
+    std::string closure_prog = "(define (mk k) (lambda (x) (+ x k)))\n";
+    constexpr int kClosureCount = 100;
+    for (int i = 0; i < kClosureCount; ++i) {
+        closure_prog += "(define c" + std::to_string(i) + " (mk " + std::to_string(i) + "))\n";
+    }
+    closure_prog += "(display (+ (c3 10) (c32 10) (c33 10) (c96 10) (c97 10)"
+                    "            (if c2 1 0) (if c32 1 0) (if c33 1 0)))";
+    expect_match(bin, runtime, closure_prog.c_str(), nullptr, nullptr,
+                 "100 JIT closures across RefError/special raw-id collisions", "314");
+
+    // 8 levels of nested if/let around a self-tail call exceed the old 8-hop
+    // self_call_is_tail cap and used to hit recursion depth exceeded (>2048).
+    const char* deep_tco =
+        "(define (deep-loop n acc)"
+        "  (if (<= n 0) acc"
+        "      (let ((r (modulo n 8)))"
+        "        (if (= r 0) (deep-loop (- n 1) (+ acc 1))"
+        "            (if (= r 1) (let ((a (+ acc 2))) (deep-loop (- n 1) a))"
+        "                (if (= r 2) (let ((b (+ acc 3))) (deep-loop (- n 1) b))"
+        "                    (if (= r 3) (let ((c (+ acc 4))) (deep-loop (- n 1) c))"
+        "                        (if (= r 4) (let ((d (+ acc 5))) (deep-loop (- n 1) d))"
+        "                            (if (= r 5) (let ((e (+ acc 6))) (deep-loop (- n 1) e))"
+        "                                (if (= r 6) (let ((f (+ acc 7))) (deep-loop (- n 1) f))"
+        "                                    (begin (let ((g (+ acc 8)))"
+        "                                             (deep-loop (- n 1) g)))))))))))))"
+        "(display (deep-loop 5000 0))";
+    expect_match(bin, runtime, deep_tco, nullptr, nullptr,
+                 "deeply nested if/let self-tail loop (5000 iters > 2048 depth cap)", "22500");
+    return true;
+}
+
 int main() {
     std::println("═══ JIT consistency / observability tests (Issue #427) ═══");
 
@@ -529,6 +570,7 @@ int main() {
     test_aot_smoke_empty_state();
     test_jit_matches_interpreter();
     test_jit_wide_arena_capture_and_fast_prims();
+    test_jit_closure_tagging_and_deep_nested_tco();
 
     std::println("\n──────────────────────────────────────");
     std::println("Total: {} passed, {} failed", g_passed, g_failed);

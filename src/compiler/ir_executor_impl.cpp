@@ -512,8 +512,9 @@ static bool ir_call_is_tail(const IRFunction& func, std::uint32_t block_idx, std
     std::vector<Step> work;
     std::vector<std::uint8_t> seen(func.blocks.size(), 0);
     work.push_back({block_idx, instr_idx + 1, result_slot});
-    int steps = 0;
-    while (!work.empty() && steps < kBits16) {
+    // Issue #6361: nested if/let chains emit Local+Jump per level, exceeding
+    // the old 16-step cap. Visited-block tracking guarantees termination.
+    while (!work.empty()) {
         const Step s = work.back();
         work.pop_back();
         if (s.block >= func.blocks.size() || seen[s.block])
@@ -522,8 +523,6 @@ static bool ir_call_is_tail(const IRFunction& func, std::uint32_t block_idx, std
         const auto& ins = func.blocks[s.block].instructions;
         std::uint32_t slot = s.slot;
         for (std::size_t i = s.index; i < ins.size(); ++i) {
-            if (++steps > kBits16)
-                return false;
             const auto& in = ins[i];
             if (in.opcode == IROpcode::Return)
                 return in.operands[0] == slot && work.empty();

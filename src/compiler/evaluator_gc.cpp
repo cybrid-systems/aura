@@ -2577,7 +2577,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
             }
         }
         auto check_closure = [&](std::uint64_t id) {
-            if (types::is_ffi_closure_id(id))
+            if (types::is_ffi_closure_id(id) || types::is_jit_closure_id(id))
                 return;
             const bool in_map = actual_closures.contains(id);
             const bool actual_mark = st.live_tw.contains(id) || st.seen_ir.contains(id);
@@ -7677,7 +7677,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         }
         if (types::is_closure(v)) {
             const auto cid = types::as_closure_id(v);
-            if (types::is_ffi_closure_id(cid) || !seen_closure.insert(cid).second)
+            if (types::is_ffi_closure_id(cid) || types::is_jit_closure_id(cid) ||
+                !seen_closure.insert(cid).second)
                 continue;
             EnvId cap_id = NULL_ENV_ID;
             bool found_tw = false;

@@ -99,6 +99,22 @@ inline constexpr std::uint64_t kFFIClosureIdHighBit = 1ULL << 49;
 static_assert(is_ffi_closure_id(make_ffi_closure_id(0)) && !is_ffi_closure_id(kClosureIdSpaceMask),
               "#4532: ffi closure id namespace bit");
 
+// Issue #6360: JIT native closure ids carry their own namespace bit inside
+// RefClosure so raw table indices (e.g. 33 == 0x21 == RefError(0), 3 == #f)
+// never collide with Aura's tagged value space or evaluator/IR/FFI closures.
+inline constexpr std::uint64_t kJitClosureIdHighBit = 1ULL << 50;
+[[nodiscard]] inline constexpr bool is_jit_closure_id(std::uint64_t cid) noexcept {
+    return (cid & kJitClosureIdHighBit) != 0;
+}
+[[nodiscard]] inline constexpr std::uint64_t make_jit_closure_id(std::uint64_t n) noexcept {
+    return kJitClosureIdHighBit | (n & kClosureIdSpaceMask);
+}
+[[nodiscard]] inline constexpr std::uint64_t jit_closure_id_index(std::uint64_t cid) noexcept {
+    return cid & kClosureIdSpaceMask;
+}
+static_assert(is_jit_closure_id(make_jit_closure_id(0)) && !is_jit_closure_id(kClosureIdSpaceMask),
+              "#6360: jit closure id namespace bit");
+
 // ── Special sentinels (#902): low bits == 11 (tag Special) ────────
 //   #f = 3, #t = 7, void = 11  (must match lib/runtime.c)
 inline constexpr std::int64_t kSpecialFalse = AURA_V_FALSE;

@@ -488,6 +488,15 @@ inline bool is_ir_bridge_cell(std::int64_t value) noexcept {
            (aura::compiler::types::ref_index(value) & aura::compiler::types::kClosureIdHighBit) !=
                0;
 }
+inline std::int64_t decode_jit_closure_id(std::int64_t closure_id) noexcept {
+    if (closure_id >= 0 && aura::compiler::types::is_ref(closure_id) &&
+        aura::compiler::types::ref_type(closure_id) == aura::compiler::types::RefClosure) {
+        const auto idx = aura::compiler::types::ref_index(closure_id);
+        if (aura::compiler::types::is_jit_closure_id(idx))
+            return static_cast<std::int64_t>(aura::compiler::types::jit_closure_id_index(idx));
+    }
+    return closure_id;
+}
 inline bool is_ir_bridge_closure(std::int64_t value) noexcept {
     return aura::compiler::types::is_ref(value) &&
            aura::compiler::types::ref_type(value) == aura::compiler::types::RefClosure &&
@@ -1779,6 +1788,7 @@ extern "C" int aura_get_closure_must_deopt_before_next_call(std::int64_t closure
 // MUST disambiguate with aura_closure_exists(id) first (Option B).
 // Declared AFTER g_closure_table_mtx (file-scope static must precede use).
 extern "C" int aura_closure_exists(std::int64_t closure_id) {
+    closure_id = decode_jit_closure_id(closure_id);
     if (closure_id < 0)
         return 0;
     std::shared_lock<std::shared_mutex> lock(g_closure_table_mtx);
@@ -2435,6 +2445,7 @@ void aura_free_closure(int64_t closure_id) {
 // Returns 0 on free, nonzero deny code otherwise (2 = foreign slot, 3 =
 // legacy unstamped under Strict/MT, 1 = bad id / out of range).
 int aura_free_closure_checked(int64_t closure_id, std::uint64_t caller_tenant, int sandbox_mode) {
+    closure_id = decode_jit_closure_id(closure_id);
     if (closure_id < 0)
         return 1;
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
@@ -2544,6 +2555,7 @@ std::size_t aura_closure_live_count() {
     return live;
 }
 int aura_closure_is_freed(int64_t closure_id) {
+    closure_id = decode_jit_closure_id(closure_id);
     if (closure_id < 0)
         return 1;
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
@@ -4291,6 +4303,7 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
 // by design and must take MustDeopt on reemit if not later named (#2542).
 // #2175 backfill remains as a residual safety net only.
 void aura_closure_set_name(int64_t closure_id, const char* name) {
+    closure_id = decode_jit_closure_id(closure_id);
     if (closure_id < 0)
         return;
     const std::string name_str = name ? name : std::string();
@@ -4778,6 +4791,7 @@ extern "C" void aura_closure_capture_checked(int64_t closure_id, int64_t idx, in
         aura_jit_ev_req_arena_promote_val(val, "env-set");
     }
     // Issue #157 Phase 2 + #1361: table mutex + workspace write when hooked.
+    closure_id = decode_jit_closure_id(closure_id);
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     aura_lock_workspace_write();
     if (closure_id < 0) {
@@ -4906,6 +4920,7 @@ extern "C" void aura_closure_capture_jit(int64_t closure_id, int64_t idx, int64_
 // surface; the generated read path is unchanged). Returns the env cell
 // (0 default for OOB / unallocated / freed).
 extern "C" std::int64_t aura_closure_env_get(std::int64_t closure_id, std::int64_t idx) {
+    closure_id = decode_jit_closure_id(closure_id);
     if (closure_id < 0)
         return 0;
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
@@ -6156,7 +6171,8 @@ static bool tw_closure_bridge(int64_t closure_id, int64_t* args, int64_t argc, i
         !aura::compiler::types::is_ref(closure_id) ||
         aura::compiler::types::ref_type(closure_id) != aura::compiler::types::RefClosure ||
         is_ir_bridge_closure(closure_id) ||
-        aura::compiler::types::is_ffi_closure_id(aura::compiler::types::ref_index(closure_id)))
+        aura::compiler::types::is_ffi_closure_id(aura::compiler::types::ref_index(closure_id)) ||
+        aura::compiler::types::is_jit_closure_id(aura::compiler::types::ref_index(closure_id)))
         return false;
     const auto n = argc > 0 ? static_cast<std::int32_t>(argc) : 0;
     const int tw_rc = aura_jit_call_tw_closure(closure_id, args, n, out);
@@ -6226,6 +6242,10 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return rebase_ir_cell_out(out);
         return closure_dispatch_leave_native();
     }
+    // Issue #6360: preserve tagged self_word for g_native_self_id (#4601)
+    // while decoding the raw native closure table index.
+    const int64_t self_word = closure_id;
+    closure_id = decode_jit_closure_id(closure_id);
     // Issues #6338/#6330: pin before resolving any native closure pointer.
     const AuraJitHostCodeGuard host_code_guard;
     // Issue #157 Phase 2 + #1361: shared table lock (always) + workspace read.
@@ -6295,7 +6315,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     // interpreter, and the interpreter raises the canonical
     // "cannot call: <name>" diagnostic for the non-callable -- the same
     // diagnostic, location and exit status as eval.
-    if (closure_id == g_native_self_id) {
+    if (self_word == g_native_self_id) {
         aura_unlock_workspace_read();
         return closure_dispatch_leave_native();
     }
@@ -6732,7 +6752,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                 // Issue #4601: publish this activation's closure id for the
                 // direct self-call lowering (save/restore for nesting).
                 const int64_t prev_native_self = g_native_self_id;
-                g_native_self_id = closure_id;
+                g_native_self_id = self_word;
                 int64_t fast_result = fn(locals, static_cast<uint32_t>(argc));
                 g_native_self_id = prev_native_self;
                 tlock.lock();
@@ -6871,7 +6891,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     // Issue #4601: publish this activation's closure id for the direct
     // self-call lowering (same save/restore as the fast path).
     const int64_t prev_native_self = g_native_self_id;
-    g_native_self_id = closure_id;
+    g_native_self_id = self_word;
     int64_t result = entry.fn(locals, static_cast<uint32_t>(argc));
     g_native_self_id = prev_native_self;
     // ── Update cache (Issue #1305: write under exclusive lock — not read lock) ──
@@ -9500,7 +9520,10 @@ extern "C" int64_t aura_request_arena_pop(int64_t raw_res) {
         } else if (aura::compiler::types::is_ref(raw_res) &&
                    aura::compiler::types::ref_type(raw_res) == aura::compiler::types::RefClosure) {
             const auto cid = aura::compiler::types::ref_index(raw_res);
-            if (!aura::compiler::types::is_ffi_closure_id(cid))
+            if (aura::compiler::types::is_jit_closure_id(cid))
+                promote_jit_cid(
+                    static_cast<std::size_t>(aura::compiler::types::jit_closure_id_index(cid)));
+            else if (!aura::compiler::types::is_ffi_closure_id(cid))
                 promote_jit_cid(static_cast<std::size_t>(cid));
         }
     }

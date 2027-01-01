@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-30 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2027-01-01 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -2010,7 +2010,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_jit_batch_deopt_clear.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_issue_1996.cpp — Issue #1996 (B-003): `g_batch_deopt_jit` raw
 - `tests/compiler/test_jit_closure_cache_race.cpp` (—) [domain_suite, theme_compiler] — Issue #1707 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_jit_concurrent_compile.cpp` (—) [large, domain_suite, theme_compiler] — test_jit_concurrent_compile.cpp — Issue #114 concurrent compile stress
-- `tests/compiler/test_jit_consistency.cpp` (—) [domain_suite, theme_compiler] — test_jit_consistency.cpp — Issue #427: JIT ↔ IRInterpreter
+- `tests/compiler/test_jit_consistency.cpp` (—) [large, domain_suite, theme_compiler] — test_jit_consistency.cpp — Issue #427: JIT ↔ IRInterpreter
 - `tests/compiler/test_jit_critical_coverage.cpp` (—) [domain_suite, theme_compiler] — Issue #1658/#1917 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_jit_deferred_reclaim_concurrent.cpp` (—) [domain_suite, theme_compiler] — x mutate:rebind / hot-swap recompilation / invalidate x GC stress
 - `tests/compiler/test_jit_disk_cache.cpp` (—) [domain_suite, theme_compiler] — format/checksum validation, atomic concurrent writes, 0600/0700 perms,

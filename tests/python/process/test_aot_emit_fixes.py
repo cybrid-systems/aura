@@ -38,6 +38,11 @@ CASES = (
         "test_aot_ffi_ungranted_refuses_like_interpreter",
         "TestAotEmitFixes.test_aot_ffi_ungranted_refuses_like_interpreter",
     ),
+    (
+        6361,
+        "test_aot_deep_nested_if_let_tail_call_eliminated",
+        "TestAotEmitFixes.test_aot_deep_nested_if_let_tail_call_eliminated",
+    ),
 )
 
 
@@ -367,3 +372,38 @@ class TestAotEmitFixes(unittest.TestCase):
             self.assertEqual(emitted.returncode, 4, emitted.stdout + emitted.stderr[-800:])
             self.assertIn("ffi not granted", emitted.stderr)
             self.assertFalse((work / "flb").exists())
+
+    def test_aot_deep_nested_if_let_tail_call_eliminated(self) -> None:
+        """Issue #6361: deeply nested if/let self-tail calls must still be eliminated in AOT."""
+        src = (
+            "(define (deep-loop n acc)\n"
+            "  (if (<= n 0) acc\n"
+            "      (let ((r (modulo n 8)))\n"
+            "        (if (= r 0) (deep-loop (- n 1) (+ acc 1))\n"
+            "            (if (= r 1) (let ((a (+ acc 2))) (deep-loop (- n 1) a))\n"
+            "                (if (= r 2) (let ((b (+ acc 3))) (deep-loop (- n 1) b))\n"
+            "                    (if (= r 3) (let ((c (+ acc 4))) (deep-loop (- n 1) c))\n"
+            "                        (if (= r 4) (let ((d (+ acc 5))) (deep-loop (- n 1) d))\n"
+            "                            (if (= r 5) (let ((e (+ acc 6))) (deep-loop (- n 1) e))\n"
+            "                                (if (= r 6) (let ((f (+ acc 7))) (deep-loop (- n 1) f))\n"
+            "                                    (begin (let ((g (+ acc 8)))\n"
+            "                                             (deep-loop (- n 1) g)))))))))))))\n"
+            "(display (deep-loop 50000 0)) (newline)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "deep_tco.aura").write_text(src)
+            emitted_c = run_aura(["--emit-c", "deep_tco.aura"], cwd=work)
+            self.assertEqual(emitted_c.returncode, 0, emitted_c.stderr[-800:])
+            c_text = (work / "deep_tco.c").read_text()
+            self.assertGreaterEqual(
+                c_text.count("aura_c_arm_tail("),
+                8,
+                "all 8 nested tail calls in deep-loop must arm AOT tail-call dispatch",
+            )
+            interp = run_aura(["deep_tco.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            aot = emit_and_run("deep_tco.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            self.assertEqual(aot.stdout.strip(), "225000")

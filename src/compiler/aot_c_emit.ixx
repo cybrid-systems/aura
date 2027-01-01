@@ -2451,8 +2451,10 @@ static void aura_c_use_runtime(void) {
         std::vector<Step> work;
         std::vector<std::uint8_t> seen(func.blocks.size(), 0);
         work.push_back({block_idx, instr_idx + 1, result_slot});
-        int steps = 0;
-        while (!work.empty() && steps < 16) {
+        // Issue #6361: nested if/let chains emit Local+Jump per level,
+        // exceeding the old 16-step cap. Visited-block tracking guarantees
+        // termination without a fixed step cap.
+        while (!work.empty()) {
             const Step step = work.back();
             work.pop_back();
             if (step.block >= func.blocks.size() || seen[step.block])
@@ -2461,8 +2463,6 @@ static void aura_c_use_runtime(void) {
             const auto& ins = func.blocks[step.block].instructions;
             std::uint32_t slot = step.slot;
             for (std::size_t i = step.index; i < ins.size(); ++i) {
-                if (++steps > 16)
-                    return false;
                 const auto& instruction = ins[i];
                 if (instruction.opcode == aura::ir::IROpcode::Return)
                     return instruction.operands[0] == slot && work.empty();
