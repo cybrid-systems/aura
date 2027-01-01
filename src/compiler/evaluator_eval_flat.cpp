@@ -141,10 +141,13 @@ void yield_for_rebind_publish(int spin) {
 // including the mismatch path that falls through to the slow inline.
 struct WorkspaceBodyReader {
     bool on = false;
-    ~WorkspaceBodyReader() {
-        if (on)
+    void release() noexcept {
+        if (on) {
             aura::ast::FlatAST::exit_body_reader();
+            on = false;
+        }
     }
+    ~WorkspaceBodyReader() { release(); }
     WorkspaceBodyReader() = default;
     WorkspaceBodyReader(const WorkspaceBodyReader&) = delete;
     WorkspaceBodyReader& operator=(const WorkspaceBodyReader&) = delete;
@@ -11927,6 +11930,27 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     // Issue #5838 phase 3/4: O(1) direct-mapped TLS closure call-site probe.
     // Runs before tls_fast_i_n and name_res_by_node() (eval_ctx lookup),
     // with direct O(1) top_cell read and direct O(1) TwMetaSlot index.
+    static constexpr std::size_t kHotMaxDepth = 512;
+    auto dispatch_evaluated_closure =
+        [&](WorkspaceBodyReader& ws_hold, ClosureId target_cid,
+            std::span<const types::EvalValue> eval_args) -> EvalResult {
+        ws_hold.release();
+        if (auto res = apply_closure(target_cid, eval_args))
+            return *res;
+        if (auto diag = take_pending_apply_diagnostic())
+            return std::unexpected(std::move(*diag));
+        if (auto msg = take_pending_user_arity()) {
+            const auto line = flat.line(id) == 0 ? 1u : flat.line(id);
+            const auto col = flat.col(id) == 0 ? 1u : flat.col(id);
+            const auto kind = msg->starts_with("recursion depth exceeded")
+                                  ? ErrorKind::InternalError
+                                  : ErrorKind::ArityMismatch;
+            return std::unexpected(Diagnostic{
+                kind, std::move(*msg), aura::diag::SourceLocation{line, col, diag_fid(&flat)}, id});
+        }
+        return std::unexpected(
+            Diagnostic{ErrorKind::InvalidClosure, "try_eval_flat_hot: closure call failed"});
+    };
     if (aura::serve::g_current_fiber == nullptr && env.parent() == nullptr &&
         primitives_detail::t_fiber_cow_overlay_depth == 0) {
         const auto& cs = tls_call_closure[id & 63u];
@@ -12029,8 +12053,14 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                         tw_hot_call_(cl_ref);
                                         return EvalResult(av);
                                     }
+                                    std::size_t one = 1;
+                                    TwPinSpan pin_one(TwPinSpan::Live{}, &av, &one);
+                                    return dispatch_evaluated_closure(
+                                        ws_hold, cid, std::span<const types::EvalValue>(&av, 1));
                                 } else if (cl_ref.flat == &flat && cl_ref.pool == &pool &&
-                                           flat.node_gen_for(cl_ref.body_id) == flat.generation()) {
+                                           flat.node_gen_for(cl_ref.body_id) == flat.generation() &&
+                                           aura::serve::aura_eval_c_stack_depth_slot() <
+                                               kHotMaxDepth) {
                                     ast::NodeId cl_body_id = cl_ref.body_id;
                                     EnvId cl_env_id = cl_ref.env_id;
                                     std::uint64_t cl_bridge_epoch = cl_ref.bridge_epoch;
@@ -12121,7 +12151,6 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                         return EvalResult(
                                             make_int_or_promote(flat.int_val(cl_body_id)));
                                     }
-                                    static constexpr std::size_t kHotMaxDepth = 512;
                                     std::size_t& c_depth =
                                         aura::serve::aura_eval_c_stack_depth_slot();
                                     if (c_depth < kHotMaxDepth) {
@@ -12161,6 +12190,11 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                             }
                                         }
                                     }
+                                    ensure_pinned();
+                                    return dispatch_evaluated_closure(
+                                        ws_hold, cid,
+                                        std::span<const types::EvalValue>(pin_buf.data() + 1,
+                                                                          nargs));
                                 }
                             }
                         }
@@ -12330,13 +12364,16 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                     words[i] = av.val;
                 }
                 std::int64_t raw = 0;
-                std::array<char, 8> err{};
-                if (aura_ext_invoke(ext->fn, words.data(), nargs, 0, &raw, err.data(),
-                                    err.size()) == 0) {
-                    if (auto* cm = static_cast<CompilerMetrics*>(compiler_metrics_))
-                        cm->closure_ffi_calls.fetch_add(1, std::memory_order_relaxed);
+                std::array<char, static_cast<std::size_t>(::aura::scale::kTwoHundredFiftySix)>
+                    err{};
+                const int ext_rc =
+                    aura_ext_invoke(ext->fn, words.data(), nargs, 0, &raw, err.data(), err.size());
+                if (auto* cm = static_cast<CompilerMetrics*>(compiler_metrics_))
+                    cm->closure_ffi_calls.fetch_add(1, std::memory_order_relaxed);
+                if (ext_rc == 0)
                     return EvalResult(EvalValue{raw});
-                }
+                return EvalResult(make_arith_type_error(
+                    err[0] != '\0' ? err.data() : "error: extension call failed"));
             }
             return std::nullopt;
         }
@@ -12369,6 +12406,22 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         if ((tw_tier_hook && tw_tier_ctx_a != nullptr) && !mslot->tier_ineligible &&
             cl_body_tag_check != aura::ast::NodeTag::Variable &&
             cl_body_tag_check != aura::ast::NodeTag::LiteralInt)
+            return std::nullopt;
+        const bool is_leaf_int = (cl_body_tag_check == aura::ast::NodeTag::LiteralInt);
+        bool is_leaf_param = false;
+        if (cl_body_tag_check == aura::ast::NodeTag::Variable) {
+            const auto bsym = cl_ref.flat->sym_id(cl_ref.body_id);
+            for (std::size_t pi = 0; pi < nargs; ++pi) {
+                if (cl_ref.params[pi] == bsym) {
+                    is_leaf_param = true;
+                    break;
+                }
+            }
+        }
+        const bool same_flat_eligible = cl_ref.flat == &flat && cl_ref.pool == &pool &&
+                                        flat.node_gen_for(cl_ref.body_id) == flat.generation() &&
+                                        aura::serve::aura_eval_c_stack_depth_slot() < kHotMaxDepth;
+        if (!is_leaf_int && !is_leaf_param && !same_flat_eligible)
             return std::nullopt;
         // Populate O(1) direct-mapped CallClosureSite slot for future calls.
         {
@@ -12477,41 +12530,42 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         // + direct try_eval_flat_hot body entry (falls through to eval_flat_body).
         if (cl_flat == &flat && cl_pool == &pool &&
             flat.node_gen_for(cl_body_id) == flat.generation()) {
-            static constexpr std::size_t kHotMaxDepth = 512;
             std::size_t& c_depth = aura::serve::aura_eval_c_stack_depth_slot();
-            if (c_depth >= kHotMaxDepth)
-                return std::nullopt;
-            Closure cl_view;
-            cl_view.flat = cl_flat;
-            cl_view.pool = cl_pool;
-            cl_view.body_id = cl_body_id;
-            cl_view.env_id = cl_env_id;
-            cl_view.bridge_epoch = cl_bridge_epoch;
-            cl_view.lifetime_version = cl_lifetime_version;
-            cl_view.workspace_epoch = cl_workspace_epoch;
-            CallEnvLease lease;
-            if (lease.env != nullptr && try_init_delegated_call_env(cl_view, *lease.env)) {
-                lease.env->bind_params_symid_deferred(
-                    std::span<const aura::ast::SymId>(cl_params.data(), nargs),
-                    std::span<const types::EvalValue>(pin_buf.data() + 1, nargs));
-                ensure_pinned();
-                note_fast_hot();
-                ++c_depth;
-                struct HotDepthPop {
-                    std::size_t& d;
-                    ~HotDepthPop() { --d; }
-                } depth_pop{c_depth};
-                if (auto body_hot = try_eval_flat_hot(flat, pool, cl_body_id, *lease.env))
-                    return body_hot;
-                try {
-                    return eval_flat_body(flat, pool, cl_body_id, *lease.env);
-                } catch (const env_frame_arena::Exhausted& ex) {
-                    return EvalResult(std::unexpected(
-                        Diagnostic{ErrorKind::OutOfMemory, std::string(ex.what())}));
+            if (c_depth < kHotMaxDepth) {
+                Closure cl_view;
+                cl_view.flat = cl_flat;
+                cl_view.pool = cl_pool;
+                cl_view.body_id = cl_body_id;
+                cl_view.env_id = cl_env_id;
+                cl_view.bridge_epoch = cl_bridge_epoch;
+                cl_view.lifetime_version = cl_lifetime_version;
+                cl_view.workspace_epoch = cl_workspace_epoch;
+                CallEnvLease lease;
+                if (lease.env != nullptr && try_init_delegated_call_env(cl_view, *lease.env)) {
+                    lease.env->bind_params_symid_deferred(
+                        std::span<const aura::ast::SymId>(cl_params.data(), nargs),
+                        std::span<const types::EvalValue>(pin_buf.data() + 1, nargs));
+                    ensure_pinned();
+                    note_fast_hot();
+                    ++c_depth;
+                    struct HotDepthPop {
+                        std::size_t& d;
+                        ~HotDepthPop() { --d; }
+                    } depth_pop{c_depth};
+                    if (auto body_hot = try_eval_flat_hot(flat, pool, cl_body_id, *lease.env))
+                        return body_hot;
+                    try {
+                        return eval_flat_body(flat, pool, cl_body_id, *lease.env);
+                    } catch (const env_frame_arena::Exhausted& ex) {
+                        return EvalResult(std::unexpected(
+                            Diagnostic{ErrorKind::OutOfMemory, std::string(ex.what())}));
+                    }
                 }
             }
         }
-        return std::nullopt;
+        ensure_pinned();
+        return dispatch_evaluated_closure(
+            ws_hold, cid, std::span<const types::EvalValue>(pin_buf.data() + 1, nargs));
     }
     if (e.kind != NameResEntry::Kind::PrimCall)
         return std::nullopt;
