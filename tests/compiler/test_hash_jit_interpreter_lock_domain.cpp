@@ -100,9 +100,9 @@ SubprocessResult run_aura(const std::filesystem::path& bin, const std::filesyste
     const auto dir = prog.parent_path();
     const auto out_path = dir / "out.txt";
     const auto err_path = dir / "err.txt";
-    std::string cmd = "env " + std::string(extra_env) + " " + shell_quote(bin) + " " +
-                      shell_quote(prog) + " > " + shell_quote(out_path) + " 2> " +
-                      shell_quote(err_path);
+    std::string cmd = "env " + std::string(extra_env) + " " + shell_quote(bin) +
+                      " --quiet --preset ci " + shell_quote(prog) + " > " + shell_quote(out_path) +
+                      " 2> " + shell_quote(err_path);
     SubprocessResult r;
     r.rc = std::system(cmd.c_str());
     r.out = read_text_file(out_path);
@@ -370,7 +370,7 @@ void test_fiber_jit_and_interpreter_hash_concurrent(const char* argv0) {
     };
 
     const auto res = run_aura(bin, prog,
-                              "AURA_SANDBOX=off AURA_TIER_JIT=1 AURA_TIER_JIT_SYNC=1 "
+                              "AURA_TIER_JIT=1 AURA_TIER_JIT_SYNC=1 "
                               "AURA_TIER_JIT_HOT=2 AURA_TIER_JIT_TRACE=1");
     const long long bad = parse_metric(res.out, "bad=");
     const long long miss = parse_metric(res.out, "miss=");

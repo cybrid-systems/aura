@@ -783,11 +783,19 @@ validate_linear_provenance(std::uint8_t linear_state, std::uint32_t node_id = 0,
 // Issue #1877: last MacroIntroduced hygiene → provenance stamp so truncated
 // blame chains can append a hygiene frame (traceable under AI self-modify).
 struct HygieneProvenanceStamp {
-    std::uint32_t node_id = 0;
-    std::uint64_t tenant_id = 0;
-    std::uint64_t source_mutation_id = 0;
-    std::uint32_t fiber_id = 0;
-    std::uint64_t seq = 0;
+    std::atomic<std::uint32_t> node_id{0};
+    std::atomic<std::uint64_t> tenant_id{0};
+    std::atomic<std::uint64_t> source_mutation_id{0};
+    std::atomic<std::uint32_t> fiber_id{0};
+    std::atomic<std::uint64_t> seq{0};
+
+    void reset() noexcept {
+        node_id.store(0, std::memory_order_relaxed);
+        tenant_id.store(0, std::memory_order_relaxed);
+        source_mutation_id.store(0, std::memory_order_relaxed);
+        fiber_id.store(0, std::memory_order_relaxed);
+        seq.store(0, std::memory_order_relaxed);
+    }
 };
 
 // Validate tenant_id against current principal (hot-path helper for #1877).
@@ -933,9 +941,9 @@ inline constexpr int kNodeOccupancyRingIssue = 3629;
 // Lightweight tracker (Phase 2): mutation_id + epoch fence bookkeeping.
 // FlatAST::StableNodeRef remains the production handle; this tracks policy metrics.
 struct ProvenanceTracker {
-    std::uint64_t records = 0;
-    std::uint64_t validations = 0;
-    std::uint64_t dirty_propagations = 0;
+    std::atomic<std::uint64_t> records{0};
+    mutable std::atomic<std::uint64_t> validations{0};
+    std::atomic<std::uint64_t> dirty_propagations{0};
     AutoRefreshPolicy policy = AutoRefreshPolicy::AutoRefreshOnBoundary;
     // Issue #1877: last hygiene stamp lives on the process-wide tracker so
     // module TUs (type_checker) and non-module TUs (tests/audit) share it.
@@ -947,14 +955,14 @@ struct ProvenanceTracker {
     // NodeOccupancySlot above) — replaces the evictable single slot.
     NodeOccupancySlot node_occupancy_ring[kNodeOccupancyRingSlots]{};
 
-    void record_mutation() noexcept { ++records; }
+    void record_mutation() noexcept { records.fetch_add(1, std::memory_order_relaxed); }
     void set_policy(AutoRefreshPolicy p) noexcept { policy = p; }
     [[nodiscard]] AutoRefreshPolicy get_policy() const noexcept { return policy; }
 
     // mutation_id check (legacy scaffold API, still used by demos).
     [[nodiscard]] bool validate_mutation_id(std::uint64_t captured,
                                             std::uint64_t current_source) const noexcept {
-        ++const_cast<ProvenanceTracker*>(this)->validations;
+        validations.fetch_add(1, std::memory_order_relaxed);
         return captured == 0 || captured == current_source;
     }
 
@@ -1136,11 +1144,11 @@ inline void record_macro_hygiene_provenance(std::uint32_t node_id, std::uint64_t
     tr.record_mutation();
     record_macro_hygiene_provenance_hit();
     auto& s = tr.last_hygiene;
-    s.node_id = node_id;
-    s.tenant_id = tenant_id;
-    s.source_mutation_id = mutation_id;
-    s.fiber_id = fiber_id;
-    ++s.seq;
+    s.node_id.store(node_id, std::memory_order_relaxed);
+    s.tenant_id.store(tenant_id, std::memory_order_relaxed);
+    s.source_mutation_id.store(mutation_id, std::memory_order_relaxed);
+    s.fiber_id.store(fiber_id, std::memory_order_relaxed);
+    s.seq.fetch_add(1, std::memory_order_relaxed);
 }
 
 inline void reset_provenance_enforcement_for_test() noexcept {
@@ -1182,14 +1190,14 @@ inline void reset_provenance_enforcement_for_test() noexcept {
     m.linear_provenance_deopt_total.store(0, std::memory_order_relaxed);
     m.linear_provenance_steal_checks_total.store(0, std::memory_order_relaxed);
     m.linear_provenance_gc_checks_total.store(0, std::memory_order_relaxed);
-    g_provenance_tracker().last_hygiene = {};
+    g_provenance_tracker().last_hygiene.reset();
     clear_last_stamped_node_for_test(); // Issue #3629: reset the occupancy ring.
 }
 
 // Soft-mode + last_hygiene isolation for Strict incomplete walks.
 inline void reset_linear_enforce_and_hygiene_for_test() noexcept {
     reset_linear_enforce_mode_for_test();
-    g_provenance_tracker().last_hygiene = {};
+    g_provenance_tracker().last_hygiene.reset();
 }
 
 } // namespace aura::core::provenance
