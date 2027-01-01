@@ -2319,9 +2319,9 @@ static void aura_c_use_runtime(void) {
     compute_unboxed_cells(const aura::ir::IRFunction& func, std::uint32_t span) {
         std::vector<std::uint8_t> has_new(span, 0);
         std::vector<std::uint8_t> disq(span, 0);
-        const auto mark_disq = [&](std::uint32_t s) {
-            if (s < span)
-                disq[s] = 1;
+        const auto mark_disq = [&](std::uint32_t slot_idx) {
+            if (slot_idx < span)
+                disq[slot_idx] = 1;
         };
         const auto mark_range_disq = [&](std::uint32_t base, std::uint32_t count) {
             for (std::uint32_t step = 0; step < count; ++step) {
@@ -2347,8 +2347,6 @@ static void aura_c_use_runtime(void) {
                         mark_disq(ops[1]);
                         break;
                     case IROpcode::CellGet:
-                        mark_disq(ops[0]);
-                        break;
                     case IROpcode::Arg:
                     case IROpcode::ConstI64:
                     case IROpcode::ConstF64:
@@ -2425,16 +2423,16 @@ static void aura_c_use_runtime(void) {
                         mark_range_disq(ops[1], ops[2]);
                         break;
                     default:
-                        for (const auto op : ops)
-                            mark_disq(op);
+                        for (const auto operand : ops)
+                            mark_disq(operand);
                         break;
                 }
             }
         }
         std::vector<std::uint8_t> unboxed(span, 0);
-        for (std::uint32_t s = 0; s < span; ++s) {
-            if (has_new[s] && !disq[s])
-                unboxed[s] = 1;
+        for (std::uint32_t slot_idx = 0; slot_idx < span; ++slot_idx) {
+            if (has_new[slot_idx] && !disq[slot_idx])
+                unboxed[slot_idx] = 1;
         }
         return unboxed;
     }

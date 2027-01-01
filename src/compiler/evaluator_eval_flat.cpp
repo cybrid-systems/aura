@@ -9490,6 +9490,13 @@ namespace {
     };
     thread_local CallEnvPool tls_call_env_pool;
     struct CallEnvLease {
+        [[nodiscard]] static bool has_free_slot() noexcept {
+            for (std::size_t i = 0; i < CallEnvPool::kCap; ++i) {
+                if (!tls_call_env_pool.used[i].load(std::memory_order_relaxed))
+                    return true;
+            }
+            return false;
+        }
         Env* env = nullptr;
         CallEnvPool* owner = nullptr;
         std::size_t slot = 0;
@@ -12060,7 +12067,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                 } else if (cl_ref.flat == &flat && cl_ref.pool == &pool &&
                                            flat.node_gen_for(cl_ref.body_id) == flat.generation() &&
                                            aura::serve::aura_eval_c_stack_depth_slot() <
-                                               kHotMaxDepth) {
+                                               kHotMaxDepth &&
+                                           CallEnvLease::has_free_slot()) {
                                     ast::NodeId cl_body_id = cl_ref.body_id;
                                     EnvId cl_env_id = cl_ref.env_id;
                                     std::uint64_t cl_bridge_epoch = cl_ref.bridge_epoch;
@@ -12418,9 +12426,11 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                 }
             }
         }
-        const bool same_flat_eligible = cl_ref.flat == &flat && cl_ref.pool == &pool &&
-                                        flat.node_gen_for(cl_ref.body_id) == flat.generation() &&
-                                        aura::serve::aura_eval_c_stack_depth_slot() < kHotMaxDepth;
+        const bool same_flat_eligible =
+            cl_ref.flat == &flat && cl_ref.pool == &pool &&
+            flat.node_gen_for(cl_ref.body_id) == flat.generation() &&
+            aura::serve::aura_eval_c_stack_depth_slot() < kHotMaxDepth &&
+            CallEnvLease::has_free_slot();
         if (!is_leaf_int && !is_leaf_param && !same_flat_eligible)
             return std::nullopt;
         // Populate O(1) direct-mapped CallClosureSite slot for future calls.

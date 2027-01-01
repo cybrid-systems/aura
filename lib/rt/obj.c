@@ -408,7 +408,7 @@ int aura_rt_vec_set(int64_t vec, int64_t idx_v, int64_t val) {
     idx = idx_v >> 1;
     if (vid >= aura_rt_vec_count || idx < 0 || (uint32_t)idx >= aura_rt_vecs[vid].len)
         return -1;
-    aura_rt_write_barrier(aura_rt_vecs[vid].item[idx], val);
+    aura_rt_write_barrier(g_vecs[vid].item[idx], val);
     aura_rt_vecs[vid].item[idx] = val;
     if (aura_rt_vecs[vid].layout == AURA_RT_LAYOUT_NO_PTR && !aura_rt_val_is_no_ptr(val))
         aura_rt_vecs[vid].layout = AURA_RT_LAYOUT_MIXED;
