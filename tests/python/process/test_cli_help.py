@@ -331,6 +331,11 @@ CASES = (
         "cli_fmt.Fmt.test_body_head_at_end_of_line_indents_its_subforms",
     ),
     (
+        5348,
+        "test_scheme_indentation",
+        "cli_fmt.Fmt.test_scheme_indentation",
+    ),
+    (
         5263,
         "test_unparse_keeps_the_ast_contract",
         "cli_fmt.Fmt.test_unparse_keeps_the_ast_contract",

@@ -35,6 +35,6 @@
 ; (own-mask produces simple ints). Full bit-and when both non-zero: require equal.
 (define (region:compatible? mine other)
   (cond
-    ((= mine 0) #t)
-    ((= other 0) #t)
-    (else (= mine other))))
+   ((= mine 0) #t)
+   ((= other 0) #t)
+   (else (= mine other))))

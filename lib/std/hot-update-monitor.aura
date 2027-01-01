@@ -37,18 +37,18 @@
 
 (define (monitor:poll m)
   (if (not (monitor:running? m))
-    #f
-    (let ((stats (hot-update:stats))
-          (cb (car m)))
-      (set-car! (cdr (cdr m)) stats)
-      (set-car! (cdr (cdr (cdr m)))
-                (+ 1 (car (cdr (cdr (cdr m))))))
-      (cb stats)
-      stats)))
+      #f
+      (let ((stats (hot-update:stats))
+            (cb (car m)))
+        (set-car! (cdr (cdr m)) stats)
+        (set-car! (cdr (cdr (cdr m)))
+                  (+ 1 (car (cdr (cdr (cdr m))))))
+        (cb stats)
+        stats)))
 
 ; Run up to n polls while running? remains #t
 (define (monitor:run-n m n)
   (let loop ((i 0) (last #f))
     (if (or (>= i n) (not (monitor:running? m)))
-      last
-      (loop (+ i 1) (monitor:poll m)))))
+        last
+        (loop (+ i 1) (monitor:poll m)))))

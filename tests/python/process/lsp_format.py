@@ -186,7 +186,7 @@ class LspFormatTests(unittest.TestCase):
         )
         self.assertEqual(cli.returncode, 0, cli.stderr)
         expected = cli.stdout
-        self.assertIn("  (cond\n    ((= i 0) 0.3)\n", expected)
+        self.assertIn("  (cond\n   ((= i 0) 0.3)\n", expected)
         for opts in (
             {"tabSize": 2, "insertSpaces": True},
             {"tabSize": 4, "insertSpaces": True},

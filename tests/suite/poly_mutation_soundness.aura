@@ -26,8 +26,8 @@
   (display name)
   (display ": ")
   (if ok
-    (begin (display "PASS\n") (set! total-pass (+ total-pass 1)))
-    (begin (display "FAIL\n") (set! total-fail (+ total-fail 1))))
+      (begin (display "PASS\n") (set! total-pass (+ total-pass 1)))
+      (begin (display "FAIL\n") (set! total-fail (+ total-fail 1))))
   ok)
 
 ;; A pass means: the previous (eval ...) call did not raise a

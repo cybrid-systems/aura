@@ -6,10 +6,10 @@
 (define *fails* 0)
 (define (assert! pred msg)
   (if pred
-    (begin (display "  pass: ") (display msg) (newline))
-    (begin
-      (set! *fails* (+ *fails* 1))
-      (display "  FAIL: ") (display msg) (newline))))
+      (begin (display "  pass: ") (display msg) (newline))
+      (begin
+        (set! *fails* (+ *fails* 1))
+        (display "  FAIL: ") (display msg) (newline))))
 
 (define (quad v) (let ((x (car v))) (- 0.0 (* (- x 1.0) (- x 1.0)))))
 
@@ -34,9 +34,9 @@
 (assert! (> (search:best-score a2) start-score) "cold annealing still improves")
 
 (if (= *fails* 0)
-  (begin (display "OK-5007 annealing\n"))
-  (begin
-    (display "FAIL-5007-anneal fails=")
-    (display *fails*)
-    (newline)
-    (error "5007 annealing suite failed")))
+    (begin (display "OK-5007 annealing\n"))
+    (begin
+      (display "FAIL-5007-anneal fails=")
+      (display *fails*)
+      (newline)
+      (error "5007 annealing suite failed")))

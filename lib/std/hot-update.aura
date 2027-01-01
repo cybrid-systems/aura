@@ -67,9 +67,9 @@
     (let loop ((attempt 0))
       (let ((ok (aot:reload path version)))
         (cond
-          (ok #t)
-          ((>= attempt retries) #f)
-          (else (loop (+ attempt 1))))))))
+         (ok #t)
+         ((>= attempt retries) #f)
+         (else (loop (+ attempt 1))))))))
 
 (define (hot-update:reload-version path version)
   (aot:reload path version))
@@ -110,9 +110,9 @@
          (ok-n (if ok ok 0))
          (total (+ stale-n ok-n)))
     (cond
-      ((= total 0) "unknown")
-      ; degraded: stale rejects ≥ 10% of outcomes
-      ((>= (* stale-n 10) total) "degraded")
-      ; healthy: successes ≥ 90% of outcomes
-      ((>= (* ok-n 10) (* total 9)) "healthy")
-      (else "warning"))))
+     ((= total 0) "unknown")
+     ; degraded: stale rejects ≥ 10% of outcomes
+     ((>= (* stale-n 10) total) "degraded")
+     ; healthy: successes ≥ 90% of outcomes
+     ((>= (* ok-n 10) (* total 9)) "healthy")
+     (else "warning"))))

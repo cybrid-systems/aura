@@ -48,7 +48,7 @@ LITERALS = '(display "; not a comment")\n(display #\\;)\n(display |a;b|)\n'
 BROKEN = "(define (f x)\n  (+ x 1)\n"  # unclosed: the reader rejects it
 PLAIN = "(define (f x) (+ x 1))\n(display (f 41))\n"
 # #5348: a body head that ends the line has to indent its first subform like
-# every later one (cond clauses at 4, not 3). Bad on purpose.
+# every later one (cond clauses one column past the open paren). Bad on purpose.
 EOL_HEADS = """(define (f i)
 (cond
 ((= i 0) 0.3)
@@ -64,9 +64,9 @@ EOL_HEADS = """(define (f i)
 """
 EOL_HEADS_FMT = """(define (f i)
   (cond
-    ((= i 0) 0.3)
-    ((= i 1) 0.7)
-    (else 1.1)))
+   ((= i 0) 0.3)
+   ((= i 1) 0.7)
+   (else 1.1)))
 (when
     #t
   1)
@@ -75,6 +75,45 @@ EOL_HEADS_FMT = """(define (f i)
      (b 2))
   (+ a b))
 """
+
+
+# Scheme indentation: cond, if, and, and or are ordinary calls.
+SCHEME_CASES = [
+    (
+        "(cond ((= a 1)\n(display 1))\n(else\n(display 2)))\n",
+        "(cond ((= a 1)\n       (display 1))\n      (else\n       (display 2)))\n",
+    ),
+    ("(cond\n((= a 1) 1)\n(else 2))\n", "(cond\n ((= a 1) 1)\n (else 2))\n"),
+    ("(case x ((1) 1)\n((2) 2)\n(else 3))\n", "(case x ((1) 1)\n      ((2) 2)\n      (else 3))\n"),
+    ("(case x\n((1) 1)\n(else 3))\n", "(case x\n  ((1) 1)\n  (else 3))\n"),
+    ("(case\nx\n((1) 1)\n(else 3))\n", "(case\n    x\n  ((1) 1)\n  (else 3))\n"),
+    ("(if #t 1\n2)\n", "(if #t 1\n    2)\n"),
+    ("(if\n#t\n1\n2)\n", "(if\n #t\n 1\n 2)\n"),
+    ("(and 1 2\n3)\n", "(and 1 2\n     3)\n"),
+    ("(and\n1\n2)\n", "(and\n 1\n 2)\n"),
+    ("(or 1 2\n3)\n", "(or 1 2\n    3)\n"),
+    ("(or\n1\n2)\n", "(or\n 1\n 2)\n"),
+    ("(do ((i 0))\n((= i 3))\n(display i))\n", "(do ((i 0))\n    ((= i 3))\n  (display i))\n"),
+    ("(do\n((i 0))\n((= i 3))\n(display i))\n", "(do\n    ((i 0))\n    ((= i 3))\n  (display i))\n"),
+    ("(parameterize ((p 1))\n(display 1))\n", "(parameterize ((p 1))\n  (display 1))\n"),
+    ("(parameterize\n((p 1))\n(display 1))\n", "(parameterize\n    ((p 1))\n  (display 1))\n"),
+    ("(begin 1\n2)\n", "(begin 1\n       2)\n"),
+    ("(begin\n1\n2)\n", "(begin\n  1\n  2)\n"),
+    ("(delay 1\n2)\n", "(delay 1\n       2)\n"),
+    ("(delay\n1\n2)\n", "(delay\n  1\n  2)\n"),
+    ("(delay-force 1\n2)\n", "(delay-force 1\n             2)\n"),
+    ("(delay-force\n1)\n", "(delay-force\n 1)\n"),
+    ("(dynamic-wind a\nb\nc)\n", "(dynamic-wind a\n    b\n    c)\n"),
+    ("(dynamic-wind\na\nb\nc)\n", "(dynamic-wind\n    a\n    b\n    c)\n"),
+    ("(let loop\n((i 0))\n(loop i))\n", "(let loop\n    ((i 0))\n  (loop i))\n"),
+    ("(define\n(f x)\nx)\n", "(define\n  (f x)\n  x)\n"),
+    ("(define-type\npoint\n(x y))\n", "(define-type\n  point\n  (x y))\n"),
+    (
+        "(call-with-values\n(lambda () 1)\n(lambda (x) x))\n",
+        "(call-with-values\n    (lambda () 1)\n  (lambda (x) x))\n",
+    ),
+    ("(do ((i 0)) #| nested #| comment |# |#\n((b))\n3)\n", "(do ((i 0)) #| nested #| comment |# |#\n    ((b))\n  3)\n"),
+]
 
 
 def run_aura(
@@ -180,6 +219,15 @@ class Fmt(unittest.TestCase):
         self.assertEqual(res.stdout, EOL_HEADS_FMT)
         again = run_aura(["--fmt"], text=res.stdout)
         self.assertEqual(again.stdout, res.stdout)
+
+    def test_scheme_indentation(self) -> None:
+        for source, expected in SCHEME_CASES:
+            with self.subTest(source=source):
+                res = run_aura(["--fmt"], text=source)
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertEqual(res.stdout, expected)
+                again = run_aura(["--fmt"], text=res.stdout)
+                self.assertEqual(again.stdout, res.stdout)
 
     def test_literals_are_not_comments(self) -> None:
         # A ';' in a string, a character literal or a |symbol| must not be

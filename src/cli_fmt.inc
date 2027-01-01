@@ -122,64 +122,94 @@ namespace detail {
         std::size_t child_col = 0; // column a new subform line uses
         std::string head;          // head atom, while it is still being read
         bool head_open = true;
-        // #5348: lisp-indent-function's distinguished-argument count. With a
-        // head at end of line, those arguments start one body indent further
-        // in (open_col + 4), and the remaining subforms use open_col + 2 -
-        // what indent-region does for let/when/lambda/define.
-        int body_args = 0;
-        bool first_arg = false;         // the next subform is a distinguished arg
-        bool first_arg_started = false; // that subform has consumed input
+        // Distinguished-argument count, as in Emacs scheme-mode.
+        int body_args = -1;
+        bool definition = false; // define-like forms: first continuation at +2
+        std::size_t open_line = 0;
+        int children = 0;                // direct subforms started so far
+        std::size_t first_child_col = 0; // column of the first direct subform
+        std::size_t last_child_line = 0; // line where the latest subform began
+        std::size_t last_line_col = 0;   // first subform starting on that line
+        bool atom_active = false;
+        bool prefix_only = false; // active atom is only a quote prefix
     };
 
-    // lisp-indent-function for the form: >= 0 is a body form whose first
-    // N subforms are distinguished; -1 means "align under arg 1".
+    struct IndentRule {
+        std::string_view name;
+        int args;
+    };
+
+    // Emacs scheme-mode's indentation table. Definitions (def...) and
+    // syntax-rules are body forms whose continuation starts at two columns.
+    inline constexpr IndentRule kIndentRules[] = {
+        {"begin", 0},
+        {"case", 1},
+        {"delay", 0},
+        {"do", 2},
+        {"lambda", 1},
+        {"let", 1},
+        {"let*", 1},
+        {"letrec", 1},
+        {"let-values", 1},
+        {"let*-values", 1},
+        {"and-let*", 1},
+        {"sequence", 0},
+        {"let-syntax", 1},
+        {"letrec-syntax", 1},
+        {"syntax-case", 2},
+        {"with-syntax", 1},
+        {"library", 1},
+        {"eval-when", 1},
+        {"call-with-input-file", 1},
+        {"call-with-port", 1},
+        {"with-input-from-file", 1},
+        {"with-input-from-port", 1},
+        {"call-with-output-file", 1},
+        {"with-output-to-file", 1},
+        {"with-output-to-port", 1},
+        {"call-with-values", 1},
+        {"dynamic-wind", 3},
+        {"when", 1},
+        {"unless", 1},
+        {"letrec*", 1},
+        {"parameterize", 1},
+        {"define-values", 1},
+        {"define-record-type", 1},
+        {"define-library", 1},
+        {"guard", 1},
+        {"receive", 2},
+        {"test-group", 1},
+        {"test-group-with-cleanup", 1},
+        {"match", 1},
+        {"match-lambda", 0},
+        {"match-lambda*", 0},
+        {"match-let", 1},
+        {"match-let*", 1},
+        {"match-letrec", 1},
+        {"opt-lambda", 1},
+        {"opt*-lambda", 1},
+        {"let-optionals", 2},
+        {"let-optionals*", 2},
+        {"check-case", 1},
+        {"lambda-checked", 1},
+    };
+
+    // >= 0 is a body form whose first N subforms are distinguished;
+    // -1 means "align under arg 1" (cond, if, and, or, ordinary calls).
     [[nodiscard]] inline int body_form_args(std::string_view h) noexcept {
-        static constexpr std::string_view kZero[] = {
-            "cond",         "do",    "and",         "or",           "begin",
-            "parameterize", "delay", "delay-force", "dynamic-wind", "syntax-rules",
-        };
-        for (const auto& form : kZero) {
-            if (h == form)
-                return 0;
+        for (const auto& rule : kIndentRules) {
+            if (h == rule.name)
+                return rule.args;
         }
-        static constexpr std::string_view kBody[] = {
-            "define",
-            "define-values",
-            "define-syntax",
-            "define-macro",
-            "define-hygienic-macro",
-            "define-record-type",
-            "lambda",
-            "let",
-            "let*",
-            "letrec",
-            "letrec*",
-            "let-values",
-            "let*-values",
-            "let-syntax",
-            "letrec-syntax",
-            "when",
-            "unless",
-            "begin",
-            "cond",
-            "case",
-            "do",
-            "and",
-            "or",
-            "if",
-            "parameterize",
-            "guard",
-            "dynamic-wind",
-            "match",
-            "syntax-rules",
-            "delay",
-            "delay-force",
-        };
-        for (const auto& form : kBody) {
-            if (h == form)
-                return 1;
-        }
+        if (h == "syntax-rules" || (h.size() > 3 && h.starts_with("def")))
+            return 0;
         return -1;
+    }
+
+    [[nodiscard]] inline bool definition_form(std::string_view h) noexcept {
+        if (h == "define-values" || h == "define-record-type" || h == "define-library")
+            return false;
+        return h == "syntax-rules" || (h.size() > 3 && h.starts_with("def"));
     }
 
     [[nodiscard]] inline bool body_form(std::string_view h) noexcept {
@@ -211,11 +241,13 @@ namespace detail {
     std::size_t col = 0; // columns emitted on the current output line
     bool line_start = true;
     std::size_t i = 0;
+    std::size_t line = 0;
 
     const auto raw = [&](char c) {
         out.push_back(c);
         if (c == '\n') {
             col = 0;
+            ++line;
             line_start = false; // a copied newline is not a line to re-indent
         } else if (c == '\t') {
             col = (col / step + 1) * step; // a copied tab still moves the column
@@ -232,6 +264,26 @@ namespace detail {
         }
         col = target;
     };
+
+    const auto named_binding = [&](const detail::Frame& f) {
+        if (f.head != "let" && f.head != "match-let")
+            return false;
+        std::size_t k = i;
+        while (k < n && (src[k] == ' ' || src[k] == '\t'))
+            ++k;
+        if (k >= n)
+            return false;
+        const char c = src[k];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+            return true;
+        return c != '\0' && std::string_view("-+*/?!@$%^&_:~").find(c) != std::string_view::npos;
+    };
+    const auto classify = [&](detail::Frame& f) {
+        f.body_args = detail::body_form_args(f.head);
+        f.definition = detail::definition_form(f.head);
+        if (named_binding(f))
+            f.body_args = 2;
+    };
     const auto finish_head = [&](char delim) {
         if (stack.empty())
             return;
@@ -244,16 +296,11 @@ namespace detail {
             f.child_col = f.open_col + 1;
             return;
         }
-        const int args = detail::body_form_args(f.head);
-        f.body_args = args;
-        f.child_col = args >= 0 ? f.open_col + kBodyIndent
-                                : col + ((delim == '\n' || fmt_is_hspace(delim)) ? 1 : 0);
+        classify(f);
+        f.child_col = f.body_args >= 0 ? f.open_col + kBodyIndent
+                                       : col + ((delim == '\n' || fmt_is_hspace(delim)) ? 1 : 0);
     };
-    // #5348: a head that ends the line has no first argument to align under.
-    // A body form still indents its subforms two columns past the paren; any
-    // other call keeps the lisp-indent column for that shape, open_col + 1.
-    // Finishing the head here is what makes the first clause line agree with
-    // the rest of a cond/let/when whose head sits at end of line.
+    // A head that ends the line has no first argument to align under.
     const auto finish_head_eol = [&]() {
         if (stack.empty())
             return;
@@ -261,28 +308,49 @@ namespace detail {
         if (!f.head_open)
             return;
         f.head_open = false;
-        const int args = detail::body_form_args(f.head);
-        f.body_args = args;
-        f.first_arg = args > 0;
-        f.first_arg_started = false;
-        f.child_col = args > 0    ? f.open_col + 2 * kBodyIndent
-                      : args == 0 ? f.open_col + kBodyIndent
-                                  : f.open_col + 1;
+        classify(f);
+        f.child_col = f.body_args >= 0 ? f.open_col + kBodyIndent : f.open_col + 1;
     };
-    // The distinguished first argument ended: the rest of the form is body.
-    const auto end_first_arg = [&]() {
+
+    const auto end_atom = [&]() {
+        if (!stack.empty()) {
+            stack.back().atom_active = false;
+            stack.back().prefix_only = false;
+        }
+    };
+    // Record a direct subform. A quote prefix and the expression following it
+    // form one subform.
+    const auto start_child = [&](bool compound) {
         if (stack.empty())
             return;
         auto& f = stack.back();
-        if (!f.first_arg)
+        if (compound && f.atom_active && f.prefix_only) {
+            f.atom_active = false;
+            f.prefix_only = false;
             return;
-        f.first_arg = false;
-        f.first_arg_started = false;
-        f.child_col = f.open_col + kBodyIndent;
+        }
+        if (f.children == 0)
+            f.first_child_col = col;
+        if (f.children == 0 || f.last_child_line != line)
+            f.last_line_col = col;
+        ++f.children;
+        f.last_child_line = line;
+        f.atom_active = false;
+        f.prefix_only = false;
     };
-    const auto mark_first_arg_started = [&]() {
-        if (!stack.empty() && stack.back().first_arg && !stack.back().first_arg_started)
-            stack.back().first_arg_started = true;
+    // Emacs scheme-mode's indentation of body forms.
+    const auto special_indent = [&](const detail::Frame& f) {
+        const std::size_t body = f.open_col + kBodyIndent;
+        std::size_t normal = f.open_col + 1;
+        if (f.children > 0)
+            normal = f.last_child_line == f.open_line ? f.first_child_col : f.last_line_col;
+        if (f.definition)
+            return (f.children == 0 || f.last_child_line == f.open_line) ? body : normal;
+        if (f.children < f.body_args)
+            return f.children <= 1 ? f.open_col + 2 * kBodyIndent : normal;
+        if (f.children == f.body_args && (f.body_args == 0 || body <= normal))
+            return body;
+        return normal;
     };
 
     while (i < n) {
@@ -308,8 +376,15 @@ namespace detail {
                     raw(src[k]);
             } else {
                 std::size_t ind = 0;
-                if (!stack.empty())
-                    ind = (src[j] == ')') ? stack.back().open_col : stack.back().child_col;
+                if (!stack.empty()) {
+                    const auto& f = stack.back();
+                    if (src[j] == ')')
+                        ind = f.open_col;
+                    else if (!f.head_open && f.body_args >= 0)
+                        ind = special_indent(f);
+                    else
+                        ind = f.child_col;
+                }
                 put_indent(ind);
             }
             i = j;
@@ -318,8 +393,8 @@ namespace detail {
 
         if (c == '\n') {
             finish_head_eol();
-            if (!stack.empty() && stack.back().first_arg && stack.back().first_arg_started)
-                end_first_arg();
+            end_atom();
+            ++line;
             out.push_back('\n');
             col = 0;
             line_start = true;
@@ -328,7 +403,7 @@ namespace detail {
         }
         if (c == '"') { // string literal: byte-for-byte
             finish_head(c);
-            mark_first_arg_started();
+            start_child(true);
             const std::size_t end = fmt_skip_string(src, i);
             for (; i < end; ++i)
                 raw(src[i]);
@@ -336,19 +411,20 @@ namespace detail {
         }
         if (c == '|') { // |symbol|
             finish_head(c);
-            mark_first_arg_started();
+            start_child(true);
             const std::size_t end = fmt_skip_pipe_symbol(src, i);
             for (; i < end; ++i)
                 raw(src[i]);
             continue;
         }
         if (c == ';') { // to end of line
+            end_atom();
             while (i < n && src[i] != '\n')
                 raw(src[i++]);
             continue;
         }
         if (c == '#' && i + 1 < n && src[i + 1] == '|') { // block comment, nests
-            mark_first_arg_started();
+            end_atom();
             int nest = 1;
             raw(src[i++]);
             raw(src[i++]);
@@ -371,7 +447,7 @@ namespace detail {
         }
         if (c == '#' && i + 1 < n && src[i + 1] == '\\') { // #\x character
             finish_head(c);
-            mark_first_arg_started();
+            start_child(true);
             const std::size_t end = fmt_skip_character(src, i);
             for (; i < end; ++i)
                 raw(src[i]);
@@ -379,8 +455,9 @@ namespace detail {
         }
         if (c == '#' && i + 1 < n && src[i + 1] == '(') { // #( vector
             finish_head(c);
-            mark_first_arg_started();
+            start_child(true);
             detail::Frame f;
+            f.open_line = line;
             f.open_col = col;
             f.child_col = col + 1;
             stack.push_back(f);
@@ -390,8 +467,9 @@ namespace detail {
         }
         if (c == '(') {
             finish_head(c);
-            mark_first_arg_started();
+            start_child(true);
             detail::Frame f;
+            f.open_line = line;
             f.open_col = col;
             f.child_col = col + 1;
             stack.push_back(f);
@@ -402,10 +480,7 @@ namespace detail {
             finish_head(c);
             if (!stack.empty())
                 stack.pop_back();
-            // #5348: the closed form was the frame's distinguished first
-            // argument; the rest of that form is body-indented.
-            if (!stack.empty() && stack.back().first_arg)
-                end_first_arg();
+            end_atom();
             raw(src[i++]);
             continue;
         }
@@ -416,16 +491,23 @@ namespace detail {
                 finish_head_eol();
             else
                 finish_head(c);
-            if (!stack.empty() && stack.back().first_arg && stack.back().first_arg_started)
-                end_first_arg();
+            end_atom();
             raw(src[i++]);
             continue;
         }
         // atom byte: part of the frame's head while the head is still open
-        if (!stack.empty() && stack.back().head_open)
+        if (!stack.empty() && stack.back().head_open) {
             stack.back().head.push_back(c);
-        else
-            mark_first_arg_started();
+        } else if (!stack.empty()) {
+            const bool prefix = c == '\'' || c == ',' || c == '`' || c == '@';
+            if (!stack.back().atom_active) {
+                start_child(false);
+                stack.back().atom_active = true;
+                stack.back().prefix_only = prefix;
+            } else if (!prefix) {
+                stack.back().prefix_only = false;
+            }
+        }
         raw(src[i++]);
     }
     return out;

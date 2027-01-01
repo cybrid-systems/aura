@@ -11,10 +11,10 @@
 (define *fails* 0)
 (define (assert! pred msg)
   (if pred
-    (begin (display "  pass: ") (display msg) (newline))
-    (begin
-      (set! *fails* (+ *fails* 1))
-      (display "  FAIL: ") (display msg) (newline))))
+      (begin (display "  pass: ") (display msg) (newline))
+      (begin
+        (set! *fails* (+ *fails* 1))
+        (display "  FAIL: ") (display msg) (newline))))
 
 ; ── one name: snapshot restore, before any second rule exists ──
 ; The registered string is not the live body. A rebind of that string
@@ -180,11 +180,11 @@
          "a second heal keeps the restored lambda")
 
 (if (= *fails* 0)
-  (begin
-    (display "OK-5288\n")
-    (display "OK-5298\n"))
-  (begin
-    (display "FAIL-5288 fails=")
-    (display *fails*)
-    (newline)
-    (error "5288 suite failed")))
+    (begin
+      (display "OK-5288\n")
+      (display "OK-5298\n"))
+    (begin
+      (display "FAIL-5288 fails=")
+      (display *fails*)
+      (newline)
+      (error "5288 suite failed")))

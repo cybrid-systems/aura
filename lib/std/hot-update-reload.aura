@@ -27,32 +27,32 @@
   (let ((done? #f))
     (lambda (cmd)
       (cond
-        ((string=? cmd "reload")
-         (if done?
-           #f
-           (begin
-             (set! done? #t)
-             (hot-update:reload path))))
-        ((string=? cmd "reset")
-         (set! done? #f)
-         #t)
-        ((string=? cmd "done?")
-         done?)
-        (else #f)))))
+       ((string=? cmd "reload")
+        (if done?
+            #f
+            (begin
+              (set! done? #t)
+              (hot-update:reload path))))
+       ((string=? cmd "reset")
+        (set! done? #f)
+        #t)
+       ((string=? cmd "done?")
+        done?)
+       (else #f)))))
 
 ; Strategy 3: Threshold — reload when (perf-fn) exceeds threshold
 (define (make-threshold-reload path perf-fn threshold)
   (lambda ()
     (let ((current (perf-fn)))
       (if (> current threshold)
-        (hot-update:reload path)
-        #f))))
+          (hot-update:reload path)
+          #f))))
 
 ; Composite: run each strategy thunk in order; return last non-#f or #f
 (define (make-composite-reload . strategies)
   (lambda ()
     (let loop ((ss strategies) (last #f))
       (if (null? ss)
-        last
-        (let ((r ((car ss))))
-          (loop (cdr ss) (if r r last)))))))
+          last
+          (let ((r ((car ss))))
+            (loop (cdr ss) (if r r last)))))))
