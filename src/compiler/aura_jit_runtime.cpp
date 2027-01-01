@@ -7257,7 +7257,6 @@ static inline void cell_get_tls_put(int64_t cell_id, std::uint64_t caller_tenant
 }
 extern "C" int64_t aura_cell_get_checked(int64_t cell_id, std::uint64_t caller_tenant,
                                          int sandbox_mode) {
-    // Issue #5640: an interpreter cell handed across the OSR boundary.
     if (is_ir_bridge_cell(cell_id)) {
         std::int64_t out = 0;
         if (aura_ir_bridge_cell_get != nullptr &&
@@ -7270,18 +7269,13 @@ extern "C" int64_t aura_cell_get_checked(int64_t cell_id, std::uint64_t caller_t
     int64_t cached = 0;
     if (cell_get_tls_hit(cell_id, caller_tenant, sandbox_mode, epoch, &cached))
         return cached;
-    // Issue #157 Phase 2: read lock — read g_cell_heap[id]. A
-    // concurrent aura_cell_set / aura_new_cell would race without
-    // the lock (vector resize, slot mutation).
+    // Issue #157 Phase 2: read lock — read g_cell_heap[id].
     aura_lock_workspace_read();
     int64_t result = 0;
     bool cacheable = false;
     if (cell_id >= 0 && static_cast<size_t>(cell_id) < g_cell_heap.size()) {
-        // Issue #4093: production-face tenant gate on the read — a foreign
-        // (or Strict/MT-unstamped) cell reads as the OOB default (0) with
-        // the deny fired through check_workspace_isolation. The face probe
-        // precedes the stamp load so Soft/Off never reads g_cell_tenants
-        // (zero-cost contract).
+        // Issue #4093: production-face tenant gate; the face probe precedes
+        // the stamp load so Soft/Off never reads g_cell_tenants.
         if (jit_tenant_gate_armed(sandbox_mode)) {
             const std::uint64_t slot_tenant =
                 (static_cast<size_t>(cell_id) < g_cell_tenants.size())
