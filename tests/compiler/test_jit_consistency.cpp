@@ -450,6 +450,73 @@ bool test_jit_matches_interpreter() {
     return true;
 }
 
+bool test_jit_wide_arena_capture_and_fast_prims() {
+    std::println(
+        "\n--- Test: --jit wide arena closure capture, bitwise/modulo, and vector fast paths ---");
+    const std::string bin = sibling_aura();
+    if (::access(bin.c_str(), X_OK) != 0)
+        return true;
+    const std::string runtime = repo_root_from_aura(bin);
+
+    // Arena-allocated non-escaping closure capturing 6 free variables must grow
+    // its env buffer instead of dropping captures at idx >= 4 and shifting args.
+    const char* wide_capture =
+        "(define *v1* (make-vector 2 10))"
+        "(define *v2* (make-vector 2 20))"
+        "(define *v3* (make-vector 2 30))"
+        "(define *v4* (make-vector 2 40))"
+        "(define *v5* (make-vector 2 50))"
+        "(define *v6* (make-vector 2 60))"
+        "(define (use-all x)"
+        "  (+ (vector-ref *v1* 0) (vector-ref *v2* 0) (vector-ref *v3* 0)"
+        "     (vector-ref *v4* 0) (vector-ref *v5* 0) (vector-ref *v6* 0) x))"
+        "(display (use-all 7))";
+    expect_match(bin, runtime, wide_capture, nullptr, nullptr,
+                 "wide arena closure capture (6 free vars + arg)", "217");
+
+    // Bitwise and modulo primitives must stay on the native JIT tier without
+    // forcing a refused-primitive fallback to eval_ir.
+    const char* bitwise_tco =
+        "(define (loop i n acc)"
+        "  (if (>= i n) acc"
+        "      (loop (+ i 1) n"
+        "            (+ acc (bitwise-and i 63)"
+        "               (bitwise-ior (bitwise-and i 7) 8)"
+        "               (bitwise-xor (bitwise-and i 15) 5)"
+        "               (modulo (- i 7) 5)"
+        "               (arithmetic-shift (bitwise-and i 7) 1)))))"
+        "(display (+ (loop 0 200 0) (bitwise-not 0) (arithmetic-shift -64 -2)))";
+    expect_match(bin, runtime, bitwise_tco, nullptr, nullptr, "bitwise and modulo TCO loop parity",
+                 "11627");
+
+    // Verify no refused-primitive fallback under AURA_JIT_COMPILE_TRACE=1.
+    const std::vector<std::string> trace_args{"--jit", bitwise_tco};
+    const AuraCli traced = run_aura_cli(bin, runtime, trace_args, "AURA_JIT_COMPILE_TRACE", "1");
+    CHECK(traced.spawned && traced.rc == 0, "bitwise TCO runs with compile trace");
+    CHECK(traced.err.find("refused primitive value") == std::string::npos,
+          "bitwise primitives do not trigger refused-primitive IR fallback");
+
+    // Nested while + let + set! + vector-ref/vector-set!/vector-length parity.
+    const char* vec_while = "(define (run-vec)"
+                            "  (let ((v (make-vector 8 0)) (i 0) (acc 0))"
+                            "    (while (< i (vector-length v))"
+                            "      (vector-set! v i (* i 3))"
+                            "      (set! i (+ i 1)))"
+                            "    (set! i 0)"
+                            "    (while (< i 4)"
+                            "      (let ((j 0))"
+                            "        (while (< j (vector-length v))"
+                            "          (set! acc (+ acc (vector-ref v j)))"
+                            "          (set! j (+ j 1))))"
+                            "      (set! i (+ i 1)))"
+                            "    (try (vector-ref v 99) (catch e (set! acc (+ acc 1))))"
+                            "    acc))"
+                            "(display (run-vec))";
+    expect_match(bin, runtime, vec_while, nullptr, nullptr,
+                 "nested while + let + set! + vector fast paths + oob catch", "337");
+    return true;
+}
+
 int main() {
     std::println("═══ JIT consistency / observability tests (Issue #427) ═══");
 
@@ -461,6 +528,7 @@ int main() {
     test_fresh_metrics_zero();
     test_aot_smoke_empty_state();
     test_jit_matches_interpreter();
+    test_jit_wide_arena_capture_and_fast_prims();
 
     std::println("\n──────────────────────────────────────");
     std::println("Total: {} passed, {} failed", g_passed, g_failed);

@@ -4827,11 +4827,27 @@ extern "C" void aura_closure_capture_checked(int64_t closure_id, int64_t idx, in
     if (is_arena && cid < g_arena_closure_envs.size()) {
         int64_t*& arena_ptr = g_arena_closure_envs[cid];
         if (arena_ptr) {
-            // Env already allocated — write only if in bounds.
-            // Issue #1302: never write past recorded allocation size.
             size_t asz =
                 cid < g_arena_closure_env_sizes.size() ? g_arena_closure_env_sizes[cid] : 0;
-            if (static_cast<size_t>(idx) < asz)
+            if (idx >= 0 && static_cast<size_t>(idx) >= asz) {
+                const size_t need = static_cast<size_t>(idx) + 4;
+                const size_t new_size = asz * 2 > need ? asz * 2 : need;
+                int64_t* new_env =
+                    static_cast<int64_t*>(::aura::core::c_alloc(new_size * sizeof(int64_t)));
+                if (new_env) {
+                    for (size_t i = 0; i < asz; ++i)
+                        new_env[i] = arena_ptr[i];
+                    for (size_t i = asz; i < new_size; ++i)
+                        new_env[i] = 0;
+                    ::aura::core::c_free(arena_ptr);
+                    arena_ptr = new_env;
+                    if (cid >= g_arena_closure_env_sizes.size())
+                        g_arena_closure_env_sizes.resize(cid + 1, 0);
+                    g_arena_closure_env_sizes[cid] = new_size;
+                    asz = new_size;
+                }
+            }
+            if (idx >= 0 && static_cast<size_t>(idx) < asz)
                 arena_ptr[static_cast<size_t>(idx)] = val;
             aura_unlock_workspace_write();
             return;

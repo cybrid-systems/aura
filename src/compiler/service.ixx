@@ -7,8 +7,9 @@ module;
 #include "rebind_phase_stats.h"             // per-phase rebind timing (opt-in)
 #include "compiler/security_capabilities.h" // Issue #4876: macro deny text
 #include "compiler/gc_pin_registry.hh"      // Issue #5909: pinned tier self cell
-#include "compiler/gc_roots.hh"             // Issue #6135: RAII RootSpan across JIT boundary
-#include "compiler/module_fingerprint.hh"   // Issue #6103 (I5): Salsa Red-Green fingerprints
+#include "compiler/gc_roots.hh"
+#include "compiler/slot_index.hh"         // Issue #6135: RAII RootSpan across JIT boundary
+#include "compiler/module_fingerprint.hh" // Issue #6103 (I5): Salsa Red-Green fingerprints
 #include <algorithm>
 #include "core/atomic_fence_port.h"
 #include <atomic>
@@ -857,6 +858,76 @@ namespace {
         auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
         if (!prims)
             return 0;
+        // Fast path for hot vector primitives (vector-ref=25, vector-set!=26,
+        // vector-length=27) without repeated hash lookup or telemetry wrapper
+        // overhead, falling through to the canonical path on any error, GC
+        // barrier, workspace-reachable write, or capability/tenant denial.
+        if (prim_id == 25 && argc == 2) {
+            if (auto* owner = owner_evaluator(prims)) {
+                const aura::compiler::types::EvalValue v0(args[0]);
+                const aura::compiler::types::EvalValue v1(args[1]);
+                if (aura::compiler::types::is_vector(v0) && aura::compiler::types::is_int(v1)) {
+                    const auto idx = aura::compiler::types::as_vector_idx(v0);
+                    const auto raw_pos = aura::compiler::types::as_int(v1);
+                    if (raw_pos >= 0) {
+                        const auto pos = static_cast<std::size_t>(raw_pos);
+                        std::scoped_lock lock(owner->cells_storage_mutex());
+                        const auto vh = owner->vector_heap();
+                        if (idx < vh.size() && pos < vh[idx].size() &&
+                            owner->inrange_slot_tenant_allows(idx, /*vector_heap=*/true,
+                                                              /*required_effects=*/0,
+                                                              "vector-ref")) {
+                            const std::int64_t val = vh[idx][pos].val;
+                            return is_str_val(val) ? convert_str_for_jit(val, prims) : val;
+                        }
+                    }
+                }
+            }
+        } else if (prim_id == 27 && argc == 1) {
+            if (auto* owner = owner_evaluator(prims)) {
+                const aura::compiler::types::EvalValue v0(args[0]);
+                if (aura::compiler::types::is_vector(v0)) {
+                    const auto idx = aura::compiler::types::as_vector_idx(v0);
+                    std::scoped_lock lock(owner->cells_storage_mutex());
+                    const auto vh = owner->vector_heap();
+                    if (idx < vh.size() && owner->inrange_slot_tenant_allows(
+                                               idx, /*vector_heap=*/true,
+                                               /*required_effects=*/0, "vector-length")) {
+                        return aura::compiler::types::make_int(
+                                   static_cast<std::int64_t>(vh[idx].size()))
+                            .val;
+                    }
+                }
+            }
+        } else if (prim_id == 26 && argc == 3) {
+            if (auto* owner = owner_evaluator(prims)) {
+                const aura::compiler::types::EvalValue v0(args[0]);
+                const aura::compiler::types::EvalValue v1(args[1]);
+                if (aura::compiler::types::is_vector(v0) && aura::compiler::types::is_int(v1) &&
+                    !is_str_val(args[2]) && aura_gc_barrier_load() == 0) {
+                    const auto idx = aura::compiler::types::as_vector_idx(v0);
+                    const auto raw_pos = aura::compiler::types::as_int(v1);
+                    // Unpublished (non-workspace-reachable) local vectors do not
+                    // require the Mutate capability (#5195); workspace-reachable
+                    // vectors fall through to invoke_prim_with_telemetry below.
+                    if (raw_pos >= 0) {
+                        const auto pos = static_cast<std::size_t>(raw_pos);
+                        std::scoped_lock lock(owner->cells_storage_mutex());
+                        const auto vh = owner->vector_heap();
+                        if (idx < vh.size() && pos < vh[idx].size() &&
+                            !owner->vector_is_workspace_reachable(idx) &&
+                            owner->inrange_slot_tenant_allows(
+                                idx, /*vector_heap=*/true, aura::compiler::security::kEffectMutate,
+                                "vector-set!")) {
+                            const aura::compiler::types::EvalValue v2(args[2]);
+                            const_cast<aura::compiler::EvalVector&>(vh[idx])[pos] = v2;
+                            owner->note_vector_write_layout(idx, v2);
+                            return aura::compiler::types::make_void().val;
+                        }
+                    }
+                }
+            }
+        }
         // Look up primitive by PrimId → kPrimNameTable → evaluator name
         std::string_view pname;
         if (prim_id >= 0 && static_cast<std::size_t>(prim_id) < std::size(kPrimNameTable))
@@ -1111,6 +1182,14 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "atomic:update!",
         "atomic:hash-update!",
         "bytes->string",
+        // Pure integer bitwise primitives (SRFI-151).
+        "bitwise-and",
+        "bitwise-ior",
+        "bitwise-xor",
+        "bitwise-not",
+        "bit-count",
+        "integer-length",
+        "arithmetic-shift",
     };
     return kSafe.contains(name);
 }
@@ -1240,6 +1319,57 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     if (pname.empty())
         return 0;
     const std::int32_t nargs = argc > 0 ? argc : 0;
+    // Pure fixnum fast paths for bitwise and modulo primitives to avoid hash
+    // lookup and telemetry overhead in tight JIT loops.
+    if (nargs == 2 && ((args[0] | args[1]) & 1) == 0) {
+        if (pname == "bitwise-and") {
+            *out = args[0] & args[1];
+            return 1;
+        }
+        if (pname == "bitwise-ior") {
+            *out = args[0] | args[1];
+            return 1;
+        }
+        if (pname == "bitwise-xor") {
+            *out = args[0] ^ args[1];
+            return 1;
+        }
+        if (pname == "modulo") {
+            const std::int64_t a = args[0] >> 1;
+            const std::int64_t b = args[1] >> 1;
+            if (b != 0 && !(a == std::numeric_limits<std::int64_t>::min() && b == -1)) {
+                std::int64_t r = a % b;
+                if (r != 0 && ((r < 0) != (b < 0)))
+                    r += b;
+                *out = r << 1;
+                return 1;
+            }
+        }
+        if (pname == "arithmetic-shift") {
+            const std::int64_t n = args[0] >> 1;
+            const std::int64_t k = args[1] >> 1;
+            if (k < 0 && k > -63) {
+                *out = (n >> (-k)) << 1;
+                return 1;
+            }
+            if (k == 0) {
+                *out = args[0];
+                return 1;
+            }
+            if (k > 0 && k < 62) {
+                const std::int64_t shifted = static_cast<std::int64_t>(static_cast<std::uint64_t>(n)
+                                                                       << static_cast<unsigned>(k));
+                if ((shifted >> k) == n && shifted >= -(1LL << 62) &&
+                    shifted <= ((1LL << 62) - 1)) {
+                    *out = shifted << 1;
+                    return 1;
+                }
+            }
+        }
+    } else if (nargs == 1 && (args[0] & 1) == 0 && pname == "bitwise-not") {
+        *out = (~(args[0] >> 1)) << 1;
+        return 1;
+    }
     // Issue #5687: the JIT pair table is not the evaluator's pairs_, so the
     // evaluator's list primitives cannot read a compiled list. Serve the
     // four std/list needs natively; kListSentinel means the input is not a
