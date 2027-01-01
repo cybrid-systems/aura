@@ -70,7 +70,7 @@ class ForceSoaClosureLeak(unittest.TestCase):
             if pipeline:
                 env["AURA_PIPELINE_STRICT"] = pipeline
             r = subprocess.run(
-                [str(AURA_BIN), "m.aura"],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", "m.aura"],
                 cwd=d,
                 capture_output=True,
                 text=True,

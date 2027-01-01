@@ -48,7 +48,10 @@ def _run(source: str, direct: bool, strict: str, sandbox: str | None = "off"):
         env["AURA_PIPELINE_STRICT"] = strict
     else:
         env.pop("AURA_PIPELINE_STRICT", None)
-    argv = [str(AURA_BIN)] + ([] if direct else ["--load"]) + [path]
+    # sandbox "off" stood for the development face; the default Restricted
+    # face ignores it, so select the ci preset explicitly for that case.
+    face = ["--quiet", "--preset", "ci"] if sandbox == "off" else []
+    argv = [str(AURA_BIN), *face] + ([] if direct else ["--load"]) + [path]
     try:
         return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(30))
     except subprocess.TimeoutExpired:

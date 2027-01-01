@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 from _aura_harness import AURA_BIN  # noqa: E402
 
 
-def _run(source: str, *, timeout: float = 120) -> subprocess.CompletedProcess[str]:
+def _run(source: str, *, timeout: float = 120, extra_args: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(source)
         path = f.name
@@ -34,7 +34,7 @@ def _run(source: str, *, timeout: float = 120) -> subprocess.CompletedProcess[st
     env.pop("AURA_ALLOC_TRACE", None)
     try:
         return subprocess.run(
-            [str(AURA_BIN), path],
+            [str(AURA_BIN), "--quiet", "--preset", "ci", *extra_args, path],
             capture_output=True,
             text=True,
             env=env,
@@ -131,7 +131,7 @@ class AllocStats(unittest.TestCase):
             lines.append(f'(require "{rel.as_posix()}" all:)')
         lines.append('(display (stats:get "engine:alloc-stats"))')
         lines.append("(newline)")
-        proc = _run("\n".join(lines) + "\n", timeout=wait_utils.scaled_timeout(180))
+        proc = _run("\n".join(lines) + "\n", timeout=wait_utils.scaled_timeout(180), extra_args=("--grant", "ffi"))
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
         docs = _json_lines(proc.stdout)
         self.assertGreaterEqual(len(docs), 1, proc.stdout[-1500:])
@@ -557,7 +557,7 @@ class AllocStats(unittest.TestCase):
         env["AURA_ARENA_POISON"] = "1"
         try:
             r = subprocess.run(
-                [str(AURA_BIN), src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -850,7 +850,7 @@ class AllocStats(unittest.TestCase):
         env["AURA_GC_SLICE_US"] = "250"
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -940,7 +940,7 @@ class AllocStats(unittest.TestCase):
         env["AURA_GC_SLICE_US"] = "250"
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -1078,7 +1078,7 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -1132,28 +1132,28 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
             r_interp = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
                 timeout=wait_utils.scaled_timeout(60),
             )
             r_ir = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--ir", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", "--ir", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
                 timeout=wait_utils.scaled_timeout(60),
             )
             r_jit = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--jit", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", "--jit", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
                 timeout=wait_utils.scaled_timeout(60),
             )
             r_emit = subprocess.run(
-                [str(AURA_BIN), "--emit-binary", src_path, bin_path],
+                [str(AURA_BIN), "--emit-binary", "--quiet", "--preset", "ci", src_path, bin_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -1529,7 +1529,7 @@ class AllocStats(unittest.TestCase):
         env["AURA_GC_REGION_KB"] = "128"
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -1987,7 +1987,7 @@ class WriteBarrierTests(unittest.TestCase):
         env.update(extra_env)
         try:
             return subprocess.run(
-                [str(AURA_BIN), src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -2210,7 +2210,7 @@ class StickyEvalTests(unittest.TestCase):
             env["AURA_PATH"] = str(ROOT / "lib")
             env.update(extra_env)
             r = subprocess.run(
-                [str(AURA_BIN), src_path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", src_path],
                 capture_output=True,
                 text=True,
                 env=env,
@@ -2399,7 +2399,7 @@ class TlabAndParallelMarkTests(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         if extra_env:
             env.update(extra_env)
-        cmd = [str(AURA_BIN), *(argv_prefix or []), "--load", src_path]
+        cmd = [str(AURA_BIN), "--quiet", "--preset", "ci", *(argv_prefix or []), "--load", src_path]
         try:
             return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(180))
         finally:

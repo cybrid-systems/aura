@@ -83,11 +83,22 @@ WRONG_FOLDL = """(define (count-nodes v)
 RIGHT_FOLDL = WRONG_FOLDL.replace("(lambda (k acc)", "(lambda (acc k)")
 
 
+def with_ci_preset(args: list[str]) -> list[str]:
+    # Explicit ci preset replaces the ignored AURA_SANDBOX=off. --emit-binary
+    # is dispatched only as argv[1], so the preset follows it.
+    if "--preset" in args:
+        return args
+    if args and args[0] == "--emit-binary":
+        return [args[0], "--quiet", "--preset", "ci", *args[1:]]
+    return ["--quiet", "--preset", "ci", *args]
+
+
 def run_aura(
     args: list[str],
     text: str = "",
     cwd: Path | None = None,
     extra_env: dict[str, str] | None = None,
+    apply_preset: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT"):
@@ -98,7 +109,7 @@ def run_aura(
     with tempfile.TemporaryDirectory() as tmp:
         work = cwd if cwd is not None else Path(tmp)
         return subprocess.run(
-            [str(AURA_BIN), *args],
+            [str(AURA_BIN), *(with_ci_preset(args) if apply_preset else args)],
             input=text,
             cwd=work,
             env=env,
@@ -215,7 +226,7 @@ class TestLangFixes(unittest.TestCase):
                     ("jit-deny", ["--jit", "--quiet", prog.name]),
                     ("jit-trail-deny", ["--quiet", "--jit", prog.name]),
                 ):
-                    got = run_aura(args, cwd=work)
+                    got = run_aura(args, cwd=work, apply_preset=False)
                     self.assertEqual(got.returncode, 4, (label, face, got.stdout, got.stderr[-800:]))
                     self.assertIn(deny_needle, got.stderr, (label, face, got.stderr[-800:]))
 

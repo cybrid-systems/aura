@@ -263,7 +263,9 @@ class TestMacroBindingArgs(unittest.TestCase):
                     env = {"AURA_SANDBOX": "off"}
                     if strict:
                         env["AURA_PIPELINE_STRICT"] = strict
-                    args = (["--load"] if load else []) + ["m.aura"]
+                    # Explicit ci preset replaces the ignored AURA_SANDBOX=off;
+                    # it goes before --load, which ignores trailing options.
+                    args = ["--quiet", "--preset", "ci"] + (["--load"] if load else []) + ["m.aura"]
                     got = run_aura(args, work, extra_env=env)
                     tag = f"strict={strict or 'default'} load={load}"
                     self.assertEqual(got.returncode, 0, (tag, got.stderr[-600:]))
@@ -276,7 +278,7 @@ class TestMacroBindingArgs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             (work / "m.aura").write_text("(defmacro (id x) x)\n(write (id (let ((a 5)) (+ a 1))))\n")
-            got = run_aura(["--preset", "dev", "m.aura"], work)
+            got = run_aura(["--preset", "prod", "m.aura"], work)
             self.assertNotEqual(got.returncode, 0, got.stdout)
             self.assertIn("macro-self-evo", got.stderr)
             self.assertNotEqual(got.stdout.strip(), "1")

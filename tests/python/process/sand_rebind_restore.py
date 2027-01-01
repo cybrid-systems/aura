@@ -52,7 +52,7 @@ PROG_ADD = r"""
 SESSIONS = {
     "soft": (["soft"], {}),
     "preset-dev": (["--preset", "dev"], {}),
-    "sandbox-off": ([], {"AURA_SANDBOX": "off"}),
+    "sandbox-off": (["--quiet", "--preset", "ci"], {}),
 }
 
 

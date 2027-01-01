@@ -111,7 +111,7 @@ class TestRegHygienicMacro(unittest.TestCase):
     def test_eval_ir_hygienic_macro_is_linear(self) -> None:
         # --ir goes through CompilerService::eval_ir, the face that used to
         # hand the whole macro-bearing flat to the walker.
-        proc = _run([str(AURA_BIN), "--ir", _HYGIENIC], cwd=ROOT)
+        proc = _run([str(AURA_BIN), "--ir", "--quiet", "--preset", "ci", _HYGIENIC], cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         self._assert_linear("eval_ir", proc.stdout)
         self.assertIn("1999000", proc.stdout)
@@ -123,7 +123,7 @@ class TestRegHygienicMacro(unittest.TestCase):
             path = Path(tmp) / "macro_loop_4857.aura"
             path.write_text(_HYGIENIC, encoding="utf-8")
             proc = subprocess.run(
-                [str(AURA_BIN), str(path)],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", str(path)],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
@@ -141,7 +141,7 @@ class TestRegHygienicMacro(unittest.TestCase):
             path = Path(tmp) / "mixed_macro_loop_4857.aura"
             path.write_text(_MIXED, encoding="utf-8")
             proc = subprocess.run(
-                [str(AURA_BIN), str(path)],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", str(path)],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,

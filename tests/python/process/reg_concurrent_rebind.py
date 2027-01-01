@@ -219,7 +219,7 @@ class ConcurrentRebind(unittest.TestCase):
         try:
             prefix = _two_cpus_if_possible() or []
             run = subprocess.run(
-                [*prefix, str(AURA_BIN), path],
+                [*prefix, str(AURA_BIN), "--quiet", "--preset", "ci", path],
                 capture_output=True,
                 text=True,
                 errors="replace",

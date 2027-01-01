@@ -51,7 +51,7 @@ class HeapMutateThrottle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "p.aura").write_text(PROG)
             for extra, args in (
-                ({"AURA_SANDBOX": "off"}, ()),
+                ({"AURA_SANDBOX": "off"}, ("--preset", "ci")),
                 ({}, ("--preset", "dev")),
                 ({"AURA_PIPELINE_STRICT": "force-soa"}, ("--preset", "dev")),
             ):

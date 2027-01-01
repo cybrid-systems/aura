@@ -43,7 +43,7 @@ def _run(
         env["AURA_PIPELINE_STRICT"] = pipeline_strict
     try:
         return subprocess.run(
-            [str(AURA_BIN), *args, path],
+            [str(AURA_BIN), *([] if "--preset" in args else ["--quiet", "--preset", "ci"]), *args, path],
             capture_output=True,
             text=True,
             env=env,

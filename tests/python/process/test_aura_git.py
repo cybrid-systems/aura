@@ -37,7 +37,7 @@ CASES = (
 )
 
 CONTRIB_GIT = ROOT / "lib" / "contrib" / "aura-git"
-BACKEND = AURA_BIN.parent / "ext" / "libaura_git.so"
+BACKEND = ROOT / os.environ.get("AURA_BUILD_DIR", "build") / "ext" / "libaura_git.so"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -66,7 +66,7 @@ def _run(cwd: Path, src: str, args: list[str] | None = None) -> subprocess.Compl
     env["AURA_SANDBOX"] = "off"
     env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
     env.pop("AURA_PKG_INDEX", None)
-    cmd = [str(AURA_BIN), *(args or []), str(path)]
+    cmd = [str(AURA_BIN), "--quiet", "--grant", "exec,write,network", *(args or []), str(path)]
     try:
         return subprocess.run(
             cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120)
@@ -160,7 +160,7 @@ class AuraGit(unittest.TestCase):
             env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
             env.pop("AURA_PKG_INDEX", None)
             proc = subprocess.run(
-                [str(AURA_BIN), "run"],
+                [str(AURA_BIN), "run", "--quiet", "--grant", "exec,write,network"],
                 cwd=repo,
                 env=env,
                 capture_output=True,
@@ -191,7 +191,7 @@ class AuraGit(unittest.TestCase):
             env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
             env["AURA_PIPELINE_STRICT"] = "0"
             proc = subprocess.run(
-                [str(AURA_BIN), *env_args, str(path), "--worker-threads=1"],
+                [str(AURA_BIN), *env_args, str(path), "--worker-threads=1", "--quiet", "--grant", "exec,write,network"],
                 cwd=repo,
                 env=env,
                 capture_output=True,

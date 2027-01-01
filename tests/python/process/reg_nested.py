@@ -46,7 +46,7 @@ def _run(source: str, entry: str, strict: str):
     env = dict(os.environ)
     env["AURA_SANDBOX"] = "off"
     env["AURA_PIPELINE_STRICT"] = strict
-    argv = [str(AURA_BIN)] + (["--load", path] if entry == "load" else [path])
+    argv = [str(AURA_BIN), "--quiet", "--preset", "ci"] + (["--load", path] if entry == "load" else [path])
     try:
         return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60))
     finally:

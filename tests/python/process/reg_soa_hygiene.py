@@ -37,7 +37,7 @@ def _run(source: str, direct: bool, strict: str = "force-soa"):
     env = dict(os.environ)
     env["AURA_SANDBOX"] = "off"
     env["AURA_PIPELINE_STRICT"] = strict
-    argv = [str(AURA_BIN)] + ([] if direct else ["--load"]) + [path]
+    argv = [str(AURA_BIN), "--quiet", "--preset", "ci"] + ([] if direct else ["--load"]) + [path]
     try:
         return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120))
     finally:

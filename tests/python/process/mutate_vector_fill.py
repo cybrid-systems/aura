@@ -52,7 +52,7 @@ def _run(sandbox: str | None, source: str = SOURCE, timeout: float = 60.0):
     env["AURA_PIPELINE_STRICT"] = "0"
     try:
         return subprocess.run(
-            [str(AURA_BIN), "--load", path],
+            [str(AURA_BIN), *(["--quiet", "--preset", "ci"] if sandbox == "off" else []), "--load", path],
             capture_output=True,
             text=True,
             env=env,

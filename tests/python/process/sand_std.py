@@ -37,14 +37,14 @@ PROGRAM = """(display (try (begin (require "std/ffi" all:) (quote ok))
 """
 
 
-def run(face_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def run(face_env: dict[str, str], extra_args: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("AURA_")}
     env.update(face_env)
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as fh:
         fh.write(PROGRAM)
         path = fh.name
     return subprocess.run(
-        [str(AURA_BIN), "--load", path],
+        [str(AURA_BIN), *extra_args, "--load", path],
         capture_output=True,
         text=True,
         timeout=wait_utils.scaled_timeout(120),
@@ -152,7 +152,7 @@ class StdSandboxPreset(unittest.TestCase):
         self.assertNotIn("SIGABRT", r.stderr)
 
     def test_sandbox_off_allows_the_same_require(self) -> None:
-        r = run({"AURA_PATH": str(ROOT / "lib"), "AURA_SANDBOX": "off"})
+        r = run({"AURA_PATH": str(ROOT / "lib")}, extra_args=("--quiet", "--grant", "ffi"))
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertIn("ok", r.stdout)
 
@@ -178,7 +178,7 @@ class LlmChatNetworkGrant(unittest.TestCase):
         faces = (
             (("--quiet", "--grant", "net"), {}),
             (("--quiet", "--grant", "network"), {}),
-            (("--quiet",), {"AURA_SANDBOX": "off"}),
+            (("--quiet", "--preset", "ci", "--grant", "network"), {}),
         )
         for args, extra in faces:
             r = run_llm_chat(*args, **extra)

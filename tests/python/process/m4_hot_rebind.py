@@ -25,7 +25,7 @@ def run(program: str) -> dict[str, str]:
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
         r = subprocess.run(
-            [str(AURA_BIN), str(p)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+            [str(AURA_BIN), "--quiet", "--preset", "ci", str(p)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
         )
         if r.returncode != 0:
             raise AssertionError(f"aura rc={r.returncode}\n{r.stdout}\n{r.stderr}")

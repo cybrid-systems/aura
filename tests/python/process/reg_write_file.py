@@ -37,7 +37,7 @@ def _run(src: str, *, sandbox_off: bool = True, extra=()):
         env.pop("AURA_SANDBOX", None)
     try:
         return subprocess.run(
-            [str(AURA_BIN), *extra, path],
+            [str(AURA_BIN), *(["--quiet", "--preset", "ci", "--grant", "write"] if sandbox_off and "--preset" not in extra else []), *extra, path],
             capture_output=True,
             text=True,
             env=env,

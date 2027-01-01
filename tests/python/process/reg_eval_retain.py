@@ -174,7 +174,7 @@ def _run(source: str, timeout: float = 240.0) -> subprocess.CompletedProcess[str
     env["AURA_PIPELINE_STRICT"] = "0"
     try:
         return subprocess.run(
-            [str(AURA_BIN), "--load", path],
+            [str(AURA_BIN), "--quiet", "--preset", "ci", "--load", path],
             capture_output=True,
             text=True,
             env=env,

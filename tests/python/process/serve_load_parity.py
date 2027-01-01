@@ -48,7 +48,7 @@ def _run(source: str, mode: str, timeout: float = 60.0) -> subprocess.CompletedP
         path = f.name
     try:
         return subprocess.run(
-            [str(AURA_BIN), mode, path],
+            ([str(AURA_BIN), "--quiet", "--preset", "ci", mode, path] if mode == "--load" else [str(AURA_BIN), mode, path, "--quiet", "--preset", "ci"]),
             capture_output=True,
             text=True,
             env=_env(),

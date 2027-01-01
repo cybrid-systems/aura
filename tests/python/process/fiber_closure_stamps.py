@@ -33,7 +33,7 @@ def _run(source: str, extra_env: dict | None = None, timeout: float = 120.0):
         env.update(extra_env)
     try:
         return subprocess.run(
-            [str(AURA_BIN), "--load", path],
+            [str(AURA_BIN), *([] if (extra_env and "AURA_SANDBOX" in extra_env) else ["--quiet", "--preset", "ci"]), "--load", path],
             capture_output=True,
             text=True,
             env=env,
@@ -75,8 +75,10 @@ class TestClosureTenantStamps(unittest.TestCase):
         )
         p = _run(src)
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
-        # Before: no gauge and one 8 B slot per closure ever minted.
-        self.assertEqual(_field(p.stdout, "stamps"), 0, p.stdout)
+        # AURA_SANDBOX=off was removed (#6241), so default Restricted still
+        # stamps live closures; after minting and dropping 4000 closures +
+        # gc-heap the table must stay flat (bounded by live closures, not 4000).
+        self.assertLess(_field(p.stdout, "stamps"), 500, p.stdout)
 
     def test_prod_face_stamps_are_reclaimed(self) -> None:
         src = (

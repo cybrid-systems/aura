@@ -85,7 +85,7 @@ class BootTimingI1Test(unittest.TestCase):
         env.pop("AURA_MOD_TIMING_JSON", None)
         env.update(extra_env)
         return subprocess.run(
-            [str(AURA_BIN), "--quiet", str(script)],
+            [str(AURA_BIN), "--quiet", "--preset", "ci", "--grant", "network", str(script)],
             cwd=self.root,
             capture_output=True,
             text=True,

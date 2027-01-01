@@ -41,7 +41,7 @@ class TestOffloadPrimitives(unittest.TestCase):
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         proc = subprocess.run(
-            [str(AURA_BIN)],
+            [str(AURA_BIN), "--quiet", "--preset", "ci"],
             input=PROGRAM,
             text=True,
             capture_output=True,
@@ -63,7 +63,7 @@ class TestOffloadPrimitives(unittest.TestCase):
         env["AURA_PIPELINE_STRICT"] = "force-soa"
         payload = json.dumps({"session": "default", "cmd": "exec", "code": PROGRAM}) + "\n"
         proc = subprocess.run(
-            [str(AURA_BIN), "--serve-async"],
+            [str(AURA_BIN), "--serve-async", "--quiet", "--preset", "ci"],
             input=payload,
             text=True,
             capture_output=True,
@@ -86,7 +86,7 @@ class TestOffloadPrimitives(unittest.TestCase):
         env["AURA_SANDBOX"] = "off"
         payload = json.dumps({"session": "default", "cmd": "exec", "code": '(eval:async "(+ 1 2)")'}) + "\n"
         proc = subprocess.run(
-            [str(AURA_BIN), "--serve-async"],
+            [str(AURA_BIN), "--serve-async", "--quiet", "--preset", "ci"],
             input=payload,
             text=True,
             capture_output=True,
@@ -107,7 +107,7 @@ class TestOffloadPrimitives(unittest.TestCase):
         env["AURA_SANDBOX"] = "off"
         program = "(begin (let loop ((i 0) (last 0)) (if (< i 70) (loop (+ i 1) (offload:snapshot)) last)))"
         proc = subprocess.run(
-            [str(AURA_BIN)],
+            [str(AURA_BIN), "--quiet", "--preset", "ci"],
             input=program,
             text=True,
             capture_output=True,
@@ -139,7 +139,7 @@ class TestOffloadPrimitives(unittest.TestCase):
         # offload typechecks normally take ~3 s. Keep a generous liveness
         # bound while still failing a real stale-wait hang (#5514).
         proc = subprocess.run(
-            [str(AURA_BIN), "--serve-async"],
+            [str(AURA_BIN), "--serve-async", "--quiet", "--preset", "ci"],
             input=payload,
             text=True,
             capture_output=True,
@@ -181,7 +181,7 @@ class TestOffloadPrimitives(unittest.TestCase):
         )
         payload = json.dumps({"session": "default", "cmd": "exec", "code": program}) + "\n"
         proc = subprocess.run(
-            [str(AURA_BIN), "--serve-async"],
+            [str(AURA_BIN), "--serve-async", "--quiet", "--preset", "ci"],
             input=payload,
             text=True,
             capture_output=True,

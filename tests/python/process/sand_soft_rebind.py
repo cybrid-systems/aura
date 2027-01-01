@@ -43,7 +43,7 @@ def _run(src: str, soft: bool) -> subprocess.CompletedProcess[str]:
         f.write(src)
         path = f.name
     try:
-        args = [str(AURA_BIN), "soft", path] if soft else [str(AURA_BIN), path]
+        args = [str(AURA_BIN), "soft", path] if soft else [str(AURA_BIN), "--quiet", "--preset", "ci", path]
         return subprocess.run(args, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120))
     finally:
         os.unlink(path)

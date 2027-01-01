@@ -148,7 +148,14 @@ def _run_aura(
     if env_extra:
         env.update(env_extra)
     try:
-        cmd = [str(AURA_BIN)] + [a.replace("{PATH}", path) for a in args]
+        rest = [a.replace("{PATH}", path) for a in args]
+        # Explicit ci preset + network grant replace the ignored AURA_SANDBOX=off.
+        # --serve-async-bench must stay argv[1]; trailing options are fine there.
+        caps = ["--quiet", "--preset", "ci", "--grant", "network"]
+        if rest and rest[0] == "--serve-async-bench":
+            cmd = [str(AURA_BIN), *rest, *caps]
+        else:
+            cmd = [str(AURA_BIN), *caps, *rest]
         return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout)
     finally:
         os.unlink(path)

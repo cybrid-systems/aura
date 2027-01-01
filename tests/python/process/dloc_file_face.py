@@ -63,14 +63,14 @@ class TestDlocFileFace(unittest.TestCase):
                 # The production face: no AURA_PIPELINE_STRICT override.
                 env.pop("AURA_PIPELINE_STRICT", None)
                 oneshot = subprocess.run(
-                    [str(AURA_BIN), str(path)],
+                    [str(AURA_BIN), "--quiet", "--preset", "ci", str(path)],
                     capture_output=True,
                     text=True,
                     env=env,
                     timeout=wait_utils.scaled_timeout(60),
                 )
                 loaded = subprocess.run(
-                    [str(AURA_BIN), "--load", str(path)],
+                    [str(AURA_BIN), "--quiet", "--preset", "ci", "--load", str(path)],
                     capture_output=True,
                     text=True,
                     env=env,

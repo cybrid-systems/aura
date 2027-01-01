@@ -213,7 +213,7 @@ class ConcurrencyTests(unittest.TestCase):
             script.write_text(PROGRAM)
             for _attempt in range(2):
                 proc = subprocess.run(
-                    [str(AURA_BIN), str(script)],
+                    [str(AURA_BIN), "--quiet", "--preset", "ci", str(script)],
                     cwd=td,
                     capture_output=True,
                     text=True,

@@ -149,9 +149,17 @@ BENCH = r"""
 """
 
 
+def preset_args(args: list[str]) -> list[str]:
+    # Explicit ci preset replaces the ignored AURA_SANDBOX=off. --emit-binary
+    # is dispatched only as argv[1], so the preset follows it.
+    if args and args[0] == "--emit-binary":
+        return [args[0], "--quiet", "--preset", "ci", *args[1:]]
+    return ["--quiet", "--preset", "ci", *args]
+
+
 def run_aura(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(AURA_BIN), *args],
+        [str(AURA_BIN), *preset_args(args)],
         cwd=cwd,
         capture_output=True,
         text=True,

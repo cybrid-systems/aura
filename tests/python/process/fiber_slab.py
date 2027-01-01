@@ -100,7 +100,7 @@ def _run(body: str) -> tuple[int, int, int]:
     env["AURA_SANDBOX"] = "off"
     try:
         proc = subprocess.run(
-            [str(AURA_BIN), "--load", path],
+            [str(AURA_BIN), "--quiet", "--preset", "ci", "--grant", "read", "--load", path],
             capture_output=True,
             text=True,
             env=env,

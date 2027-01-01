@@ -37,7 +37,7 @@ def run(prog: str, strict: str | None) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / "p.aura").write_text(prog)
         return subprocess.run(
-            [str(AURA_BIN), "p.aura"],
+            [str(AURA_BIN), "--quiet", "--preset", "ci", "p.aura"],
             cwd=d,
             capture_output=True,
             text=True,

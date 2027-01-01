@@ -117,7 +117,9 @@ def run_source_peak(
         cmd = [str(AURA_BIN)]
         if backend:
             cmd.extend(["--fiber-backend", backend])
-        cmd.extend(["--load", src])
+        # Explicit ci preset replaces the ignored AURA_SANDBOX=off; it must
+        # precede --load, which ignores trailing options.
+        cmd.extend(["--quiet", "--preset", "ci", "--load", src])
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True)
         while proc.poll() is None:
             peak = max(peak, _hwm_kb(proc.pid))

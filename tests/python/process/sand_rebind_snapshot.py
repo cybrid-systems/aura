@@ -91,7 +91,7 @@ STRICTS = {"default": None, "strict0": "0", "force-soa": "force-soa"}
 SESSIONS = {
     "soft": (["soft"], {}),
     "preset-dev": (["--preset", "dev"], {}),
-    "sandbox-off": ([], {"AURA_SANDBOX": "off"}),
+    "sandbox-off": (["--quiet", "--preset", "ci"], {}),
 }
 
 

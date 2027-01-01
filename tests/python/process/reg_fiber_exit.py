@@ -69,7 +69,7 @@ class StuckBodyExit(unittest.TestCase):
             env.pop("AURA_PIPELINE_STRICT", None)
             try:
                 return subprocess.run(
-                    [str(AURA_BIN), *argv, str(path)],
+                    [str(AURA_BIN), *([] if "--preset" in argv else ["--quiet", "--preset", "ci"]), *argv, str(path)],
                     capture_output=True,
                     text=True,
                     timeout=wait_utils.scaled_timeout(60),

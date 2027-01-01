@@ -54,7 +54,7 @@ class ForkEvoLog(unittest.TestCase):
             (Path(d) / "p.aura").write_text(PROG)
             log = Path(d) / "evo.jsonl"
             r = subprocess.run(
-                [str(AURA_BIN), "--quiet", "p.aura"],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", "p.aura"],
                 cwd=d,
                 capture_output=True,
                 text=True,

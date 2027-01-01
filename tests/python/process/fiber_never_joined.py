@@ -34,7 +34,7 @@ def _run(source: str, extra_env: dict | None = None, timeout: float = 120.0):
         env.update(extra_env)
     try:
         return subprocess.run(
-            [str(AURA_BIN), "--load", path],
+            [str(AURA_BIN), "--quiet", "--preset", "ci", "--load", path],
             capture_output=True,
             text=True,
             env=env,

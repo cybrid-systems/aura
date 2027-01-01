@@ -34,7 +34,7 @@ class TestNestedDefine(unittest.TestCase):
         env["AURA_PIPELINE_STRICT"] = "0"
         try:
             p = subprocess.run(
-                [str(AURA_BIN), "--load", path],
+                [str(AURA_BIN), "--quiet", "--preset", "ci", "--load", path],
                 capture_output=True,
                 text=True,
                 env=env,
