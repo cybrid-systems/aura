@@ -142,8 +142,8 @@
                             "    (display \"hi\")))\n"
                             "(cond ((= a 1)\n"
                             "       (display 1))\n"
-                            "      (else\n"
-                            "       (display 2)))\n"))))))
+                            "  (else\n"
+                            "   (display 2)))\n"))))))
 
 (ert-deftest aura-lang-imenu ()
   "Imenu lists every definition without an LSP server."
