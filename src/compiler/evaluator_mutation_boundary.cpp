@@ -5978,7 +5978,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         const auto& stk = ev_->active_mutation_stack();
         if (!stk.empty()) {
             const auto& top = stk.back();
-            if (!top.lightweight && !top.exit_fence &&
+            if ((!top.lightweight || heap_slot_mode_) && !top.exit_fence &&
                 (top.heap_slot_only || top.literal_patch_quiet)) {
                 auto* ws = ev_->workspace_flat();
                 heap_slot_quiet = !ws || ws->mutation_log_size() <= top.mutation_log_size;
@@ -6873,7 +6873,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             if (!(typed_audit::production_defaults_active() &&
                   aura::ast::moving_incomplete_remap_sticky_densify_off()))
                 release_workspace_then_drain_after_densify_();
-        } else if (rebind_light_skip_heavy_exit(*ev_)) {
+        } else if (rebind_light_skip_heavy_exit(*ev_) || heap_slot_quiet) {
             // Issue #4357: Moving is on, but a one-line Soft rebind does not
             // need an arena compact to publish the new body. Drain now so
             // the light invalidate still runs before the wrapper specialises.
@@ -7478,7 +7478,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         // unchanged from before). Agents that already call recover
         // explicitly are unaffected (sticky is already clear when they
         // re-enter Phase-5 → auto-recover gate skips — AC4).
-        {
+        if (!heap_slot_quiet && !heap_slot_mode_) {
             const bool incomplete =
                 densify_incomplete_remap || !untracked_ok || densify_untracked_kept > 0;
             bool auto_recover_attempted = false;
@@ -7545,15 +7545,15 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 if (recovery_not_due)
                     aura::core::moving_densify_health::clear_agent_throttle_for_moving_densify();
             }
-            // Issue #4304: in-flight drops only after this publish. When the
-            // retry already published, recover's guard cleared the bit and
-            // this reset is empty. Soft never armed the pointer.
-            phase5_densify_inflight.reset();
-            // Issue #3955: sticky recover densify ran lock-held; release now
-            // (idempotent with #3894 happy-path unlock after compact).
-            release_workspace_then_drain_after_densify_();
-            // Issue #4288: soft-gate blocked is folded into the publish above.
         }
+        // Issue #4304: in-flight drops only after this publish. When the
+        // retry already published, recover's guard cleared the bit and
+        // this reset is empty. Soft never armed the pointer.
+        phase5_densify_inflight.reset();
+        // Issue #3955: sticky recover densify ran lock-held; release now
+        // (idempotent with #3894 happy-path unlock after compact).
+        release_workspace_then_drain_after_densify_();
+        // Issue #4288: soft-gate blocked is folded into the publish above.
         // Issue #2975: production hard gate on every outermost Phase-5 exit
         // (success *and* non-intentional-failure). Shared residual leftover
         // predicate with steal-complete (#2546 / #2890). Soft observe-only
