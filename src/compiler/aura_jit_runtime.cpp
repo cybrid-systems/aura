@@ -6242,16 +6242,16 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             return rebase_ir_cell_out(out);
         return closure_dispatch_leave_native();
     }
-    // Issue #6360: preserve tagged self_word for g_native_self_id (#4601)
-    // while decoding the raw native closure table index.
-    const int64_t self_word = closure_id;
-    closure_id = decode_jit_closure_id(closure_id);
+    // Issue #6360: decode the raw native closure table index while keeping
+    // closure_id as the tagged word for the out-of-range echo and the #4636
+    // self-cycle guard (closure_id == g_native_self_id).
+    const int64_t raw_slot = decode_jit_closure_id(closure_id);
     // Issues #6338/#6330: pin before resolving any native closure pointer.
     const AuraJitHostCodeGuard host_code_guard;
     // Issue #157 Phase 2 + #1361: shared table lock (always) + workspace read.
     std::shared_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     aura_lock_workspace_read();
-    if (closure_id < 0 || static_cast<size_t>(closure_id) >= g_closure_func_ids.size()) {
+    if (raw_slot < 0 || static_cast<size_t>(raw_slot) >= g_closure_func_ids.size()) {
         aura_unlock_workspace_read();
         // Issue #4606: a RefPrimitive-tagged callee word — (slot <<
         // kRefPoolShift) | (RefPrimitive << kRefTypeShift) | kRefLowTag, e.g.
@@ -6315,10 +6315,12 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     // interpreter, and the interpreter raises the canonical
     // "cannot call: <name>" diagnostic for the non-callable -- the same
     // diagnostic, location and exit status as eval.
-    if (self_word == g_native_self_id) {
+    if (closure_id == g_native_self_id) {
         aura_unlock_workspace_read();
         return closure_dispatch_leave_native();
     }
+    const int64_t self_word = closure_id;
+    closure_id = raw_slot;
     // Issue #1361 / #3021: refuse to call a freed closure (apply/use-site
     // protocol — same skip as scan_skip_freed; no Guard on Soft).
     {

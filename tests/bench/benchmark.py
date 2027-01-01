@@ -163,13 +163,16 @@ def run_aura(
     Issue #4320: optional per-case env (sandbox off, force-soa). Unset env
     inherits the parent process, so existing cases stay on the default face.
     """
-    cmd = [AURA]
-    if args:
-        cmd.extend(args)
     proc_env = None
     if env:
         proc_env = os.environ.copy()
         proc_env.update({str(k): str(v) for k, v in env.items()})
+    effective_env = proc_env if proc_env is not None else os.environ
+    cmd = [AURA]
+    if effective_env.get("AURA_SANDBOX", "").lower() == "off" and not effective_env.get("AURA_PRESET"):
+        cmd.extend(["--quiet", "--preset", "ci", "--grant", "write,exec,network,ffi"])
+    if args:
+        cmd.extend(args)
     cpu_start = child_cpu_seconds()
     start = time.perf_counter()
     proc = subprocess.Popen(
