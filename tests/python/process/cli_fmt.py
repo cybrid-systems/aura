@@ -112,7 +112,10 @@ SCHEME_CASES = [
         "(call-with-values\n(lambda () 1)\n(lambda (x) x))\n",
         "(call-with-values\n    (lambda () 1)\n  (lambda (x) x))\n",
     ),
-    ("(do ((i 0)) #| nested #| comment |# |#\n((b))\n3)\n", "(do ((i 0)) #| nested #| comment |# |#\n    ((b))\n  3)\n"),
+    (
+        "(do ((i 0)) #| nested #| comment |# |#\n((b))\n3)\n",
+        "(do ((i 0)) #| nested #| comment |# |#\n    ((b))\n  3)\n",
+    ),
 ]
 
 
