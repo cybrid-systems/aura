@@ -4511,9 +4511,14 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
                                                       kEffectNetwork | kEffectFfi);
         mask = static_cast<std::uint16_t>(mask | kEffectMutate | kEffectRead | (extra & allow));
     }
-    out.granted = mask;
     out.macro_grant =
         !deny_macro && preset != "prod" && (macro_grant || preset == "dev" || preset == "ci");
+    // agent:/synthesize:/strategy: calls require Mutate | MacroSelfEvo.
+    // The host MacroSelfEvo grant of dev / ci (or --grant macro) counts for
+    // the pre-eval AOT scan too, as it does once the soft session is armed.
+    if (out.macro_grant && soft && aot_soft_session_admitted())
+        mask = static_cast<std::uint16_t>(mask | aura::compiler::security::kEffectMacroSelfEvo);
+    out.granted = mask;
     return 0;
 }
 // Positionals are the sources and the output, after capability flags.
