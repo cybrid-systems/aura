@@ -3,6 +3,7 @@
 module;
 #include "compiler/messaging_bridge.h" // CliMainEvalBodyLock
 #include "compiler/pipeline_policy.hh" // TreeWalkerFallbackDisposition
+#include "compiler/user_arity.hh"
 #include "core/ownership.hh"           // NoCopy
 #include "core/workspace_epoch.hh"     // current_mutation_epoch
 #include "core/runtime_config.hh"
@@ -986,8 +987,40 @@ namespace aura::compiler {
             ne.set_primitives(&evaluator_.primitives());
             for (std::size_t i = 0; i < snap->env.size() && i < snap->func_free_vars.size(); ++i)
                 ne.bind(snap->func_free_vars[i], snap->env[i]);
-            for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
-                ne.bind(snap->func_params[i], args[i]);
+            // A tree-walker caller (a required module, map/filter) reaches an
+            // IR closure through this bridge. Binding by position dropped
+            // extra arguments and left missing ones unbound, so the call ran
+            // instead of raising the arity mismatch the direct face raises.
+            // Apply the same user-arity gate as the IR interpreter, and pack
+            // a dotted rest parameter into a list.
+            if (snap->func_id < ir_mod_ptr->functions.size()) {
+                const auto& bf = ir_mod_ptr->functions[snap->func_id];
+                if (user_arity_mismatch(static_cast<std::size_t>(bf.arg_count), bf.variadic,
+                                        args.size())) {
+                    set_pending_user_arity(user_arity_message(
+                        snap->func_name, static_cast<std::size_t>(bf.arg_count), bf.variadic,
+                        args.size()));
+                    return std::nullopt;
+                }
+                if (bf.variadic && !snap->func_params.empty()) {
+                    const std::size_t named = snap->func_params.size() - 1;
+                    for (std::size_t i = 0; i < named && i < args.size(); ++i)
+                        ne.bind(snap->func_params[i], args[i]);
+                    types::EvalValue rest = types::make_void();
+                    for (std::size_t i = args.size(); i > named; --i) {
+                        const auto pid = evaluator_.mint_pair(args[i - 1], rest,
+                                                              /*check_quota=*/false);
+                        rest = types::make_pair(pid);
+                    }
+                    ne.bind(snap->func_params[named], rest);
+                } else {
+                    for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
+                        ne.bind(snap->func_params[i], args[i]);
+                }
+            } else {
+                for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
+                    ne.bind(snap->func_params[i], args[i]);
+            }
             // Issue #5788: same pool stamp as the eval_ir bridge. A
             // pool-less bind leaves the capture string-only;
             // materialize_call_env then drops it, and a fiber running

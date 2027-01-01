@@ -1,6 +1,7 @@
 // service_eval_ir.cpp — CompilerService::eval_ir moved out of the module
 // interface (#5242). Move-only: the body is unchanged.
 module;
+#include "compiler/user_arity.hh"
 #include "core/workspace_epoch.hh" // current_mutation_epoch
 #include "core/transparent_string_hash.hh"
 #include "core/runtime_config.hh"
@@ -415,8 +416,40 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             };
             for (std::size_t i = 0; i < snap->env.size() && i < snap->func_free_vars.size(); ++i)
                 ne.bind(snap->func_free_vars[i], bridge_value(snap->env[i]));
-            for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
-                ne.bind(snap->func_params[i], args[i]);
+            // A tree-walker caller (a required module, map/filter) reaches an
+            // IR closure through this bridge. Binding by position dropped
+            // extra arguments and left missing ones unbound, so the call ran
+            // instead of raising the arity mismatch the direct face raises.
+            // Apply the same user-arity gate as the IR interpreter, and pack
+            // a dotted rest parameter into a list.
+            if (snap->func_id < ir_mod_ptr->functions.size()) {
+                const auto& bf = ir_mod_ptr->functions[snap->func_id];
+                if (user_arity_mismatch(static_cast<std::size_t>(bf.arg_count), bf.variadic,
+                                        args.size())) {
+                    set_pending_user_arity(user_arity_message(
+                        snap->func_name, static_cast<std::size_t>(bf.arg_count), bf.variadic,
+                        args.size()));
+                    return std::nullopt;
+                }
+                if (bf.variadic && !snap->func_params.empty()) {
+                    const std::size_t named = snap->func_params.size() - 1;
+                    for (std::size_t i = 0; i < named && i < args.size(); ++i)
+                        ne.bind(snap->func_params[i], args[i]);
+                    types::EvalValue rest = types::make_void();
+                    for (std::size_t i = args.size(); i > named; --i) {
+                        const auto pid = evaluator_.mint_pair(args[i - 1], rest,
+                                                              /*check_quota=*/false);
+                        rest = types::make_pair(pid);
+                    }
+                    ne.bind(snap->func_params[named], rest);
+                } else {
+                    for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
+                        ne.bind(snap->func_params[i], args[i]);
+                }
+            } else {
+                for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
+                    ne.bind(snap->func_params[i], args[i]);
+            }
             // Issue #5788: those binds are pool-less, so only the string
             // array is filled. A lambda evaluated in this body captures
             // that env. materialize_call_env treats the length mismatch

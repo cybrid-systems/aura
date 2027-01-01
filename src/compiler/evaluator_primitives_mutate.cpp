@@ -4129,6 +4129,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         }
         if (a.size() < 2 || !is_string(a[0]) || !is_string(a[1])) {
             ok = false;
+            rebind_after_rejected.failed = true;
             return mev("bad-arg", "usage: (mutate :rebind name new-code-string [summary] "
                                   "[validate: type-name] [:budget N])");
         }
@@ -6616,8 +6617,22 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
                     return false;
                 return ev.string_at(ki) == "no-workspace";
             }();
-            if (body_merr || no_workspace)
+            if (body_merr || no_workspace) {
+                // A rejected mutate:rebind wrote nothing, but the abort
+                // forces every IR cache entry dirty and drops its IR. The
+                // restored tree-walker closures still name the restored
+                // bodies, yet apply_closure's production arm refuses a
+                // closure whose define is dirty, so an IR Call of such a
+                // define fails with "invalid closure reference" while the
+                // direct face keeps running it. Re-lower the dirty defines
+                // from the restored workspace and republish their IR
+                // closures, as a committed rebind does.
+                if (body_merr && ev.relower_dirty_defines_fn_) {
+                    ev.relower_dirty_defines_fn_();
+                    ev.bind_workspace_lambda_via_ir(std::string());
+                }
                 return result;
+            }
             // Issue #5274 / #5275: a hold-budget cancel or a blocking-io
             // release already fail-closed this boundary. Keep that reason.
             // The generic "topology restored" hid it, so later numeric
@@ -6671,6 +6686,9 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
     // after a rollback/rebind restored closures under the guard's epoch.
     Evaluator::WorkspaceUniqueIfNeeded reinstall_lock(ev, /*eval_current_pin=*/true,
                                                       /*bump_workspace_epoch=*/false);
+    const std::string rebind_published_focus =
+        op != nullptr && std::string_view(op) == "mutate:rebind" ? ev.rebind_light_focus()
+                                                                 : std::string();
     if (ev.rebind_light_path()) {
         const std::string focus = ev.rebind_light_focus();
         std::vector<std::string> callers;
@@ -6691,6 +6709,38 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
         ev.disarm_rebind_light_path();
     } else {
         hard_reinstall.install();
+    }
+    // Production invalidation after the rebind refresh (owner-scoped
+    // MustDeopt, which walks every live closure named by the define) marks
+    // the closure the refresh just published for the new body. The direct
+    // face still runs that publication, but an IR Call hands the
+    // tree-walker closure to apply_closure, whose production MustDeopt arm
+    // refuses it and fails with "invalid closure reference". Once the
+    // outermost rebind has committed, the closure the define cell holds is
+    // the current publication of the new body, so clear its MustDeopt mark
+    // and stamp it with the current bridge epoch.
+    if (op != nullptr && std::string_view(op) == "mutate:rebind" && types::is_bool(result) &&
+        types::as_bool(result)) {
+        const std::string& published = rebind_published_focus;
+        if (!published.empty()) {
+            if (auto bound = ev.top_env().lookup_binding(published)) {
+                types::EvalValue v = *bound;
+                if (types::is_cell(v)) {
+                    const auto ci = types::as_cell_id(v);
+                    if (ci < ev.cells().size())
+                        v = ev.cells()[static_cast<std::size_t>(ci)];
+                }
+                if (types::is_closure(v) && types::as_closure_id(v) < (std::uint64_t{1} << 48)) {
+                    const auto cid = types::as_closure_id(v);
+                    ev.walk_active_closures([&](ClosureId id, Closure& cl) {
+                        if (id != cid || !cl.must_deopt_before_next_call)
+                            return;
+                        cl.must_deopt_before_next_call = false;
+                        ev.stamp_closure_bridge_epoch(cl);
+                    });
+                }
+            }
+        }
     }
     return result;
 }
