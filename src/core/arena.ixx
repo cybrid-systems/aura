@@ -2589,7 +2589,8 @@ public:
     // Callers that must survive Moving need LifetimePin or
     // register_external_root_slot_for_densify (or GENERAL_OBJECT_PIN_EXEMPT).
     void register_external_root_for_densify(void* p) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (p == nullptr)
             return;
         const bool inserted = external_roots_for_densify_.insert(p).second;
@@ -2601,7 +2602,8 @@ public:
     // pointers (set dedup). nullptr entries are skipped (mirrors the
     // single-pointer overload contract). Span may be empty (no-op).
     void register_external_root_for_densify(std::span<void* const> ptrs) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         for (void* p : ptrs) {
             if (p == nullptr)
                 continue;
@@ -2614,7 +2616,8 @@ public:
     // Read-only accessor for caller-side observability (tests, Agent
     // dashboards, soft pre-Moving introspection).
     [[nodiscard]] std::size_t external_roots_for_densify_count() const noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         return external_roots_for_densify_.size();
     }
 
@@ -2622,7 +2625,8 @@ public:
     // address must not still be here after the frame that registered
     // it has returned.
     [[nodiscard]] std::size_t external_root_slots_for_densify_count() const noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         return external_root_slots_for_densify_.size();
     }
 
@@ -2632,7 +2636,8 @@ public:
     // Moving densify (e.g. test teardown, error recovery after caller knows
     // the next Moving won't happen on this arena).
     void clear_external_roots_for_densify() noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         external_roots_for_densify_.clear();
         external_root_slot_set_for_densify_.clear();
         external_root_slots_for_densify_.clear();
@@ -2644,7 +2649,8 @@ public:
     // soak use this to prove zero residual unpinned intermediates after
     // a blocked densify (objects still live, just not moved).
     [[nodiscard]] std::size_t intermediate_create_auto_wire_count() const noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         return intermediate_creates_.size();
     }
 
@@ -2666,7 +2672,8 @@ public:
     // *slot via #2775 prep set (observability + stale detection).
     // No-op when slot == nullptr or *slot == nullptr.
     void register_external_root_slot_for_densify(void** slot) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (slot == nullptr || *slot == nullptr)
             return;
         // Issue #4737: membership-dedupe the slot list. Every mutation
@@ -2688,7 +2695,8 @@ public:
     // Issue #6094 (P1): batch slot registration with upfront hash/vector reserve
     // to eliminate repeated rehash + malloc/free spikes during Moving densify.
     void register_external_root_slot_for_densify(std::span<void** const> slots) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (slots.empty())
             return;
         const std::size_t slot_count = slots.size();
@@ -2712,7 +2720,8 @@ public:
     // value-slot vector is about to be cleared while other arenas may still
     // hold the address.
     void forget_external_root_slot_for_densify(void** slot) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (slot == nullptr)
             return;
         external_root_slot_set_for_densify_.erase(slot);
@@ -2725,7 +2734,8 @@ public:
     // commit), so mutate:rebind under force-soa grew superlinearly with the
     // number of closures/frames allocated between rebinds.
     void forget_external_root_slots_for_densify(const std::unordered_set<void**>& slots) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (slots.empty() || external_root_slots_for_densify_.empty())
             return;
         std::erase_if(external_root_slots_for_densify_, [&](void** s) {
@@ -3741,7 +3751,8 @@ public:
             // objects_moved > 0 (zero extra work on no-move). Track which
             // densify-old values were covered by a slot rewrite.
             std::size_t slots_remapped = 0;
-            std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+            const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+                densify_external_roots_mtx_);
             if (result.objects_moved > 0 && !external_root_slots_for_densify_.empty() &&
                 !this_window_remap.empty()) {
                 slot_covered_old.reserve(external_root_slots_for_densify_.size());
@@ -4849,7 +4860,8 @@ private:
         // Issue #2971: drop auto-wired inventory with the objects. Soft
         // path: vector is empty → no extra work beyond the empty check.
         if (!intermediate_creates_.empty()) {
-            std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+            const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+                densify_external_roots_mtx_);
             for (void* p : intermediate_creates_)
                 external_roots_for_densify_.erase(p);
             intermediate_creates_.clear();
@@ -4873,7 +4885,8 @@ private:
         if (!p)
             return;
         {
-            std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+            const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+                densify_external_roots_mtx_);
             intermediate_creates_.push_back(p);
         }
         // Issue #4145: the value-only dual-track (dual of the #3156
@@ -4930,7 +4943,7 @@ public:
             // intermediate moves. Observe as densify-visible (#2935).
             register_external_root_slot_for_densify(slot);
             {
-                std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+                const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
                     densify_external_roots_mtx_);
                 intermediate_creates_.push_back(p);
             }
@@ -4955,7 +4968,7 @@ public:
         // note_intermediate_create_auto_wire_ here under required.
         if (aura::core::lifetime::general_object_pin_required_active()) {
             {
-                std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+                const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
                     densify_external_roots_mtx_);
                 intermediate_creates_.push_back(p);
             }
@@ -5008,7 +5021,8 @@ public:
     }
 
     void erase_intermediate_create_(void* p) noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (!p || intermediate_creates_.empty())
             return;
         auto it = std::find(intermediate_creates_.begin(), intermediate_creates_.end(), p);
@@ -5020,7 +5034,8 @@ public:
     }
 
     [[nodiscard]] bool has_unpinned_intermediate_creates_() const noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (intermediate_creates_.empty())
             return false;
         std::unordered_set<void*> covered;
@@ -5042,7 +5057,8 @@ public:
     // only — it does not count as safe cover. Empty prep set → 0 without
     // a dtors_ walk (Soft/no-registration stays cheap even if called).
     [[nodiscard]] std::size_t count_pre_densify_untracked_external_roots_() const noexcept {
-        std::scoped_lock<std::recursive_mutex> densify_roots_lock(densify_external_roots_mtx_);
+        const std::scoped_lock<std::recursive_mutex> densify_roots_lock(
+            densify_external_roots_mtx_);
         if (external_roots_for_densify_.empty())
             return 0;
         std::unordered_set<void*> covered;
