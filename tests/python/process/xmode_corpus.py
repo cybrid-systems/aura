@@ -1440,7 +1440,11 @@ class CrossModeConsistency(unittest.TestCase):
         for s, d in FACES:
             with tempfile.TemporaryDirectory() as out:
                 env = _env(STRICTS[s]) | {"KIT_STEPS": steps, "KIT_OUT": out}
-                argv = [str(AURA_BIN)] + (["--load"] if d == "load" else []) + ["main.aura"]
+                argv = (
+                    [str(AURA_BIN), "--quiet", "--grant", f"write:{out}/"]
+                    + (["--load"] if d == "load" else [])
+                    + ["main.aura"]
+                )
                 p = subprocess.run(
                     argv,
                     cwd=kit,

@@ -29,6 +29,13 @@ from _aura_harness import fail, ok, warn
 SIG_MAP = {-6: "SIGABRT", -8: "SIGFPE", -11: "SIGSEGV"}
 
 
+def _aura_cmd(aura_bin: str | Path, env: dict[str, str]) -> list[str]:
+    cmd = [str(aura_bin)]
+    if env.get("AURA_SANDBOX", "").lower() == "off" and not env.get("AURA_PRESET"):
+        cmd.extend(["--quiet", "--preset", "ci", "--grant", "write,exec,network,ffi"])
+    return cmd
+
+
 def invoke_aura_load(
     path: Path,
     *,
@@ -46,10 +53,7 @@ def invoke_aura_load(
     }
     if cwd is not None:
         kwargs["cwd"] = str(cwd)
-    cmd = [str(aura_bin)]
-    if env.get("AURA_SANDBOX", "").lower() == "off" and not env.get("AURA_PRESET"):
-        cmd.extend(["--quiet", "--preset", "ci", "--grant", "write,exec,network,ffi"])
-    cmd.extend(["--load", str(path)])
+    cmd = [*_aura_cmd(aura_bin, env), "--load", str(path)]
     return subprocess.run(cmd, **kwargs)
 
 
@@ -107,7 +111,7 @@ def invoke_aura_serve_async(
 
     request = json.dumps({"cmd": "exec", "code": text}) + "\n"
     proc = subprocess.run(
-        [str(aura_bin), "--serve-async"],
+        [*_aura_cmd(aura_bin, env), "--serve-async"],
         input=request,
         capture_output=True,
         text=True,
@@ -362,7 +366,7 @@ def run_snippet_suite(
     def run_one(spec: SnippetSpec) -> tuple[str, bool, str]:
         try:
             proc = subprocess.run(
-                [aura_bin, *spec.extra_args],
+                [*_aura_cmd(aura_bin, env), *spec.extra_args],
                 input=spec.code + spec.stdin_suffix,
                 capture_output=True,
                 text=True,

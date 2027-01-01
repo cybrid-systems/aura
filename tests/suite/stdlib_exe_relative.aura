@@ -20,12 +20,12 @@
                             " && ln -s " lib-path " " tmp-base "/flat/lib"))
       (write-file (string-append tmp-base "/run/p.aura") "(display (hash? (make-hash)))\n")
       ; prefix/bin/aura + prefix/lib, run from an unrelated cwd, no AURA_PATH
-      (exe-check (equal? (command-output (string-append "cd " tmp-base "/run && env -u AURA_PATH "
+      (exe-check (equal? (command-output (string-append "cd " tmp-base "/run && env -u AURA_PATH -u AURA_SANDBOX "
                                                         tmp-base "/bin/aura --load p.aura 2>&1"))
                          "#t")
                  "bin/aura + ../lib resolves std/list from any cwd")
       ; dir/aura + dir/lib
-      (exe-check (equal? (command-output (string-append "cd " tmp-base "/run && env -u AURA_PATH "
+      (exe-check (equal? (command-output (string-append "cd " tmp-base "/run && env -u AURA_PATH -u AURA_SANDBOX "
                                                         tmp-base "/flat/aura --load p.aura 2>&1"))
                          "#t")
                  "aura + ./lib next to the binary resolves std/list from any cwd")
@@ -34,3 +34,4 @@
 (if (= *exe-fails* 0)
     (display "OK-4824\n")
     (begin (display "FAIL-4824 fails=") (display *exe-fails*) (newline) (exit 1)))
+

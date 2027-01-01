@@ -2,11 +2,14 @@
 
 """Regression tests for recently fixed P0 issues and new features."""
 
+import atexit
 import json
 import os
 import re
 import resource
 import select
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -14,11 +17,31 @@ import tempfile
 import time
 from pathlib import Path
 
-from _aura_harness import AURA_BIN as AURA
+from _aura_harness import AURA_BIN as _REAL_AURA
 from aura_file_runner import SnippetSpec, run_snippet_suite
 from regression_cases import load_regression_cases
 
 import wait_utils
+
+_AURA_WRAP_DIR = tempfile.mkdtemp(prefix="aura-p0-wrap-")
+atexit.register(shutil.rmtree, _AURA_WRAP_DIR, True)
+_AURA_WRAP = os.path.join(_AURA_WRAP_DIR, "aura")
+with open(_AURA_WRAP, "w", encoding="utf-8") as _wf:
+    _q = shlex.quote(str(_REAL_AURA))
+    _wf.write(
+        "#!/bin/sh\n"
+        'case "${1:-}" in\n'
+        "  --freeze|--serve-async)\n"
+        '    mode="$1"; shift\n'
+        f'    exec {_q} "$mode" "$@"\n'
+        "    ;;\n"
+        "  *)\n"
+        f'    exec {_q} --quiet --preset ci --grant write,exec,network,ffi "$@"\n'
+        "    ;;\n"
+        "esac\n"
+    )
+os.chmod(_AURA_WRAP, 0o755)
+AURA = _AURA_WRAP
 
 REPO = Path(__file__).resolve().parents[2]  # #1932 repo root
 
