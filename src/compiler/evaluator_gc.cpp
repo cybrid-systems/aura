@@ -5080,6 +5080,34 @@ bool Evaluator::reclaim_tw_incremental_step(
                             std::min(slot_beg + PairHeap::kBlockSize, pair_n);
                         std::size_t i = slot_beg + st.minor_pair_slot_cursor;
                         bool block_has_arena_young = false;
+                        // Blocks have stable addresses. Resolve this block once
+                        // and publish freed slots one 64-slot bitmap word at a
+                        // time instead of doing atomic bitmap updates per slot.
+                        auto* const sweep_block = pairs_.block_at_index(blk_idx);
+                        std::size_t pending_word = 0;
+                        std::uint64_t pending_free = 0;
+                        const auto flush_freed = [&]() noexcept {
+                            if (pending_free == 0)
+                                return;
+                            auto& header = sweep_block->header;
+                            const auto previous = header.free_bits[pending_word].fetch_or(
+                                pending_free, std::memory_order_acq_rel);
+                            header.mark_bits[pending_word].fetch_and(~pending_free,
+                                                                     std::memory_order_acq_rel);
+                            const auto newly_free =
+                                static_cast<std::uint32_t>(std::popcount(pending_free & ~previous));
+                            const auto live = header.live_count.load(std::memory_order_relaxed);
+                            header.live_count.store(live > newly_free ? live - newly_free : 0,
+                                                    std::memory_order_relaxed);
+                            pending_free = 0;
+                        };
+                        const auto slot_free = [&](std::size_t idx) noexcept -> bool {
+                            if (sweep_block != nullptr) {
+                                const std::size_t local = idx & PairHeap::kBlockMask;
+                                return sweep_block->header.free_get(local);
+                            }
+                            return pairs_.slot_on_freelist(idx);
+                        };
                         while (i < slot_end) {
                             const std::size_t sub_end = std::min(slot_end, i + kSweepSubChunk);
                             auto& pair_marks = st.marks.marks<HeapKind::Pair>();
@@ -5088,7 +5116,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 if (is_old(mk))
                                     continue; // already old
                                 if (is_young(mk)) {
-                                    if (pairs_.slot_on_freelist(i)) {
+                                    if (slot_free(i)) {
                                         pair_marks.clear_in_sweep(i, GcMarkStage::Sweeping);
                                         continue;
                                     }
@@ -5097,26 +5125,49 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     ++st.sticky_old_pairs;
                                     continue;
                                 }
-                                if (pairs_.owner_at(i) != 0) {
+                                const std::size_t local = i & PairHeap::kBlockMask;
+                                const auto owner =
+                                    sweep_block != nullptr
+                                        ? sweep_block->owners[local].load(std::memory_order_relaxed)
+                                        : pairs_.owner_at(i);
+                                if (owner != 0) {
                                     // Issue #6166: an unmarked arena-owned pair stays young
                                     // (seen_pair[i] == 0); keep its block dirty so the next
                                     // minor cycle visits it if it is marked or promoted.
                                     block_has_arena_young = true;
                                     continue;
                                 }
-                                if (pairs_.slot_on_freelist(i))
+                                if (slot_free(i))
                                     continue;
-                                (void)pairs_.store_slot(PairSlotId::from_size(i),
-                                                        Pair{voidv, voidv});
+                                if (sweep_block != nullptr && sweep_block->header.reclaimed.load(
+                                                                  std::memory_order_acquire) == 0) {
+                                    Pair& dst = sweep_block->entries[local];
+                                    std::atomic_ref<std::int64_t>(dst.car.val)
+                                        .store(voidv.val, std::memory_order_release);
+                                    std::atomic_ref<std::int64_t>(dst.cdr.val)
+                                        .store(voidv.val, std::memory_order_release);
+                                } else {
+                                    (void)pairs_.store_slot(PairSlotId::from_size(i),
+                                                            Pair{voidv, voidv});
+                                }
                                 if (i < g_pair_slots.size() && g_pair_slots[i] != nullptr)
                                     [[unlikely]]
-                                    if (i < g_pair_slots.size() && g_pair_slots[i] != nullptr)
-                                        [[unlikely]]
-                                        detach_eval_pair_mirror(i, voidv.val);
-                                pairs_.set_slot_freelist(i);
+                                    detach_eval_pair_mirror(i, voidv.val);
+                                if (sweep_block != nullptr) {
+                                    const std::size_t word = local >> 6;
+                                    if (word != pending_word) {
+                                        flush_freed();
+                                        pending_word = word;
+                                    }
+                                    pending_free |= std::uint64_t{1} << (local & 63u);
+                                    aura::asan::poison(&sweep_block->entries[local], sizeof(Pair));
+                                } else {
+                                    pairs_.set_slot_freelist(i);
+                                }
                                 pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
                                 ++st.freed_pairs;
                             }
+                            flush_freed();
                             if (i < slot_end && !sweep_started_overdue && sweep_deadline_passed())
                                 break;
                         }

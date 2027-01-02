@@ -295,6 +295,39 @@ def check_core(sources: dict[str, str]) -> list[str]:
         r"->\s*detach\s*\(\s*(?:::)?(?:aura::)?(?:serve::)?g_current_fiber", orch
     ):
         errors.append("src/orch/agent_spawn.h: detach the mailbox using the fiber captured before the agent body")
+    ev_path = "src/compiler/evaluator_eval_flat.cpp"
+    if ev_path in sources:
+        ev = scrub(sources[ev_path])
+        start, body = function(ev, r"\bEvaluator\s*::\s*eval_flat_on_primitive\s*\(")
+        if start < 0 or not body:
+            errors.append(f"{ev_path}: missing eval_flat_on_primitive")
+        else:
+            marker = body.find("arg_fiber")
+            loop = body.find("try_fast_call_arg(")
+            # Only the primitive-argument function region matters; nested
+            # definitions are absent here.
+            tail = body[loop:] if loop >= 0 else body
+            if marker < 0 or loop < 0 or marker > loop:
+                errors.append(
+                    f"{ev_path}: eval_flat_on_primitive must capture the current fiber before evaluating arguments"
+                )
+            guards = {
+                "tls_fast_flat": r"(s*args_recursives*?s*fast_flat_current_threads*(s*)s*:s*tls_fast_flats*)",
+                "tls_prim_call": r"args_recursives*?s*prim_call_cache_current_threads*(s*)s*:s*tls_prim_calls*;",
+                "g_float_local_arm": r"(s*args_recursives*?s*float_local_arm_current_threads*(s*)s*:s*g_float_local_arms*)",
+            }
+            if re.search(r"g_current_fiber", tail):
+                errors.append(
+                    f"{ev_path}: eval_flat_on_primitive reads g_current_fiber after "
+                    "argument evaluation can migrate the fiber"
+                )
+            for name, guard in guards.items():
+                rest = re.sub(guard, " ", tail)
+                if re.search(rf"{name}", rest):
+                    errors.append(
+                        f"{ev_path}: eval_flat_on_primitive accesses {name} directly "
+                        "after potentially suspending arguments"
+                    )
     return errors
 
 

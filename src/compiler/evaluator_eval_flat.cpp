@@ -9225,6 +9225,9 @@ namespace {
         }
     };
     thread_local FloatLocalArmStack g_float_local_arm;
+    [[gnu::noinline]] inline FloatLocalArmStack& float_local_arm_current_thread() noexcept {
+        return g_float_local_arm;
+    }
     struct FloatLocalArmGuard {
         explicit FloatLocalArmGuard(aura::ast::NodeId n) { g_float_local_arm.push(n); }
         ~FloatLocalArmGuard() { g_float_local_arm.pop(); }
@@ -9608,6 +9611,14 @@ namespace {
     thread_local FastISite tls_fast_i[16];
     thread_local int tls_fast_i_n = 0;
     thread_local const aura::ast::FlatAST* tls_fast_flat = nullptr;
+    // Arguments can suspend and migrate a fiber; never reuse a TLS address
+    // computed before evaluating arguments.
+    [[gnu::noinline]] inline auto& prim_call_cache_current_thread() noexcept {
+        return tls_prim_call;
+    }
+    [[gnu::noinline]] inline const aura::ast::FlatAST* fast_flat_current_thread() noexcept {
+        return tls_fast_flat;
+    }
     // tls_fast_flat is a host-thread-only key (remember_prim_call skips it when
     // g_current_fiber != nullptr). Scheduler fibers can yield and migrate across
     // OS threads mid-eval_flat_body, so never read/write thread_local tls_fast_flat
@@ -16683,6 +16694,9 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
         if (prim) {
             std::vector<EvalValue> args;
             TwPinMany pin_args(args);
+            // Fiber identity survives migration; TLS addresses do not.
+            aura::serve::Fiber* const arg_fiber = aura::serve::g_current_fiber;
+            bool args_recursive = false;
             for (std::size_t i = 1; i < v.children.size(); ++i) {
                 // Issue #5838 phase 2: a Variable/LiteralInt/LiteralFloat
                 // argument is a leaf; answering it here skips the nested
@@ -16691,6 +16705,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 // path (overlay, capture, string, expression).
                 types::EvalValue av{};
                 if (!try_fast_call_arg(f, p, v.child(i), eval_env, av)) {
+                    args_recursive = true;
                     auto ar = eval_flat(*f, *p, v.child(i), eval_env);
                     if (!ar)
                         return FlatStep::ret(ar);
@@ -16728,7 +16743,8 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             const std::size_t slot = primitives_.slot_for_name(cname);
             if (cname != "if" && cname != "and" && cname != "or" &&
                 slot < primitives_.slot_count() && slot <= 0xffffffffu && v.children.size() <= 8) {
-                contract_assert(aura::serve::g_current_fiber != nullptr || tls_fast_flat == f);
+                contract_assert(arg_fiber != nullptr ||
+                                (args_recursive ? fast_flat_current_thread() : tls_fast_flat) == f);
                 remember_prim_call(current_id, callee_id, callee.sym_id,
                                    static_cast<std::uint32_t>(slot), eval_env, v.children);
                 // Issue #5740: fiber-safe fill (the host-only memo above
@@ -16737,7 +16753,8 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                     eval_env.binding_mirrors_aligned() &&
                     !eval_env.local_symid_last(callee.sym_id)) {
                     const auto fuid = f->name_res_uid();
-                    auto& pc = tls_prim_call[prim_call_cache_idx(fuid, current_id)];
+                    auto& cache = args_recursive ? prim_call_cache_current_thread() : tls_prim_call;
+                    auto& pc = cache[prim_call_cache_idx(fuid, current_id)];
                     pc.flat = f;
                     pc.flat_uid = fuid;
                     pc.node = current_id;
@@ -16767,7 +16784,9 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             // both-fixnum results allocate nothing through
             // make_int, and overflow / non-number semantics
             // stay exactly on the generic path.
-            if (v.children.size() == 3 && g_float_local_arm.matches(current_id) &&
+            if (v.children.size() == 3 &&
+                (args_recursive ? float_local_arm_current_thread() : g_float_local_arm)
+                    .matches(current_id) &&
                 (cname == "+" || cname == "-" || cname == "*")) {
                 const EvalValue& x = args[0];
                 const EvalValue& y = args[1];

@@ -1901,6 +1901,10 @@ void Scheduler::run() {
                 auto enqueue_parked = [&](Fiber* fiber) {
                     if (!fiber || fiber->is_done() || fiber->is_queued())
                         return;
+                    // Take ownership of an offload park as well; otherwise
+                    // the later offload completion enqueues the same fiber.
+                    if (!fiber->claim_alternative_wake())
+                        return;
                     int wid = 0;
                     if (fiber->affinity() >= 0) {
                         wid = std::min(fiber->affinity(), static_cast<int>(workers_.size()) - 1);
@@ -2022,6 +2026,8 @@ void Scheduler::run() {
                     g_eventfd_wake_force_safepoint_total.fetch_add(1, std::memory_order_relaxed);
                 }
 
+                if (!fiber->claim_alternative_wake())
+                    continue;
                 // Enqueue to a worker for resumption (respect affinity)
                 int wid = 0;
                 if (fiber->affinity() >= 0) {
@@ -2276,6 +2282,8 @@ void Scheduler::resume_from_gc() {
 
 bool Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
     if (!fiber || fiber->is_done() || fiber->is_queued() || workers_.empty())
+        return false;
+    if (!fiber->claim_alternative_wake())
         return false;
     int wid = 0;
     if (fiber->affinity() >= 0) {

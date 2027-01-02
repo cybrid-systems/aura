@@ -891,7 +891,12 @@ void WorkerThread::run() {
                 const bool session_owed = fiber->commit_park_handoff();
                 const bool offload_owed = fiber->commit_offload_park_handoff();
                 const bool io_owed = fiber->commit_io_park_handoff();
-                if (session_owed || offload_owed || io_owed) {
+                // A session or IO wake that requeues this fiber must also
+                // claim its offload park, or defer to the waker that already
+                // claimed it.
+                const bool requeue =
+                    offload_owed || ((session_owed || io_owed) && fiber->claim_alternative_wake());
+                if (requeue) {
                     fiber->set_queued();
                     pending_.fetch_add(1, std::memory_order_release);
                     ready_fifo_.push_back(fiber);

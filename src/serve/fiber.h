@@ -1075,6 +1075,11 @@ public:
     // True when the worker must requeue immediately (completion arrived
     // while the fiber was still swapping out).
     [[nodiscard]] bool commit_offload_park_handoff() noexcept;
+    // Arbitration for every non-offload wake (stdin broadcast, eventfd,
+    // deadline, watchdog). True when the caller may enqueue the fiber:
+    // either it is not parked on offload, or the caller exclusively claimed
+    // its offload park. False when another waker owns the wake.
+    [[nodiscard]] bool claim_alternative_wake() noexcept;
     // Issue #5716: same four-state Intend/Parked/Owed hand-off for epoll wait_fd.
     void begin_io_park_handoff() noexcept;
     void cancel_io_park_handoff() noexcept;
@@ -1766,7 +1771,8 @@ private:
     std::atomic<bool> waiting_counted_{false};
     // 0 idle, 1 intend, 2 parked, 3 owed. See begin_park_handoff.
     std::atomic<std::uint8_t> park_handoff_{0};
-    // Issue #5657: same four states for an offload:await park.
+    // Issue #5657: an offload:await park adds 4 = wake claimed. The claimant
+    // enqueues the fiber; the fiber clears the cell after it resumes.
     std::atomic<std::uint8_t> offload_park_handoff_{0};
     // Issue #5716: same four states for epoll wait_fd IO park.
     std::atomic<std::uint8_t> io_park_handoff_{0};

@@ -1987,16 +1987,82 @@ void Fiber::begin_offload_park_handoff() noexcept {
     handoff_begin(offload_park_handoff_);
 }
 
+// Offload parks can be woken by the completion itself or by a generic
+// scheduler wake (stdin broadcast, fiber eventfd, deadline, watchdog).
+// Exactly one of them must enqueue the fiber. Claimed (4) records that a
+// waker already took this responsibility, until the resumed fiber clears it.
 void Fiber::cancel_offload_park_handoff() noexcept {
-    handoff_cancel(offload_park_handoff_);
+    const auto prev = offload_park_handoff_.exchange(0, std::memory_order_acq_rel);
+    if (prev != 4)
+        handoff_assert_transition(prev, 0);
 }
 
 bool Fiber::note_offload_park_ready() noexcept {
-    return handoff_note_ready(offload_park_handoff_);
+    aura::util::thread_fence(std::memory_order_seq_cst);
+    auto s = offload_park_handoff_.load(std::memory_order_seq_cst);
+    for (;;) {
+        if (s == 2) { // Parked → caller enqueues
+            if (offload_park_handoff_.compare_exchange_weak(s, 4, std::memory_order_seq_cst,
+                                                            std::memory_order_seq_cst))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → worker requeues
+            if (offload_park_handoff_.compare_exchange_weak(s, 3, std::memory_order_seq_cst,
+                                                            std::memory_order_seq_cst))
+                return false;
+            continue;
+        }
+        contract_assert(s == 0 || s == 3 || s == 4);
+        return false;
+    }
 }
 
 bool Fiber::commit_offload_park_handoff() noexcept {
-    return handoff_commit(offload_park_handoff_);
+    auto s = offload_park_handoff_.load(std::memory_order_seq_cst);
+    for (;;) {
+        if (s == 3) { // Owed → worker requeues
+            if (offload_park_handoff_.compare_exchange_weak(s, 4, std::memory_order_seq_cst,
+                                                            std::memory_order_seq_cst))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → fully parked
+            if (offload_park_handoff_.compare_exchange_weak(s, 2, std::memory_order_seq_cst,
+                                                            std::memory_order_seq_cst))
+                return false;
+            continue;
+        }
+        contract_assert(s == 0 || s == 2 || s == 4);
+        return false;
+    }
+}
+
+bool Fiber::claim_alternative_wake() noexcept {
+    auto s = offload_park_handoff_.load(std::memory_order_acquire);
+    if (s == 0)
+        return true;
+    aura::util::thread_fence(std::memory_order_seq_cst);
+    s = offload_park_handoff_.load(std::memory_order_seq_cst);
+    for (;;) {
+        if (s == 0)
+            return true;
+        if (s == 2) {
+            if (offload_park_handoff_.compare_exchange_weak(s, 4, std::memory_order_seq_cst,
+                                                            std::memory_order_seq_cst))
+                return true;
+            continue;
+        }
+        if (s == 1) {
+            // Still switching out: the worker requeues after the switch.
+            if (offload_park_handoff_.compare_exchange_weak(s, 3, std::memory_order_seq_cst,
+                                                            std::memory_order_seq_cst))
+                return false;
+            continue;
+        }
+        contract_assert(s == 3 || s == 4);
+        return false;
+    }
 }
 
 // Issue #5716: lock-free Intend/Parked/Owed hand-off for epoll wait_fd.

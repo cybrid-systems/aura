@@ -592,6 +592,8 @@ namespace {
             const bool handoff = f->note_park_handoff_ready();
             if (!handoff && (f->state() != FiberState::Waiting || f->is_queued()))
                 continue;
+            if (!f->claim_alternative_wake())
+                continue;
             int wid = 0;
             const int nworkers = std::max(1, sched.num_workers());
             if (f->affinity() >= 0)

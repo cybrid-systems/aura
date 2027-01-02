@@ -14,6 +14,8 @@
 #include "serve/scheduler.h"
 
 #include <array>
+#include <cerrno>
+#include <cstdio>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -27,6 +29,8 @@
 #include <vector>
 
 #include <sys/epoll.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace {
@@ -340,9 +344,127 @@ void test_offload_migration_keeps_current_fiber() {
     sched.reset();
 }
 
+// CI runners often give the process a readable stdin pipe, whereas a local
+// run from /dev/null never delivers a stdin event. A generic wake of an
+// offload waiter and the offload completion must have a single owner.
+void test_offload_wake_has_single_owner() {
+    std::println("\n--- offload park: one owner across completion and generic wakes ---");
+    auto fiber = std::make_unique<Fiber>([]() {});
+    CHECK(fiber->claim_alternative_wake(), "non-offload park: generic wake allowed");
+
+    // Generic wake first, then the offload completion.
+    fiber->begin_offload_park_handoff();
+    CHECK(!fiber->commit_offload_park_handoff(), "offload park committed");
+    CHECK(fiber->claim_alternative_wake(), "generic wake claims the offload park");
+    CHECK(!fiber->note_offload_park_ready(),
+          "offload completion does not enqueue after a generic wake");
+    CHECK(!fiber->claim_alternative_wake(), "second generic wake does not enqueue");
+    fiber->cancel_offload_park_handoff();
+
+    // Offload completion first, then a generic wake.
+    fiber->begin_offload_park_handoff();
+    CHECK(!fiber->commit_offload_park_handoff(), "offload park committed again");
+    CHECK(fiber->note_offload_park_ready(), "offload completion claims the parked fiber");
+    CHECK(!fiber->claim_alternative_wake(),
+          "generic wake does not enqueue after the offload completion");
+    fiber->cancel_offload_park_handoff();
+
+    // Generic wake while the fiber is still switching out: worker requeues.
+    fiber->begin_offload_park_handoff();
+    CHECK(!fiber->claim_alternative_wake(), "generic wake during yield is deferred");
+    CHECK(fiber->commit_offload_park_handoff(), "worker requeues the deferred generic wake");
+    CHECK(!fiber->note_offload_park_ready(),
+          "offload completion does not enqueue after the worker requeued");
+    fiber->cancel_offload_park_handoff();
+
+    // Concurrent generic wake and offload completion: exactly one enqueues.
+    constexpr int kRounds = 2000;
+    std::atomic<int> requested{0};
+    std::atomic<int> completed{0};
+    std::atomic<int> wins{0};
+    std::thread other([&]() {
+        for (int round = 1; round <= kRounds; ++round) {
+            while (requested.load(std::memory_order_acquire) < round)
+                std::this_thread::yield();
+            if (fiber->note_offload_park_ready())
+                wins.fetch_add(1, std::memory_order_relaxed);
+            completed.store(round, std::memory_order_release);
+        }
+    });
+    int bad = 0;
+    for (int round = 1; round <= kRounds; ++round) {
+        fiber->begin_offload_park_handoff();
+        (void)fiber->commit_offload_park_handoff();
+        wins.store(0, std::memory_order_relaxed);
+        requested.store(round, std::memory_order_release);
+        if (fiber->claim_alternative_wake())
+            wins.fetch_add(1, std::memory_order_relaxed);
+        while (completed.load(std::memory_order_acquire) < round)
+            std::this_thread::yield();
+        if (wins.load(std::memory_order_acquire) != 1)
+            ++bad;
+        fiber->cancel_offload_park_handoff();
+    }
+    other.join();
+    CHECK(bad == 0, "concurrent generic wake and offload completion enqueue exactly once");
+}
+
+void test_offload_with_readable_stdin() {
+    std::println("\n--- offload migration with readable stdin (pipe and closed socket) ---");
+    for (int mode = 0; mode < 2; ++mode) {
+        int fds[2] = {-1, -1};
+        const int made = mode == 0 ? ::pipe(fds) : ::socketpair(AF_UNIX, SOCK_STREAM, 0, fds);
+        CHECK(made == 0, "readable stdin descriptors created");
+        if (made != 0)
+            continue;
+        const char byte = 'x';
+        const ssize_t written = ::write(fds[1], &byte, 1);
+        CHECK(written == 1, "readable stdin input written");
+        if (mode == 1) {
+            ::close(fds[1]);
+            fds[1] = -1;
+        }
+        (void)std::fflush(nullptr);
+        const pid_t child = ::fork();
+        if (child == 0) {
+            if (::dup2(fds[0], STDIN_FILENO) < 0)
+                ::_exit(126);
+            if (fds[0] != STDIN_FILENO)
+                ::close(fds[0]);
+            if (fds[1] >= 0)
+                ::close(fds[1]);
+            char self[] = "/proc/self/exe";
+            char arg[] = "--readable-stdin-child";
+            char* args[] = {self, arg, nullptr};
+            ::execv("/proc/self/exe", args);
+            ::_exit(127);
+        }
+        ::close(fds[0]);
+        if (fds[1] >= 0)
+            ::close(fds[1]);
+        int status = 0;
+        pid_t waited = -1;
+        if (child > 0) {
+            do {
+                waited = ::waitpid(child, &status, 0);
+            } while (waited < 0 && errno == EINTR);
+        }
+        CHECK(child > 0 && waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0,
+              mode == 0 ? "offload test passes with readable pipe on stdin"
+                        : "offload test passes with closed socket on stdin");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--readable-stdin-child") {
+        test_offload_await_early_break_and_stress();
+        test_offload_migration_keeps_current_fiber();
+        std::println("test_park_handoff_memory_order: {} passed, {} failed", aura::test::g_passed,
+                     aura::test::g_failed);
+        return aura::test::g_failed == 0 ? 0 : 1;
+    }
     std::println("=== Issue #6348: park/wake handoff memory order + state restore ===");
     test_park_handoff_dekker_stress();
     bool dekker_only = false;
@@ -354,6 +476,8 @@ int main(int argc, char** argv) {
         test_wait_fd_lost_wake_stress();
         test_offload_await_early_break_and_stress();
         test_offload_migration_keeps_current_fiber();
+        test_offload_wake_has_single_owner();
+        test_offload_with_readable_stdin();
     }
     std::println("test_park_handoff_memory_order: {} passed, {} failed", aura::test::g_passed,
                  aura::test::g_failed);
