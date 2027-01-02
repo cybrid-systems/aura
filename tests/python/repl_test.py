@@ -2,7 +2,9 @@
 """REPL black-box integration tests using pexpect."""
 
 import os
+import subprocess
 import sys
+import tempfile
 
 import pexpect
 
@@ -127,6 +129,65 @@ def test_value_printing_matches_display():
     print("  ✓ value_printing_matches_display")
 
 
+def test_map_named_function_entry_parity():
+    """map over a named user function matches across TTY, pipe, file and -e."""
+    env = os.environ.copy()
+    if not str(env.get("AURA_SANDBOX", "")).strip():
+        env["AURA_SANDBOX"] = "off"
+    if not str(env.get("AURA_PIPELINE_STRICT", "")).strip():
+        env["AURA_PIPELINE_STRICT"] = "0"
+    source = "(define (sq x) (* x x))\n(map sq (list 1 2 3))\n"
+    expected = "(1 4 9)"
+
+    child = spawn_repl()
+    child.expect(r"> ")
+    child.sendline("(define (sq x) (* x x))")
+    child.expect(r"> ")
+    child.sendline("(map sq (list 1 2 3))")
+    child.expect(r"> ")
+    tty_out = child.before
+    assert expected in tty_out, f"TTY map sq output: {tty_out!r}"
+    assert "uncalled function" not in tty_out, f"TTY uncalled warning: {tty_out!r}"
+    child.sendline("(quit)")
+
+    pipe = subprocess.run(
+        [AURA_BIN, "repl", "--quiet", "--preset", "dev"],
+        input=source,
+        text=True,
+        capture_output=True,
+        env=env,
+        timeout=TIMEOUT * 2,
+    )
+    assert pipe.returncode == 0, f"pipe repl rc={pipe.returncode}: {pipe.stderr!r}"
+    assert expected in pipe.stdout, f"pipe repl output: {pipe.stdout!r}"
+    assert "uncalled function" not in pipe.stderr, f"pipe repl stderr: {pipe.stderr!r}"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "map_named.aura")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(source)
+        file_run = subprocess.run(
+            [AURA_BIN, "--quiet", "--preset", "dev", path],
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=TIMEOUT * 2,
+        )
+    assert file_run.returncode == 0, f"file rc={file_run.returncode}: {file_run.stderr!r}"
+    assert expected in file_run.stdout, f"file output: {file_run.stdout!r}"
+
+    eval_run = subprocess.run(
+        [AURA_BIN, "--quiet", "--preset", "dev", "-e", "(define (sq x) (* x x)) (display (map sq (list 1 2 3)))"],
+        text=True,
+        capture_output=True,
+        env=env,
+        timeout=TIMEOUT * 2,
+    )
+    assert eval_run.returncode == 0, f"-e rc={eval_run.returncode}: {eval_run.stderr!r}"
+    assert expected in eval_run.stdout, f"-e output: {eval_run.stdout!r}"
+    print("  ✓ map_named_function_entry_parity")
+
+
 if __name__ == "__main__":
     tests = [
         test_simple_eval,
@@ -137,6 +198,7 @@ if __name__ == "__main__":
         test_empty_input,
         test_lambda,
         test_value_printing_matches_display,
+        test_map_named_function_entry_parity,
     ]
 
     failed = 0

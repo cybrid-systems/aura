@@ -1477,49 +1477,35 @@ static std::uint32_t lower_flat_variable(
                             !g_lowering_hooks.impact_func_indices ||
                             g_lowering_hooks.impact_func_indices->empty() ||
                             g_lowering_hooks.impact_func_indices->count(ci) > 0;
-                        // Issue #224 Cycle 2: shared_ptr<>-based
-                        // bridge. The cache bridge holds a
-                        // shared_ptr; we copy it (refcount
-                        // incremented) so the new bridge keeps
-                        // the FlatAST alive independently.
                         // Issue #657: sync bridge_epoch on cache-hit copy so
                         // recursive-define closures see current mutation epoch.
                         std::uint64_t bridge_epoch = bridge_it->second[ci].bridge_epoch;
                         if (g_lowering_hooks.bridge_epoch_capture != 0)
                             bridge_epoch = g_lowering_hooks.bridge_epoch_capture;
-                        if (in_impact_scope) {
-                            // Re-pin to the live lowering FlatAST/Pool, not the
-                            // cached no-op-deleter views. Those views dangle after
-                            // the CompilerService that filled the IR cache is
-                            // destroyed (set_closure_bridge_ptr then UAF in
-                            // FlatAST::provenance).
-                            std::shared_ptr<const aura::ast::FlatAST> live_flat;
-                            std::shared_ptr<const aura::ast::StringPool> live_pool;
-                            if (state.current_flat && state.current_pool) {
-                                live_flat = std::shared_ptr<const aura::ast::FlatAST>(
-                                    state.current_flat, [](const aura::ast::FlatAST*) {});
-                                live_pool = std::shared_ptr<const aura::ast::StringPool>(
-                                    state.current_pool, [](const aura::ast::StringPool*) {});
-                            }
-                            state.module.set_closure_bridge_ptr(
-                                new_fid, std::move(live_flat), std::move(live_pool),
-                                bridge_it->second[ci].body_id, bridge_epoch);
-                            if (g_lowering_hooks.on_quote_lambda_bridge_copy)
-                                g_lowering_hooks.on_quote_lambda_bridge_copy();
-                        } else {
-                            state.module.set_closure_bridge_ptr(new_fid, {}, {},
-                                                                aura::ast::NULL_NODE, bridge_epoch);
+                        // Issue #6276: a cached function's body_id belongs to
+                        // its own cached FlatAST, not the live lowering flat.
+                        // Pairing it with the live flat made a later eval read
+                        // an unrelated node (map over a named function returned
+                        // closures), while retaining the cached no-op-deleter
+                        // view can dangle (#657). Leave the copy without
+                        // flat/pool/body_source and let the eval closure bridge
+                        // dispatch through the owning IR interpreter. Keep the
+                        // owned bridge metadata for diagnostics and markers.
+                        state.module.set_closure_bridge_ptr(new_fid, {}, {}, aura::ast::NULL_NODE,
+                                                            bridge_epoch);
+                        if (new_fid < state.module.closure_bridge.size()) {
+                            auto& dst_bridge = state.module.closure_bridge[new_fid];
+                            const auto& src_bridge = bridge_it->second[ci];
+                            dst_bridge.source_marker = src_bridge.source_marker;
+                            dst_bridge.provenance = src_bridge.provenance;
+                            dst_bridge.node_locs = src_bridge.node_locs;
                         }
+                        if (in_impact_scope && g_lowering_hooks.on_quote_lambda_bridge_copy)
+                            g_lowering_hooks.on_quote_lambda_bridge_copy();
                         if (g_lowering_hooks.on_bridge_epoch_sync)
                             g_lowering_hooks.on_bridge_epoch_sync();
                         if (g_lowering_hooks.on_env_version_resync)
                             g_lowering_hooks.on_env_version_resync();
-                        // Copy body_source for bridge fallback re-parse
-                        if (in_impact_scope && !bridge_it->second[ci].body_source.empty() &&
-                            new_fid < state.module.closure_bridge.size()) {
-                            state.module.closure_bridge[new_fid].body_source =
-                                bridge_it->second[ci].body_source;
-                        }
                     }
                 }
             }

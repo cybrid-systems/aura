@@ -392,6 +392,20 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
                     return ir_define;
                 return std::nullopt;
             }
+            // Issue #6276: cached function copies carry no body flat (their
+            // body_id belongs to the cached define's own FlatAST). Run them
+            // through the owning interpreter instead of reparsing stale
+            // source or reading a foreign node.
+            if (snap->func_id < ir_mod_ptr->closure_bridge.size()) {
+                const auto& cached_bridge = ir_mod_ptr->closure_bridge[snap->func_id];
+                if (!cached_bridge.flat && !cached_bridge.pool &&
+                    cached_bridge.body_id == aura::ast::NULL_NODE &&
+                    cached_bridge.body_source.empty()) {
+                    if (auto ir_call = ir_interp->call_closure(cid, args))
+                        return *ir_call;
+                    return std::nullopt;
+                }
+            }
             // Bridge Env must inherit `owner_` from top_env so primitive
             // dispatch (which calls eval_env.owner()->bump_primitive_call_count)
             // can find the CompilerMetrics via the SoA walk. Default-constructing

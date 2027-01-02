@@ -977,6 +977,20 @@ namespace aura::compiler {
                     return ir_define;
                 return std::nullopt;
             }
+            // Issue #6276: cached function copies carry no body flat (their
+            // body_id belongs to the cached define's own FlatAST). Run them
+            // through the owning interpreter instead of reparsing stale
+            // source or reading a foreign node.
+            if (snap->func_id < ir_mod_ptr->closure_bridge.size()) {
+                const auto& cached_bridge = ir_mod_ptr->closure_bridge[snap->func_id];
+                if (!cached_bridge.flat && !cached_bridge.pool &&
+                    cached_bridge.body_id == aura::ast::NULL_NODE &&
+                    cached_bridge.body_source.empty()) {
+                    if (auto ir_call = ir_interp->call_closure(cid, args))
+                        return *ir_call;
+                    return std::nullopt;
+                }
+            }
             // Issue #708 / thread-pool-enqueue-stdin: construct the bridge
             // Env with top_env as parent so owner_ is inherited (mirrors the
             // sibling bridge below). A default Env leaves owner_=nullptr →
