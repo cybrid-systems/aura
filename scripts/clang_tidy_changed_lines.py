@@ -163,6 +163,34 @@ def build_all_bmis(build: Path, jobs: int) -> None:
         )
 
 
+def ensure_module_maps(build: Path, entries: list[dict], jobs: int) -> None:
+    """CMake passes each TU's module map as a response file (@...o.modmap).
+    Clang reports a missing response file as an error, so a test TU whose
+    target was never built in build_clang was treated as unparsed and its
+    findings became advisory. The target's dyndep rule writes those maps
+    after scanning, without compiling the objects."""
+    missing: set[str] = set()
+    for entry in entries:
+        for arg in entry.get("arguments", []):
+            if not arg.startswith("@") or not arg.endswith(".modmap"):
+                continue
+            path = Path(arg[1:])
+            if not path.is_absolute():
+                path = Path(entry["directory"]) / path
+            if path.exists():
+                continue
+            parts = path.relative_to(build).parts if path.is_relative_to(build) else ()
+            if len(parts) >= 2 and parts[0] == "CMakeFiles":
+                missing.add(f"{parts[0]}/{parts[1]}/CXX.dd")
+    if not missing:
+        return
+    subprocess.run(
+        ["ninja", "-C", str(build), "-k", "0", f"-j{max(1, jobs)}", *sorted(missing)],
+        capture_output=True,
+        text=True,
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="build_clang/compile_commands.json")
@@ -211,6 +239,7 @@ def main() -> int:
                 tus[inc] = None
             else:
                 print(f"clang-tidy changed-lines: no TU includes {path}; skipped")
+    ensure_module_maps(db.parent, [entries[t] for t in tus], args.jobs)
     line_filter = json.dumps([{"name": str(ROOT / p), "lines": r} for p, r in changes.items()])
     checks = ",".join(["-*", *HARD, *SOFT])
 
