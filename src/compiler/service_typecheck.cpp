@@ -4,7 +4,8 @@
 module;
 
 #include "observability_metrics.h"
-#include "core/workspace_epoch.hh" // current_mutation_epoch
+#include "core/workspace_epoch.hh"         // current_mutation_epoch
+#include "core/transparent_string_hash.hh" // session/module type sig injection
 
 module aura.compiler.service;
 
@@ -125,6 +126,25 @@ CompilerService::typecheck_full(std::string_view input,
     tc.set_strict(strict_tc);
     tc.set_gradual_permissiveness(tc_mode);
     tc.set_registered_prim_probe(&service_prim_name_registered, &evaluator_.primitives());
+    // Issue #6277: inject REPL session / loaded .aura-type signatures so
+    // :type and expression inference see prior definitions and std exports.
+    {
+        std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
+                           std::equal_to<>>
+            sig_map;
+        std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
+                           std::equal_to<>>
+            mod_src_map;
+        evaluator_.for_each_declared_type_sig([&](const std::string& name,
+                                                  const std::string& type_str,
+                                                  const std::string& module_file) {
+            sig_map[name] = type_str;
+            if (!module_file.empty())
+                mod_src_map[name] = module_file;
+        });
+        if (!sig_map.empty())
+            tc.inject_type_sigs(sig_map, mod_src_map);
+    }
 
     // Issue #168: gate the type cache by the global mutation
     // epoch. Any mutation since the last infer_flat bumps the

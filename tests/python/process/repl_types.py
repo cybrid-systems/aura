@@ -49,7 +49,9 @@ class TypedResults(unittest.TestCase):
 
     def round(self, line: str) -> str:
         self.child.sendline(line)
-        self.child.expect(r"> ")
+        # A define echo can contain "->" whose trailing "> " would satisfy a
+        # bare "> " prompt match; require the prompt's leading newline.
+        self.child.expect(r"\n> ")
         return self.child.before
 
     def test_value_carries_its_type(self) -> None:
@@ -63,7 +65,9 @@ class TypedResults(unittest.TestCase):
 
     def test_type_of_a_primitive(self) -> None:
         out = self.round(":type car")
-        self.assertIn("- : car/1", out)
+        self.assertIn("- : ", out)
+        self.assertIn("->", out)
+        self.assertNotIn("car/1", out)
 
     def test_pipe_record_keeps_the_same_type(self) -> None:
         r = subprocess.run(

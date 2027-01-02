@@ -374,6 +374,15 @@ def case_tty_type_echo() -> None:
         require("sq" in define and "Int -> Int" in define, f"define echo lacks name/signature: {define[-160:]!r}")
         call = send(ch, "(sq 7)")
         require("- : Int = 49" in call, f"call echo is not Int: {call[-160:]!r}")
+        value_def = send(ch, "(define xs (list 1 2 3))")
+        require(
+            "xs" in value_def and "(List Int)" in value_def and "= (1 2 3)" in value_def,
+            f"value define echo lacks name/type/value: {value_def[-200:]!r}",
+        )
+        fact_def = send(ch, "(define (fact n) (if (= n 0) 1 (* n (fact (- n 1)))))")
+        require("fact" in fact_def and "Int -> Int" in fact_def, f"fact signature: {fact_def[-200:]!r}")
+        fact_call = send(ch, "(fact 10)")
+        require("- : Int = 3628800" in fact_call, f"fact call echo: {fact_call[-160:]!r}")
 
 
 def case_tty_type_command() -> None:
@@ -387,6 +396,13 @@ def case_tty_type_command() -> None:
         send(ch, "(define (dbl (x : Int)) : Int (* x 2))")
         annotated = send(ch, ":type dbl")
         require("Int -> Int" in annotated, f"annotated define :type lacks signature: {annotated[-160:]!r}")
+        send(ch, "(: opt (-> Int Int))")
+        annotated_opt = send(ch, ":type opt")
+        require("Int -> Int" in annotated_opt, f"(: opt ...) :type lacks signature: {annotated_opt[-160:]!r}")
+        expr_type = send(ch, ":type (dbl 3)")
+        require("- : Int" in expr_type, f":type expression not concrete: {expr_type[-160:]!r}")
+        undef = send(ch, ":type no-such-name")
+        require("undefined" in undef.lower() and "Any" not in undef, f"undefined :type: {undef[-160:]!r}")
 
 
 # ── Commands ────────────────────────────────────────────────────────────
@@ -526,8 +542,8 @@ CASES: tuple[Case, ...] = (
     Case("tty_print_custom_printer", "printing", "6278", "6278", case_tty_print_custom_printer),
     Case("tty_map_user_function", "eval", "6276", None, case_tty_map_user_function),
     Case("pipe_map_user_function", "eval", "6276", None, case_pipe_map_user_function),
-    Case("tty_type_echo", "types", "6277", "6277", case_tty_type_echo),
-    Case("tty_type_command", "types", "6277", "6277", case_tty_type_command),
+    Case("tty_type_echo", "types", "6277", None, case_tty_type_echo),
+    Case("tty_type_command", "types", "6277", None, case_tty_type_command),
     Case("tty_commands_help", "commands", "6279", "6279", case_tty_commands_help),
     Case("tty_commands_unknown", "commands", "6279", "6279", case_tty_commands_unknown),
     Case("tty_commands_hash_and_time", "commands", "6279", "6279", case_tty_commands_hash_and_time),

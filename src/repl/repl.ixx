@@ -827,9 +827,10 @@ public:
             std::string mod(code.substr(start, p - start));
             if (mod.starts_with("std/"))
                 mod = mod.substr(4);
-            if (!mod.empty()) {
-                required_mods_.insert(mod);
+            if (!mod.empty() && required_mods_.insert(mod).second) {
                 exports_key_.clear();
+                std_type_sigs_.clear();
+                std_type_loaded_ = false;
             }
         }
     }
@@ -873,23 +874,368 @@ public:
         hint_cache_[word] = hint;
         return hint.empty() ? nullptr : ::strdup(hint.c_str());
     }
+    // Issue #6277: type expressions are shared by define echoes, :type and
+    // the session signature cache. Parse the checker's `(A B -> C)` shape and
+    // the v2 `(-> A B C)` / `(List T)` shape into one display/inject form.
+    struct TypeNode {
+        bool func = false;
+        bool paren = false;
+        std::string atom;
+        std::vector<TypeNode> parts; // func: args..., ret last; paren: items
+    };
+    static TypeNode type_node_from_elems_(std::vector<TypeNode> elems) {
+        std::size_t arrow = elems.size();
+        for (std::size_t i = 0; i < elems.size(); ++i) {
+            if (!elems[i].func && !elems[i].paren && elems[i].atom == "->") {
+                arrow = i;
+                break;
+            }
+        }
+        if (arrow == elems.size()) {
+            if (elems.size() == 1)
+                return std::move(elems[0]);
+            TypeNode n;
+            n.paren = true;
+            n.parts = std::move(elems);
+            return n;
+        }
+        TypeNode n;
+        n.func = true;
+        if (arrow == 0) {
+            if (elems.size() <= 1) {
+                n.func = false;
+                n.atom = "Any";
+                return n;
+            }
+            for (std::size_t i = 1; i + 1 < elems.size(); ++i)
+                n.parts.push_back(std::move(elems[i]));
+            n.parts.push_back(std::move(elems.back()));
+            return n;
+        }
+        for (std::size_t i = 0; i < arrow; ++i)
+            n.parts.push_back(std::move(elems[i]));
+        if (arrow + 1 < elems.size()) {
+            n.parts.push_back(std::move(elems[arrow + 1]));
+        } else {
+            TypeNode any;
+            any.atom = "Any";
+            n.parts.push_back(std::move(any));
+        }
+        return n;
+    }
+    static TypeNode parse_type_cursor_(std::string_view s, std::size_t& p) {
+        auto skip = [&] {
+            while (p < s.size() && std::isspace(static_cast<unsigned char>(s[p])))
+                ++p;
+        };
+        skip();
+        if (p < s.size() && s[p] == '(') {
+            ++p;
+            std::vector<TypeNode> elems;
+            while (true) {
+                skip();
+                if (p >= s.size())
+                    break;
+                if (s[p] == ')') {
+                    ++p;
+                    break;
+                }
+                elems.push_back(parse_type_cursor_(s, p));
+            }
+            return type_node_from_elems_(std::move(elems));
+        }
+        if (p + 1 < s.size() && s[p] == '-' && s[p + 1] == '>') {
+            p += 2;
+            TypeNode n;
+            n.atom = "->";
+            return n;
+        }
+        const std::size_t b = p;
+        while (p < s.size()) {
+            if (std::isspace(static_cast<unsigned char>(s[p])) || s[p] == '(' || s[p] == ')')
+                break;
+            if (p + 1 < s.size() && s[p] == '-' && s[p + 1] == '>')
+                break;
+            ++p;
+        }
+        if (p == b && p < s.size())
+            ++p; // safety: consume an unexpected char
+        TypeNode n;
+        n.atom = std::string(s.substr(b, p - b));
+        return n;
+    }
+    static TypeNode parse_type_text_(std::string_view text) {
+        std::vector<TypeNode> elems;
+        std::size_t p = 0;
+        while (true) {
+            while (p < text.size() && std::isspace(static_cast<unsigned char>(text[p])))
+                ++p;
+            if (p >= text.size())
+                break;
+            elems.push_back(parse_type_cursor_(text, p));
+        }
+        return type_node_from_elems_(std::move(elems));
+    }
+    static std::string render_type_display_(const TypeNode& n, bool collapse_single) {
+        if (!n.atom.empty())
+            return n.atom;
+        if (!n.func) {
+            if (n.parts.empty())
+                return "Any";
+            std::string out = "(";
+            for (std::size_t i = 0; i < n.parts.size(); ++i) {
+                if (i > 0)
+                    out += ' ';
+                out += render_type_display_(n.parts[i], collapse_single);
+            }
+            return out + ")";
+        }
+        // A homogeneous unary chain ending in Any is the checker's encoding of
+        // (list …). Collapse it to (List T) for display.
+        if (n.parts.size() == 2) {
+            std::vector<const TypeNode*> elems;
+            const TypeNode* cur = &n;
+            while (cur->func && cur->parts.size() == 2) {
+                elems.push_back(&cur->parts[0]);
+                cur = &cur->parts[1];
+            }
+            if ((collapse_single || elems.size() >= 2) && cur->atom == "Any" && !elems.empty()) {
+                const std::string first = render_type_display_(*elems[0], collapse_single);
+                bool same = true;
+                for (const auto* e : elems) {
+                    if (render_type_display_(*e, collapse_single) != first) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same)
+                    return "(List " + first + ")";
+            }
+        }
+        std::string args;
+        for (std::size_t i = 0; i + 1 < n.parts.size(); ++i) {
+            if (i > 0)
+                args += ' ';
+            std::string a = render_type_display_(n.parts[i], collapse_single);
+            if (n.parts[i].func && !a.starts_with("("))
+                a = "(" + a + ")";
+            args += a;
+        }
+        const std::string ret = render_type_display_(n.parts.back(), collapse_single);
+        return args.empty() ? "-> " + ret : args + " -> " + ret;
+    }
+    static std::string render_type_v2_(const TypeNode& n) {
+        if (!n.atom.empty())
+            return n.atom;
+        if (!n.func) {
+            std::string out = "(";
+            for (std::size_t i = 0; i < n.parts.size(); ++i) {
+                if (i > 0)
+                    out += ' ';
+                out += render_type_v2_(n.parts[i]);
+            }
+            return out + ")";
+        }
+        std::string out = "(->";
+        for (std::size_t i = 0; i + 1 < n.parts.size(); ++i)
+            out += " " + render_type_v2_(n.parts[i]);
+        out += " " + render_type_v2_(n.parts.back()) + ")";
+        return out;
+    }
+    static std::string canonical_type_(std::string_view raw, bool collapse_single = false) {
+        std::string text(raw);
+        while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front())))
+            text.erase(text.begin());
+        while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back())))
+            text.pop_back();
+        if (text.empty())
+            return "unknown";
+        // declare-type stores v1 "params|ret"; normalize to an arrow.
+        if (const auto pipe = text.find('|');
+            pipe != std::string::npos && text.find('(') == std::string::npos)
+            text = text.substr(0, pipe) + " -> " + text.substr(pipe + 1);
+        TypeNode node = parse_type_text_(text);
+        const std::string out = render_type_display_(node, collapse_single);
+        return out.empty() ? "unknown" : out;
+    }
+    static std::string injectable_type_(std::string_view display) {
+        TypeNode node = parse_type_text_(display);
+        return render_type_v2_(node);
+    }
+    static void capitalize_schema_atoms_(TypeNode& n) {
+        if (!n.atom.empty()) {
+            static constexpr std::pair<std::string_view, std::string_view> kMap[] = {
+                {"int", "Int"},   {"bool", "Bool"}, {"string", "String"}, {"float", "Float"},
+                {"void", "Void"}, {"any", "Any"},   {"list", "List"},     {"vector", "Vector"},
+                {"pair", "Pair"}, {"fn", "Fn"},     {"hash", "Hash"},
+            };
+            for (const auto& [lower, display] : kMap) {
+                if (n.atom == lower) {
+                    n.atom = display;
+                    break;
+                }
+            }
+        }
+        for (auto& part : n.parts)
+            capitalize_schema_atoms_(part);
+    }
+    static std::string canonical_schema_(std::string_view schema) {
+        TypeNode node = parse_type_text_(schema);
+        capitalize_schema_atoms_(node);
+        return render_type_display_(node, false);
+    }
+    struct TypeInfo {
+        std::string type = "unknown";
+        bool unbound = false;
+    };
+    TypeInfo type_info_(std::string_view code, bool collapse_single = false) {
+        const auto tr = cs_.typecheck_full(code);
+        TypeInfo out;
+        for (const auto& d : tr.diagnostics) {
+            if (d.kind == aura::diag::ErrorKind::UnboundVariable) {
+                out.unbound = true;
+                break;
+            }
+        }
+        constexpr std::string_view tag = "type: ";
+        if (!tr.output.starts_with(tag)) {
+            out.type = "unknown";
+            return out;
+        }
+        const auto nl = tr.output.find('\n');
+        const auto end = nl == std::string::npos ? tr.output.size() : nl;
+        const std::string raw = tr.output.substr(tag.size(), end - tag.size());
+        const bool bare_var =
+            raw.starts_with("__t") && raw.find_first_of(" ()[]->") == std::string::npos;
+        if (raw.empty() || bare_var || raw == "?") {
+            out.type = out.unbound ? "undefined" : "unknown";
+            return out;
+        }
+        out.type = canonical_type_(raw, collapse_single);
+        // An annotated lambda reports spurious UnboundVariable notes for its
+        // annotation names while still producing the concrete function type;
+        // only an Any result with an unbound name is genuinely undefined.
+        if (out.unbound && out.type == "Any")
+            out.type = "undefined";
+        return out;
+    }
     // Issue #5043: the type the checker reports for this phrase, or
     // "unknown" when it cannot give one. No new inference here.
     std::string type_of_(std::string_view code) {
-        const auto tr = cs_.typecheck_full(code);
-        constexpr std::string_view tag = "type: ";
-        if (!tr.output.starts_with(tag))
-            return "unknown";
-        const auto nl = tr.output.find('\n');
-        const auto end = nl == std::string::npos ? tr.output.size() : nl;
-        std::string t = tr.output.substr(tag.size(), end - tag.size());
-        // A lone unresolved type variable (__tNNN) is not a type the user can
-        // use; inside a compound type it is an ordinary polymorphic variable.
-        const bool bare_var =
-            t.starts_with("__t") && t.find_first_of(" ()[]->") == std::string::npos;
-        if (t.empty() || bare_var)
-            return "unknown";
-        return t;
+        std::string trimmed(code);
+        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())))
+            trimmed.erase(trimmed.begin());
+        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back())))
+            trimmed.pop_back();
+        if (bare_ident_(trimmed)) {
+            if (auto sig = lookup_type_sig_(trimmed); sig && *sig != "unknown")
+                return *sig;
+        }
+        return type_info_(code).type;
+    }
+    void remember_session_type_(const std::string& name, const std::string& display) {
+        if (name.empty() || display.empty() || display == "unknown" || display == "undefined")
+            return;
+        type_sigs_[name] = display;
+        cs_.evaluator().set_declared_type_sig(name, injectable_type_(display));
+        hint_cache_.erase(name);
+    }
+    void load_std_type_sigs_() {
+        if (std_type_loaded_)
+            return;
+        std_type_loaded_ = true;
+        std::vector<std::string> mods{"list", "string", "hash", "math"};
+        for (const auto& m : required_mods_)
+            mods.push_back(m);
+        std::vector<std::filesystem::path> dirs{std::filesystem::path("lib/std")};
+        if (const char* rt = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR); rt && *rt)
+            dirs.emplace_back(std::filesystem::path(rt) / "lib" / "std");
+        for (const auto& mod : mods) {
+            for (const auto& dir : dirs) {
+                std::ifstream in(dir / (mod + ".aura-type"));
+                if (!in)
+                    continue;
+                std::string line;
+                while (std::getline(in, line)) {
+                    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back())))
+                        line.pop_back();
+                    if (line.empty() || line.starts_with(";;"))
+                        continue;
+                    const auto colon = line.find(':');
+                    if (colon == std::string::npos)
+                        continue;
+                    std::string name = line.substr(0, colon);
+                    std::string rest = line.substr(colon + 1);
+                    while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back())))
+                        name.pop_back();
+                    while (!rest.empty() && std::isspace(static_cast<unsigned char>(rest.front())))
+                        rest.erase(rest.begin());
+                    if (!name.empty() && !rest.empty() && !std_type_sigs_.contains(name))
+                        std_type_sigs_[name] = canonical_type_(rest);
+                }
+                break;
+            }
+        }
+    }
+    std::optional<std::string> lookup_type_sig_(const std::string& name) {
+        if (const auto it = explicit_sigs_.find(name); it != explicit_sigs_.end())
+            return it->second;
+        if (const auto it = type_sigs_.find(name); it != type_sigs_.end())
+            return it->second;
+        const auto& prims = cs_.evaluator().primitives();
+        const auto slot = prims.slot_for_name(name);
+        if (slot < prims.slot_count()) {
+            const auto& schema = prims.meta_for_slot(slot).schema;
+            if (!schema.empty())
+                return canonical_schema_(schema);
+        }
+        if (const auto sig = cs_.evaluator().declared_type_sig(name); sig && !sig->empty())
+            return canonical_type_(*sig);
+        return std::nullopt;
+    }
+    std::optional<std::string> lookup_std_type_sig_(const std::string& name) {
+        load_std_type_sigs_();
+        if (const auto it = std_type_sigs_.find(name); it != std_type_sigs_.end())
+            return it->second;
+        return std::nullopt;
+    }
+    static bool bare_ident_(std::string_view s) {
+        if (s.empty())
+            return false;
+        for (const char c : s) {
+            const auto u = static_cast<unsigned char>(c);
+            if (std::isalnum(u) == 0 && c != '-' && c != '?' && c != '!' && c != '*' && c != '/' &&
+                c != '>' && c != '<' && c != '=' && c != '_')
+                return false;
+        }
+        return true;
+    }
+    bool parse_explicit_decl_(const std::string& line, std::string& name, std::string& display) {
+        const std::string_view s = line;
+        std::size_t p = skip_ws(s, 0);
+        if (p >= s.size() || s[p] != '(')
+            return false;
+        p = skip_ws(s, p + 1);
+        const std::size_t kw_end = datum_end(s, p);
+        if (s.substr(p, kw_end - p) != ":")
+            return false;
+        p = skip_ws(s, kw_end);
+        const std::size_t name_end = datum_end(s, p);
+        if (name_end <= p)
+            return false;
+        std::string nm(s.substr(p, name_end - p));
+        if (nm.empty() || nm[0] == '(' || nm[0] == '[')
+            return false;
+        p = skip_ws(s, name_end);
+        const std::size_t type_end = datum_end(s, p);
+        if (type_end <= p)
+            return false;
+        const std::string display_out = canonical_type_(s.substr(p, type_end - p));
+        if (display_out == "unknown")
+            return false;
+        name = std::move(nm);
+        display = display_out;
+        return true;
     }
     template <class R> void print_record_(const std::string& code, const R& r) {
         std::string wrote = "(";
@@ -962,12 +1308,29 @@ public:
     }
     void eval_and_print_(const std::string& line) {
         note_requires_(line);
+        std::string decl_name;
+        std::string decl_type;
+        const bool has_decl = parse_explicit_decl_(line, decl_name, decl_type);
         auto r = cs_.eval(line);
         // Issue #5045: the last round's message, for :context.
         if (r)
             last_error_.clear();
         else
             last_error_ = r.error().message;
+        const bool soft_error =
+            r && aura::compiler::types::is_error(*r) && !aura::compiler::types::is_string(*r);
+        std::optional<std::pair<std::string, Def>> def_info;
+        std::string def_sig;
+        if (r && !soft_error) {
+            if (has_decl) {
+                explicit_sigs_[decl_name] = decl_type;
+                remember_session_type_(decl_name, decl_type);
+            } else if (auto def = parse_define_line_(line)) {
+                def_info = def;
+                def_sig = infer_define_signature_(def->first, def->second);
+                remember_session_type_(def->first, def_sig);
+            }
+        }
         // Issue #5043: the pipe face answers one evaluation with exactly one
         // record on stdout and nothing on stderr. A TTY keeps the human line
         // and adds the record only under AURA_REPL_RECORD.
@@ -983,42 +1346,56 @@ public:
             // on stdout so the runner (one readline per eval) can proceed.
             std::fprintf(stdout, "\n");
             std::fflush(stdout);
-        } else if (!aura::compiler::types::is_void(*r)) {
-            // Issue #5049: an error VALUE (a refused `set-code`, `(car 5)`)
-            // printed a bare `<error>` and swallowed its cause. The file
-            // faces already read the cause through soft_error_message.
-            std::string val;
-            // #5049/#5266: a soft error value has no type to name — the
-            // checker's synthesized var (list-elem for a car/cdr result) is
-            // not the value's type, and the editors' error face is keyed on
-            // the documented `- : unknown = ...` shape.
-            const bool soft_error =
-                aura::compiler::types::is_error(*r) && !aura::compiler::types::is_string(*r);
-            if (soft_error)
-                val = cs_.evaluator().soft_error_message(*r);
-            else
-                val = format_(*r);
-            // Issue #5038: the TTY prints the checker's type with the value,
-            // in the OCaml shape: "- : Int = 3".
-            const auto names = repl_defined_names(line);
-            if (!names.empty() && !soft_error) {
-                // A define answers with its name, not the bound cell value.
-                const std::string ty = type_of_(names.front());
-                if (ty == "unknown")
-                    std::fprintf(stdout, "\n");
-                else
-                    std::fprintf(stdout, "- : %s = %s\n", ty.c_str(), names.front().c_str());
-            } else {
-                const std::string ty = soft_error ? std::string("unknown") : type_of_(line);
-                std::fprintf(stdout, "- : %s = %s\n", ty.c_str(), val.c_str());
-            }
-            std::fflush(stdout);
-        } else {
-            // Void result (e.g. `define`, `set!`): still emit an empty line
-            // so the runner's per-form readline gets a response.
+            return;
+        }
+        if (has_decl && !soft_error) {
             std::fprintf(stdout, "\n");
             std::fflush(stdout);
+            return;
         }
+        if (def_info && !soft_error) {
+            const std::string& name = def_info->first;
+            const auto& d = def_info->second;
+            if (d.is_fn) {
+                std::fprintf(stdout, "%s : %s\n", name.c_str(), def_sig.c_str());
+            } else {
+                auto val = *r;
+                if (aura::compiler::types::is_void(val)) {
+                    if (auto bound = cs_.evaluator().top_env().lookup(name)) {
+                        val = *bound;
+                        if (aura::compiler::types::is_cell(val)) {
+                            const auto ci = aura::compiler::types::as_cell_id(val);
+                            if (ci < cs_.evaluator().cells().size())
+                                val = cs_.evaluator().cells()[ci];
+                        }
+                    }
+                }
+                std::fprintf(stdout, "%s : %s = %s\n", name.c_str(), def_sig.c_str(),
+                             format_(val).c_str());
+            }
+            std::fflush(stdout);
+            return;
+        }
+        if (soft_error) {
+            // Issue #5049: an error VALUE (a refused `set-code`, `(car 5)`)
+            // printed a bare `<error>` and swallowed its cause.
+            const std::string val = cs_.evaluator().soft_error_message(*r);
+            std::fprintf(stdout, "- : unknown = %s\n", val.c_str());
+            std::fflush(stdout);
+            return;
+        }
+        if (aura::compiler::types::is_void(*r)) {
+            // Void result (e.g. `set!`): still emit an empty line so the
+            // runner's per-form readline gets a response.
+            std::fprintf(stdout, "\n");
+            std::fflush(stdout);
+            return;
+        }
+        // Issue #5038: the TTY prints the checker's type with the value,
+        // in the OCaml shape: "- : Int = 3".
+        const std::string ty = type_of_(line);
+        std::fprintf(stdout, "- : %s = %s\n", ty.c_str(), format_(*r).c_str());
+        std::fflush(stdout);
     }
     void run() {
         const bool is_tty = ::isatty(STDIN_FILENO) != 0;
@@ -1295,6 +1672,31 @@ public:
         if (name.empty())
             return std::nullopt;
         return std::pair{std::move(name), std::move(d)};
+    }
+    std::optional<std::pair<std::string, Def>> parse_define_line_(const std::string& line) {
+        for (const auto& form : split_forms(line)) {
+            if (auto d = parse_define(form))
+                return d;
+        }
+        return std::nullopt;
+    }
+    std::string infer_define_signature_(const std::string& name, const Def& def) {
+        if (const auto it = explicit_sigs_.find(name); it != explicit_sigs_.end())
+            return it->second;
+        const bool collapse_single = !def.is_fn;
+        const std::string wrapped = "(begin " + def.src + " " + name + ")";
+        TypeInfo wi = type_info_(wrapped, collapse_single);
+        std::string sig = wi.type;
+        const bool poor = wi.unbound || sig == "unknown" || sig == "undefined" || sig == "Any" ||
+                          sig.find('?') != std::string::npos;
+        if (poor) {
+            TypeInfo di = type_info_(def.value, collapse_single);
+            if (!di.unbound && di.type != "unknown" && di.type != "undefined")
+                sig = di.type;
+        }
+        if (sig.empty() || sig == "undefined")
+            return "unknown";
+        return sig;
     }
     static std::string quote_(std::string_view s) {
         std::string out = "\"";
@@ -1744,19 +2146,42 @@ private:
                 std::fprintf(stdout, "%s\n", doc.c_str());
             }
         } else if (cmd == ":type") {
-            // Issue #5038: ask the checker only; the argument is never run.
+            // Issue #5038 / #6277: ask the checker only; the argument is never run.
             if (arg.empty()) {
                 std::fprintf(stdout, ":type: usage: :type EXPR\n");
-            } else {
-                const auto& prims = cs_.evaluator().primitives();
-                const auto slot = prims.slot_for_name(arg);
-                if (slot < prims.slot_count()) {
-                    const auto arity = prims.meta_for_slot(slot).arity;
-                    std::printf("- : %s/%s\n", arg.c_str(),
-                                arity == 255 ? "*" : std::to_string(arity).c_str());
+            } else if (bare_ident_(arg)) {
+                if (auto sig = lookup_type_sig_(arg); sig && *sig != "unknown") {
+                    std::fprintf(stdout, "- : %s\n", sig->c_str());
                 } else {
-                    std::fprintf(stdout, "- : %s\n", type_of_(arg).c_str());
+                    const TypeInfo info = type_info_(arg);
+                    const bool concrete = !info.unbound && info.type != "unknown" &&
+                                          info.type != "undefined" && info.type != "Any";
+                    if (concrete) {
+                        std::fprintf(stdout, "- : %s\n", info.type.c_str());
+                    } else if (auto std_sig = lookup_std_type_sig_(arg); std_sig) {
+                        std::fprintf(stdout, "- : %s\n", std_sig->c_str());
+                    } else if (info.unbound || info.type == "undefined") {
+                        std::fprintf(stdout, "- : undefined\n");
+                    } else if (info.type == "unknown") {
+                        const auto& prims = cs_.evaluator().primitives();
+                        const auto slot = prims.slot_for_name(arg);
+                        if (slot < prims.slot_count()) {
+                            const auto arity = prims.meta_for_slot(slot).arity;
+                            std::printf("- : %s/%s\n", arg.c_str(),
+                                        arity == 255 ? "*" : std::to_string(arity).c_str());
+                        } else {
+                            std::fprintf(stdout, "- : undefined\n");
+                        }
+                    } else {
+                        std::fprintf(stdout, "- : %s\n", info.type.c_str());
+                    }
                 }
+            } else {
+                const TypeInfo info = type_info_(arg);
+                if (info.unbound || info.type == "undefined")
+                    std::fprintf(stdout, "- : undefined\n");
+                else
+                    std::fprintf(stdout, "- : %s\n", info.type.c_str());
             }
         } else {
             std::fprintf(stdout,
@@ -1813,6 +2238,10 @@ private:
     std::string gate_;                                  // Issue #5042
     long fuel_ = 100000;                                // Issue #5042
     std::unordered_map<std::string, std::string> hint_cache_;                // Issue #5038
+    std::unordered_map<std::string, std::string> type_sigs_;                 // Issue #6277
+    std::unordered_map<std::string, std::string> explicit_sigs_;             // Issue #6277
+    std::unordered_map<std::string, std::string> std_type_sigs_;             // Issue #6277
+    bool std_type_loaded_ = false;                                           // Issue #6277
     std::set<std::string> required_mods_;                                    // Issue #5040
     std::unordered_map<std::string, std::vector<std::string>> export_cache_; // Issue #5040
     std::string exports_key_;                                                // Issue #5040

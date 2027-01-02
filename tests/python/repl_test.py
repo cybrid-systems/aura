@@ -45,7 +45,7 @@ def test_define_and_call():
     child = spawn_repl()
     child.expect(r"> ")
     child.sendline("(define (square x) (* x x))")
-    child.expect(r"> ")
+    child.expect(r"\n> ")
     child.sendline("(square 5)")
     child.expect(r"25")
     child.sendline("(quit)")
@@ -142,9 +142,9 @@ def test_map_named_function_entry_parity():
     child = spawn_repl()
     child.expect(r"> ")
     child.sendline("(define (sq x) (* x x))")
-    child.expect(r"> ")
+    child.expect(r"\n> ")
     child.sendline("(map sq (list 1 2 3))")
-    child.expect(r"> ")
+    child.expect(r"\n> ")
     tty_out = child.before
     assert expected in tty_out, f"TTY map sq output: {tty_out!r}"
     assert "uncalled function" not in tty_out, f"TTY uncalled warning: {tty_out!r}"

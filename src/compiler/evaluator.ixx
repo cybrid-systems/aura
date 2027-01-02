@@ -24533,6 +24533,22 @@ public:
     [[nodiscard]] std::uint64_t persistent_typechecker_create_total() const noexcept {
         return persistent_tc_create_total_;
     }
+    // Issue #6277: session / module type signatures shared with
+    // CompilerService::typecheck_full (REPL defines and (: name T)).
+    void set_declared_type_sig(const std::string& name, const std::string& type_str,
+                               const std::string& module_file = {}) {
+        declared_type_sigs_[name] = DeclaredType{type_str, module_file, false};
+    }
+    [[nodiscard]] std::optional<std::string> declared_type_sig(const std::string& name) const {
+        const auto it = declared_type_sigs_.find(name);
+        if (it == declared_type_sigs_.end())
+            return std::nullopt;
+        return it->second.type_str;
+    }
+    template <class Fn> void for_each_declared_type_sig(Fn&& fn) const {
+        for (const auto& [name, decl] : declared_type_sigs_)
+            fn(name, decl.type_str, decl.module_file);
+    }
     // ── Issue #2144: Guard-exit selective predicate-memo + occurrence ──
     //
     // Long-lived InferenceEngine (opaque) retains predicate_memo_ across

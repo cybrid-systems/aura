@@ -5608,6 +5608,11 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
             cs_.consistent_unify(rb, ra);
             return cs_.normalize(rb);
         }
+        // Two raw ids that normalize to the same ground (e.g. literal Int
+        // vs an arithmetic result var bound to Int) are already a solved
+        // join; returning the ground avoids falling through to Dynamic.
+        if (ra == rb)
+            return ra;
     }
     if (!production_join) {
         const auto an = cs_.normalize(a);
@@ -6622,10 +6627,11 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, const StringPool& pool, N
                         declared_sig = cs_.find(pre);
                 }
                 if (rec_fn) {
-                    rec_fwd = declared_sig.valid()
-                                  ? declared_sig
-                                  : annotated_lambda_forward_type(cs_, env_, reg_, flat, pool,
-                                                                  flat.get(v.child(0)));
+                    rec_fwd =
+                        declared_sig.valid()
+                            ? declared_sig
+                            : lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)),
+                                                  /*name_recursive_return=*/true);
                     if (!rec_fwd.valid())
                         rec_fwd = cs_.fresh_var();
                     if (!later_rebind)
@@ -8688,6 +8694,11 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
     auto result = cs_.fresh_var();
     cs_.consistent_unify(t0, result);
     cs_.consistent_unify(t1, result);
+    // Issue #6277: arithmetic over unresolved operands (e.g. (* x x)) is
+    // numeric; default the shared result to Int so the parameter is bound
+    // and REPL/typecheck echoes Int instead of a bare solver variable.
+    if (reg_.is_var(cs_.normalize(result)))
+        (void)cs_.consistent_unify(result, reg_.int_type());
     return result;
 }
 TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, const StringPool& pool, NodeView v,
@@ -10963,9 +10974,10 @@ void InferenceEngine::check_flat(FlatAST& flat, const StringPool& pool, NodeId i
                     declared_sig = cs_.find(pre);
             }
             if (rec_fn) {
-                rec_fwd = declared_sig.valid() ? declared_sig
-                                               : annotated_lambda_forward_type(
-                                                     cs_, env_, reg_, flat, pool, flat.get(val_id));
+                rec_fwd = declared_sig.valid()
+                              ? declared_sig
+                              : lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(val_id),
+                                                    /*name_recursive_return=*/true);
                 if (!rec_fwd.valid())
                     rec_fwd = cs_.fresh_var();
                 env_.bind(std::string(def_name), rec_fwd);
