@@ -131,6 +131,10 @@ public:
                 tag->clear();
             if (t == "Int")
                 return 1;
+            if (t == "U64")
+                return 6;
+            if (t == "I64")
+                return 7;
             if (t == "Float")
                 return 2;
             if (t == "String")

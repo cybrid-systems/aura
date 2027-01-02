@@ -69,6 +69,12 @@
 (define I8 (csub-narrow 1 -128 127))
 (define I16 (csub-narrow 2 -32768 32767))
 (define I32 (csub-narrow 4 -2147483648 2147483647))
+; Native 64-bit value types for `aura --emit-c --no-runtime`. The
+; interpreter has no 64-bit integer (Int is a 62-bit fixnum), so these
+; only describe size and alignment here; 64-bit arithmetic runs in the
+; compiled C.
+(define U64 (csub-box 0 8))
+(define I64 (csub-box 0 8))
 (define (csub-check t v)
   (let ((r (t 'range)))
     (if (and (integer? v) (>= v (car r)) (<= v (car (cdr r))))
@@ -231,9 +237,11 @@
            (ptr-type? (lambda (t)
                         (and (pair? t) (or (eq? (car t) 'Ptr) (eq? (car t) 'ConstPtr)))))
            (narrow? (lambda (t) (member t '(U8 U16 U32 I8 I16 I32))))
+           (wide? (lambda (t) (member t '(U64 I64))))
            (zero (lambda (t)
                    (cond ((eq? t 'Int) 0)
                          ((narrow? t) 0)
+                         ((wide? t) 0)
                          ((eq? t 'Float) 0.0)
                          ((eq? t 'Bool) #f)
                          ((ptr-type? t) #f)

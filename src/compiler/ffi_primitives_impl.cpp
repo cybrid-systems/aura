@@ -1668,6 +1668,239 @@ namespace {
             ext_finalize_unresolved(state->call); // abandoned: nobody resolves
     }
 
+    // Bind-time marshaller for c-func rows whose signature names U64 / I64.
+    // The row is registered with the aura_ext tagged-word convention, so
+    // apply_closure hands the arguments to aura_ext_invoke unchanged and returns
+    // the tagged word the thunk produces. apply_closure and the eval_flat_*
+    // functions therefore keep their base source and base code generation.
+    // One thunk per binding slot: the thunk receives only the argument words,
+    // so the slot index (a template constant) is how it finds its binding.
+    namespace wide_ffi {
+        struct WideFfiBinding {
+            void* fn = nullptr;
+            FFIRuntime* runtime = nullptr;
+            int ret_type = 1;
+            std::vector<int> arg_types;
+            std::string name;
+        };
+        inline constexpr std::size_t kWideFfiCap = 1024;
+        std::array<WideFfiBinding, kWideFfiCap> g_wide_bindings;
+        std::mutex g_wide_mu;
+        std::size_t g_wide_count = 0;
+
+        const char* wide_kind_name(int kind) {
+            switch (kind) {
+                case 2:
+                    return "Float";
+                case 3:
+                    return "String";
+                case 4:
+                    return "Opaque";
+                case 5:
+                    return "Handle";
+                case 6:
+                    return "U64";
+                case 7:
+                    return "I64";
+                default:
+                    return "Int";
+            }
+        }
+
+        bool parse_wide_text(std::string_view text, bool uns, std::uint64_t& bits) {
+            if (text.empty())
+                return false;
+            bool neg = false;
+            if (text.front() == '+' || text.front() == '-') {
+                neg = text.front() == '-';
+                text.remove_prefix(1);
+            }
+            int base = 10;
+            if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+                base = 16;
+                text.remove_prefix(2);
+            }
+            if (text.empty())
+                return false;
+            std::uint64_t value = 0;
+            const auto [ptr, ec] =
+                std::from_chars(text.data(), text.data() + text.size(), value, base);
+            if (ec != std::errc{} || ptr != text.data() + text.size())
+                return false;
+            if (neg) {
+                if (uns && base == 10)
+                    return false;
+                value = std::uint64_t{0} - value;
+            }
+            bits = value;
+            return true;
+        }
+
+        bool wide_bits(aura_v word, bool uns, std::uint64_t& bits) {
+            const types::EvalValue arg{word};
+            if (types::is_int(arg)) {
+                const std::int64_t value = types::as_int(arg);
+                if (uns && value < 0)
+                    return false;
+                bits = static_cast<std::uint64_t>(value);
+                return true;
+            }
+            const char* text = nullptr;
+            std::size_t len = 0;
+            if (aura_ext_host_string_data(word, &text, &len) != 0 || text == nullptr)
+                return false;
+            return parse_wide_text(std::string_view(text, len), uns, bits);
+        }
+
+        aura_v wide_error(const std::string& message) {
+            return aura_ext_host_make_error(message.c_str());
+        }
+
+        std::int64_t wide_dispatch(std::size_t slot, const std::int64_t* argv, std::size_t nargs) {
+            const WideFfiBinding& binding = g_wide_bindings.at(slot);
+            const auto& arg_types = binding.arg_types;
+            if (nargs != arg_types.size())
+                return wide_error("c-func " + binding.name + ": arity mismatch");
+            std::array<std::int64_t, pure::kFfiMaxIntSlots> ic{};
+            std::array<double, pure::kFfiMaxSseSlots> dc{};
+            int ni = 0;
+            int nd = 0;
+            for (std::size_t i = 0; i < nargs; ++i) {
+                const int atype = arg_types[i];
+                const aura_v word = argv != nullptr ? argv[i] : 0;
+                const types::EvalValue arg{word};
+                const std::string where =
+                    "c-func " + binding.name + ": argument " + std::to_string(i) + " is not a ";
+                if (atype == 2) {
+                    double number = 0.0;
+                    if (types::is_float(arg))
+                        number = types::as_float(arg);
+                    else if (types::is_int(arg))
+                        number = static_cast<double>(types::as_int(arg));
+                    else
+                        return wide_error(where + "Float");
+                    dc[static_cast<std::size_t>(nd++)] = number;
+                    continue;
+                }
+                std::int64_t passed = 0;
+                if (atype == 3) {
+                    const char* text = nullptr;
+                    std::size_t len = 0;
+                    if (aura_ext_host_string_data(word, &text, &len) != 0 || text == nullptr)
+                        return wide_error(where + "String");
+                    passed = reinterpret_cast<std::int64_t>(text);
+                } else if (atype == 4) {
+                    if (types::is_opaque(arg)) {
+                        const auto packed = types::as_opaque_idx(arg);
+                        const auto index = types::opaque_slot_index(packed);
+                        const auto gen = types::opaque_generation_of(packed);
+                        auto* heap = ext_host_opaques();
+                        const auto gens = binding.runtime != nullptr
+                                              ? binding.runtime->opaque_generations()
+                                              : std::span<const std::uint32_t>{};
+                        if (heap != nullptr && !gens.empty() && index < heap->size() &&
+                            (index >= gens.size() || gens[index] != gen))
+                            return wide_error("c-func " + binding.name + ": argument " +
+                                              std::to_string(i) + " is a stale Opaque");
+                        passed = heap != nullptr && index < heap->size()
+                                     ? reinterpret_cast<std::int64_t>((*heap)[index])
+                                     : 0;
+                    } else if (types::is_int(arg)) {
+                        passed = types::as_int(arg);
+                    } else {
+                        return wide_error(where + "Opaque");
+                    }
+                } else if (atype == 6 || atype == 7) {
+                    std::uint64_t bits = 0;
+                    if (!wide_bits(word, atype == 6, bits))
+                        return wide_error(where + wide_kind_name(atype));
+                    passed = static_cast<std::int64_t>(bits);
+                } else if (atype == 5) {
+                    return wide_error("c-func " + binding.name +
+                                      ": Handle arguments cannot be combined with U64 / I64");
+                } else {
+                    if (!types::is_int(arg))
+                        return wide_error(where + "Int");
+                    passed = types::as_int(arg);
+                }
+                ic[static_cast<std::size_t>(ni++)] = passed;
+            }
+            if (binding.ret_type == 2) {
+                const double result =
+                    pure::ffi_call_by_class<double>(binding.fn, ic.data(), dc.data(), ni, nd);
+                return aura_ext_host_make_float(result);
+            }
+            const std::int64_t result =
+                pure::ffi_call_by_class<std::int64_t>(binding.fn, ic.data(), dc.data(), ni, nd);
+            if (binding.ret_type == 3 && result != 0) {
+                const char* text =
+                    reinterpret_cast<const char*>(static_cast<std::uintptr_t>(result));
+                const std::string_view view(text != nullptr ? text : "");
+                return aura_ext_host_make_string(view.data(), view.size());
+            }
+            if (binding.ret_type == 4) {
+                auto* heap = ext_host_opaques();
+                if (heap == nullptr || binding.runtime == nullptr)
+                    return wide_error("c-func " + binding.name +
+                                      ": Opaque result needs a host heap");
+                void* raw = reinterpret_cast<void*>(static_cast<std::uintptr_t>(result));
+                const std::uint64_t packed = binding.runtime->mint_opaque_slot(*heap, raw);
+                return types::make_opaque(packed).val;
+            }
+            if (binding.ret_type == 6) {
+                const auto wide = static_cast<std::uint64_t>(result);
+                if (wide <=
+                    static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() >> 1))
+                    return types::make_int(static_cast<std::int64_t>(wide)).val;
+                const std::string text = std::to_string(wide);
+                return aura_ext_host_make_string(text.data(), text.size());
+            }
+            if (binding.ret_type == 7) {
+                if (types::fits_fixnum(result))
+                    return types::make_int(result).val;
+                const std::string text = std::to_string(result);
+                return aura_ext_host_make_string(text.data(), text.size());
+            }
+            return types::make_int_or_promote(result).val;
+        }
+
+        template <std::size_t I>
+        std::int64_t wide_thunk(const std::int64_t* argv, std::size_t nargs) {
+            return wide_dispatch(I, argv, nargs);
+        }
+        template <std::size_t... I>
+        constexpr std::array<void*, sizeof...(I)> wide_thunk_table(std::index_sequence<I...>) {
+            return {reinterpret_cast<void*>(&wide_thunk<I>)...};
+        }
+        const std::array<void*, kWideFfiCap> g_wide_thunks =
+            wide_thunk_table(std::make_index_sequence<kWideFfiCap>{});
+
+        // Returns the thunk for a new binding, or nullptr when the table is full.
+        void* bind_wide_ffi(void* fn, FFIRuntime* runtime, int ret_type,
+                            const std::vector<int>& arg_types, const std::string& name) {
+            std::scoped_lock lock(g_wide_mu);
+            if (g_wide_count >= kWideFfiCap)
+                return nullptr;
+            const std::size_t slot = g_wide_count++;
+            auto& binding = g_wide_bindings[slot];
+            binding.fn = fn;
+            binding.runtime = runtime;
+            binding.ret_type = ret_type;
+            binding.arg_types = arg_types;
+            binding.name = name;
+            return g_wide_thunks[slot];
+        }
+
+        bool signature_has_wide(int ret_type, const std::vector<int>& arg_types) {
+            if (ret_type == 6 || ret_type == 7)
+                return true;
+            for (const int atype : arg_types)
+                if (atype == 6 || atype == 7)
+                    return true;
+            return false;
+        }
+    } // namespace wide_ffi
+
     int ext_invoke_inline(void* fn, const std::int64_t* args, std::size_t nargs, std::int64_t* out,
                           char* err, std::size_t err_cap) {
         return aura_ext_invoke(fn, args, nargs, 0, out, err, err_cap) == 0 ? 0 : -1;
@@ -1841,7 +2074,7 @@ void FFIRuntime::register_library_primitives(
         // old marshaler accepted any arity and silently dropped arguments
         // past the 6th; apply_closure now passes up to 16 integer-class
         // (Int / String / Opaque / Handle:tag) and 8 Float slots
-        // (evaluator_pure.ixx kFfiMaxIntSlots / kFfiMaxSseSlots). Void is
+        // (evaluator_pure.ixx pure::kFfiMaxIntSlots / pure::kFfiMaxSseSlots). Void is
         // only valid as the whole argument list ("(Void) -> Int" is a
         // nullary function). Kind 5 counts as integer-class.
         if (arg_types.size() == 1 && arg_types[0] == 0) {
@@ -1889,6 +2122,20 @@ void FFIRuntime::register_library_primitives(
         rec.ret_type = ret_type;
         rec.arg_types = std::move(arg_types);
         rec.arg_handle_tags = std::move(handle_tags);
+        if (wide_ffi::signature_has_wide(rec.ret_type, rec.arg_types)) {
+            // U64 / I64 rows call through a bind-time thunk on the tagged-word
+            // convention; apply_closure itself is unchanged.
+            void* thunk =
+                wide_ffi::bind_wide_ffi(fn_ptr, this, rec.ret_type, rec.arg_types, rec.name);
+            if (thunk == nullptr) {
+                std::println(std::cerr, "c-func: too many U64 / I64 signatures");
+                return make_int(0);
+            }
+            rec.fn_ptr = thunk;
+            rec.convention = 1;
+            rec.ret_type = 8;
+            rec.ext_nargs = static_cast<std::uint32_t>(rec.arg_types.size());
+        }
         const auto fidx = push_recorded_func(std::move(rec), sh);
         if (fidx == std::numeric_limits<std::uint64_t>::max())
             return make_int(0);

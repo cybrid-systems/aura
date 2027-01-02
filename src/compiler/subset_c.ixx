@@ -126,6 +126,12 @@ namespace detail {
         std::uint32_t column = 0;
         std::vector<Node> kids;
         std::string str; // #5770: a string literal's contents (kind Other, text "string")
+        // Native 64-bit literals: a 0x... hex literal, or a decimal literal
+        // above INT64_MAX (up to 2^64-1). bits holds the 64-bit pattern and
+        // text the spelling as written.
+        bool hex = false;
+        bool big = false;
+        std::uint64_t bits = 0;
 
         [[nodiscard]] bool is_sym(std::string_view s) const noexcept {
             return kind == NK::Sym && text == s;
@@ -144,7 +150,7 @@ namespace detail {
             case NK::Other:
                 return n.text;
             case NK::Int:
-                return std::to_string(n.ival);
+                return n.hex || n.big ? n.text : std::to_string(n.ival);
             case NK::Float:
                 return n.text;
             case NK::Bool:
@@ -222,6 +228,33 @@ namespace detail {
                 case TokenKind::Integer: {
                     n.kind = NK::Int;
                     n.text = std::string(tok.text);
+                    // A 0x... literal is lexed as the integer 0 followed by
+                    // an identifier x...; join them when they are adjacent.
+                    if (tok.text == "0" || tok.text == "-0") {
+                        const auto nx = lex_.peek();
+                        const bool adjacent =
+                            nx.kind == TokenKind::Identifier && !nx.quoted && nx.line == tok.line &&
+                            nx.column == tok.column + static_cast<std::uint32_t>(tok.text.size());
+                        if (adjacent && nx.text.size() >= 1 &&
+                            (nx.text.front() == 'x' || nx.text.front() == 'X')) {
+                            lex_.consume();
+                            const std::string_view hd = nx.text.substr(1);
+                            std::uint64_t hv = 0;
+                            const auto [hp, hec] =
+                                std::from_chars(hd.data(), hd.data() + hd.size(), hv, 16);
+                            if (hd.empty() || hec != std::errc{} || hp != hd.data() + hd.size())
+                                return fail(err, tok,
+                                            std::format("hex literal '{}{}' is not a 64-bit value",
+                                                        tok.text, nx.text));
+                            n.hex = true;
+                            n.text = std::string(tok.text) + std::string(nx.text);
+                            if (tok.text.front() == '-')
+                                hv = std::uint64_t{0} - hv;
+                            n.bits = hv;
+                            n.ival = static_cast<std::int64_t>(hv);
+                            return true;
+                        }
+                    }
                     std::string_view digits = tok.text;
                     if (!digits.empty() && digits.front() == '+')
                         digits.remove_prefix(1);
@@ -229,11 +262,23 @@ namespace detail {
                     const auto* first = digits.data();
                     const auto* last = digits.data() + digits.size();
                     const auto [ptr, ec] = std::from_chars(first, last, v);
+                    if (ec == std::errc::result_out_of_range && ptr == last && !digits.empty() &&
+                        digits.front() != '-') {
+                        std::uint64_t uv = 0;
+                        const auto [up, uec] = std::from_chars(first, last, uv);
+                        if (uec == std::errc{} && up == last) {
+                            n.big = true;
+                            n.bits = uv;
+                            n.ival = static_cast<std::int64_t>(uv);
+                            return true;
+                        }
+                    }
                     if (ec != std::errc{} || ptr != last)
                         return fail(
                             err, tok,
                             std::format("integer literal '{}' is not a 64-bit Int", tok.text));
                     n.ival = v;
+                    n.bits = static_cast<std::uint64_t>(v);
                     return true;
                 }
                 case TokenKind::Float: {
@@ -320,6 +365,7 @@ namespace detail {
         std::shared_ptr<const Ty> ret;  // Fn
         // #5770: a fixed-width storage Int (U8 U16 U32 I8 I16 I32): only a
         // struct field or an array element. Its value is a plain Int.
+        // width 64 marks the native value types U64 / I64.
         std::uint8_t width = 0; // bits; 0 = the 62-bit Int
         bool is_signed = false; // I8 I16 I32
 
@@ -336,7 +382,12 @@ namespace detail {
             return t;
         }
         [[nodiscard]] bool is(TK k) const noexcept { return kind == k; }
-        [[nodiscard]] bool narrow() const noexcept { return kind == TK::Int && width != 0; }
+        [[nodiscard]] bool narrow() const noexcept {
+            return kind == TK::Int && width != 0 && width < 64;
+        }
+        // Native 64-bit value types U64 / I64 (uint64_t / int64_t in C).
+        [[nodiscard]] bool wide64() const noexcept { return kind == TK::Int && width == 64; }
+        [[nodiscard]] bool unsigned64() const noexcept { return wide64() && !is_signed; }
         [[nodiscard]] bool scalar() const noexcept {
             return kind == TK::Int || kind == TK::Float || kind == TK::Bool;
         }
@@ -833,6 +884,12 @@ namespace detail {
         if (n.kind == NK::Sym) {
             if (n.text == "Int")
                 return Ty::of(TK::Int);
+            if (n.text == "U64" || n.text == "I64") {
+                Ty t = Ty::of(TK::Int);
+                t.width = 64;
+                t.is_signed = n.text == "I64";
+                return t;
+            }
             if (n.text == "Float")
                 return Ty::of(TK::Float);
             if (n.text == "Bool")
@@ -1054,6 +1111,8 @@ namespace detail {
     std::string Program::c_type(const Ty& t) {
         switch (t.kind) {
             case TK::Int:
+                if (t.wide64())
+                    return t.is_signed ? "int64_t" : "uint64_t";
                 if (t.narrow())
                     return std::format("{}int{}_t", t.is_signed ? "" : "u", t.width);
                 return "int64_t";
@@ -1101,7 +1160,8 @@ namespace detail {
             return;
         }
         if (struct_index_.contains(nm.text) || nm.text == "Int" || nm.text == "Float" ||
-            nm.text == "Bool" || nm.text == "Region" || nm.text == "Void") {
+            nm.text == "Bool" || nm.text == "Region" || nm.text == "Void" || nm.text == "U64" ||
+            nm.text == "I64") {
             diag(nm, "S019", std::format("struct '{}' is already defined", nm.text));
             return;
         }
@@ -1375,7 +1435,11 @@ namespace detail {
             }
             const Node& v = form.kids[2];
             Constant c;
-            if (v.kind == NK::Int) {
+            if (v.kind == NK::Int && (v.hex || v.big)) {
+                c.ty = Ty::of(TK::Int);
+                c.ty.width = 64;
+                c.ival = static_cast<std::int64_t>(v.bits);
+            } else if (v.kind == NK::Int) {
                 c.ty = Ty::of(TK::Int);
                 c.ival = v.ival;
             } else if (v.kind == NK::Float) {
@@ -1760,6 +1824,32 @@ namespace detail {
 
         // ── walkers
         Val ev(const Node& n) { return ev_impl(n, false); }
+        // Native 64-bit types: the type a value is expected to have, so an
+        // integer literal can take U64 / I64 from its context.
+        Val ev_hint(const Node& n, const Ty* hint) {
+            const HintScope hs(hint_, hint);
+            return ev_impl(n, false);
+        }
+        struct HintScope {
+            const Ty*& slot;
+            const Ty* saved;
+            HintScope(const Ty*& s, const Ty* h)
+                : slot(s)
+                , saved(s) {
+                slot = h;
+            }
+            HintScope(const HintScope&) = delete;
+            HintScope& operator=(const HintScope&) = delete;
+            ~HintScope() { slot = saved; }
+        };
+        const Ty* hint_ = nullptr;
+        [[nodiscard]] Val ev_integer_literal(const Node& n);
+        [[nodiscard]] static bool is_int_literal(const Node& n) noexcept {
+            return n.kind == NK::Int;
+        }
+        [[nodiscard]] std::vector<Val> ev_operands(std::span<const Node> args, const Ty* hint);
+        [[nodiscard]] bool wide_conversion(const Node& n, std::string_view h, bool discard,
+                                           Val& out);
         void ev_discard(const Node& n) { (void)ev_impl(n, true); }
         Val ev_impl(const Node& n, bool discard);
         Val ev_list(const Node& n, bool discard);
@@ -2101,7 +2191,7 @@ namespace detail {
             if (tail_loop_call(n, t))
                 return;
         }
-        const Val v = ev(n);
+        const Val v = t.want ? ev_hint(n, &*t.want) : ev(n);
         finish(v, t, n);
     }
 
@@ -2148,6 +2238,8 @@ namespace detail {
                 expected != nullptr && i < expected->size() && (*expected)[i].kind == TK::Fn;
             if (fn_expected && args[i].head() == "lambda")
                 v = lift_lambda(args[i], (*expected)[i]);
+            else if (expected != nullptr && i < expected->size())
+                v = ev_hint(args[i], &(*expected)[i]);
             else
                 v = ev(args[i]);
             if (expected != nullptr && i < expected->size())
@@ -2172,24 +2264,101 @@ namespace detail {
         return vals;
     }
 
-    Val FnEmitter::ev_impl(const Node& n, bool discard) {
-        switch (n.kind) {
-            case NK::Int: {
-                // 2^62 - 1. A signed 1 << 62 is a tidy finding and easy to misread.
-                constexpr std::int64_t kFixMax = 4611686018427387903LL;
-                if (n.ival > kFixMax || n.ival < -kFixMax - 1) {
-                    p_.diag(n, "S006",
-                            std::format("Int literal {} is outside Aura's fixnum range "
-                                        "[-2^62, 2^62-1]; the interpreter reads it as a Float",
-                                        n.ival));
-                    return error_val();
-                }
-                Val v;
-                v.ty = Ty::of(TK::Int);
-                v.c = c_int_literal(n.ival);
-                v.constant = true;
+    namespace {
+        [[nodiscard]] std::string c_u64_literal(std::uint64_t v) {
+            return std::format("UINT64_C({})", v);
+        }
+        [[nodiscard]] std::string c_i64_bits_literal(std::uint64_t bits) {
+            const auto sv = static_cast<std::int64_t>(bits);
+            if (sv >= 0)
+                return std::format("INT64_C({})", sv);
+            // INT64_MIN and other values with bit 63 set: spell through unsigned.
+            return std::format("((int64_t)UINT64_C({}))", bits);
+        }
+    } // namespace
+
+    // Integer literal. Decimal literals are Int unless the context expects
+    // U64 / I64; 0x... literals are U64 unless the context expects I64 or Int.
+    // A literal takes the contextual type only when its value fits it.
+    Val FnEmitter::ev_integer_literal(const Node& n) {
+        constexpr std::int64_t kFixMax = 4611686018427387903LL;
+        constexpr std::uint64_t kFixMaxU = 4611686018427387903ULL;
+        const Ty* hint = hint_;
+        const bool hint_u = hint != nullptr && hint->unsigned64();
+        const bool hint_i = hint != nullptr && hint->wide64() && hint->is_signed;
+        const bool neg = !n.text.empty() && n.text.front() == '-';
+        Val v;
+        v.constant = true;
+        auto fail_fit = [&](std::string_view ty) {
+            p_.diag(n, "S006", std::format("literal {} does not fit {}", n.text, ty));
+            return error_val();
+        };
+        if (n.hex) {
+            if (hint_i) {
+                v.ty = *hint;
+                v.c = c_i64_bits_literal(n.bits);
                 return v;
             }
+            if (hint != nullptr && hint->kind == TK::Int && !hint->wide64()) {
+                if (n.bits > kFixMaxU || neg)
+                    return fail_fit("Int");
+                v.ty = Ty::of(TK::Int);
+                v.c = c_int_literal(static_cast<std::int64_t>(n.bits));
+                return v;
+            }
+            if (neg) {
+                // -0x... : an I64 bit pattern only in an I64 context
+                return fail_fit("U64");
+            }
+            v.ty = Ty::of(TK::Int);
+            v.ty.width = 64;
+            v.ty.is_signed = false;
+            v.c = c_u64_literal(n.bits);
+            return v;
+        }
+        if (hint_u && !n.big) {
+            if (n.ival < 0)
+                return fail_fit("U64");
+            v.ty = *hint;
+            v.c = c_u64_literal(static_cast<std::uint64_t>(n.ival));
+            return v;
+        }
+        if (hint_u && n.big) {
+            v.ty = *hint;
+            v.c = c_u64_literal(n.bits);
+            return v;
+        }
+        if (hint_i) {
+            if (n.big)
+                return fail_fit("I64");
+            v.ty = *hint;
+            v.c = c_int_literal(n.ival);
+            return v;
+        }
+        if (n.big) {
+            // decimal above INT64_MAX: a U64 value
+            v.ty = Ty::of(TK::Int);
+            v.ty.width = 64;
+            v.c = c_u64_literal(n.bits);
+            return v;
+        }
+        // 2^62 - 1. A signed 1 << 62 is a tidy finding and easy to misread.
+        if (n.ival > kFixMax || n.ival < -kFixMax - 1) {
+            p_.diag(n, "S006",
+                    std::format("Int literal {} is outside Aura's fixnum range "
+                                "[-2^62, 2^62-1]; the interpreter reads it as a Float",
+                                n.ival));
+            return error_val();
+        }
+        v.ty = Ty::of(TK::Int);
+        v.c = c_int_literal(n.ival);
+        return v;
+    }
+
+    Val FnEmitter::ev_impl(const Node& n, bool discard) {
+        switch (n.kind) {
+            case NK::Int:
+                return ev_integer_literal(n);
             case NK::Float: {
                 Val v;
                 v.ty = Ty::of(TK::Float);
@@ -2227,7 +2396,10 @@ namespace detail {
                     Val out;
                     out.ty = it->second.ty;
                     out.constant = true;
-                    if (out.ty.kind == TK::Int)
+                    if (out.ty.kind == TK::Int && out.ty.unsigned64())
+                        out.c = std::format("UINT64_C({})",
+                                            static_cast<std::uint64_t>(it->second.ival));
+                    else if (out.ty.kind == TK::Int)
                         out.c = c_int_literal(it->second.ival);
                     else if (out.ty.kind == TK::Float)
                         out.c = c_float_literal(it->second.fval);
@@ -2274,7 +2446,8 @@ namespace detail {
                                     n.text));
                     return error_val();
                 }
-                if (n.text == "Int" || n.text == "Float" || n.text == "Bool")
+                if (n.text == "Int" || n.text == "Float" || n.text == "Bool" || n.text == "U64" ||
+                    n.text == "I64")
                     p_.diag(n, "S006",
                             std::format("type '{}' is only an argument of alloc", n.text));
                 else
@@ -2361,6 +2534,14 @@ namespace detail {
             }
             return void_val();
         }
+        if (h == "int->u64" || h == "u64->int" || h == "int->i64" || h == "i64->int" ||
+            h == "u64->i64" || h == "i64->u64" || h == "u32->u64" || h == "i32->i64" ||
+            h == "u64->u32" || h == "i64->i32" || h == "i32->u64" || h == "u32->i64" ||
+            h == "u64->i32" || h == "i64->u32") {
+            Val out;
+            if (wide_conversion(n, h, discard, out))
+                return out;
+        }
         // arithmetic and comparisons
         if (h == "+" || h == "-" || h == "*" || h == "/" || h == "quotient" || h == "remainder" ||
             h == "modulo" || h == "abs" || h == "min" || h == "max")
@@ -2427,10 +2608,62 @@ namespace detail {
             h == "shift-left" || h == "shift-right") {
             // #5770: on Int; and/ior/xor/not cannot leave the fixnum range,
             // shift-left traps 1 like *, shift-right is arithmetic (floor)
+            // Native U64 / I64: wrapping, shifts of 0..63 (trap 1 outside),
+            // shift-right is logical for U64 and arithmetic for I64.
             const bool unary = h == "bitwise-not";
             if (!arity(n, unary ? 1 : 2, unary ? 1 : 2))
                 return error_val();
-            const Val a = ev(n.kids[1]);
+            const bool shift = h == "shift-left" || h == "shift-right";
+            Val a;
+            Val b;
+            if (unary) {
+                a = ev(n.kids[1]);
+            } else if (shift) {
+                // the count is an Int; only the value takes the context type
+                const bool lit_first = is_int_literal(n.kids[1]);
+                if (!lit_first)
+                    a = ev(n.kids[1]);
+                b = ev_hint(n.kids[2], nullptr);
+                if (lit_first) {
+                    const Ty* hint = hint_ != nullptr && hint_->wide64() ? hint_ : nullptr;
+                    a = ev_hint(n.kids[1], hint);
+                }
+            } else {
+                auto vals = ev_operands(std::span(n.kids).subspan(1), hint_);
+                a = vals[0];
+                b = vals[1];
+            }
+            if (a.ty.kind == TK::Error)
+                return error_val();
+            if (a.ty.wide64()) {
+                Val out;
+                out.ty = a.ty;
+                const std::string_view pfx = a.ty.is_signed ? "i64" : "u64";
+                if (unary) {
+                    out.c = std::format("(({})~{})", p_.c_type(a.ty), a.c);
+                    return discard ? void_val() : out;
+                }
+                if (!shift) {
+                    if (b.ty.kind == TK::Error)
+                        return error_val();
+                    if (!same(b.ty, a.ty)) {
+                        p_.diag(n.kids[2], "S007",
+                                std::format("'{}' mixes {} and {}; convert explicitly", h,
+                                            show(a.ty), show(b.ty)));
+                        return error_val();
+                    }
+                    const std::string_view cop = h == "bitwise-and"   ? "&"
+                                                 : h == "bitwise-ior" ? "|"
+                                                                      : "^";
+                    out.c = std::format("(({})({} {} {}))", p_.c_type(a.ty), a.c, cop, b.c);
+                    return discard ? void_val() : out;
+                }
+                if (!expect(b, Ty::of(TK::Int), n.kids[2], "the shift count"))
+                    return error_val();
+                out.c = std::format("aura_sub_{}_{}({}, {})", pfx,
+                                    h == "shift-left" ? "shl" : "shr", a.c, b.c);
+                return bind(out.ty, out.c, n, discard, {}, "arith");
+            }
             if (!expect(a, Ty::of(TK::Int), n.kids[1], "the operand"))
                 return error_val();
             Val out;
@@ -2439,7 +2672,6 @@ namespace detail {
                 out.c = std::format("aura_sub_bnot({})", a.c);
                 return discard ? void_val() : out;
             }
-            const Val b = ev(n.kids[2]);
             if (!expect(b, Ty::of(TK::Int), n.kids[2], "the operand"))
                 return error_val();
             const std::string_view fn = h == "bitwise-and"   ? "band"
@@ -2543,7 +2775,12 @@ namespace detail {
         Val out = void_val();
         if (n.kids.size() == 4) {
             open("else", n);
-            const Val b = ev_impl(n.kids[3], discard || !has_value);
+            const Ty* ehint = has_value && a.ty.wide64() ? &a.ty : hint_;
+            Val b;
+            {
+                const HintScope hs(hint_, ehint);
+                b = ev_impl(n.kids[3], discard || !has_value);
+            }
             if (has_value) {
                 if (expect(b, a.ty, n.kids[3], "the else branch"))
                     stmt(std::format("{} = {};", result, b.c), n.kids[3]);
@@ -2594,7 +2831,12 @@ namespace detail {
                 (void)expect(c, Ty::of(TK::Bool), clause.kids[0], "the cond test");
                 open(std::format("if ({})", bare(c.c)), clause);
             }
-            const Val v = ev_body(body, clause, discard);
+            Val v;
+            {
+                const Ty* chint = ty && ty->wide64() ? &*ty : hint_;
+                const HintScope hs(hint_, chint);
+                v = ev_body(body, clause, discard);
+            }
             if (!discard && v.ty.kind != TK::Void && v.ty.kind != TK::Error) {
                 if (!ty)
                     ty = v.ty;
@@ -2681,7 +2923,16 @@ namespace detail {
                 p_.diag(b, "S001", "a binding is (name expr)");
                 continue;
             }
-            const Val v = ev(b.kids[1]);
+            const Ty* bhint = nullptr;
+            Ty bhint_ty;
+            if (tail != nullptr && tail->want && tail->want->wide64() && n.kids.size() >= 3) {
+                const Node& last = n.kids.back();
+                if (last.is_sym(b.kids[0].text)) {
+                    bhint_ty = *tail->want;
+                    bhint = &bhint_ty;
+                }
+            }
+            const Val v = ev_hint(b.kids[1], bhint);
             if (v.ty.kind == TK::Error)
                 continue;
             if (v.ty.kind == TK::Void) {
@@ -2844,7 +3095,7 @@ namespace detail {
             p_.diag(n, "S013", std::format("'{}' cannot be assigned", n.kids[1].text));
             return error_val();
         }
-        const Val v = ev(n.kids[2]);
+        const Val v = ev_hint(n.kids[2], &var->ty);
         if (expect(v, var->ty, n.kids[2], "the new value"))
             stmt(std::format("{} = {};", var->cname, v.c), n);
         return void_val();
@@ -2998,6 +3249,107 @@ namespace detail {
                     n, discard, Prov{r.region}, "alloc");
     }
 
+    // Operands of an arithmetic, bitwise or comparison operator. Integer
+    // literals take their type from the context: the expected type when it
+    // is U64 / I64, otherwise the type of a non-literal operand. Literals
+    // have no side effects, so evaluating the other operands first keeps
+    // the left-to-right order of every effect.
+    std::vector<Val> FnEmitter::ev_operands(std::span<const Node> args, const Ty* hint) {
+        std::vector<Val> vals(args.size());
+        std::vector<std::size_t> after(args.size(), 0);
+        const bool hint_wide = hint != nullptr && hint->wide64();
+        bool any_literal = false;
+        for (std::size_t i = 0; i < args.size(); ++i) {
+            if (is_int_literal(args[i])) {
+                any_literal = true;
+                continue;
+            }
+            vals[i] = ev(args[i]);
+            after[i] = out_.size();
+        }
+        const Ty* lit_hint = hint_wide ? hint : nullptr;
+        Ty found;
+        if (any_literal && lit_hint == nullptr) {
+            for (std::size_t i = 0; i < args.size(); ++i) {
+                if (!is_int_literal(args[i]) && vals[i].ty.wide64()) {
+                    found = vals[i].ty;
+                    lit_hint = &found;
+                    break;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < args.size(); ++i) {
+            if (!is_int_literal(args[i]))
+                continue;
+            vals[i] = ev_hint(args[i], lit_hint);
+            after[i] = out_.size();
+        }
+        // Left-to-right evaluation: a pure operand read before a later
+        // operand emitted statements is captured first.
+        for (std::size_t i = args.size(); i-- > 0;) {
+            if (after[i] == out_.size() || vals[i].constant || vals[i].stable ||
+                vals[i].ty.kind == TK::Void || vals[i].ty.kind == TK::Error ||
+                vals[i].ty.kind == TK::Region)
+                continue;
+            const auto tmp = fresh("a");
+            out_.insert(out_.begin() + static_cast<std::ptrdiff_t>(after[i]),
+                        Line{std::format("{}{} = {};", decl_prefix(vals[i].ty), tmp, vals[i].c),
+                             indent_, args[i].line, args[i].column, "stmt", f_.name});
+            vals[i].c = tmp;
+        }
+        return vals;
+    }
+
+    // Explicit conversions between Int, U32, I32, U64 and I64. U32 / I32
+    // are not value types, so they name the 32-bit range of an Int.
+    //   int->u64  Int in 0..2^62-1, exact; negative traps 1
+    //   u64->int  U64 <= 2^62-1, exact; otherwise trap 1
+    //   int->i64  exact
+    //   i64->int  I64 in the fixnum range, exact; otherwise trap 1
+    //   u64->i64 / i64->u64  reinterpret the 64 bits
+    //   u32->u64 / u32->i64  Int in 0..2^32-1, zero-extended; otherwise trap 1
+    //   i32->i64 / i32->u64  Int in -2^31..2^31-1, sign-extended (then
+    //                        reinterpreted as unsigned for u64); otherwise trap 1
+    //   u64->u32 / i64->u32  low 32 bits, zero-extended, as Int
+    //   i64->i32 / u64->i32  low 32 bits, sign-extended, as Int
+    bool FnEmitter::wide_conversion(const Node& n, std::string_view h, bool discard, Val& out) {
+        if (p_.fn_index_.contains(std::string(h)))
+            return false;
+        if (!arity(n, 1, 1)) {
+            out = error_val();
+            return true;
+        }
+        const auto src = h.substr(0, h.find('-'));
+        const auto dst = h.substr(h.find('>') + 1);
+        auto wide = [](std::string_view t, bool sgn) {
+            Ty ty = Ty::of(TK::Int);
+            if (t == "u64" || t == "i64") {
+                ty.width = 64;
+                ty.is_signed = sgn;
+            }
+            return ty;
+        };
+        const Ty from = wide(src, src == "i64" || src == "i32" || src == "int");
+        const Ty to = wide(dst, dst == "i64" || dst == "i32" || dst == "int");
+        const Val a = ev_hint(n.kids[1], &from);
+        if (a.ty.kind == TK::Error) {
+            out = error_val();
+            return true;
+        }
+        if (!same(a.ty, from)) {
+            p_.diag(n.kids[1], "S006",
+                    std::format("'{}' converts {}, got {}", h, show(from), show(a.ty)));
+            out = error_val();
+            return true;
+        }
+        out = Val{};
+        out.ty = to;
+        out.c = std::format("aura_sub_{}_to_{}({})", src, dst, a.c);
+        if (discard)
+            out = void_val();
+        return true;
+    }
+
     Val FnEmitter::ev_arith(const Node& n, std::string_view op, bool discard) {
         const auto args = std::span(n.kids).subspan(1);
         if (args.empty()) {
@@ -3014,7 +3366,7 @@ namespace detail {
             p_.diag(n, "S021", "'abs' takes 1 argument");
             return error_val();
         }
-        auto vals = ev_args(args, nullptr, n);
+        auto vals = ev_operands(args, hint_);
         Ty ty;
         for (std::size_t i = 0; i < vals.size(); ++i) {
             const auto& v = vals[i];
@@ -3036,6 +3388,66 @@ namespace detail {
             }
         }
         const bool is_int = ty.kind == TK::Int;
+        if (is_int && ty.wide64()) {
+            // Native 64-bit arithmetic wraps modulo 2^64; no fixnum trap.
+            for (std::size_t i = 0; i < vals.size(); ++i) {
+                if (!same(vals[i].ty, ty)) {
+                    p_.diag(args[i], "S007",
+                            std::format("'{}' mixes {} and {}; convert explicitly", op, show(ty),
+                                        show(vals[i].ty)));
+                    return error_val();
+                }
+            }
+            if (op == "/") {
+                p_.diag(n, "S007", "'/' is not defined on U64 / I64; use quotient");
+                return error_val();
+            }
+            const std::string_view pfx = ty.is_signed ? "i64" : "u64";
+            Val out;
+            out.ty = ty;
+            if (op == "abs") {
+                if (!ty.is_signed) {
+                    p_.diag(n, "S006", "'abs' is not defined on U64");
+                    return error_val();
+                }
+                out.c = std::format("aura_sub_i64_abs({})", vals[0].c);
+                return discard ? void_val() : out;
+            }
+            if (op == "min" || op == "max") {
+                out.c = std::format("aura_sub_{}_{}({}, {})", pfx, op, vals[0].c, vals[1].c);
+                return discard ? void_val() : out;
+            }
+            if (op == "-" && vals.size() == 1) {
+                out.c = std::format("aura_sub_{}_neg({})", pfx, vals[0].c);
+                return discard ? void_val() : out;
+            }
+            if (vals.size() == 1)
+                return vals[0];
+            std::string_view fn = "add";
+            if (op == "-")
+                fn = "sub";
+            else if (op == "*")
+                fn = "mul";
+            else if (op == "quotient")
+                fn = "quot";
+            else if (op == "remainder")
+                fn = "rem";
+            else if (op == "modulo")
+                fn = "mod";
+            std::string acc = vals[0].c;
+            for (std::size_t i = 1; i < vals.size(); ++i)
+                acc = std::format("aura_sub_{}_{}({}, {})", pfx, fn, acc, vals[i].c);
+            out.c = acc;
+            return discard ? void_val() : out;
+        }
+        for (std::size_t i = 0; i < vals.size(); ++i) {
+            if (vals[i].ty.wide64()) {
+                p_.diag(args[i], "S007",
+                        std::format("'{}' mixes {} and {}; convert explicitly", op,
+                                    show(vals[i].ty), show(ty)));
+                return error_val();
+            }
+        }
         if (is_int && op == "/") {
             p_.diag(n, "S007", "'/' on Int yields a rational or Float at run time; use quotient");
             return error_val();
@@ -3103,9 +3515,16 @@ namespace detail {
     Val FnEmitter::ev_compare(const Node& n, std::string_view op) {
         if (!arity(n, 2, 2))
             return error_val();
-        auto vals = ev_args(std::span(n.kids).subspan(1), nullptr, n);
+        auto vals = ev_operands(std::span(n.kids).subspan(1), nullptr);
         const auto& a = vals[0];
         const auto& b = vals[1];
+        if (a.ty.kind != TK::Error && b.ty.kind != TK::Error && (a.ty.wide64() || b.ty.wide64()) &&
+            !same(a.ty, b.ty)) {
+            p_.diag(n, "S007",
+                    std::format("'{}' compares {} with {}; convert explicitly", op, show(a.ty),
+                                show(b.ty)));
+            return error_val();
+        }
         if (a.ty.kind == TK::Error || b.ty.kind == TK::Error)
             return error_val();
         if ((a.ty.kind != TK::Int && a.ty.kind != TK::Float) || a.ty.kind != b.ty.kind) {
@@ -3147,7 +3566,7 @@ namespace detail {
                                     f.name, show(f.ty)));
                 return error_val();
             }
-            const Val v = ev(n.kids[2]);
+            const Val v = ev_hint(n.kids[2], &f.ty);
             if (!expect(v, value_ty(f.ty), n.kids[2], "the stored value"))
                 return error_val();
             check_store(p, v, n);
@@ -3195,7 +3614,7 @@ namespace detail {
             out.constant = true;
             return out;
         }
-        const Val i = ev(n.kids[2]);
+        const Val i = ev_hint(n.kids[2], nullptr);
         if (!expect(i, Ty::of(TK::Int), n.kids[2], "the index"))
             return error_val();
         const auto idx = std::format("{}[aura_sub_index({}, {})]", a.c, i.c, c_int_literal(len));
@@ -3209,7 +3628,7 @@ namespace detail {
                         "array element is a struct; set its fields instead of copying it");
                 return error_val();
             }
-            const Val v = ev(n.kids[3]);
+            const Val v = ev_hint(n.kids[3], &el);
             if (!expect(v, value_ty(el), n.kids[3], "the stored value"))
                 return error_val();
             check_store(a, v, n);
@@ -3244,7 +3663,7 @@ namespace detail {
                 p_.diag(n, "S020", "write through a ConstPtr");
                 return error_val();
             }
-            const Val v = ev(n.kids[2]);
+            const Val v = ev_hint(n.kids[2], &to);
             if (!expect(v, to, n.kids[2], "the stored value"))
                 return error_val();
             check_store(p, v, n);
@@ -3975,7 +4394,7 @@ static inline void aura_sub_region_init(aura_sub_region *r, unsigned char *buf, 
         std::string_view deps; // space-separated helper names, all earlier in the table
         std::string_view text;
     };
-    constexpr std::array<Helper, 38> kHelperTable{{
+    constexpr std::array<Helper, 75> kHelperTable{{
         {"fixdefs", "",
          R"(/* ---- subset helpers (static; no runtime library) ----
    Aura Int is a 62-bit fixnum carried in int64_t (#5558): +, -, * and
@@ -4327,6 +4746,232 @@ static inline int64_t aura_sub_mmio_r8(int64_t a)
     }
     *(volatile uint32_t *)(uintptr_t)a = aura_sub_u32(v);
 }
+)"},
+        {"u64_add", "",
+         R"(/* Native U64 / I64: arithmetic wraps modulo 2^64 (no fixnum trap). */
+static inline uint64_t aura_sub_u64_add(uint64_t a, uint64_t b) { return (uint64_t)(a + b); }
+)"},
+        {"u64_sub", "",
+         R"(static inline uint64_t aura_sub_u64_sub(uint64_t a, uint64_t b) { return (uint64_t)(a - b); }
+)"},
+        {"u64_mul", "",
+         R"(static inline uint64_t aura_sub_u64_mul(uint64_t a, uint64_t b) { return (uint64_t)(a * b); }
+)"},
+        {"u64_neg", "",
+         R"(static inline uint64_t aura_sub_u64_neg(uint64_t a) { return (uint64_t)(UINT64_C(0) - a); }
+)"},
+        {"u64_min", "",
+         R"(static inline uint64_t aura_sub_u64_min(uint64_t a, uint64_t b) { return (b < a) ? b : a; }
+)"},
+        {"u64_max", "",
+         R"(static inline uint64_t aura_sub_u64_max(uint64_t a, uint64_t b) { return (a < b) ? b : a; }
+)"},
+        {"i64_neg", "",
+         R"(/* Signed 64-bit operations compute in uint64_t, so wraparound is defined. */
+static inline int64_t aura_sub_i64_neg(int64_t a) { return (int64_t)(UINT64_C(0) - (uint64_t)a); }
+)"},
+        {"i64_add", "",
+         R"(static inline int64_t aura_sub_i64_add(int64_t a, int64_t b)
+{
+    return (int64_t)((uint64_t)a + (uint64_t)b);
+}
+)"},
+        {"i64_sub", "",
+         R"(static inline int64_t aura_sub_i64_sub(int64_t a, int64_t b)
+{
+    return (int64_t)((uint64_t)a - (uint64_t)b);
+}
+)"},
+        {"i64_mul", "",
+         R"(static inline int64_t aura_sub_i64_mul(int64_t a, int64_t b)
+{
+    return (int64_t)((uint64_t)a * (uint64_t)b);
+}
+)"},
+        {"i64_abs", "i64_neg",
+         R"(static inline int64_t aura_sub_i64_abs(int64_t a)
+{
+    return (a < INT64_C(0)) ? aura_sub_i64_neg(a) : a;
+}
+)"},
+        {"i64_min", "",
+         R"(static inline int64_t aura_sub_i64_min(int64_t a, int64_t b) { return (b < a) ? b : a; }
+)"},
+        {"i64_max", "",
+         R"(static inline int64_t aura_sub_i64_max(int64_t a, int64_t b) { return (a < b) ? b : a; }
+)"},
+        {"u64_quot", "fail",
+         R"(static inline uint64_t aura_sub_u64_quot(uint64_t a, uint64_t b)
+{
+    if (b == UINT64_C(0)) {
+        aura_sub_fail(3);
+    }
+    return a / b;
+}
+)"},
+        {"u64_rem", "fail",
+         R"(static inline uint64_t aura_sub_u64_rem(uint64_t a, uint64_t b)
+{
+    if (b == UINT64_C(0)) {
+        aura_sub_fail(3);
+    }
+    return a % b;
+}
+)"},
+        {"u64_mod", "u64_rem",
+         R"(static inline uint64_t aura_sub_u64_mod(uint64_t a, uint64_t b) { return aura_sub_u64_rem(a, b); }
+)"},
+        {"i64_quot", "fail",
+         R"(/* INT64_MIN / -1 wraps to INT64_MIN; INT64_MIN % -1 is 0. */
+static inline int64_t aura_sub_i64_quot(int64_t a, int64_t b)
+{
+    if (b == INT64_C(0)) {
+        aura_sub_fail(3);
+    }
+    if ((a == INT64_MIN) && (b == INT64_C(-1))) {
+        return INT64_MIN;
+    }
+    return a / b;
+}
+)"},
+        {"i64_rem", "fail",
+         R"(static inline int64_t aura_sub_i64_rem(int64_t a, int64_t b)
+{
+    if (b == INT64_C(0)) {
+        aura_sub_fail(3);
+    }
+    if (b == INT64_C(-1)) {
+        return INT64_C(0);
+    }
+    return a % b;
+}
+)"},
+        {"i64_mod", "i64_rem i64_add",
+         R"(static inline int64_t aura_sub_i64_mod(int64_t a, int64_t b)
+{
+    int64_t r = aura_sub_i64_rem(a, b);
+    if ((r != INT64_C(0)) && ((r < INT64_C(0)) != (b < INT64_C(0)))) {
+        r = aura_sub_i64_add(r, b);
+    }
+    return r;
+}
+)"},
+        {"u64_shl", "fail",
+         R"(/* Shift counts are 0..63; outside traps 1. Right shift: logical (U64). */
+static inline uint64_t aura_sub_u64_shl(uint64_t a, int64_t n)
+{
+    if ((n < INT64_C(0)) || (n > INT64_C(63))) {
+        aura_sub_fail(1);
+    }
+    return (uint64_t)(a << (uint64_t)n);
+}
+)"},
+        {"u64_shr", "fail",
+         R"(static inline uint64_t aura_sub_u64_shr(uint64_t a, int64_t n)
+{
+    if ((n < INT64_C(0)) || (n > INT64_C(63))) {
+        aura_sub_fail(1);
+    }
+    return a >> (uint64_t)n;
+}
+)"},
+        {"i64_shl", "fail",
+         R"(/* Shift counts are 0..63; outside traps 1. Right shift: arithmetic (I64). */
+static inline int64_t aura_sub_i64_shl(int64_t a, int64_t n)
+{
+    if ((n < INT64_C(0)) || (n > INT64_C(63))) {
+        aura_sub_fail(1);
+    }
+    return (int64_t)((uint64_t)a << (uint64_t)n);
+}
+)"},
+        {"i64_shr", "fail",
+         R"(static inline int64_t aura_sub_i64_shr(int64_t a, int64_t n)
+{
+    if ((n < INT64_C(0)) || (n > INT64_C(63))) {
+        aura_sub_fail(1);
+    }
+    if (a >= INT64_C(0)) {
+        return (int64_t)((uint64_t)a >> (uint64_t)n);
+    }
+    return (int64_t)(~((~(uint64_t)a) >> (uint64_t)n));
+}
+)"},
+        {"u32_to_u64", "fail",
+         R"(static inline uint64_t aura_sub_u32_to_u64(int64_t a)
+{
+    if ((a < INT64_C(0)) || (a > INT64_C(4294967295))) {
+        aura_sub_fail(1);
+    }
+    return (uint64_t)a;
+}
+)"},
+        {"i32_to_i64", "fail",
+         R"(static inline int64_t aura_sub_i32_to_i64(int64_t a)
+{
+    if ((a < -INT64_C(2147483648)) || (a > INT64_C(2147483647))) {
+        aura_sub_fail(1);
+    }
+    return a;
+}
+)"},
+        {"int_to_u64", "fail",
+         R"(/* Explicit conversions. A value outside the source range traps 1. */
+static inline uint64_t aura_sub_int_to_u64(int64_t a)
+{
+    if (a < INT64_C(0)) {
+        aura_sub_fail(1);
+    }
+    return (uint64_t)a;
+}
+)"},
+        {"u64_to_int", "fail",
+         R"(static inline int64_t aura_sub_u64_to_int(uint64_t a)
+{
+    if (a > UINT64_C(4611686018427387903)) {
+        aura_sub_fail(1);
+    }
+    return (int64_t)a;
+}
+)"},
+        {"int_to_i64", "",
+         R"(static inline int64_t aura_sub_int_to_i64(int64_t a) { return a; }
+)"},
+        {"i64_to_int", "fail",
+         R"(static inline int64_t aura_sub_i64_to_int(int64_t a)
+{
+    if ((a > INT64_C(4611686018427387903)) || (a < (-INT64_C(4611686018427387903) - INT64_C(1)))) {
+        aura_sub_fail(1);
+    }
+    return a;
+}
+)"},
+        {"u64_to_i64", "",
+         R"(static inline int64_t aura_sub_u64_to_i64(uint64_t a) { return (int64_t)a; }
+)"},
+        {"i64_to_u64", "",
+         R"(static inline uint64_t aura_sub_i64_to_u64(int64_t a) { return (uint64_t)a; }
+)"},
+        {"u32_to_i64", "u32_to_u64",
+         R"(static inline int64_t aura_sub_u32_to_i64(int64_t a) { return (int64_t)aura_sub_u32_to_u64(a); }
+)"},
+        {"i32_to_u64", "i32_to_i64",
+         R"(static inline uint64_t aura_sub_i32_to_u64(int64_t a) { return (uint64_t)aura_sub_i32_to_i64(a); }
+)"},
+        {"u64_to_u32", "",
+         R"(static inline int64_t aura_sub_u64_to_u32(uint64_t a) { return (int64_t)(uint32_t)a; }
+)"},
+        {"i64_to_u32", "",
+         R"(static inline int64_t aura_sub_i64_to_u32(int64_t a) { return (int64_t)(uint32_t)(uint64_t)a; }
+)"},
+        {"i64_to_i32", "",
+         R"(static inline int64_t aura_sub_i64_to_i32(int64_t a)
+{
+    return (int64_t)(int32_t)(uint32_t)(uint64_t)a;
+}
+)"},
+        {"u64_to_i32", "",
+         R"(static inline int64_t aura_sub_u64_to_i32(uint64_t a) { return (int64_t)(int32_t)(uint32_t)a; }
 )"},
     }};
 

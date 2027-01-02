@@ -87,6 +87,8 @@ A subset file is plain Aura that requires `std/csub`:
 | `Name` (a `c-struct`) | `struct Name` | by pointer only, never by value |
 | `U8` `U16` `U32` | `uint8_t` `uint16_t` `uint32_t` | storage only (#5770): a struct field or an array element |
 | `I8` `I16` `I32` | `int8_t` `int16_t` `int32_t` | storage only; see below |
+| `U64` | `uint64_t` | native 64-bit unsigned value |
+| `I64` | `int64_t` | native 64-bit signed value |
 
 The fixed-width types describe memory, not values. A field or element of
 one reads as `Int`; storing an Int outside the type's range is an error in
@@ -471,3 +473,51 @@ includes clang's `-Wunused-function`) is clean under both compilers.
 
 Not in scope for this version: WCET analysis, functional-safety
 certification (IEC 61508, ISO 26262, DO-178C) and fixed-point types.
+
+
+### Native 64-bit integers: U64 and I64
+
+`U64` and `I64` are value types, unlike the storage-only `U8`..`I32`. They
+may be parameters, return values, locals, struct fields, array elements and
+pointees (`(Ptr U64)`), and `c-sig` / `c-extern` accept them.
+
+* `+`, `-`, `*` and unary `-` wrap modulo 2^64 and never trap.
+* `bitwise-and`, `bitwise-ior`, `bitwise-xor` and `bitwise-not` work on all 64 bits.
+* `shift-left` and `shift-right` take an `Int` count in 0..63; any other count
+  traps 1. `shift-right` is logical on `U64` and arithmetic on `I64`.
+* `quotient`, `remainder` and `modulo` are unsigned on `U64` and signed on
+  `I64`; a zero divisor traps 3. `quotient` of the most negative `I64` by -1
+  wraps to itself.
+* `<`, `<=`, `>`, `>=` and `=` compare unsigned on `U64` and signed on `I64`.
+* Operands of one operator must have the same type. There is no implicit
+  conversion between `Int`, `U64` and `I64`; use the conversions below.
+
+Literals: a `0x` hex literal (up to `0xFFFFFFFFFFFFFFFF`) is `U64`, unless the
+context expects `I64` (then it is the same 64 bits as `I64`) or `Int` (then it
+must fit the fixnum range). A decimal literal takes the `U64` or `I64` type its
+context expects, and a decimal literal above `INT64_MAX` is `U64`. The context
+is the parameter, return, assignment, stored field/element, or another operand
+of the same operator. A top-level `(define NAME 0x...)` constant is `U64`.
+
+Explicit conversions (a value outside the source range traps 1):
+
+| Form | Meaning |
+| --- | --- |
+| `(int->u64 x)` | `Int` >= 0, exact; negative traps 1 |
+| `(u64->int x)` | `U64` <= 2^62-1, exact; otherwise trap 1 |
+| `(int->i64 x)` | exact |
+| `(i64->int x)` | `I64` in [-2^62, 2^62-1], exact; otherwise trap 1 |
+| `(u64->i64 x)`, `(i64->u64 x)` | reinterpret the 64 bits |
+| `(u32->u64 x)`, `(u32->i64 x)` | `Int` in 0..2^32-1, zero-extended |
+| `(i32->i64 x)`, `(i32->u64 x)` | `Int` in -2^31..2^31-1, sign-extended (then reinterpreted for `U64`) |
+| `(u64->u32 x)`, `(i64->u32 x)` | low 32 bits, as a non-negative `Int` |
+| `(i64->i32 x)`, `(u64->i32 x)` | low 32 bits, sign-extended, as `Int` |
+
+FFI: the generated `--bridge` module declares `U64` / `I64` parameters and
+results in its `std/ffi` signatures. From Aura, pass a fixnum (a `U64`
+argument must be >= 0) or, for values outside the fixnum range, a decimal
+string or a `"0x"` hex string. A result in the fixnum range is an `Int`;
+any other result is its decimal string, so no bits are lost to a Float.
+
+The interpreter (`aura prog.aura` with `std/csub`) has no 64-bit integer, so
+`U64` / `I64` arithmetic is defined for the compiled C subset.

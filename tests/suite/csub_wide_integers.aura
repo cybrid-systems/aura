@@ -1,0 +1,35 @@
+(require "std/test" all:)
+(test-file "csub_wide_integers.aura")
+; std/csub native U64 / I64 types, interpreter view.
+
+(test-case "csub:wide-type-layout" (hash)
+  (require "std/csub" all:)
+  (check= 8 (U64 'size))
+  (check= 8 (U64 'align))
+  (check= 8 (I64 'size))
+  (check= 8 (I64 'align))
+  (check= 4 (U32 'size)))
+
+(test-case "csub:wide-struct-layout" (hash)
+  (require "std/csub" all:)
+  (c-struct WidePage (tag U32) (satp U64) (delta I64) (words (Array U64 4)))
+  ; U32 at 0, padding to 8, U64 at 8, I64 at 16, 4 * U64 at 24 -> 56
+  (check= 56 (WidePage 'size))
+  (check= 8 (WidePage 'align))
+  (check= 32 ((Array U64 4) 'size))
+  (with-region 64
+    (lambda (r)
+      (let ((p (alloc r WidePage)))
+        (set-WidePage-satp! p 7)
+        (set-WidePage-delta! p -5)
+        (aset! (WidePage-words p) 3 9)
+        (check= 7 (WidePage-satp p))
+        (check= -5 (WidePage-delta p))
+        (check= 9 (aref (WidePage-words p) 3))))))
+
+(test-case "csub:int-shift-unchanged" (hash)
+  (require "std/csub" all:)
+  (check= 1024 (shift-left 1 10))
+  (check= -4 (shift-right -8 1))
+  (define trapped (try (shift-left 8 60) (catch (e) 'trap)))
+  (check (eq? trapped 'trap)))
