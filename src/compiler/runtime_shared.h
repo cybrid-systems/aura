@@ -602,9 +602,13 @@ extern "C" std::uint64_t aura_pair_jit_base();
 // reclaimed, tail-trimmed, or rolled back. Leaving a non-null PairSlot* behind
 // causes JIT pair reads (L2 inline + pair_field_locked) to read stale car/cdr
 // after TLAB/push_back/mint_pair_run re-allocates the same slot id.
+inline std::uint64_t eval_pair_jit_base_cached() noexcept {
+    static const std::uint64_t kBase = aura_pair_jit_base();
+    return kBase;
+}
 inline void detach_eval_pair_mirror(std::size_t id, std::int64_t void_val) noexcept
 #if defined(__cpp_contracts)
-    pre(id < aura_pair_jit_base())
+    pre(id < eval_pair_jit_base_cached())
 #endif
 {
     if (id < g_pair_slots.size()) {
@@ -622,7 +626,7 @@ inline void detach_eval_pair_mirrors_range(std::size_t begin, std::size_t end,
 #endif
 {
     const std::size_t limit = std::min<std::size_t>(
-        end, std::min<std::size_t>(g_pair_slots.size(), aura_pair_jit_base()));
+        end, std::min<std::size_t>(g_pair_slots.size(), eval_pair_jit_base_cached()));
     for (std::size_t id = begin; id < limit; ++id)
         detach_eval_pair_mirror(id, void_val);
 }

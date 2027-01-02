@@ -7531,6 +7531,7 @@ public:
     void tw_cap_snap_sweep_run(TwSweepDeferred& deferred);
     void tw_post_stw_sweep_enqueue(TwSweepDeferred& deferred);
     bool tw_post_stw_sweep_drain(std::uint64_t budget_us, bool flush_all);
+    void tw_post_stw_drain_frames_only();
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);

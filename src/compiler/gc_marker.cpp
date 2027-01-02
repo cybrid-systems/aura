@@ -512,7 +512,7 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
 }
 bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     if (post_stw_sweep_pending_.load(std::memory_order_acquire))
-        (void)tw_post_stw_sweep_drain(0, /*flush_all=*/true);
+        tw_post_stw_drain_frames_only();
     if (in_startup_phase()) {
         constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
         constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;

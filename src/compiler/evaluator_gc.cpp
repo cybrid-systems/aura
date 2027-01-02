@@ -2797,6 +2797,66 @@ void Evaluator::tw_post_stw_sweep_enqueue(TwSweepDeferred& d) {
         post_stw_sweep_pending_.store(true, std::memory_order_release);
     }
 }
+void Evaluator::tw_post_stw_drain_frames_only() {
+    if (!post_stw_sweep_pending_.load(std::memory_order_acquire) || !inc_gc_)
+        return;
+    auto& ps = inc_gc_->post_stw;
+    std::scoped_lock lk(ps.mu);
+    if (!ps.frame_armed)
+        return;
+    constexpr std::size_t kFrameClearBatch = 64;
+    const std::uint64_t ef_t0 = aura::gc_trace::now_steady_us();
+    const std::int64_t ef_w0 = aura::gc_trace::now_wall_ms();
+    std::vector<EnvId> batch_cleared;
+    while (ps.frame_shard < kEnvFramesShardCount) {
+        auto& shard_dead = ps.frame_by_shard[ps.frame_shard];
+        while (ps.frame_off < shard_dead.size()) {
+            const std::size_t off = ps.frame_off;
+            const std::size_t end = std::min(shard_dead.size(), off + kFrameClearBatch);
+            {
+                std::unique_lock<std::shared_mutex> flk(env_frame_shards_[ps.frame_shard].mu);
+                const std::size_t n_frames = env_frames_.size();
+                for (std::size_t k = off; k < end; ++k) {
+                    const EnvId id = shard_dead[k];
+                    if (id >= n_frames)
+                        continue;
+                    contract_assert(id >= env_frame_on_freelist_.size() ||
+                                    env_frame_on_freelist_[id] != 0);
+                    EnvFrame& fr = env_frames_[id];
+                    fr.invalidate_lookup_index();
+                    fr.bindings_.clear();
+                    fr.bindings_symid_.clear();
+                    fr.bindings_linear_ownership_state_.clear();
+                    fr.pool_ = nullptr;
+                    fr.live_safe_top_ = false;
+                    fr.version_ = INVALID_VERSION;
+                    batch_cleared.push_back(id);
+                }
+            }
+            ps.frame_off = end;
+        }
+        shard_dead.clear();
+        ps.frame_off = 0;
+        ++ps.frame_shard;
+    }
+    if (!batch_cleared.empty()) {
+        std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
+        env_frame_reuse_.reserve(env_frame_reuse_.size() + batch_cleared.size());
+        for (const EnvId id : batch_cleared)
+            env_frame_reuse_.push_back(id);
+    }
+    ps.frame_armed = false;
+    const std::uint64_t ef_t1 = aura::gc_trace::now_steady_us();
+    if (ef_t1 >= ef_t0)
+        aura::gc_trace::record_after_stw_lock_us(ef_t1 - ef_t0);
+    aura::gc_trace::record_stw_phase("envframes_after_stw", "tw_inc_gc", ef_t0, ef_t1, ef_w0,
+                                     aura::gc_trace::now_wall_ms(), batch_cleared.size(), 0);
+    if (!ps.closure_armed && !ps.frame_armed && ps.snap_ids.empty() && ps.dead_closures.empty() &&
+        ps.dead_snaps.empty() && !ps.scavenge_jit_slot_pool) {
+        ps.active = false;
+        post_stw_sweep_pending_.store(false, std::memory_order_release);
+    }
+}
 bool Evaluator::tw_post_stw_sweep_drain(std::uint64_t budget_us, bool flush_all) {
     if (!post_stw_sweep_pending_.load(std::memory_order_acquire) || !inc_gc_)
         return false;
@@ -5048,7 +5108,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     continue;
                                 (void)pairs_.store_slot(PairSlotId::from_size(i),
                                                         Pair{voidv, voidv});
-                                detach_eval_pair_mirror(i, voidv.val);
+                                if (i < g_pair_slots.size() && g_pair_slots[i] != nullptr)
+                                    [[unlikely]]
+                                    if (i < g_pair_slots.size() && g_pair_slots[i] != nullptr)
+                                        [[unlikely]]
+                                        detach_eval_pair_mirror(i, voidv.val);
                                 pairs_.set_slot_freelist(i);
                                 pair_reuse_freelist_.push_back(static_cast<std::uint32_t>(i));
                                 ++st.freed_pairs;

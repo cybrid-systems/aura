@@ -498,3 +498,33 @@ class StdRetired(unittest.TestCase):
         self.assertIn("removed_in", doc)
         self.assertIn("aura --migrate-std", doc)
         self.assertIn("AURA_STD_LEAVING=deny", doc)
+        self.assertIn("--deny-std-leaving", doc)
+        script = ROOT / "scripts" / "coverage" / "modules" / "stdlib_layering.py"
+        clean = subprocess.run(
+            [sys.executable, str(script)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+        )
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+
+        hh_src = (ROOT / "src" / "compiler" / "std_retired.hh").read_text(encoding="utf-8")
+        hh_old = '{"pso", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.19"}'
+        hh_new = '{"pso", "aura-evo-algos", "#5707", true, "0.3.9", "0.3.9"}'
+        self.assertIn(hh_old, hh_src)
+        doc_old = "| `pso` | package | 0.3.9 | 0.3.19 |"
+        doc_new = "| `pso` | package | 0.3.9 | 0.3.9 |"
+        self.assertIn(doc_old, doc)
+        fixture_hh = self.root / "std_retired.hh"
+        fixture_doc = self.root / "layering.md"
+        fixture_hh.write_text(hh_src.replace(hh_old, hh_new, 1), encoding="utf-8")
+        fixture_doc.write_text(doc.replace(doc_old, doc_new, 1), encoding="utf-8")
+        due = subprocess.run(
+            [sys.executable, str(script), "--hh", str(fixture_hh), "--doc", str(fixture_doc)],
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(30),
+        )
+        self.assertNotEqual(due.returncode, 0, due.stdout)
+        self.assertIn("std/pso removed_in 0.3.9 is due (current 0.3.18); delete the forward", due.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3405,9 +3405,9 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         // deferred EnvFrame clear (post_stw.frame_by_shard) is still pending;
         // otherwise the new cycle's finalize sees env_frame_on_freelist_[id]==1
         // and re-publishes id onto env_frame_reuse_ before the old drain clears it.
-        const bool starting_new_cycle = !inc_gc_active_.load(std::memory_order_acquire);
-        (void)tw_post_stw_sweep_drain(starting_new_cycle ? 0ull : 250ull,
-                                      /*flush_all=*/starting_new_cycle);
+        if (!inc_gc_active_.load(std::memory_order_acquire))
+            tw_post_stw_drain_frames_only();
+        (void)tw_post_stw_sweep_drain(250ull, /*flush_all=*/false);
     }
     if (inc_gc_active_.load(std::memory_order_relaxed) &&
         !gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
