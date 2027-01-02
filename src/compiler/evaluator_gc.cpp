@@ -3631,6 +3631,12 @@ bool Evaluator::reclaim_tw_incremental_step(
     // time. Under runner contention a wall-budgeted slice can be preempted
     // before doing its marking work, delaying full-cycle JIT string sweeps.
     const std::uint64_t slice_cpu_start_us = gc_thread_cpu_us();
+    // Hard wall-clock guard: the slice budget is thread CPU time, but STW
+    // pauses are observed in wall time. Under CPU contention a slice that is
+    // still inside its CPU budget can hold STW for several times the budget,
+    // so sweep sub-chunk boundaries also yield once the wall time since the
+    // slice start reaches 2x the budget.
+    const std::uint64_t slice_wall_start_us = aura::gc_trace::now_steady_us();
     std::uint64_t deadline_us = slice_cpu_start_us + slice_budget_us;
     auto push_env_to = [](const Env& e, std::vector<EvalValue>& dst) {
         auto bind_guard = e.lock_bindings_shared();
@@ -4776,9 +4782,12 @@ bool Evaluator::reclaim_tw_incremental_step(
             // non-tightened minor Remark itself was tiny (< 400 us CPU) continue
             // directly into Sweeping anchored to slice_cpu_start_us (<= 1500 us
             // total).
-            const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots &&
-                                             (has_explicit_remark_slice || !st.minor_cycle ||
-                                              tighten_remark_defer || remark_cpu_us >= 400ull);
+            // An explicit AURA_GC_SLICE_US caps every STW slice, so Remark
+            // never folds into Sweep in the same slice, whatever the heap size.
+            const bool large_sweep_backlog =
+                has_explicit_remark_slice ||
+                (sweep_backlog > kRemarkSweepBacklogSlots &&
+                 (!st.minor_cycle || tighten_remark_defer || remark_cpu_us >= 400ull));
             if (large_sweep_backlog)
                 inc_sweep_deferred_.store(true, std::memory_order_release);
             deadline_us =
@@ -4813,7 +4822,11 @@ bool Evaluator::reclaim_tw_incremental_step(
         ((has_explicit_sweep_slice || !full_sweep_tighten) && !remark_ran_this_slice)
             ? std::min(deadline_us, gc_thread_cpu_us() + sweep_cap_us)
             : std::min(deadline_us, slice_cpu_start_us + sweep_cap_us);
-    if (st.phase == IncGcState::Phase::Sweeping &&
+    // With an explicit slice cap, a slice that ran Remark yields before
+    // Sweep even when have_roots is false (continuation slices), which used
+    // to bypass sweep_deadline_us and start the sweep already overdue.
+    const bool explicit_remark_yield = has_explicit_sweep_slice && remark_ran_this_slice;
+    if (st.phase == IncGcState::Phase::Sweeping && !explicit_remark_yield &&
         (!have_roots || gc_thread_cpu_us() < sweep_deadline_us)) {
         inc_sweep_deferred_.store(false, std::memory_order_relaxed);
         const std::uint64_t sweep_t0 = aura::gc_trace::now_steady_us();
@@ -4826,8 +4839,13 @@ bool Evaluator::reclaim_tw_incremental_step(
         // slower core. One sub-chunk still guarantees forward progress when
         // a remark/root slice already consumed the budget.
         constexpr std::size_t kSweepSubChunk = 512;
+        auto sweep_wall_guard_hit = [&]() noexcept {
+            const std::uint64_t wall_now = aura::gc_trace::now_steady_us();
+            return wall_now >= slice_wall_start_us &&
+                   wall_now - slice_wall_start_us >= slice_budget_us * 2;
+        };
         auto sweep_deadline_passed = [&]() noexcept {
-            return gc_thread_cpu_us() >= sweep_deadline_us;
+            return gc_thread_cpu_us() >= sweep_deadline_us || sweep_wall_guard_hit();
         };
         std::size_t minor_blocks_per_chunk = 2; // 8192 pairs
         const auto voidv = types::make_void();
@@ -5007,6 +5025,16 @@ bool Evaluator::reclaim_tw_incremental_step(
         // deadline but must still advance one full chunk per slice. Only
         // enforce the mid-chunk deadline when this slice began with budget.
         const bool sweep_started_overdue = gc_thread_cpu_us() >= sweep_deadline_us;
+        // A sweep that starts overdue (escalation burst, or a slice whose
+        // budget was spent before the sweep) still advances, but only one
+        // 512-slot sub-chunk before the deadline checks resume.
+        std::size_t sweep_subchunks_done = 0;
+        auto sweep_subchunk_should_yield = [&]() noexcept {
+            ++sweep_subchunks_done;
+            if (sweep_started_overdue && sweep_subchunks_done <= 1)
+                return false;
+            return sweep_deadline_passed();
+        };
         while (shade_done && st.phase == IncGcState::Phase::Sweeping) {
             const bool slice_overdue = gc_thread_cpu_us() >= sweep_deadline_us;
             if (did_sweep_work && slice_overdue)
@@ -5168,7 +5196,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 ++st.freed_pairs;
                             }
                             flush_freed();
-                            if (i < slot_end && !sweep_started_overdue && sweep_deadline_passed())
+                            if (i < slot_end && sweep_subchunk_should_yield())
                                 break;
                         }
                         if (block_has_arena_young)
@@ -5179,7 +5207,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         }
                         st.minor_pair_slot_cursor = 0;
                         ++bi;
-                        if (bi < blk_end_idx && !sweep_started_overdue && sweep_deadline_passed())
+                        if (bi < blk_end_idx && sweep_subchunk_should_yield())
                             break;
                     }
                     st.minor_pair_block_idx = bi;
@@ -5309,7 +5337,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     chunk_live += sub_live;
                     chunk_freed += sub_freed;
                     i = sub_end;
-                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                    if (i < end && sweep_subchunk_should_yield())
                         break;
                 }
                 st.live_strings += chunk_live;
@@ -5368,7 +5396,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         vector_reuse_freelist_.push_back(i);
                         ++st.freed_vecs;
                     }
-                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                    if (i < end && sweep_subchunk_should_yield())
                         break;
                 }
                 st.sweep_cursor = i;
@@ -5428,7 +5456,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         cell_reuse_eval_.push_back(i);
                         ++st.freed_cells;
                     }
-                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                    if (i < end && sweep_subchunk_should_yield())
                         break;
                 }
                 st.sweep_cursor = i;
@@ -5503,7 +5531,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 continue;
                             to_release.push_back(i);
                         }
-                        if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                        if (i < end && sweep_subchunk_should_yield())
                             break;
                     }
                     st.sweep_cursor = i;
@@ -5565,7 +5593,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         (void)float_marks.promote_range_in_sweep(i, sub_end, GcMarkStage::Sweeping);
                     st.freed_floats += static_cast<std::size_t>(chunk_freed);
                     i = sub_end;
-                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                    if (i < end && sweep_subchunk_should_yield())
                         break;
                 }
                 st.sweep_cursor = i;
@@ -5833,8 +5861,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                             st.finalize_jit_n = jit_n;
                             const std::size_t slice_begin = st.finalize_jit_cursor;
                             const std::size_t overdue_end =
-                                sweep_started_overdue ? std::min(jit_n, slice_begin + kSweepChunk)
-                                                      : jit_n;
+                                sweep_started_overdue
+                                    ? std::min(jit_n, slice_begin + kSweepSubChunk)
+                                    : jit_n;
                             static_assert(sizeof(Mark) == sizeof(std::uint8_t));
                             const auto* marks_raw =
                                 reinterpret_cast<const std::uint8_t*>(jit_pair_marks.span().data());
@@ -5848,8 +5877,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     capability_tenant_id_, &st.finalize_jit_highest_live,
                                     &aura_pair_slot_free_batch);
                                 done += take;
-                                if (done < overdue_end && !sweep_started_overdue &&
-                                    sweep_deadline_passed())
+                                if (done < overdue_end && sweep_deadline_passed())
                                     break;
                             }
                             st.finalize_jit_cursor = done;

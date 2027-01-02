@@ -1,5 +1,6 @@
 module;
 #include "core/scale_constants.hh"
+#include "core/fiber_context.hh"
 #include "core/allocator_reclaim.hh"
 #include "core/escape_analysis.hh"          // Issue #5735: 3-tier escape analysis & feedback
 #include "core/ownership.hh"                // Issue #4936: immortal<T>
@@ -227,9 +228,22 @@ struct EvalMutexWaitTls {
     // UB), so the inner release is a no-op until the outer reacquire runs.
     bool exec_released = false;
 };
-static thread_local EvalMutexWaitTls t_eval_mutex_wait_tls;
+// Fiber-bound view of the published wait state (was thread_local): a fiber
+// that parks inside eval can resume on another worker before the publish
+// scope ends or the reacquire hook runs.
+struct EvalMutexWaitTlsView {
+    void*& mtx;
+    int& depth;
+    bool& exec_released;
+    std::vector<aura::core::fiber_ctx::Context::EvalWaitExecHold>& exec_holds;
+};
+[[gnu::noinline]] static EvalMutexWaitTlsView eval_mutex_wait_state() noexcept {
+    auto& c = aura::core::fiber_ctx::active();
+    return EvalMutexWaitTlsView{c.eval_wait_mtx, c.eval_wait_depth, c.eval_wait_exec_released,
+                                c.eval_wait_exec_holds};
+}
 static void* eval_mutex_wait_release_impl() {
-    EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
+    EvalMutexWaitTlsView t = eval_mutex_wait_state();
     if (t.exec_released)
         return nullptr; // an enclosing wait already dropped them
     const bool has_eval = t.mtx != nullptr && t.depth > 0;
@@ -240,21 +254,21 @@ static void* eval_mutex_wait_release_impl() {
     // this hook returns.
     for (auto it = t.exec_holds.rbegin(); it != t.exec_holds.rend(); ++it) {
         for (int i = 0; i < it->depth; ++i)
-            it->m->unlock();
+            static_cast<std::recursive_mutex*>(it->m)->unlock();
     }
     const int n = has_eval ? t.depth : 0;
     // Full-depth unwind: a re-entrant eval (Path B) holds the recursive
     // mutex more than once, and a partial unlock would leave it owned by
     // this (parked) thread — the inversion would just rotate.
     for (int i = 0; i < n; ++i)
-        t.mtx->unlock();
+        static_cast<std::recursive_mutex*>(t.mtx)->unlock();
     t.depth = 0;
     t.exec_released = true;
     // Non-zero whenever anything was dropped (n can be 0 with only M2 held).
     return reinterpret_cast<void*>(static_cast<std::intptr_t>(n) + 1);
 }
 static void eval_mutex_wait_reacquire_impl(void* token) {
-    EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
+    EvalMutexWaitTlsView t = eval_mutex_wait_state();
     const int raw = static_cast<int>(reinterpret_cast<std::intptr_t>(token)) - 1;
     if (raw < 0)
         return;
@@ -264,12 +278,12 @@ static void eval_mutex_wait_reacquire_impl(void* token) {
     // guard before this hook), then the exec mutexes (M2) bottom-to-top.
     if (t.mtx != nullptr && n > 0) {
         for (int i = 0; i < n; ++i)
-            t.mtx->lock();
+            static_cast<std::recursive_mutex*>(t.mtx)->lock();
         t.depth = n;
     }
     for (auto& h : t.exec_holds) {
         for (int i = 0; i < h.depth; ++i)
-            h.m->lock();
+            static_cast<std::recursive_mutex*>(h.m)->lock();
     }
 }
 // Publish the eval mutex this scope holds in the TLS slot the wait hooks
@@ -286,14 +300,14 @@ struct EvalMutexWaitPublishScope {
     EvalMutexWaitPublishScope& operator=(EvalMutexWaitPublishScope&&) = delete;
     explicit EvalMutexWaitPublishScope(std::recursive_mutex& m)
         : mtx(m) {
-        prev_mtx = t_eval_mutex_wait_tls.mtx;
-        prev_depth = (prev_mtx == &m) ? t_eval_mutex_wait_tls.depth : 0;
-        t_eval_mutex_wait_tls.mtx = &m;
-        t_eval_mutex_wait_tls.depth = prev_depth + 1;
+        prev_mtx = static_cast<std::recursive_mutex*>(eval_mutex_wait_state().mtx);
+        prev_depth = (prev_mtx == &m) ? eval_mutex_wait_state().depth : 0;
+        eval_mutex_wait_state().mtx = &m;
+        eval_mutex_wait_state().depth = prev_depth + 1;
     }
     ~EvalMutexWaitPublishScope() {
-        t_eval_mutex_wait_tls.mtx = prev_mtx;
-        t_eval_mutex_wait_tls.depth = prev_depth;
+        eval_mutex_wait_state().mtx = prev_mtx;
+        eval_mutex_wait_state().depth = prev_depth;
     }
 };
 // Issue #4717 follow-up: publish an interpreter execution mutex (M2) for the duration of
@@ -307,10 +321,10 @@ struct ExecMutexWaitPublishScope {
     ExecMutexWaitPublishScope& operator=(ExecMutexWaitPublishScope&&) = delete;
     explicit ExecMutexWaitPublishScope(std::recursive_mutex& m)
         : mtx(m) {
-        t_eval_mutex_wait_tls.exec_holds.push_back({&m, 1});
+        eval_mutex_wait_state().exec_holds.push_back({&m, 1});
     }
     ~ExecMutexWaitPublishScope() {
-        auto& holds = t_eval_mutex_wait_tls.exec_holds;
+        auto& holds = eval_mutex_wait_state().exec_holds;
         if (!holds.empty())
             holds.pop_back();
     }
@@ -339,35 +353,35 @@ struct ExecParkState {
 static std::unordered_map<const std::recursive_mutex*, ExecParkState> g_exec_parked;
 // Park every exec_mtx this thread holds (it is about to block).
 static bool park_exec_holds() {
-    EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
+    EvalMutexWaitTlsView t = eval_mutex_wait_state();
     if (t.exec_released || t.exec_holds.empty())
         return false;
     std::scoped_lock<std::mutex> lk(g_exec_parked_mtx);
     for (auto& h : t.exec_holds)
-        ++g_exec_parked[h.m].parked;
+        ++g_exec_parked[static_cast<std::recursive_mutex*>(h.m)].parked;
     return true;
 }
 // Unpark after the wait: no new walker may start, and the thread does not
 // resume the body until every walker already inside one of its
 // interpreters has left.
 static void unpark_exec_holds() {
-    EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
+    EvalMutexWaitTlsView t = eval_mutex_wait_state();
     std::unique_lock<std::mutex> lk(g_exec_parked_mtx);
     for (auto& h : t.exec_holds) {
-        auto it = g_exec_parked.find(h.m);
+        auto it = g_exec_parked.find(static_cast<std::recursive_mutex*>(h.m));
         if (it != g_exec_parked.end())
             --it->second.parked;
     }
     g_exec_parked_cv.wait(lk, [&] {
         for (auto& h : t.exec_holds) {
-            auto it = g_exec_parked.find(h.m);
+            auto it = g_exec_parked.find(static_cast<std::recursive_mutex*>(h.m));
             if (it != g_exec_parked.end() && it->second.walking > 0)
                 return false;
         }
         return true;
     });
     for (auto& h : t.exec_holds) {
-        auto it = g_exec_parked.find(h.m);
+        auto it = g_exec_parked.find(static_cast<std::recursive_mutex*>(h.m));
         if (it != g_exec_parked.end() && it->second.parked <= 0 && it->second.walking <= 0)
             g_exec_parked.erase(it);
     }

@@ -205,6 +205,26 @@ struct Context {
     const void* tls_vecref_p = nullptr;
     const void* tls_extcall_p = nullptr;
     void* tls_extcall_counter = nullptr;
+    // evaluator_eval_flat.cpp: legacy defmacro argument frames (#4775). The
+    // LegacyMacroFrameGuard is held across the macro template eval_flat, which
+    // can suspend and migrate the fiber, so the frames follow the fiber.
+    struct LegacyMacroFrameRef {
+        const void* env = nullptr;
+        const void* params = nullptr;
+    };
+    std::vector<LegacyMacroFrameRef> legacy_macro_frames;
+    // compiler/service.ixx: eval / exec mutex publication for blocking waits
+    // (#4711 / #4717). The publish scopes span the whole eval, which can park
+    // and resume the fiber on another worker, and the wait hooks run around
+    // that park, so this state follows the fiber rather than the OS thread.
+    void* eval_wait_mtx = nullptr;
+    int eval_wait_depth = 0;
+    bool eval_wait_exec_released = false;
+    struct EvalWaitExecHold {
+        void* m = nullptr;
+        int depth = 0;
+    };
+    std::vector<EvalWaitExecHold> eval_wait_exec_holds;
 
     // --- 4-byte aligned ---
     // macro_expansion.cpp: hygiene depth + per-expand MacroSelfEvo limits
@@ -230,6 +250,11 @@ struct Context {
     int tls_invar_n = 0;
     int tls_vecref_n = 0;
     int tls_extcall_n = 0;
+    // evaluator_eval_flat.cpp: FloatLocalArmGuard arm stack (#4524). The guard
+    // is held across argument evaluation, which can suspend and migrate the
+    // fiber, so the stack follows the fiber instead of the OS thread.
+    std::uint32_t float_local_arm_depth = 0;
+    std::uint32_t float_local_arm_nodes[16] = {};
 
     // --- 2-byte aligned ---
     // Issue #5700: package-capability frames of the running body (per
@@ -349,6 +374,15 @@ inline Context& active() noexcept {
     if (Context* c = t_ctx_plain_view)
         return *c;
     return *plain_context();
+}
+
+// Migration-safe accessor for code that runs after a suspension point
+// (Fiber::yield, eval_flat, offload await) in the same function that already
+// read TLS before suspending: [[gnu::noinline]] forces a fresh TLS-base load
+// (tpidr_el0 / %fs) on the resumed worker thread instead of reusing a cached
+// register from the pre-migration worker.
+[[gnu::noinline]] inline Context& active_fresh() noexcept {
+    return active();
 }
 
 extern "C" {

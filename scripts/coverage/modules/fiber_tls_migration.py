@@ -331,6 +331,138 @@ def check_core(sources: dict[str, str]) -> list[str]:
     return errors
 
 
+RAII_SUSPEND = re.compile(r"\b(?:eval_flat\w*|Fiber\s*::\s*yield|fiber_sleep_ms|gate_park_ms)\s*\(")
+
+
+def _decl_end(code: str, start: int) -> int:
+    depth = 0
+    j = start
+    while j < len(code):
+        ch = code[j]
+        if ch in "<([":
+            depth += 1
+        elif ch in ">)]":
+            depth -= 1
+        elif depth <= 0 and ch in ";{=":
+            break
+        j += 1
+    return j
+
+
+def thread_local_names(sources: dict[str, str]) -> set[str]:
+    names: set[str] = set()
+    for text in sources.values():
+        code = scrub(text)
+        for m in re.finditer(r"\b(?:thread_local|__thread)\b", code):
+            decl = code[m.end() : _decl_end(code, m.end())]
+            if "(" in decl and ")" in decl and "[" not in decl:
+                continue
+            decl = re.sub(r"\[[^\]]*\]", "", re.sub(r"<[^<>]*>", "", decl))
+            ids = re.findall(r"[A-Za-z_]\w*", decl)
+            if len(ids) >= 2 and ids[-1] not in KEYWORDS and ids[-1] != "noexcept":
+                names.add(ids[-1])
+    return names
+
+
+def _block_end(code: str, open_brace: int) -> int:
+    depth = 0
+    i = open_brace
+    while i < len(code):
+        if code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return len(code)
+
+
+_LOCAL_DECL = re.compile(
+    r"\b(?:auto|const|static|thread_local|[A-Za-z_]\w*(?:::\w+)*(?:\s*<[^;{}()]*>)?)"
+    r"\s*[&*]*\s*([A-Za-z_]\w*)\s*(?:=[^=]|[;{,)])"
+)
+
+
+def tls_raii_guards(sources: dict[str, str]) -> dict[str, list[str]]:
+    """RAII types whose constructor or destructor touches thread_local state."""
+    tls = thread_local_names(sources)
+    guards: dict[str, set[str]] = {}
+    for text in sources.values():
+        code = scrub(text)
+        for m in re.finditer(r"\b(?:struct|class)\s+([A-Za-z_]\w*)\b[^;{}]*\{", code):
+            name = m.group(1)
+            body = code[m.end() : _block_end(code, m.end() - 1)]
+            if ("~" + name) not in body:
+                continue
+            local = set(_LOCAL_DECL.findall(body)) | {name}
+            local |= set(re.findall(r"[A-Za-z_]\w*", " ".join(re.findall(r"\(([^()]*)\)", body))))
+            # Methods declared in the type are not TLS accesses.
+            local |= set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", body))
+            hits = sorted(n for n in tls - local if re.search(rf"(?<![.\w])(?<!->){re.escape(n)}\b", body))
+            if not hits:
+                continue
+            # Host-thread-only TLS: every access sits under a
+            # g_current_fiber == nullptr test, so no fiber can migrate while
+            # the guard holds it.
+            if "g_current_fiber" in body and re.search(
+                r"g_current_fiber\s*==\s*nullptr|nullptr\s*==\s*(?:aura::serve::)?g_current_fiber",
+                body,
+            ):
+                continue
+            guards.setdefault(name, set()).update(hits)
+    return {k: sorted(v) for k, v in guards.items()}
+
+
+def check_tls_raii_guards(sources: dict[str, str]) -> list[str]:
+    guards = tls_raii_guards(sources)
+    if not guards:
+        return []
+    decl = re.compile(
+        r"(?<![\w:.>])(" + "|".join(map(re.escape, sorted(guards, key=len, reverse=True))) + r")\s+[A-Za-z_]\w*\s*[({]"
+    )
+    errors: list[str] = []
+    for path, text in sources.items():
+        if not path.startswith("src/"):
+            continue
+        code = scrub(text)
+        for m in decl.finditer(code):
+            guard = m.group(1)
+            k = m.end()
+            if code[m.end() - 1] == "{":
+                k = _block_end(code, m.end() - 1) + 1
+            elif code[m.end() - 1] == "(":
+                depth = 1
+                while k < len(code) and depth:
+                    if code[k] == "(":
+                        depth += 1
+                    elif code[k] == ")":
+                        depth -= 1
+                    k += 1
+                # A member function definition, not a guard object.
+                if re.match(r"\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?\{", code[k:]):
+                    continue
+            depth = 0
+            while k < len(code):
+                if code[k] == "{":
+                    depth += 1
+                elif code[k] == "}":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                k += 1
+            hit = RAII_SUSPEND.search(code, m.end(), k)
+            if hit:
+                line = code.count("\n", 0, m.start()) + 1
+                errors.append(
+                    f"{path}:{line}: TLS RAII guard {guard} (touches "
+                    f"{', '.join(guards[guard])}) is held across suspendable "
+                    f"{hit.group(0).strip()}; keep the guard state in the fiber's "
+                    "FiberContext"
+                )
+    return errors
+
+
 def load(root: Path) -> dict[str, str]:
     sources: dict[str, str] = {}
     for p in (root / "src").rglob("*"):
@@ -353,6 +485,7 @@ def run(sources: dict[str, str]) -> list[str]:
     # Keep original text for later scanning; scrub is idempotent enough.
     tls = tls_pattern(relevant)
     errors = check_core(sources)
+    errors.extend(check_tls_raii_guards(sources))
     for p, t in sources.items():
         if p in relevant and (
             "Fiber::yield" in t

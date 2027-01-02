@@ -79,7 +79,7 @@ void ac2_many_fibers() {
     for (int i = 0; i < kFibers; ++i) {
         sched.spawn([&done] {
             for (int k = 0; k < 3; ++k)
-                aura::serve::Fiber::yield();
+                aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
             done.fetch_add(1);
         });
     }
@@ -108,6 +108,119 @@ void ac3_fiber_context() {
     io.join();
     check(ok && inside.load() != nullptr && inside.load() != outside,
           "AC3: the body ran on its own fiber context, not the caller's");
+}
+
+// FloatLocalArmGuard (#4524) pushes its arm stack before evaluating a call
+// argument and pops it afterwards. That evaluation can suspend and the fiber
+// can resume on another worker, so the stack must belong to the fiber.
+// Two fibers alternate on one worker: each pushes its own arm, yields, and
+// must still see its own arm on resume. A thread_local stack fails this.
+[[gnu::noinline]] std::thread::id current_os_thread_id() noexcept {
+    return std::this_thread::get_id();
+}
+
+void float_local_arm_follows_fiber() {
+    std::printf("\n--- FloatLocalArmGuard stack is fiber-bound ---\n");
+    namespace fc = aura::core::fiber_ctx;
+    std::atomic<int> step{0};
+    std::atomic<int> bad{0};
+    std::atomic<int> done{0};
+    auto push = [](std::uint32_t n) {
+        auto& c = fc::active();
+        if (c.float_local_arm_depth < 16)
+            c.float_local_arm_nodes[c.float_local_arm_depth++] = n;
+    };
+    auto top_is = [](std::uint32_t n) {
+        const auto& c = fc::active_fresh();
+        return c.float_local_arm_depth > 0 &&
+               c.float_local_arm_nodes[c.float_local_arm_depth - 1] == n;
+    };
+    aura::serve::Scheduler sched(1);
+    sched.set_idle_auto_stop(false);
+    sched.spawn([&] {
+        if (fc::active_fresh().float_local_arm_depth != 0)
+            bad.fetch_add(1);
+        push(11);
+        step.store(1);
+        while (step.load() < 2)
+            aura::serve::Fiber::yield();
+        if (!top_is(11) || fc::active_fresh().float_local_arm_depth != 1)
+            bad.fetch_add(1);
+        --fc::active_fresh().float_local_arm_depth;
+        if (fc::active_fresh().float_local_arm_depth != 0)
+            bad.fetch_add(1);
+        done.fetch_add(1);
+    });
+    sched.spawn([&] {
+        while (step.load() < 1)
+            aura::serve::Fiber::yield();
+        if (fc::active_fresh().float_local_arm_depth != 0)
+            bad.fetch_add(1);
+        push(22);
+        step.store(2);
+        aura::serve::Fiber::yield();
+        if (!top_is(22) || fc::active_fresh().float_local_arm_depth != 1)
+            bad.fetch_add(1);
+        --fc::active_fresh().float_local_arm_depth;
+        done.fetch_add(1);
+    });
+    std::thread io([&sched] { sched.run(); });
+    const bool ok = wait_for(done, 2);
+    sched.stop();
+    io.join();
+    check(ok && bad.load() == 0,
+          "float-local arm stack stays with its fiber across yields on a shared worker");
+
+    // Multi-worker migration: push distinct arm stacks on fibers, park them,
+    // and resume each fiber on a different worker thread so every fiber
+    // migrates across OS threads while its arm stack is live.
+    std::atomic<int> mig_bad{0};
+    std::atomic<int> mig_done{0};
+    std::atomic<int> migrated{0};
+    aura::serve::Scheduler msched(4);
+    msched.set_idle_auto_stop(false);
+    constexpr int kMigFibers = 16;
+    std::atomic<aura::serve::Fiber*> parked[kMigFibers]{};
+    for (int f = 0; f < kMigFibers; ++f) {
+        msched.spawn([&, f] {
+            const auto tag = static_cast<std::uint32_t>(100 + f);
+            const auto start_tid = current_os_thread_id();
+            if (fc::active_fresh().float_local_arm_depth != 0)
+                mig_bad.fetch_add(1);
+            push(tag);
+            auto* self = aura::serve::g_current_fiber;
+            self->set_state(aura::serve::FiberState::Waiting);
+            parked[f].store(self, std::memory_order_release);
+            aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
+            if (current_os_thread_id() != start_tid)
+                migrated.fetch_add(1);
+            if (!top_is(tag) || fc::active_fresh().float_local_arm_depth != 1)
+                mig_bad.fetch_add(1);
+            --fc::active_fresh().float_local_arm_depth;
+            if (fc::active_fresh().float_local_arm_depth != 0)
+                mig_bad.fetch_add(1);
+            mig_done.fetch_add(1);
+        });
+    }
+    std::thread mio([&msched] { msched.run(); });
+    for (int f = 0; f < kMigFibers; ++f) {
+        while (parked[f].load(std::memory_order_acquire) == nullptr)
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    // Wait briefly for the originating workers to finish switching off the
+    // parked fibers before re-enqueuing each on a different worker.
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    for (int f = 0; f < kMigFibers; ++f) {
+        aura::serve::Fiber* fb = parked[f].load(std::memory_order_acquire);
+        const int target = (f + 1) % 4;
+        fb->set_state(aura::serve::FiberState::Ready);
+        msched.worker(target)->enqueue(fb);
+    }
+    const bool mok = wait_for(mig_done, kMigFibers);
+    msched.stop();
+    mio.join();
+    check(mok && mig_bad.load() == 0 && migrated.load() > 0,
+          "float-local arm stack survives cross-worker migration");
 }
 
 void ac4_hooks() {
@@ -189,6 +302,7 @@ int main() {
     ac1_yield_resume();
     ac2_many_fibers();
     ac3_fiber_context();
+    float_local_arm_follows_fiber();
     ac4_hooks();
     ac5_plain_context_freed_at_thread_exit();
     std::printf("\n=== Results: %d passed, %d failed ===\n", g_pass, g_fail);

@@ -6762,14 +6762,18 @@ namespace {
         const Env* env = nullptr;
         const std::vector<std::string>* params = nullptr;
     };
-    thread_local std::vector<LegacyMacroFrame> t_legacy_macro_frames;
+    // Fiber-bound (#4775): see fiber_ctx::Context::legacy_macro_frames.
+    inline auto& legacy_macro_frames_current_fiber() noexcept {
+        return aura::core::fiber_ctx::active().legacy_macro_frames;
+    }
     struct LegacyMacroFrameGuard {
         LegacyMacroFrameGuard(const Env* e, const std::vector<std::string>* ps) {
-            t_legacy_macro_frames.push_back({e, ps});
+            legacy_macro_frames_current_fiber().push_back({e, ps});
         }
         ~LegacyMacroFrameGuard() {
-            if (!t_legacy_macro_frames.empty())
-                t_legacy_macro_frames.pop_back();
+            auto& frames = aura::core::fiber_ctx::active_fresh().legacy_macro_frames;
+            if (!frames.empty())
+                frames.pop_back();
         }
         LegacyMacroFrameGuard(const LegacyMacroFrameGuard&) = delete;
         LegacyMacroFrameGuard& operator=(const LegacyMacroFrameGuard&) = delete;
@@ -9203,10 +9207,11 @@ static EvalResult file_mode_escaped_primitive(Evaluator& ev, const EvalValue& er
 // every box is fresh and immutable, so captures / snapshots freeze their
 // value exactly as before.
 //
-// thread_local is safe even under stackful fibers: the arm bracket
-// (push → recursive eval → pop) is contiguous within one fiber, and a
-// stale arm after a fiber switch can only ENABLE the fast path for an
-// unarmed call — the arithmetic is bit-exact either way, never unsound.
+// The arm bracket (push -> recursive eval -> pop) is contiguous within one
+// fiber, but the recursive argument evaluation can suspend and resume the
+// fiber on another worker. The stack therefore lives in the fiber's
+// FiberContext, not in thread_local storage: a thread_local push on worker A
+// followed by a pop on worker B would corrupt both workers' stacks.
 namespace {
     struct FloatLocalArmStack {
         static constexpr std::size_t kMaxDepth = 16;
@@ -9224,13 +9229,28 @@ namespace {
             return depth > 0 && nodes[depth - 1] == n;
         }
     };
-    thread_local FloatLocalArmStack g_float_local_arm;
-    [[gnu::noinline]] inline FloatLocalArmStack& float_local_arm_current_thread() noexcept {
-        return g_float_local_arm;
+    // The arm stack lives in the running fiber's Context (or the plain
+    // fallback off-fiber), so a guard pushed before an argument evaluation
+    // pops the same stack even if that evaluation suspended and the fiber
+    // resumed on another worker thread.
+    [[nodiscard]] inline bool float_local_arm_matches(aura::ast::NodeId n,
+                                                      bool after_suspend = false) noexcept {
+        const auto& ctx =
+            after_suspend ? aura::core::fiber_ctx::active_fresh() : aura::core::fiber_ctx::active();
+        return ctx.float_local_arm_depth > 0 &&
+               ctx.float_local_arm_nodes[ctx.float_local_arm_depth - 1] == n;
     }
     struct FloatLocalArmGuard {
-        explicit FloatLocalArmGuard(aura::ast::NodeId n) { g_float_local_arm.push(n); }
-        ~FloatLocalArmGuard() { g_float_local_arm.pop(); }
+        explicit FloatLocalArmGuard(aura::ast::NodeId n) {
+            auto& ctx = aura::core::fiber_ctx::active();
+            if (ctx.float_local_arm_depth < FloatLocalArmStack::kMaxDepth)
+                ctx.float_local_arm_nodes[ctx.float_local_arm_depth++] = n;
+        }
+        ~FloatLocalArmGuard() {
+            auto& ctx = aura::core::fiber_ctx::active_fresh();
+            if (ctx.float_local_arm_depth > 0)
+                --ctx.float_local_arm_depth;
+        }
         FloatLocalArmGuard(const FloatLocalArmGuard&) = delete;
         FloatLocalArmGuard& operator=(const FloatLocalArmGuard&) = delete;
         FloatLocalArmGuard(FloatLocalArmGuard&&) = delete;
@@ -12891,7 +12911,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     // Issue #4524: the named-let step `(+ i 1)` is the armed node. Integer
     // arithmetic still goes through the prim (overflow promotes).
     if (nargs == 2 && (pflags & Primitives::kPrimHotFloatArith) != 0 &&
-        g_float_local_arm.matches(id)) {
+        float_local_arm_matches(id)) {
         const types::EvalValue& x = buf[0];
         const types::EvalValue& y = buf[1];
         const bool xi = is_int(x);
@@ -16784,9 +16804,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             // both-fixnum results allocate nothing through
             // make_int, and overflow / non-number semantics
             // stay exactly on the generic path.
-            if (v.children.size() == 3 &&
-                (args_recursive ? float_local_arm_current_thread() : g_float_local_arm)
-                    .matches(current_id) &&
+            if (v.children.size() == 3 && float_local_arm_matches(current_id, args_recursive) &&
                 (cname == "+" || cname == "-" || cname == "*")) {
                 const EvalValue& x = args[0];
                 const EvalValue& y = args[1];
@@ -18369,10 +18387,12 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     macro_env->set_primitives(&primitives_);
     // Issue #4775: see LegacyMacroFrame.
     auto legacy_macro_arg = [&](aura::ast::NodeId arg) -> EvalValue {
-        if (!t_legacy_macro_frames.empty()) {
+        if (!legacy_macro_frames_current_fiber().empty()) {
             auto an = f->get_core(arg);
             if (an.tag == aura::ast::NodeTag::Variable) {
-                const auto& fr = t_legacy_macro_frames.back();
+                const auto& ref = legacy_macro_frames_current_fiber().back();
+                const LegacyMacroFrame fr{static_cast<const Env*>(ref.env),
+                                          static_cast<const std::vector<std::string>*>(ref.params)};
                 auto nm = std::string(p->resolve(an.sym_id));
                 if (fr.env && fr.params && std::ranges::find(*fr.params, nm) != fr.params->end()) {
                     auto outer = fr.env->lookup(nm);
