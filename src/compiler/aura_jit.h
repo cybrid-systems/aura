@@ -13,7 +13,31 @@
 #include <string>
 #include <vector>
 
+extern "C" int aura_jit_runtime_reset_suppressed_this_thread(void) noexcept;
+extern "C" void aura_jit_suppress_runtime_reset_this_thread(int enable) noexcept;
+
 namespace aura::jit {
+
+// Issue #6275: AuraJIT::init() resets the process runtime for a fresh
+// session (string/float pools, hash tables, closure caches). A
+// CompilerService compiling for a live Evaluator must not wipe the state
+// that evaluator is using, so its lazy JIT init suppresses that reset.
+struct RuntimeResetSuppressGuard {
+    RuntimeResetSuppressGuard() noexcept
+        : previous_(aura_jit_runtime_reset_suppressed_this_thread()) {
+        aura_jit_suppress_runtime_reset_this_thread(1);
+    }
+    ~RuntimeResetSuppressGuard() noexcept {
+        aura_jit_suppress_runtime_reset_this_thread(previous_);
+    }
+    RuntimeResetSuppressGuard(const RuntimeResetSuppressGuard&) = delete;
+    RuntimeResetSuppressGuard& operator=(const RuntimeResetSuppressGuard&) = delete;
+    RuntimeResetSuppressGuard(RuntimeResetSuppressGuard&&) = delete;
+    RuntimeResetSuppressGuard& operator=(RuntimeResetSuppressGuard&&) = delete;
+
+private:
+    int previous_;
+};
 
 // Flat instruction format for JIT compilation (C-compatible)
 struct FlatInstruction {

@@ -424,6 +424,9 @@ extern "C" __attribute__((weak)) std::int64_t
 aura_jit_exchange_native_self_id(std::int64_t) noexcept {
     return -1;
 }
+extern "C" __attribute__((weak)) int aura_jit_runtime_reset_suppressed_this_thread(void) noexcept {
+    return 0;
+}
 extern "C" __attribute__((weak)) void aura_jit_suppress_runtime_reset_this_thread(int) noexcept {}
 extern "C" __attribute__((weak)) void aura_jit_tier_self_cell_swap(std::int64_t*,
                                                                    std::int64_t*) noexcept {}

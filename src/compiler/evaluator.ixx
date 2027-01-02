@@ -24891,8 +24891,14 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
         out += ')';
         return out;
     }
-    if (types::is_hash(v))
-        return std::format("<hash[{}]>", types::as_hash_idx(v));
+    if (types::is_hash(v)) {
+        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+        const auto idx = types::as_hash_idx(v);
+        std::size_t count = 0;
+        if (idx < g_hash_tables.size() && g_hash_tables[idx])
+            count = static_cast<std::size_t>(g_hash_tables[idx]->size);
+        return std::format("<hash[{}]>", count);
+    }
     if (types::is_closure(v)) {
         // Issue (lyapunov-fact demo 2026-07-28): warning goes to stderr
         // so it doesn't pollute stdout (which the REPL runner reads one

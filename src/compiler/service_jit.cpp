@@ -54,6 +54,7 @@ void CompilerService::note_adaptive_jit_unit_(
 std::optional<types::EvalValue>
 CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                                  const std::vector<std::vector<std::uint8_t>>* escape_maps) {
+    const aura::jit::RuntimeResetSuppressGuard reset_suppress;
     // Issue #59 Iter 3: shared-lock the Mutation Lock so a
     // concurrent mutate:* waits for this compile to drain before
     // invalidating. Compiles can run concurrently with each other.

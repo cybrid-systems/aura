@@ -104,6 +104,29 @@ def test_lambda():
     print("  ✓ lambda")
 
 
+def test_value_printing_matches_display():
+    """Symbols, vectors, hashes and multiple values match display output."""
+    child = spawn_repl()
+    child.expect(r"> ")
+    cases = [
+        ("(quote (a b))", r"= \(a b\)"),
+        ("(vector 1 2 3)", r"= #\(1 2 3\)"),
+        ("(make-vector 3 0)", r"= #\(0 0 0\)"),
+        ("(values 1 2)", r"= #\(values 1 2\)"),
+    ]
+    for source, pattern in cases:
+        child.sendline(source)
+        child.expect(pattern)
+        child.expect(r"> ")
+    child.sendline('(define h (hash "a" 1 "b" 2))')
+    child.expect(r"> ")
+    child.sendline("h")
+    child.expect(r"= <hash\[2\]>")
+    child.expect(r"> ")
+    child.sendline("(quit)")
+    print("  ✓ value_printing_matches_display")
+
+
 if __name__ == "__main__":
     tests = [
         test_simple_eval,
@@ -113,6 +136,7 @@ if __name__ == "__main__":
         test_error_handling,
         test_empty_input,
         test_lambda,
+        test_value_printing_matches_display,
     ]
 
     failed = 0

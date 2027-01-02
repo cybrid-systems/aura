@@ -939,9 +939,7 @@ public:
                 if (statement || aura::compiler::types::is_void(v))
                     val.clear();
                 else
-                    val = aura::compiler::format_value(
-                        v, cs_.evaluator().primitives().string_heap(), cs_.evaluator().pairs(), 0,
-                        &cs_.evaluator().primitives(), cs_.evaluator().keyword_table());
+                    val = format_(v);
                 const std::string ty =
                     (statement || aura::compiler::types::is_void(v)) ? "void" : type_of_(code);
                 rec = "(hash \"status\" \"ok\" \"value\" \"";
@@ -999,9 +997,7 @@ public:
             if (soft_error)
                 val = cs_.evaluator().soft_error_message(*r);
             else
-                val = aura::compiler::format_value(
-                    *r, cs_.evaluator().primitives().string_heap(), cs_.evaluator().pairs(), 0,
-                    &cs_.evaluator().primitives(), cs_.evaluator().keyword_table());
+                val = format_(*r);
             // Issue #5038: the TTY prints the checker's type with the value,
             // in the OCaml shape: "- : Int = 3".
             const auto names = repl_defined_names(line);
@@ -1340,9 +1336,13 @@ public:
         return {};
     }
     std::string format_(aura::compiler::types::EvalValue v) {
+        // Issue #5476: snapshot the append-only tables like main's fmt_val so
+        // fiber bodies cannot reallocate them while this formats.
+        const auto keywords = cs_.evaluator().keyword_table_snapshot();
+        const auto symbols = cs_.evaluator().symbol_table_snapshot();
         return aura::compiler::format_value(
             v, cs_.evaluator().primitives().string_heap(), cs_.evaluator().pairs(), 0,
-            &cs_.evaluator().primitives(), cs_.evaluator().keyword_table());
+            &cs_.evaluator().primitives(), keywords, cs_.evaluator().vector_heap(), symbols);
     }
     static std::optional<std::string> slurp_(const std::string& path) {
         std::FILE* f = std::fopen(path.c_str(), "rb");

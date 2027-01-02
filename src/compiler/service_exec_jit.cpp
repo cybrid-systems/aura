@@ -358,6 +358,7 @@ namespace {
     };
 } // namespace
 [[nodiscard]] EvalResult CompilerService::exec_jit(std::string_view input) {
+    const aura::jit::RuntimeResetSuppressGuard reset_suppress;
     // Issue #411: snapshot mutation_log_ size at entry. See
     // eval() above for the full pattern.
     cs_eval_mutation_log_size_at_entry_ = 0;
