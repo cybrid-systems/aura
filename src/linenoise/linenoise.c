@@ -981,6 +981,9 @@ static void foldSetRenderedText(struct linenoiseFold *f, const char *buf) {
 static int linenoiseBuildHistoryFold(struct linenoiseState *l, struct linenoiseFold *f) {
     f->start = f->end = f->displaylen = 0;
     if (l->len == 0 || maskmode) return 0;
+    /* Issue #6280: keep recalled multi-line phrases expanded and editable;
+     * only long single-line history entries are folded. */
+    if (memchr(l->buf, '\n', l->len) != NULL) return 0;
     if (!shouldFoldText(l->buf,l->len)) return 0;
 
     f->start = 0;

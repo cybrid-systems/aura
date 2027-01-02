@@ -672,6 +672,65 @@ public:
     // Issue #5040: Tab candidates for the word at `pos`. Candidates are
     // whole replacement lines (linenoise swaps the buffer for one), so the
     // word at the cursor is replaced and the rest of the line stays.
+    struct CompletionCandidate {
+        std::string name;
+        std::string meta;
+        bool session = false;
+    };
+    std::string completion_meta_(const std::string& name) const {
+        const auto& prims = cs_.evaluator().primitives();
+        const auto slot = prims.slot_for_name(name);
+        if (slot < prims.slot_count()) {
+            const auto arity = prims.meta_for_slot(slot).arity;
+            return std::string("/") + (arity == 255 ? "*" : std::to_string(arity));
+        }
+        if (const auto it = explicit_sigs_.find(name); it != explicit_sigs_.end())
+            return ": " + it->second;
+        if (const auto it = type_sigs_.find(name); it != type_sigs_.end())
+            return ": " + it->second;
+        if (const auto sig = cs_.evaluator().declared_type_sig(name); sig && !sig->empty())
+            return ": " + canonical_type_(*sig);
+        return {};
+    }
+    std::vector<std::string> finish_completions_(std::vector<CompletionCandidate> cands,
+                                                 const std::string& word, const std::string& head,
+                                                 const std::string& tail, std::string_view buf,
+                                                 std::size_t pos) {
+        std::stable_sort(cands.begin(), cands.end(),
+                         [](const CompletionCandidate& a, const CompletionCandidate& b) {
+                             if (a.session != b.session)
+                                 return a.session > b.session;
+                             return a.name < b.name;
+                         });
+        cands.erase(std::unique(cands.begin(), cands.end(),
+                                [](const CompletionCandidate& a, const CompletionCandidate& b) {
+                                    return a.name == b.name;
+                                }),
+                    cands.end());
+        std::vector<std::string> out;
+        out.reserve(cands.size());
+        for (const auto& c : cands)
+            out.push_back(head + c.name + tail);
+        if (cands.size() > 1) {
+            std::string key(buf);
+            key.push_back('\0');
+            key += std::to_string(pos);
+            if (last_completion_key_ != key) {
+                last_completion_key_ = key;
+                std::string msg = "\r\n";
+                for (std::size_t i = 0; i < cands.size(); ++i) {
+                    if (i > 0)
+                        msg += "\r\n";
+                    msg += "  " + cands[i].name;
+                    if (!cands[i].meta.empty())
+                        msg += "  " + cands[i].meta;
+                }
+                (void)::write(STDOUT_FILENO, msg.data(), msg.size());
+            }
+        }
+        (void)word;
+        return out;
+    }
     std::vector<std::string> complete_(std::string_view buf, std::size_t pos) {
         std::vector<std::string> out;
         if (pos > buf.size())
@@ -687,11 +746,9 @@ public:
         const std::string word(buf.substr(start, pos - start));
         const std::string head(buf.substr(0, start));
         const std::string tail(buf.substr(pos));
-        auto emit = [&out, &head, &tail](const std::string& cand, const std::string& prefix) {
-            if (!cand.starts_with(prefix))
-                return;
-            out.push_back(head + cand + tail);
-        };
+        if (word.empty())
+            return out;
+        std::vector<CompletionCandidate> cands;
         if (word.starts_with(":")) {
             static constexpr std::string_view kCommands[] = {
                 ":load",    ":reload", ":ws",      ":worldline", ":history", ":snapshot",
@@ -699,26 +756,66 @@ public:
                 ":gate",    ":fuel",   ":context", ":ask",       ":focus",   ":undo",
                 ":redo",    ":at",     ":print",   ":printer"};
             for (const auto cmd : kCommands)
-                emit(std::string(cmd), word);
-            return out;
+                if (cmd.starts_with(word))
+                    cands.push_back({std::string(cmd), {}, true});
+            return finish_completions_(std::move(cands), word, head, tail, buf, pos);
         }
         if (in_require_string_(buf, pos)) {
             for (const auto& mod : std_modules_())
-                emit(mod, word);
-            return out;
+                if (mod.starts_with(word))
+                    cands.push_back({mod, {}, false});
+            return finish_completions_(std::move(cands), word, head, tail, buf, pos);
         }
-        if (word.empty())
-            return out;
+        // Session bindings take priority over same-prefix primitives and the
+        // exact binding is never replaced by a longer primitive name.
+        std::vector<std::string> session_names;
+        auto add_session = [&](const std::string& name) {
+            if (!name.starts_with(word))
+                return;
+            session_names.push_back(name);
+            cands.push_back({name, completion_meta_(name), true});
+        };
         for (const auto& [name, def] : defs_)
-            emit(name, word);
+            add_session(name);
+        for (const auto& [name, sig] : type_sigs_)
+            add_session(name);
+        for (const auto& [name, sig] : explicit_sigs_)
+            add_session(name);
+        const bool exact_session =
+            defs_.contains(word) || type_sigs_.contains(word) || explicit_sigs_.contains(word);
+        if (exact_session) {
+            cands.erase(std::remove_if(cands.begin(), cands.end(),
+                                       [&](const CompletionCandidate& c) {
+                                           return !(c.session && c.name == word);
+                                       }),
+                        cands.end());
+            return finish_completions_(std::move(cands), word, head, tail, buf, pos);
+        }
+        auto name_present = [&](const std::string& name) {
+            for (const auto& c : cands)
+                if (c.name == name)
+                    return true;
+            return false;
+        };
         for (const auto& name : exports_())
-            emit(name, word);
+            if (name.starts_with(word) && !name_present(name))
+                cands.push_back({name, completion_meta_(name), false});
         const auto& prims = cs_.evaluator().primitives();
-        for (std::size_t slot = 0; slot < prims.slot_count(); ++slot)
-            emit(prims.name_for_slot(slot), word);
-        std::sort(out.begin(), out.end());
-        out.erase(std::unique(out.begin(), out.end()), out.end());
-        return out;
+        for (std::size_t slot = 0; slot < prims.slot_count(); ++slot) {
+            const std::string name(prims.name_for_slot(slot));
+            if (!name.starts_with(word))
+                continue;
+            bool shadowed = false;
+            for (const auto& sess : session_names)
+                if (name.starts_with(sess)) {
+                    shadowed = true;
+                    break;
+                }
+            if (shadowed || name_present(name))
+                continue;
+            cands.push_back({name, completion_meta_(name), false});
+        }
+        return finish_completions_(std::move(cands), word, head, tail, buf, pos);
     }
     static bool in_require_string_(std::string_view buf, std::size_t pos) {
         int quotes = 0;
@@ -1471,17 +1568,40 @@ public:
         // path hangs on such pipes (no response, no prompt). Use plain
         // getline + fprintf for pipe mode; keep linenoise only for real TTYs.
         if (!is_tty) {
+            std::string pending;
+            auto trim_trailing = [](std::string& s) {
+                while (!s.empty() && (s.back() == '\n' || s.back() == '\r'))
+                    s.pop_back();
+            };
             std::string line;
             while (std::getline(std::cin, line)) {
-                if (line == "(quit)" || line == "(exit)")
+                if (line == "(quit)" || line == "(exit)") {
+                    pending.clear();
                     break;
-                if (line.empty())
+                }
+                if (pending.empty() && line.empty())
                     continue;
                 if (line.front() == ':') {
+                    if (!pending.empty()) {
+                        trim_trailing(pending);
+                        eval_and_print_(pending);
+                        pending.clear();
+                    }
                     command_(line);
                     continue;
                 }
-                eval_and_print_(line);
+                pending += line;
+                pending += '\n';
+                if (repl_phrase_incomplete(pending))
+                    continue;
+                trim_trailing(pending);
+                const std::string phrase = pending;
+                pending.clear();
+                eval_and_print_(phrase);
+            }
+            if (!pending.empty()) {
+                trim_trailing(pending);
+                eval_and_print_(pending);
             }
             return;
         }
@@ -1506,18 +1626,30 @@ public:
             prompt_buf_ = prompt_();
             char* raw = linenoise(pending.empty() ? prompt_buf_.c_str() : ".. ");
             if (!raw) {
+                last_completion_key_.clear();
                 if (errno == EAGAIN) {
                     pending.clear();
                     continue;
                 }
                 break;
             }
+            last_completion_key_.clear();
             std::string line(raw);
             std::free(raw);
-            if (pending.empty() && (line == "(quit)" || line == "(exit)"))
+            if (line == "(quit)" || line == "(exit)") {
+                pending.clear();
                 break;
+            }
             if (pending.empty() && line.empty())
                 continue;
+            if (!pending.empty() && !line.empty() && line.front() == ':') {
+                std::fprintf(stdout, "abandoned unfinished input; running command\n");
+                std::fflush(stdout);
+                pending.clear();
+                linenoiseHistoryAdd(line.c_str());
+                command_(line);
+                continue;
+            }
             if (pending.empty() && line.front() == ':') {
                 linenoiseHistoryAdd(line.c_str());
                 command_(line);
@@ -2537,6 +2669,7 @@ private:
     std::string history_path_;
     bool pipe_mode_ = false;           // Issue #5043: pipe answers with a record
     std::string prompt_buf_;           // Issue #5048: linenoise keeps the prompt pointer
+    std::string last_completion_key_;  // Issue #6280: list candidates once per buffer/pos
     std::optional<std::string> focus_; // Issue #5048
     // Issue #5047: per-name worldline; index 0 is the source when it entered
     // focus, each decision (KEEP, ROLLBACK, undo, redo) appends one step.
