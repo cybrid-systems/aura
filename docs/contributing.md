@@ -8,6 +8,8 @@ Entry points for humans and AI Agents working in this repository.
 - Hot-path matrix only: [tests/STRATEGY.md](../tests/STRATEGY.md)
 - Manifest policy (no issue digits in a new `check_*.py`): [tests/COVERAGE.md](../tests/COVERAGE.md)
 - How to run suites: [tests/README.md](../tests/README.md)
+- REPL pty/pipe checklist (v0.3.19): `python3 tests/python/repl_pty_checklist.py`
+  (`--strict` for W4 acceptance); see [rfc-v0.3.19-repl.md](rfc-v0.3.19-repl.md)
 
 ## Gate and arm64 verification
 
