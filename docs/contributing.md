@@ -9,6 +9,22 @@ Entry points for humans and AI Agents working in this repository.
 - Manifest policy (no issue digits in a new `check_*.py`): [tests/COVERAGE.md](../tests/COVERAGE.md)
 - How to run suites: [tests/README.md](../tests/README.md)
 
+## Gate and arm64 verification
+
+- `python3 build.py gate` runs the scheduler/offload tests under three stdin
+  shapes when a build tree exists, and triggers `ci-smoke` when the diff
+  touches `src/serve/`, `src/offload/`, `src/compiler/evaluator_gc*`,
+  `src/compiler/evaluator_eval_flat*`, or `src/compiler/aura_jit_runtime*`.
+- `python3 build.py ci-smoke` — incremental `RelWithDebInfo` (`build-ci-smoke`)
+  smoke: park handoff × 3 stdin × 10 rounds, `test_ext_offload.py`,
+  `gc_blocked_wait.py` under CPU contention, and `swarm.aura` × 5.
+- `python3 build.py ci-stress` — pre-release high-intensity run (park × 3 × 100,
+  `swarm.aura` × 100, `gc_blocked_wait.py` × 10) with background CPU contention.
+- `python3 scripts/ci/verify_arm64_angel.py` — syncs the current diff as a
+  patch to `angel:~/code/aura` and runs `build.py verify-arm64` there. A dirty
+  remote tree gets a temporary worktree; it never stashes or resets, and never
+  modifies a dirty main workspace. Do not drive angel and the VM at once.
+
 ## C++ style
 
 - Rules and gate markers: [cpp-style.md](cpp-style.md) (Issue #4936)

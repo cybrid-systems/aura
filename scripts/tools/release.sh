@@ -4,6 +4,10 @@
 # Usage:
 #   SOURCE_DATE_EPOCH=1704067200 ./scripts/tools/release.sh 1.0.0
 #
+# Pre-release verification (in addition to local gate + clang-tidy):
+#   python3 build.py ci-stress
+#   python3 scripts/ci/verify_arm64_angel.py
+#
 # Produces:
 #   dist/aura-<version>.tar.gz
 #   dist/aura-sbom.json

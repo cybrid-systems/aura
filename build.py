@@ -14,6 +14,9 @@ Usage:
   ./build.py legacy-test-inventory  # #1957 inventory freshness (--fix to regen)
   ./build.py new-test-files      # reject newly added issue-numbered test names
   ./build.py ci               # build + CI 测试矩阵
+  ./build.py ci-smoke         # 变更感知 RelWithDebInfo 轻量冒烟（stdin/offload/GC/swarm）
+  ./build.py ci-stress        # 发版前高强度并发压测（后台 CPU 争抢）
+  ./build.py verify-arm64     # arm64 RelWithDebInfo 验证矩阵（由 verify_arm64_angel.py 调用）
   ./build.py ci --build-only  # 只编译 CI 二进制（aura 可被 AURA_SKIP_AURA_BUILD 跳过）
   ./build.py ci --test-only   # 只跑已编好的 CI 套件（需要 build/aura 与 test_ir）
   ./build.py ci-issues        # issue 测试矩阵的一片 (AURA_ISSUE_SHARD=i/N, CI issue-farm #4819)
@@ -69,11 +72,13 @@ Test tiers (./build.py test [name]; default ci — see ./build.py list):
   check       gate + build + ci
 """
 
+import contextlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -115,6 +120,7 @@ from tools.build.core import (  # noqa: E402
     COVERAGE_RUNNER,
     ROOT,
     SANITIZER_FLAGS,
+    STDIN_VARIANTS,
     TEST_BIN,
     TOOLS,
     B,
@@ -132,6 +138,7 @@ from tools.build.core import (  # noqa: E402
     info,
     ok,
     run,
+    run_with_stdin_variants,
     warn,
 )
 
@@ -364,11 +371,17 @@ def _phase(label: str, t0: float) -> None:
     print(f"  {G}⏱{N} {label}: {dt:.1f}s", flush=True)
 
 
-def _cmake_configure_args() -> list[str]:
+def _cmake_configure_args(
+    *,
+    build_dir: Path | None = None,
+    build_type: str | None = None,
+    debug_level: str | None = None,
+) -> list[str]:
+    target_build = build_dir or BUILD
     args = [
         "cmake",
         "-B",
-        str(BUILD),
+        str(target_build),
         "-G",
         "Ninja",
         "-Wno-author",
@@ -380,17 +393,17 @@ def _cmake_configure_args() -> list[str]:
     ]
     # Issue #5201: CMake 4.5 supports "import std" without an experimental
     # UUID gate or per-target opt-in; nothing to hard-code here.
-    build_type = os.environ.get("AURA_BUILD_TYPE", "").strip()
-    if build_type:
-        args.append(f"-DCMAKE_BUILD_TYPE={build_type}")
+    chosen_build_type = (build_type if build_type is not None else os.environ.get("AURA_BUILD_TYPE", "")).strip()
+    if chosen_build_type:
+        args.append(f"-DCMAKE_BUILD_TYPE={chosen_build_type}")
     # Sanitizer flag injection (Issue #299). Active when BUILD was rebind
     # by _apply_sanitizer() to build_<san>/.
-    san_name = BUILD.name.removeprefix("build_") if BUILD.name.startswith("build_") else ""
+    san_name = target_build.name.removeprefix("build_") if target_build.name.startswith("build_") else ""
     ldflags_extra: list[str] = []
     cxxflags_extra: list[str] = []
     if san_name and san_name in SANITIZER_FLAGS:
         cxxflags, ldflags, build_type_override = SANITIZER_FLAGS[san_name]
-        if build_type_override and not build_type:
+        if build_type_override and not chosen_build_type:
             args.append(f"-DCMAKE_BUILD_TYPE={build_type_override}")
         cxxflags_extra.append(cxxflags)
         ldflags_extra.append(ldflags)
@@ -436,7 +449,7 @@ def _cmake_configure_args() -> list[str]:
     # RelWithDebInfo default is -O2 -g, which bloats .o / mold RSS on the
     # issue-link farm. AURA_DEBUG_LEVEL=0..3 replaces -g with -gN. Skip
     # sanitizer trees — they need fuller frames for asan/ubsan traces.
-    dbg = os.environ.get("AURA_DEBUG_LEVEL", "").strip()
+    dbg = (debug_level if debug_level is not None else os.environ.get("AURA_DEBUG_LEVEL", "")).strip()
     if dbg in {"0", "1", "2", "3"} and san_name not in SANITIZER_FLAGS:
         rel = f"-O2 -g{dbg} -DNDEBUG"
         args.append(f"-DCMAKE_CXX_FLAGS_RELWITHDEBINFO={rel}")
@@ -2680,6 +2693,398 @@ def cmd_ci():
     return _ci_all()
 
 
+CI_SMOKE_BUILD = ROOT / "build-ci-smoke"
+_CI_SMOKE_TARGETS = ("aura", "test_park_handoff_memory_order")
+
+
+def _ci_smoke_env(smoke_build: Path) -> dict[str, str]:
+    return _aura_test_env(
+        {
+            "AURA_BUILD_DIR": str(smoke_build),
+            "AURA_RUNTIME_DIR": str(ROOT),
+        }
+    )
+
+
+def _adaptive_build_jobs() -> int:
+    raw = os.environ.get("AURA_BUILD_JOBS", "").strip()
+    if raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    jobs = _build_jobs()
+    cores = os.cpu_count() or 1
+    try:
+        load = float(Path("/proc/loadavg").read_text(encoding="ascii").split()[0])
+    except (OSError, ValueError, IndexError):
+        return jobs
+    headroom = max(1, cores - int(load + 0.99))
+    return max(1, min(jobs, headroom))
+
+
+def _ensure_ci_smoke_build() -> tuple[int, Path]:
+    smoke = CI_SMOKE_BUILD
+    smoke.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    rc = run(
+        _cmake_configure_args(
+            build_dir=smoke,
+            build_type="RelWithDebInfo",
+            debug_level=os.environ.get("AURA_DEBUG_LEVEL", "1").strip(),
+        ),
+        cwd=ROOT,
+    )
+    _phase("ci-smoke configure", t0)
+    if rc != 0:
+        fail("ci-smoke configure failed")
+        return rc, smoke
+    jobs = _adaptive_build_jobs()
+    t0 = time.time()
+    rc = _ninja_build(list(_CI_SMOKE_TARGETS), jobs=jobs, build_dir=smoke)
+    _phase("ci-smoke build", t0)
+    if rc != 0:
+        fail("ci-smoke build failed")
+    return rc, smoke
+
+
+def _run_park_rounds(
+    park_bin: Path,
+    env: dict[str, str],
+    *,
+    rounds: int,
+    variants: tuple[str, ...] = STDIN_VARIANTS,
+    workers: int = 1,
+    timeout_s: float = 180,
+) -> int:
+    if not park_bin.is_file():
+        fail(f"missing {park_bin}")
+        return 1
+    jobs = [(variant, round_no) for variant in variants for round_no in range(1, rounds + 1)]
+
+    def run_one(job: tuple[str, int]) -> tuple[tuple[str, int], int]:
+        variant, round_no = job
+        rc = run_with_stdin_variants(
+            [str(park_bin)],
+            env=env,
+            timeout_s=timeout_s,
+            variants=(variant,),
+            cwd=ROOT,
+        )
+        return job, rc
+
+    failed: tuple[str, int, int] | None = None
+    if workers <= 1:
+        for job in jobs:
+            _job, rc = run_one(job)
+            if rc:
+                failed = (job[0], job[1], rc)
+                break
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(run_one, job) for job in jobs]
+            for fut in as_completed(futures):
+                (variant, round_no), rc = fut.result()
+                if rc and failed is None:
+                    failed = (variant, round_no, rc)
+            for fut in futures:
+                fut.cancel()
+    if failed is not None:
+        variant, round_no, rc = failed
+        fail(f"park stdin={variant} round {round_no}/{rounds} failed (rc={rc})")
+        return rc
+    return 0
+
+
+def _run_python_captured(script: Path, env: dict[str, str], timeout_s: float) -> tuple[int, str]:
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired as exc:
+        out = (exc.stdout or "") + (exc.stderr or "")
+        if isinstance(out, bytes):
+            out = out.decode(errors="replace")
+        return 124, f"timeout {timeout_s:g}s\n{out[-4000:]}"
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+@contextlib.contextmanager
+def _cpu_contention(workers: int):
+    procs: list[subprocess.Popen[bytes]] = []
+    for _ in range(max(0, workers)):
+        procs.append(
+            subprocess.Popen(
+                [sys.executable, "-c", "while True: pass"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        )
+    try:
+        yield
+    finally:
+        for proc in procs:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+        for proc in procs:
+            with contextlib.suppress(OSError):
+                proc.wait()
+
+
+def _run_gc_blocked_wait(
+    env: dict[str, str],
+    *,
+    rounds: int,
+    burners: int = 0,
+    workers: int = 1,
+    timeout_s: float = 420,
+) -> int:
+    script = ROOT / "tests" / "python" / "process" / "gc_blocked_wait.py"
+
+    def run_one(round_no: int) -> tuple[int, int, str, float]:
+        t0 = time.time()
+        with contextlib.ExitStack() as stack:
+            if burners > 0:
+                stack.enter_context(_cpu_contention(burners))
+            rc, out = _run_python_captured(script, env, timeout_s)
+        return round_no, rc, out, time.time() - t0
+
+    failed: tuple[int, int, str] | None = None
+    if workers <= 1:
+        for round_no in range(1, rounds + 1):
+            _round, rc, out, elapsed = run_one(round_no)
+            if rc != 0:
+                failed = (round_no, rc, out)
+                break
+            info(f"gc_blocked_wait round {round_no}/{rounds}: ok ({elapsed:.1f}s)")
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(run_one, round_no) for round_no in range(1, rounds + 1)]
+            for fut in as_completed(futures):
+                round_no, rc, out, elapsed = fut.result()
+                if rc != 0:
+                    if failed is None:
+                        failed = (round_no, rc, out)
+                else:
+                    info(f"gc_blocked_wait round {round_no}/{rounds}: ok ({elapsed:.1f}s)")
+            for fut in futures:
+                fut.cancel()
+    if failed is not None:
+        round_no, rc, out = failed
+        fail(f"gc_blocked_wait round {round_no}/{rounds} failed (rc={rc})")
+        print(out[-4000:], end="" if out.endswith("\n") else "\n")
+        return rc
+    return 0
+
+
+def _run_swarm_rounds(
+    aura_bin: Path,
+    env: dict[str, str],
+    *,
+    rounds: int,
+    workers: int = 1,
+    timeout_s: float = 360,
+) -> int:
+    if not aura_bin.is_file():
+        fail(f"missing {aura_bin}")
+        return 1
+    swarm = ROOT / "tests" / "suite" / "swarm.aura"
+    cmd = [
+        str(aura_bin),
+        "--quiet",
+        "--preset",
+        "ci",
+        "--grant",
+        "write,exec,network,ffi",
+        "--load",
+        str(swarm),
+    ]
+
+    def run_one(round_no: int) -> tuple[int, int, str]:
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired as exc:
+            out = (exc.stdout or "") + (exc.stderr or "")
+            if isinstance(out, bytes):
+                out = out.decode(errors="replace")
+            return round_no, 124, f"timeout {timeout_s:g}s\n{out[-4000:]}"
+        if proc.returncode != 0:
+            return round_no, proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+        return round_no, 0, ""
+
+    failed: tuple[int, int, str] | None = None
+    if workers <= 1:
+        for round_no in range(1, rounds + 1):
+            result = run_one(round_no)
+            if result[1]:
+                failed = result
+                break
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(run_one, round_no) for round_no in range(1, rounds + 1)]
+            for fut in as_completed(futures):
+                result = fut.result()
+                if result[1] and failed is None:
+                    failed = result
+            for fut in futures:
+                fut.cancel()
+    if failed is not None:
+        round_no, rc, out = failed
+        fail(f"swarm.aura round {round_no}/{rounds} failed (rc={rc})")
+        print(out[-4000:], end="" if out.endswith("\n") else "\n")
+        return rc
+    return 0
+
+
+def cmd_ci_smoke():
+    """Changed-aware RelWithDebInfo smoke (#6377): stdin/offload/GC/swarm."""
+    print(f"{B}═══ ci-smoke (RelWithDebInfo, build-ci-smoke) ═══{N}")
+    t_all = time.time()
+    rc, smoke = _ensure_ci_smoke_build()
+    if rc:
+        return rc
+    env = _ci_smoke_env(smoke)
+    cores = os.cpu_count() or 1
+
+    t0 = time.time()
+    rc = _run_park_rounds(
+        smoke / "test_park_handoff_memory_order",
+        env,
+        rounds=10,
+        variants=STDIN_VARIANTS,
+        workers=min(3, max(1, cores // 2)),
+    )
+    _phase("ci-smoke park 3x10", t0)
+    if rc:
+        return rc
+
+    t0 = time.time()
+    ext = ROOT / "tests" / "python" / "process" / "test_ext_offload.py"
+    rc = run_with_stdin_variants([sys.executable, str(ext)], env=env, timeout_s=300, cwd=ROOT)
+    _phase("ci-smoke test_ext_offload.py", t0)
+    if rc:
+        fail(f"ci-smoke test_ext_offload.py failed (rc={rc})")
+        return rc
+
+    t0 = time.time()
+    burners = min(2, max(1, cores // 4))
+    rc = _run_gc_blocked_wait(env, rounds=1, burners=burners)
+    _phase("ci-smoke gc_blocked_wait (CPU contention)", t0)
+    if rc:
+        return rc
+
+    t0 = time.time()
+    rc = _run_swarm_rounds(smoke / "aura", env, rounds=5, workers=1)
+    _phase("ci-smoke swarm.aura x5", t0)
+    if rc:
+        return rc
+
+    ok(f"ci-smoke clean in {time.time() - t_all:.1f}s")
+    return 0
+
+
+def cmd_ci_stress():
+    """Release/核心改动前高强度压测 (#6377): background CPU contention."""
+    print(f"{B}═══ ci-stress (RelWithDebInfo, background CPU contention) ═══{N}")
+    t_all = time.time()
+    rc, smoke = _ensure_ci_smoke_build()
+    if rc:
+        return rc
+    env = _ci_smoke_env(smoke)
+    cores = os.cpu_count() or 1
+    burners = min(4, max(1, cores // 4))
+    park_workers = min(3, max(1, cores // 4))
+    swarm_workers = min(4, max(1, cores // 2))
+    gc_workers = min(3, max(1, cores // 4))
+    info(
+        f"ci-stress: burners={burners} park_workers={park_workers} "
+        f"swarm_workers={swarm_workers} gc_workers={gc_workers}"
+    )
+    with _cpu_contention(burners):
+        t0 = time.time()
+        rc = _run_park_rounds(
+            smoke / "test_park_handoff_memory_order",
+            env,
+            rounds=100,
+            variants=STDIN_VARIANTS,
+            workers=park_workers,
+        )
+        _phase("ci-stress park 3x100", t0)
+        if rc:
+            return rc
+
+        t0 = time.time()
+        rc = _run_swarm_rounds(smoke / "aura", env, rounds=100, workers=swarm_workers)
+        _phase("ci-stress swarm.aura x100", t0)
+        if rc:
+            return rc
+
+        t0 = time.time()
+        rc = _run_gc_blocked_wait(env, rounds=10, burners=0, workers=gc_workers)
+        _phase("ci-stress gc_blocked_wait x10", t0)
+        if rc:
+            return rc
+
+    ok(f"ci-stress clean in {time.time() - t_all:.1f}s")
+    return 0
+
+
+def cmd_verify_arm64():
+    """Arm64 verification matrix (#6377): RelWithDebInfo + stdin/offload/GC/swarm."""
+    print(f"{B}═══ verify-arm64 (RelWithDebInfo, build-ci-smoke) ═══{N}")
+    t_all = time.time()
+    rc, smoke = _ensure_ci_smoke_build()
+    if rc:
+        return rc
+    env = _ci_smoke_env(smoke)
+    cores = os.cpu_count() or 1
+
+    t0 = time.time()
+    rc = _run_park_rounds(
+        smoke / "test_park_handoff_memory_order",
+        env,
+        rounds=1,
+        variants=STDIN_VARIANTS,
+        workers=1,
+    )
+    _phase("verify-arm64 park 3 stdin shapes", t0)
+    if rc:
+        return rc
+
+    t0 = time.time()
+    ext = ROOT / "tests" / "python" / "process" / "test_ext_offload.py"
+    rc = run_with_stdin_variants([sys.executable, str(ext)], env=env, timeout_s=300, cwd=ROOT)
+    _phase("verify-arm64 test_ext_offload.py", t0)
+    if rc:
+        fail(f"verify-arm64 test_ext_offload.py failed (rc={rc})")
+        return rc
+
+    t0 = time.time()
+    rc = _run_gc_blocked_wait(env, rounds=1, burners=0)
+    _phase("verify-arm64 gc_blocked_wait", t0)
+    if rc:
+        return rc
+
+    t0 = time.time()
+    rc = _run_swarm_rounds(smoke / "aura", env, rounds=1, workers=1)
+    _phase("verify-arm64 swarm.aura", t0)
+    if rc:
+        return rc
+
+    ok(f"verify-arm64 clean in {time.time() - t_all:.1f}s (cores={cores})")
+    return 0
+
+
 def cmd_list():
     """列出测试档位与叶子套件（由 SUITE_SPECS / TIER_LEAVES 生成）。"""
     print(f"{B}Test tiers{N}  (./build.py test <tier>; default ci)")
@@ -3002,6 +3407,9 @@ def main():
         "check": lambda: cmd_gate() or cmd_ci(),
         "gate": cmd_gate,
         "ci": cmd_ci,
+        "ci-smoke": cmd_ci_smoke,
+        "ci-stress": cmd_ci_stress,
+        "verify-arm64": cmd_verify_arm64,
         "ci-issues": cmd_ci_issues,
         "issue-shard-cost-merge": cmd_issue_shard_cost_merge,
         "docs": cmd_docs,

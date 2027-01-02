@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 
@@ -47,6 +48,7 @@ from tools.build.core import (
     fail,
     info,
     ok,
+    run_with_stdin_variants,
 )
 
 
@@ -143,6 +145,92 @@ def _gate_run_issue_bin(target: str) -> int:
     if r.returncode != 0:
         fail(f"{target} rc={r.returncode}")
     return r.returncode
+
+
+_GATE_SECRET_STORE: str | None = None
+_GATE_XDG_RUNTIME: str | None = None
+
+# Paths whose diff triggers the lightweight RelWithDebInfo ci-smoke (#6377).
+_CI_SMOKE_PATH_PREFIXES = (
+    "src/serve/",
+    "src/offload/",
+    "src/compiler/evaluator_gc",
+    "src/compiler/evaluator_eval_flat",
+    "src/compiler/aura_jit_runtime",
+)
+
+
+def _gate_runtime_env() -> dict[str, str]:
+    """Hermetic env for runtime gate probes (mirrors _aura_test_env)."""
+    global _GATE_SECRET_STORE, _GATE_XDG_RUNTIME
+    if _GATE_SECRET_STORE is None:
+        _GATE_SECRET_STORE = tempfile.mkdtemp(prefix="aura-gate-secrets-")
+    if _GATE_XDG_RUNTIME is None:
+        _GATE_XDG_RUNTIME = tempfile.mkdtemp(prefix="aura-gate-xdg-")
+    env = os.environ.copy()
+    env["AURA_BUILD_DIR"] = str(BUILD)
+    env["AURA_SECRET_STORE"] = _GATE_SECRET_STORE
+    env.setdefault("XDG_RUNTIME_DIR", _GATE_XDG_RUNTIME)
+    env.setdefault("AURA_RUNTIME_DIR", str(ROOT))
+    if not str(env.get("AURA_SANDBOX", "")).strip():
+        env["AURA_SANDBOX"] = "off"
+    if not str(env.get("AURA_PIPELINE_STRICT", "")).strip():
+        env["AURA_PIPELINE_STRICT"] = "0"
+    env["AURA_IR_DIRTY_BATCH_ONLY"] = "0"
+    return env
+
+
+def _gate_stdin_variant_checks() -> int:
+    """Run scheduler/offload tests under the three CI stdin shapes (#6377)."""
+    if not (BUILD / "CMakeCache.txt").is_file():
+        info("stdin variants: no build tree (static gate) — skipped")
+        return 0
+    print(f"{B}═══ stdin variants: scheduler/offload tests ═══{N}")
+    env = _gate_runtime_env()
+    jobs = _gate_parse_jobs() or _build_jobs()
+    park_bin = BUILD / "test_park_handoff_memory_order"
+    if (BUILD / "build.ninja").is_file():
+        rc = _ninja_build(["test_park_handoff_memory_order"], jobs=max(1, jobs))
+        if rc:
+            fail("ninja test_park_handoff_memory_order failed")
+            return rc
+    if not park_bin.is_file():
+        fail(f"missing {park_bin} in a configured tree")
+        return 1
+    rc = run_with_stdin_variants([str(park_bin)], env=env, timeout_s=180, cwd=ROOT)
+    if rc:
+        fail(f"stdin variants: test_park_handoff_memory_order failed (rc={rc})")
+        return rc
+    ok("stdin variants: test_park_handoff_memory_order (3/3)")
+    ext_test = ROOT / "tests" / "python" / "process" / "test_ext_offload.py"
+    rc = run_with_stdin_variants([sys.executable, str(ext_test)], env=env, timeout_s=300, cwd=ROOT)
+    if rc:
+        fail(f"stdin variants: test_ext_offload.py failed (rc={rc})")
+        return rc
+    ok("stdin variants: test_ext_offload.py (3/3)")
+    return 0
+
+
+def _gate_ci_smoke_changed() -> int:
+    """Trigger the changed-aware RelWithDebInfo smoke when core paths change."""
+    changed = [p for p in _git_changed_files() if any(p.startswith(prefix) for prefix in _CI_SMOKE_PATH_PREFIXES)]
+    if not changed:
+        info("ci-smoke: no core scheduler/GC/JIT diff — skipped")
+        return 0
+    if not (BUILD / "CMakeCache.txt").is_file():
+        info("ci-smoke: no build tree (static gate) — skipped")
+        return 0
+    print(f"{B}═══ ci-smoke ({len(changed)} core path(s) changed) ═══{N}")
+    for path in changed[:10]:
+        info(f"changed: {path}")
+    if len(changed) > 10:
+        info(f"... {len(changed) - 10} more")
+    r = subprocess.run([sys.executable, str(ROOT / "build.py"), "ci-smoke"], cwd=ROOT)
+    if r.returncode != 0:
+        fail("ci-smoke failed")
+        return r.returncode
+    ok("ci-smoke clean")
+    return 0
 
 
 def _gate_changed_runtime_suites() -> int:
@@ -382,6 +470,14 @@ def cmd_gate():
         rc = step()
         if rc:
             fail(f"gate step failed: {label}")
+            return rc
+
+    if not scripts_only:
+        rc = _gate_stdin_variant_checks()
+        if rc:
+            return rc
+        rc = _gate_ci_smoke_changed()
+        if rc:
             return rc
 
     # Chaos runtime profiles (need cmake tree / binary). Static coverage for

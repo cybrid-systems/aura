@@ -10,10 +10,14 @@ any command module.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
+import signal
+import socket
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 # Issue #1932: harness lives under tests/python/; bench cases under tests/bench/.
@@ -49,6 +53,7 @@ __all__ = [
     "ROOT",
     "SANITIZER_FLAGS",
     "SCRIPTS",
+    "STDIN_VARIANTS",
     "TEST_BIN",
     "TOOLS",
     "Y",
@@ -58,6 +63,7 @@ __all__ = [
     "info",
     "ok",
     "run",
+    "run_with_stdin_variants",
     "warn",
 ]
 
@@ -387,8 +393,8 @@ def _git_changed_files(base: str = "origin/main") -> list[str]:
     return sorted(files)
 
 
-def _ninja_build(targets: list[str], *, jobs: int, keep_going: bool = False) -> int:
-    cmd = ["ninja", "-C", str(BUILD), f"-j{jobs}"]
+def _ninja_build(targets: list[str], *, jobs: int, keep_going: bool = False, build_dir: Path | None = None) -> int:
+    cmd = ["ninja", "-C", str(build_dir or BUILD), f"-j{jobs}"]
     if keep_going:
         cmd.append("-k0")
     cmd.extend(targets)
@@ -422,3 +428,86 @@ def _ninja_phony_inputs(target: str) -> list[str]:
             if s and s != "phony":
                 names.append(s)
     return names
+
+
+STDIN_VARIANTS = ("devnull", "readable_pipe", "closed_socket")
+
+
+def _print_captured(out: bytes | None) -> None:
+    if not out:
+        return
+    text = out.decode(errors="replace")
+    tail = text[-4000:]
+    print(tail, end="" if tail.endswith("\n") else "\n")
+
+
+def run_with_stdin_variants(
+    cmd: Sequence[str],
+    *,
+    env: Mapping[str, str],
+    timeout_s: float,
+    variants: tuple[str, ...] = STDIN_VARIANTS,
+    cwd: str | Path | None = None,
+    capture_output: bool = True,
+) -> int:
+    """Run *cmd* once per stdin shape to reproduce CI's epoll stdin paths (#6377).
+
+    CI supplies a readable pipe or closed socket on stdin, so Scheduler's
+    stdin epoll registration is active; a local /dev/null run never enters
+    that branch.  Returns 0 only when every requested variant exits 0.
+    """
+    label = " ".join(str(part) for part in cmd)
+    for variant in variants:
+        if variant not in STDIN_VARIANTS:
+            fail(f"stdin={variant!r}: unknown variant (choose from {', '.join(STDIN_VARIANTS)})")
+            return 2
+        pipe_fds: list[int] = []
+        sock: socket.socket | None = None
+        try:
+            if variant == "devnull":
+                stdin_arg: object = subprocess.DEVNULL
+            elif variant == "readable_pipe":
+                rfd, wfd = os.pipe()
+                pipe_fds = [rfd, wfd]
+                os.write(wfd, b"x")
+                stdin_arg = rfd
+            else:
+                sock_a, sock_b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+                sock = sock_a
+                sock_b.sendall(b"x")
+                sock_b.close()
+                stdin_arg = sock_a.fileno()
+            proc = subprocess.Popen(
+                cmd,
+                env=dict(env),
+                stdin=stdin_arg,
+                cwd=cwd,
+                start_new_session=True,
+                stdout=subprocess.PIPE if capture_output else None,
+                stderr=subprocess.STDOUT if capture_output else None,
+            )
+            if variant == "readable_pipe":
+                os.close(pipe_fds[0])
+                pipe_fds[0] = -1
+            try:
+                out, _ = proc.communicate(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                out, _ = proc.communicate()
+                fail(f"stdin={variant}: timeout after {timeout_s:g}s: {label}")
+                _print_captured(out)
+                return 124
+            if proc.returncode != 0:
+                fail(f"stdin={variant}: rc={proc.returncode}: {label}")
+                _print_captured(out)
+                return proc.returncode or 1
+        finally:
+            if sock is not None:
+                with contextlib.suppress(OSError):
+                    sock.close()
+            for fd in pipe_fds:
+                if fd >= 0:
+                    with contextlib.suppress(OSError):
+                        os.close(fd)
+    return 0
