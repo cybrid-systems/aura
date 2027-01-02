@@ -8,6 +8,7 @@ v0.3.18 是 Agent 范式安全收口、JIT/AOT/解释器热路径性能提升与
 - 显式能力授权与 `MacroSelfEvo`：`dev`/`ci` 预设与 `--grant macro/ffi/write/exec/network` 显式授权贯通测试套件、benchmark、AOT `--emit-c` 与 process 探针，移除隐式 `AURA_SANDBOX=off`。
 - JIT / AOT / 解释器性能与正确性(#6357–#6370)：新增寄存器直传 Int FFI 快路径与 `aura_cell_get_checked` TLS 缓存；AOT 内联热原语、非逃逸 cell 拆箱、`-O2` `libaura_rt` 目标缓存与原生 JSON 编解码；消除 tier-JIT 热路径屏障/系统调用并优化位运算 FastIOp、嵌套环境查找与闭包调用；修复 IR 参数个数错误捕获(#4467/#6362)、菱形 `require` 依赖(#6369)、`vector-set!` GC 根与 TCO 栈上限(#6360/#6361)。
 - GC / JIT 正确性与内存安全(#6372)：解绑 GC pair sweep / tail-trim / panic rollback 后的陈旧 IR 镜像 `g_pair_slots`（新增带 C++26 `pre` 契约的 `detach_eval_pair_mirror`）；在 `reclaim_file_mode_unreachable` 与增量 GC 新周期前强制排空 `post_stw` 延迟清帧队列并加 `contract_assert` 守护；补齐 `alloc_env_frame_from_env` 复用路径的 `fr.version_` 恢复；修复 `HeapSlotShared` 退出与 densify 同步。
+- Fiber / offload 并发正确性：纤维跨 worker 迁移后，在当前线程重新获取 TLS，避免把当前纤维写回先前 worker；调度器在发布新纤维前完成注册；offload 完成通知严格按原子交接结果唤醒已停放纤维，修复偶发丢失唤醒与契约断言失败，同步修复 mailbox、会话和编排循环中的同类 TLS 访问，增加跨 worker 迁移回归测试与静态检查。
 - 工程治理与测试：全仓清理 `tests/` 中带 issue 编号的标识符命名，`clang_tidy_changed_lines.py` 扩展至 C++ 测试，`aura --fmt` 对齐 Scheme 缩进约定。
 
 ## 0.3.17

@@ -4997,6 +4997,10 @@
         "old_script": "scripts/coverage/checks/check_move_replace_allow_macro_3061.py"
       },
       {
+        "module": "scripts/coverage/modules/fiber_tls_migration.py",
+        "args": []
+      },
+      {
         "module": "scripts/coverage/modules/nested_fiber_join.py",
         "args": [],
         "old_script": "scripts/coverage/checks/check_nested_fiber_join_2869.py"

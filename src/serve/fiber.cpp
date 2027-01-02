@@ -2453,11 +2453,18 @@ namespace {
     // `fb` / `wctx` live on the fiber stack and survive the park.
     // Only rebind when TLS is empty — intact TLS on a steal-resume
     // already points at the resuming worker.
-    void rebind_tls_after_swap(Fiber* fb, WorkerContext* wctx) noexcept {
+    // Must not be inlined into the yielding function: the compiler caches
+    // TLS addresses across the context switch, and a fiber resumed by a
+    // different worker would then read and write the previous worker's TLS,
+    // corrupting the current-fiber pointer of another running fiber.
+    [[gnu::noinline]] void rebind_tls_after_swap(Fiber* fb, WorkerContext* wctx) noexcept {
         if (!g_current_fiber && fb)
             g_current_fiber = fb;
         if (!g_worker_ctx && wctx)
             g_worker_ctx = wctx;
+        // Resolve the worker-local state again inside this out-of-line call.
+        contract_assert(!fb || g_current_fiber != nullptr);
+        contract_assert(!wctx || g_worker_ctx != nullptr);
     }
 
     // why: 1 = held flag, 2 = depth>0 (defense in depth)
@@ -2881,8 +2888,9 @@ void Fiber::trampoline(uint32_t /*high*/, uint32_t /*low*/) {
         }
         // Function returned — fiber is done. Rebind if ucontext/sanitizer
         // dropped TLS during the body (ubsan-smoke member-call-on-null).
-        if (!g_current_fiber)
-            g_current_fiber = self;
+        // The body may have migrated to another worker; resolve TLS out of
+        // line so the write cannot land on the worker that started the fiber.
+        rebind_tls_after_swap(self, nullptr);
         // Issue #4854: release body-scoped state (per-fiber string slabs)
         // while still on this fiber, before it is observable as Done.
         self->run_body_exit_hooks();

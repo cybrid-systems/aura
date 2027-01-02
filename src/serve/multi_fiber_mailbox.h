@@ -1303,6 +1303,12 @@ drain_deferred_under_budget(std::uint64_t budget_us = 0, std::string_view scope_
 // a stale window. Soft path still increments this for optional dashboards.
 inline thread_local std::uint64_t g_recv_boundary_reject_window{0};
 
+// Resolve the counter on the worker that is executing now, even when the
+// fiber migrated during an earlier wait.
+[[gnu::noinline]] inline std::uint64_t& recv_boundary_reject_window() noexcept {
+    return g_recv_boundary_reject_window;
+}
+
 inline void clear_recv_boundary_reject_window() noexcept {
     g_recv_boundary_reject_window = 0;
 }
@@ -2094,6 +2100,8 @@ public:
                                                    std::chrono::milliseconds(timeout_ms)
                                              : std::chrono::steady_clock::time_point::max();
 
+        // Fiber identity is invariant across migration; a cached TLS address is not.
+        Fiber* const migration_fiber = g_current_fiber;
         for (;;) {
             // Issue #3763: Policy A empty BEFORE mu_ (Workspace→Mailbox).
             //   boundary_live = aura_evaluator_mutation_boundary_depth() > 0
@@ -2109,14 +2117,14 @@ public:
                     1, std::memory_order_relaxed);
                 local_stats_.recv_rejected_in_mutation_boundary.fetch_add(
                     1, std::memory_order_relaxed);
-                ++g_recv_boundary_reject_window;
+                ++recv_boundary_reject_window();
                 if (is_mutate_mailbox_strict()) {
                     g_mf_mailbox_stats.recv_rejected_in_mutation_boundary_hard_total.fetch_add(
                         1, std::memory_order_relaxed);
                     local_stats_.recv_rejected_in_mutation_boundary_hard_total.fetch_add(
                         1, std::memory_order_relaxed);
                     const auto thr = mutate_mailbox_reject_threshold();
-                    if (thr > 0 && g_recv_boundary_reject_window >= thr) {
+                    if (thr > 0 && recv_boundary_reject_window() >= thr) {
                         g_mf_mailbox_stats.recv_boundary_force_rollback_total.fetch_add(
                             1, std::memory_order_relaxed);
                         local_stats_.recv_boundary_force_rollback_total.fetch_add(
@@ -2140,8 +2148,8 @@ public:
                     // with wait=false, timeout_ms=0). Hook is idempotent;
                     // ambient != assigned → bump tenant_scope_mismatch_total
                     // + reinstall correct TenantScope (#2491 machinery).
-                    if (g_current_fiber != nullptr && g_current_fiber->has_assigned_tenant()) {
-                        aura_fiber_install_tenant_scope_for_resume(g_current_fiber);
+                    if (migration_fiber != nullptr && migration_fiber->has_assigned_tenant()) {
+                        aura_fiber_install_tenant_scope_for_resume(migration_fiber);
                     }
                     // Issue #3565 / #3642: production stale held_ref (steal-
                     // complete cleared the stamp) is not a successful payload
@@ -2162,7 +2170,7 @@ public:
             // check sits after the Policy-A/mu_ door so the pinned
             // source-cite order stays this_fiber_holds -> AuditScope. Return empty so the
             // body can finish before ~Evaluator destroys the slab.
-            if (g_current_fiber != nullptr && g_current_fiber->is_cancel_requested())
+            if (migration_fiber != nullptr && migration_fiber->is_cancel_requested())
                 return std::nullopt;
             // Issue #4721: inside the soft orch agent-body window (depth>0
             // through orch_soft_frame checkpoints only) the baseline agent
@@ -2187,7 +2195,7 @@ public:
                     return std::nullopt;
                 }
                 g_mf_mailbox_stats.recv_waits.fetch_add(1, std::memory_order_relaxed);
-                if (g_current_fiber != nullptr) {
+                if (migration_fiber != nullptr) {
                     // Issue #4873: this is a scheduler fiber, so sleeping on
                     // the worker thread starved every sibling fiber queued
                     // behind it (a second agent body did not start until the
@@ -2200,7 +2208,7 @@ public:
                     // lose at teardown, no Waiting state for the shutdown
                     // path to abandon), which is why this stays inside the
                     // #4721 soft-window contract.
-                    auto* self = g_current_fiber;
+                    auto* self = migration_fiber;
                     const bool prev_mailbox_wait = self->mailbox_wait_yield_allowed();
                     self->set_mailbox_wait_yield_allowed(true);
                     Fiber::yield(YieldReason::Explicit);
@@ -2226,38 +2234,38 @@ public:
             (void)process_held;
 
             g_mf_mailbox_stats.recv_waits.fetch_add(1, std::memory_order_relaxed);
-            if (g_current_fiber != nullptr) {
+            if (migration_fiber != nullptr) {
                 // Park so GC safepoint / steal can proceed.
                 // Issue #4506: record the mailbox this fiber parks on so
                 // the steal walk sees it even when Fiber::mailbox_ points
                 // at the body mailbox. Depth-counted: an ask-window
                 // registration (agent_ask) survives the resume clear.
-                note_fiber_parked_mailbox(g_current_fiber->id(), this);
+                note_fiber_parked_mailbox(migration_fiber->id(), this);
                 // Issue #2554 / #4506: both timed and untimed waits park as
                 // Waiting. A timed park arms a park deadline that
                 // Scheduler::run honours (it re-queues the fiber when the
                 // deadline elapses), so the timeout is still delivered without
                 // an attacher wake (the #2554 regression) while the fiber is
                 // genuinely parked for the steal walk and #4506 AC4.
-                g_current_fiber->set_wait_kind(
+                migration_fiber->set_wait_kind(
                     "mailbox-recv", static_cast<std::uint64_t>(timeout_ms > 0 ? timeout_ms : 0));
-                g_current_fiber->set_state(FiberState::Waiting);
+                migration_fiber->set_state(FiberState::Waiting);
                 if (timeout_ms > 0) {
-                    g_current_fiber->set_park_deadline_ms(timeout_ms);
+                    migration_fiber->set_park_deadline_ms(timeout_ms);
                     Fiber::yield(YieldReason::Explicit);
-                    g_current_fiber->clear_park_deadline();
+                    migration_fiber->clear_park_deadline();
                 } else {
                     Fiber::yield(YieldReason::BlockingIO);
                 }
-                clear_fiber_parked_mailbox(g_current_fiber->id(), this);
+                clear_fiber_parked_mailbox(migration_fiber->id(), this);
                 // Drain eventfd if present.
-                int evfd = g_current_fiber->eventfd();
+                int evfd = migration_fiber->eventfd();
                 if (evfd >= 0) {
                     std::uint64_t val = 0;
                     while (::read(evfd, &val, sizeof(val)) > 0) {
                     }
                 }
-                g_current_fiber->set_state(FiberState::Running);
+                migration_fiber->set_state(FiberState::Running);
             } else {
                 // Issue #4722: no scheduler fiber on this thread — the caller is a
                 // CLI denseness body (fiber:spawn thread backend) or a host thread.

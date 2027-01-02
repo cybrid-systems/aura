@@ -17,6 +17,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <map>
+#include <mutex>
+#include <utility>
 #include <memory>
 #include <print>
 #include <string_view>
@@ -230,6 +233,113 @@ void test_offload_await_early_break_and_stress() {
     sched.reset();
 }
 
+[[gnu::noinline]] Fiber* fresh_current_fiber() noexcept {
+    return aura::serve::g_current_fiber;
+}
+
+[[gnu::noinline]] aura::serve::WorkerContext* fresh_worker_ctx() noexcept {
+    return aura::serve::g_worker_ctx;
+}
+
+// A fiber that yields can resume on another worker. Everything after the
+// resume must use that worker's TLS, and a newly spawned fiber must already
+// be registered when its first offload completion arrives.
+void test_offload_migration_keeps_current_fiber() {
+    std::println("\n--- offload migration: current fiber and worker context ---");
+    auto sched = std::make_unique<Scheduler>(4);
+    sched->set_idle_auto_stop(false);
+    aura::offload::OffloadPool::Config cfg;
+    cfg.threads = 2;
+    cfg.queue_cap = 128;
+    aura::offload::OffloadService::instance().start(sched.get(), cfg);
+    std::thread runner([&] { sched->run(); });
+
+    constexpr int kFibers = 32;
+    constexpr int kIters = 8;
+    std::atomic<int> done{0};
+    std::atomic<int> bad_fiber{0};
+    std::atomic<int> bad_worker{0};
+    std::atomic<int> unregistered{0};
+    std::mutex ctx_mu;
+    std::map<std::thread::id, aura::serve::WorkerContext*> contexts;
+    Scheduler* sp = sched.get();
+
+    for (int index = 0; index < kFibers; ++index) {
+        auto body = [index, sp, &done, &bad_fiber, &bad_worker, &unregistered, &ctx_mu,
+                     &contexts]() {
+            Fiber* self = fresh_current_fiber();
+            const auto self_id = aura_fiber_current_id();
+            if (sp->fiber_by_id(self_id) != self)
+                unregistered.fetch_add(1, std::memory_order_relaxed);
+            auto input = std::make_shared<aura::offload::SnapshotInput>();
+            input->source = "(+ 1 2)";
+            for (int i = 0; i < kIters; ++i) {
+                if ((i + index) % 3 == 0)
+                    Fiber::yield(aura::serve::YieldReason::Explicit);
+                else if ((i + index) % 3 == 1)
+                    Fiber::yield();
+
+                auto sub = aura::offload::OffloadService::instance().submit(
+                    [](const aura::offload::SnapshotInput&, std::stop_token) {
+                        aura::offload::Result r;
+                        r.artifact = "ok";
+                        return r;
+                    },
+                    input);
+                if (fresh_current_fiber() != self)
+                    bad_fiber.fetch_add(1, std::memory_order_relaxed);
+                if (sub.status == aura::offload::SubmitStatus::Accepted) {
+                    if (sub.ticket->fiber_id != self_id) {
+                        // Awaiting through another fiber's identity would
+                        // corrupt that fiber; record the failure and stop.
+                        bad_fiber.fetch_add(1, std::memory_order_relaxed);
+                        done.fetch_add(1, std::memory_order_release);
+                        return;
+                    }
+                    if (i % 2 == 0)
+                        aura::offload::OffloadService::instance().await(sub.ticket);
+                    else
+                        (void)aura::offload::OffloadService::instance().await_for(
+                            sub.ticket, std::chrono::milliseconds(7000));
+                }
+                if (fresh_current_fiber() != self)
+                    bad_fiber.fetch_add(1, std::memory_order_relaxed);
+
+                const auto thread = std::this_thread::get_id();
+                auto* ctx = fresh_worker_ctx();
+                {
+                    std::scoped_lock lock(ctx_mu);
+                    auto [it, inserted] = contexts.emplace(thread, ctx);
+                    if (ctx == nullptr || (!inserted && it->second != ctx))
+                        bad_worker.fetch_add(1, std::memory_order_relaxed);
+                    for (const auto& [other_thread, other_ctx] : contexts) {
+                        if (other_thread != thread && other_ctx == ctx) {
+                            bad_worker.fetch_add(1, std::memory_order_relaxed);
+                            break;
+                        }
+                    }
+                }
+            }
+            done.fetch_add(1, std::memory_order_release);
+        };
+        if (index % 8 == 7)
+            (void)sched->spawn_with_affinity(std::move(body), index % 4);
+        else
+            (void)sched->spawn(std::move(body));
+    }
+
+    CHECK(wait_atomic(done, kFibers, 8000), "offload migration: every fiber completed");
+    CHECK(bad_fiber.load() == 0, "offload migration: current fiber is the executing fiber");
+    CHECK(bad_worker.load() == 0, "offload migration: worker context belongs to current thread");
+    CHECK(unregistered.load() == 0,
+          "offload migration: spawned fibers are registered before running");
+
+    sched->stop();
+    runner.join();
+    aura::offload::OffloadService::instance().stop();
+    sched.reset();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -243,6 +353,7 @@ int main(int argc, char** argv) {
     if (!dekker_only) {
         test_wait_fd_lost_wake_stress();
         test_offload_await_early_break_and_stress();
+        test_offload_migration_keeps_current_fiber();
     }
     std::println("test_park_handoff_memory_order: {} passed, {} failed", aura::test::g_passed,
                  aura::test::g_failed);

@@ -1222,15 +1222,17 @@ inline void fiber_sleep_ms(std::uint32_t ms) noexcept {
         serve::Fiber::yield(serve::YieldReason::Explicit);
         return;
     }
+    // Fiber identity is invariant across migration; a cached TLS address is not.
+    serve::Fiber* const migration_fiber = serve::g_current_fiber;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
     // Coarser cadence: ~1 yield per ~100µs wall budget is enough for cancel
     // responsiveness without saturating the scheduler.
     constexpr int kYieldsPerClockCheck = 8;
     while (std::chrono::steady_clock::now() < deadline) {
-        if (serve::g_current_fiber->is_cancel_requested())
+        if (migration_fiber->is_cancel_requested())
             return;
         for (int i = 0; i < kYieldsPerClockCheck; ++i) {
-            if (serve::g_current_fiber->is_cancel_requested())
+            if (migration_fiber->is_cancel_requested())
                 return;
             serve::Fiber::yield(serve::YieldReason::Explicit);
         }
@@ -3084,8 +3086,10 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 CoopReg& operator=(CoopReg&&) = delete;
                 ~CoopReg() { unregister_agent_coop(fid); }
             } coop_reg(coop);
-            if (attach && mb && serve::g_current_fiber) {
-                mb->attach(serve::g_current_fiber);
+            // The body can migrate; keep the fiber value, not a TLS address.
+            serve::Fiber* const attached_fiber = attach && mb ? serve::g_current_fiber : nullptr;
+            if (attached_fiber) {
+                mb->attach(attached_fiber);
                 // Issue #3942: covers the pre-first-instruction steal —
                 // the on_steal_complete walk skipped it (null mailbox at
                 // steal time); re-run the revalidation now that this
@@ -3140,8 +3144,8 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             // Issue #2008: signal keepalive helper to stop.
             if (live)
                 live->body_done.store(true, std::memory_order_release);
-            if (attach && mb && serve::g_current_fiber)
-                mb->detach(serve::g_current_fiber);
+            if (attached_fiber)
+                mb->detach(attached_fiber);
         },
         2uz * ::aura::scale::kOneK * ::aura::scale::kOneK, start_fifo);
     if (!f) {
@@ -3247,8 +3251,10 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 auto next_emit =
                     std::chrono::steady_clock::now() + std::chrono::milliseconds(interval_ms);
                 bool exited_on_reclaim = false;
+                // Fiber identity is invariant across migration; a cached TLS address is not.
+                serve::Fiber* const migration_fiber = serve::g_current_fiber;
                 while (!live_keep->body_done.load(std::memory_order_acquire)) {
-                    if (serve::g_current_fiber && serve::g_current_fiber->is_cancel_requested())
+                    if (migration_fiber && migration_fiber->is_cancel_requested())
                         break;
                     // Issue #2783: hard-reclaim of body → leave helper loop.
                     if (body_ptr && body_ptr->is_reclaimed()) {
@@ -3260,8 +3266,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                     // eventfd waker; a bounded slice keeps body_done /
                     // helper_stop / reclaim observation within 100 ms while
                     // cutting the switch rate from ~1 kHz to <=10 Hz.
-                    if (serve::g_current_fiber && park_ok &&
-                        serve::g_current_fiber->deadline_park_supported()) {
+                    if (migration_fiber && park_ok && migration_fiber->deadline_park_supported()) {
                         const auto now_park = std::chrono::steady_clock::now();
                         long long wait_ms = ::aura::scale::kHundred;
                         if (now_park < next_emit) {
@@ -3272,16 +3277,16 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                         wait_ms = std::clamp<long long>(wait_ms, 1, ::aura::scale::kHundred);
                         // State Waiting before arming the deadline (see
                         // Scheduler::wait_fd).
-                        serve::g_current_fiber->set_state(serve::FiberState::Waiting);
-                        serve::g_current_fiber->set_park_deadline_ms(static_cast<int>(wait_ms));
+                        migration_fiber->set_state(serve::FiberState::Waiting);
+                        migration_fiber->set_park_deadline_ms(static_cast<int>(wait_ms));
                         serve::Fiber::yield(serve::YieldReason::BlockingIO);
-                        serve::g_current_fiber->clear_park_deadline();
+                        migration_fiber->clear_park_deadline();
                     } else {
                         fiber_sleep_ms(1);
                     }
                     if (live_keep->body_done.load(std::memory_order_acquire))
                         break;
-                    if (serve::g_current_fiber && serve::g_current_fiber->is_cancel_requested())
+                    if (migration_fiber && migration_fiber->is_cancel_requested())
                         break;
                     if (body_ptr && body_ptr->is_reclaimed()) {
                         exited_on_reclaim = true;

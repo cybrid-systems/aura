@@ -433,13 +433,18 @@ Fiber* Scheduler::spawn(Fiber::Func func, size_t stack_size, bool fifo_start) {
     } else {
         wid = use_load_aware_distribution_ ? next_worker_id_load_aware() : next_worker_id();
     }
+    // Issue #119: register the fiber in the worker's
+    // registry so fiber:join can find the Fiber* by ID.
+    // Register before publishing the fiber to a worker: it may start,
+    // offload and park immediately, and an offload completion that cannot
+    // find the fiber by ID is discarded, leaving the fiber parked forever.
+    // A fiber that finishes immediately also unregisters itself, so a
+    // registration after enqueue could reinsert an already completed fiber.
+    workers_[wid]->register_fiber(ptr);
     if (fifo_start)
         workers_[wid]->enqueue_fifo(ptr);
     else
         workers_[wid]->enqueue(ptr);
-    // Issue #119: register the fiber in the worker's
-    // registry so fiber:join can find the Fiber* by ID.
-    workers_[wid]->register_fiber(ptr);
 
     // Always-on spawn-activity counter (gates the IO loop auto-stop).
     spawns_total_.fetch_add(1, std::memory_order_release);
@@ -502,9 +507,10 @@ Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t st
     // Issue #5508: worker_id == -1 (unknown / out of range) takes the normal
     // round-robin lane instead of indexing past workers_.
     const int target = worker_id >= 0 ? worker_id : next_worker_id();
-    workers_[target]->enqueue(ptr);
-    // Issue #119: register the fiber for fiber:join lookup.
+    // Issue #119: register before publishing the fiber to a worker, as in
+    // spawn(), so an immediate offload completion can find it by ID.
     workers_[target]->register_fiber(ptr);
+    workers_[target]->enqueue(ptr);
 
     // Always-on spawn-activity counter (gates the IO loop auto-stop).
     spawns_total_.fetch_add(1, std::memory_order_release);
@@ -886,10 +892,10 @@ void Scheduler::drain_offload_completions() noexcept {
         // not yet cleared); the old check dropped that only wake and the
         // fiber slept forever. note_offload_park_ready() stores Owed in that
         // window and the worker requeues after the swap.
-        if (fiber->is_queued()) {
-            (void)fiber->note_offload_park_ready();
-            continue;
-        }
+        // The atomic hand-off is the sole owner of the wake. Reading queued_
+        // first and discarding the result lost the wake when the worker
+        // committed Parked between those two operations: note consumed
+        // Parked -> Idle and returned true, but nobody enqueued the fiber.
         if (!fiber->note_offload_park_ready())
             continue;
         int wid = 0;

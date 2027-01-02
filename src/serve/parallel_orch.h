@@ -545,18 +545,20 @@ inline void snapshot_global_ext(std::uint64_t& batches, std::uint64_t& spawned,
         Fiber::Func task([sh, i, body = std::move(body), name, max_c, use_fail_fast, use_retry,
                           use_circuit, max_retries, consecutive_fail_limit, retry_backoff_ms,
                           mb]() mutable {
+            // Fiber identity is invariant across migration; a cached TLS address is not.
+            Fiber* const migration_fiber = g_current_fiber;
             // Concurrency gate: yield until a permit is free (steal-friendly).
             for (;;) {
                 if (sh->abort_admit.load(std::memory_order_acquire) ||
-                    (g_current_fiber && g_current_fiber->is_cancel_requested())) {
+                    (migration_fiber && migration_fiber->is_cancel_requested())) {
                     TaskResult aborted;
                     aborted.ok = false;
                     aborted.error = sh->circuit_opened.load(std::memory_order_relaxed)
                                         ? "aborted:circuit-open"
                                         : "aborted:fail-fast";
                     aborted.task_index = i;
-                    if (g_current_fiber)
-                        aborted.fiber_id = g_current_fiber->id();
+                    if (migration_fiber)
+                        aborted.fiber_id = migration_fiber->id();
                     {
                         std::scoped_lock lock(sh->results_mu);
                         if (i < sh->results.size())
@@ -579,8 +581,8 @@ inline void snapshot_global_ext(std::uint64_t& batches, std::uint64_t& spawned,
             }
 
             std::uint64_t fiber_id = 0;
-            if (g_current_fiber)
-                fiber_id = g_current_fiber->id();
+            if (migration_fiber)
+                fiber_id = migration_fiber->id();
 
             const auto t_task = std::chrono::steady_clock::now();
             TaskResult r;
@@ -595,7 +597,7 @@ inline void snapshot_global_ext(std::uint64_t& batches, std::uint64_t& spawned,
                         const auto deadline = std::chrono::steady_clock::now() +
                                               std::chrono::milliseconds(retry_backoff_ms);
                         while (std::chrono::steady_clock::now() < deadline) {
-                            if (g_current_fiber && g_current_fiber->is_cancel_requested())
+                            if (migration_fiber && migration_fiber->is_cancel_requested())
                                 break;
                             // Issue #5528: park for the remaining backoff.
                             const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -607,7 +609,7 @@ inline void snapshot_global_ext(std::uint64_t& batches, std::uint64_t& spawned,
                         Fiber::yield(YieldReason::Explicit);
                     }
                     if (sh->abort_admit.load(std::memory_order_acquire) ||
-                        (g_current_fiber && g_current_fiber->is_cancel_requested())) {
+                        (migration_fiber && migration_fiber->is_cancel_requested())) {
                         r.ok = false;
                         r.error = "aborted:during-retry";
                         break;

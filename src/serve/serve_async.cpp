@@ -607,6 +607,8 @@ namespace {
                                 bool& stdin_eof, SessionMap& sessions) {
         std::string buf;
         bool local_eof = false;
+        // Fiber identity is invariant across migration; a cached TLS address is not.
+        auto* const migration_fiber = g_current_fiber;
         while (!local_eof) {
             // Edge-triggered: read until EAGAIN or EOF
             bool got_data = false;
@@ -686,7 +688,7 @@ namespace {
 
             if (!got_data) {
                 // Yield and wait for epoll to wake us on new data
-                g_current_fiber->set_state(FiberState::Waiting);
+                migration_fiber->set_state(FiberState::Waiting);
                 Fiber::yield();
             }
             // If got_data == true, loop back to try reading more
@@ -1045,6 +1047,8 @@ namespace {
                                 std::deque<std::string>& stdin_lines, CsFor& cs_for) {
         sess.mailbox.attach(aura::serve::g_current_fiber);
         sess.service.set_wake_eventfd(aura::serve::g_current_fiber->eventfd());
+        // Fiber identity is invariant across migration; a cached TLS address is not.
+        auto* const migration_fiber = aura::serve::g_current_fiber;
         while (sess.active) {
             std::string sl = take_session_line(stdin_lines, nsid);
             if (sl.empty()) {
@@ -1055,8 +1059,8 @@ namespace {
                 // enqueues a Parked fiber or leaves Owed for the worker, so
                 // a line pushed during yield is not stranded and the session
                 // does not poll at 10 Hz.
-                aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Waiting);
-                aura::serve::g_current_fiber->begin_park_handoff();
+                migration_fiber->set_state(aura::serve::FiberState::Waiting);
+                migration_fiber->begin_park_handoff();
                 sl = take_session_line(stdin_lines, nsid);
                 if (sl.empty()) {
                     aura::serve::Fiber::yield();
@@ -1065,12 +1069,12 @@ namespace {
                     // leaves the cell Parked (2). Close the hand-off on resume,
                     // as the wait_fd and offload park loops already do, so the
                     // next begin_park_handoff starts from Idle.
-                    aura::serve::g_current_fiber->cancel_park_handoff();
-                    aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Running);
+                    migration_fiber->cancel_park_handoff();
+                    migration_fiber->set_state(aura::serve::FiberState::Running);
                     continue;
                 }
-                aura::serve::g_current_fiber->cancel_park_handoff();
-                aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Running);
+                migration_fiber->cancel_park_handoff();
+                migration_fiber->set_state(aura::serve::FiberState::Running);
             }
             auto c = json_field(sl, "cmd");
             if (c == "exec") {
@@ -1191,6 +1195,8 @@ namespace {
         // Attach mailbox to this fiber
         sess.mailbox.attach(g_current_fiber);
 
+        // Fiber identity is invariant across migration; a cached TLS address is not.
+        auto* const migration_fiber = g_current_fiber;
         while (sess.active) {
             // Try to pop a line from stdin.
             std::string line = take_session_line(stdin_lines, sid);
@@ -1213,8 +1219,8 @@ namespace {
                 // stdin reader pushes. Park only after a second
                 // look, and let the reader's direct enqueue
                 // resume us once the line is actually queued.
-                g_current_fiber->set_state(FiberState::Waiting);
-                g_current_fiber->begin_park_handoff();
+                migration_fiber->set_state(FiberState::Waiting);
+                migration_fiber->begin_park_handoff();
                 line = take_session_line(stdin_lines, sid);
                 if (line.empty()) {
                     // Issue #4079 / #5538: the hand-off (see
@@ -1224,12 +1230,12 @@ namespace {
                     Fiber::yield();
                     // Issue #6348 follow-up: close the hand-off on resume (see
                     // the named-session loop above).
-                    g_current_fiber->cancel_park_handoff();
-                    g_current_fiber->set_state(FiberState::Running);
+                    migration_fiber->cancel_park_handoff();
+                    migration_fiber->set_state(FiberState::Running);
                     continue;
                 }
-                g_current_fiber->cancel_park_handoff();
-                g_current_fiber->set_state(FiberState::Running);
+                migration_fiber->cancel_park_handoff();
+                migration_fiber->set_state(FiberState::Running);
             }
 
             // Parse and execute.

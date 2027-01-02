@@ -183,9 +183,14 @@ namespace {
             return held_.compare_exchange_strong(expected, true, std::memory_order_acq_rel,
                                                  std::memory_order_relaxed);
         }
+        // Only the contended path resolves TLS, and it must resolve it on the
+        // worker executing now after any migration.
+        [[gnu::noinline]] static aura::serve::Fiber* current_fiber_after_migration() noexcept {
+            return aura::serve::g_current_fiber;
+        }
         void lock() {
             while (!try_lock()) {
-                if (auto* f = aura::serve::g_current_fiber) {
+                if (auto* f = current_fiber_after_migration()) {
                     if (f->is_cancel_requested())
                         throw std::runtime_error("cancelled-waiting-for-eval-gate");
                     aura::serve::Fiber::yield();
@@ -8285,12 +8290,12 @@ void RegSplitParts::supervise_batch_arm(Evaluator& ev, std::span<const EvalValue
                 // Issue #4723: record what this task actually did
                 // so the watch face can report real counts.
                 bool applied = false;
+                auto* const migration_fiber = aura::serve::g_current_fiber;
                 for (std::uint32_t attempt = 0; attempt < watch_max_attempts && !applied;
                      ++attempt) {
                     if (attempt > 0) {
                         // Issue #4784: RetryN extra attempt.
-                        if (aura::serve::g_current_fiber &&
-                            aura::serve::g_current_fiber->is_cancel_requested())
+                        if (migration_fiber && migration_fiber->is_cancel_requested())
                             break;
                         if (!agent_cid_live(ev, cid))
                             break;

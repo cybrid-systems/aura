@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Prevent compiler-cached TLS addresses from crossing a fiber migration.
+
+GCC may compute a thread_local address before a yield and reuse it after the
+fiber resumes on another worker. Fiber code must save the fiber identity in a
+local before suspending, and core rebinding must happen out of line.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "coverage" / "checks"))
+from _source_scan import source_block_after  # noqa: E402
+
+TOKEN = re.compile(
+    r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'
+    r"'(?:\\.|[^'\\\n])*'",
+    re.S,
+)
+YIELD = re.compile(r"\b(?:Fiber\s*::\s*yield|fiber_sleep_ms|gate_park_ms)\s*\(")
+DIRECT_SWITCH = re.compile(r"(?<![\w])(?::::?)?(?:swapcontext|aura_fiber_switch)\s*\(")
+CORE_TLS = re.compile(r"\b(?:g_current_fiber|g_worker_ctx)\b")
+SUFFIXES = {".cpp", ".cc", ".h", ".hh", ".hpp", ".ixx", ".inc", ".cppm"}
+
+
+def scrub(text: str) -> str:
+    return TOKEN.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+KEYWORDS = {
+    "char",
+    "int",
+    "long",
+    "short",
+    "unsigned",
+    "signed",
+    "bool",
+    "void",
+    "auto",
+    "const",
+    "constexpr",
+    "static",
+    "inline",
+    "extern",
+    "volatile",
+    "struct",
+    "class",
+    "typename",
+    "float",
+    "double",
+    "wchar_t",
+    "char8_t",
+    "char16_t",
+    "char32_t",
+    "thread_local",
+    "size_t",
+    "std",
+}
+
+
+def tls_pattern(sources: dict[str, str]) -> re.Pattern[str]:
+    names = {
+        "g_current_fiber",
+        "g_worker_ctx",
+        "g_host_eval_c_stack_depth",
+        "g_host_env_lookup_depth",
+        "t_fiber_stack_tls",
+        "g_recv_boundary_reject_window",
+    }
+    for path, code in sources.items():
+        if not path.startswith(("src/serve/", "src/offload/", "src/orch/", "src/gc/")):
+            continue
+        for m in re.finditer(r"\b(?:thread_local|__thread)\b([^;{}=]*)", code):
+            decl = m.group(1)
+            if "(" in decl or len(decl) > 300:
+                continue
+            # Remove template arguments and array dimensions before taking
+            # the declared identifier.
+            prev = None
+            while prev != decl:
+                prev = decl
+                decl = re.sub(r"<[^<>]*>|\[[^\[\]]*\]", "", decl)
+            ids = re.findall(r"[A-Za-z_]\w*", decl)
+            if ids and ids[-1] not in KEYWORDS and len(ids) >= 1:
+                # Require a type preceding the variable name.
+                full = m.group(1)
+                original_ids = re.findall(r"[A-Za-z_]\w*", full)
+                if len(original_ids) >= 2 and ids[-1] not in KEYWORDS:
+                    names.add(ids[-1])
+    return re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, names))) + r")\b")
+
+
+def enclosing(code: str, pos: int, pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    return [(a, b) for a, b in pairs if a < pos < b]
+
+
+def scopes(code: str) -> list[tuple[int, int]]:
+    stack: list[int] = []
+    out: list[tuple[int, int]] = []
+    for m in re.finditer(r"[{}]", code):
+        if m.group() == "{":
+            stack.append(m.start())
+        elif stack:
+            out.append((stack.pop(), m.start()))
+    return sorted(out)
+
+
+def header(code: str, brace: int) -> str:
+    depth = 0
+    i = brace - 1
+    while i >= 0:
+        ch = code[i]
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            depth -= 1
+        elif ch in "{}" or (ch == ";" and depth <= 0):
+            break
+        i -= 1
+    return code[i + 1 : brace]
+
+
+def scope_kind(h: str) -> str:
+    # Preprocessor lines preceding a declaration are not part of its syntax.
+    lines = [x for x in h.splitlines() if not x.lstrip().startswith("#")]
+    h = "\n".join(lines).strip()
+    first = re.match(r"[A-Za-z_]\w*", h)
+    word = first.group() if first else ""
+    if not h:
+        return "block"
+    if word in ("for", "while", "do"):
+        return "loop"
+    if word in ("if", "else", "switch", "case", "catch", "try", "default"):
+        return "control"
+    if word == "namespace" or re.search(r"\bnamespace\b", h) and "(" not in h:
+        return "namespace"
+    if "]" in h or ")" in h:
+        return "function"
+    return "block"
+
+
+def check_file(path: str, text: str, tls: re.Pattern[str]) -> list[str]:
+    code = scrub(text)
+    errors: set[str] = set()
+
+    def fail(pos: int, msg: str) -> None:
+        line = code.count("\n", 0, pos) + 1
+        errors.add(f"{path}:{line}: {msg}")
+
+    def report_tls(a: int, b: int, pattern: re.Pattern[str] = tls) -> None:
+        for t in pattern.finditer(code, a, b):
+            fail(
+                t.start(),
+                f"{t.group()} accessed across a fiber suspension; "
+                "capture the value before suspending or use an out-of-line accessor",
+            )
+
+    if path != "src/serve/fiber.cpp":
+        for m in re.finditer(r"(?<![\w])(?:swapcontext|aura_fiber_switch|setcontext)\s*\(", code):
+            fail(m.start(), "fiber context switches must stay centralized in src/serve/fiber.cpp")
+
+    pairs = scopes(code)
+    children: dict[int, list[tuple[int, int]]] = {}
+    # All nested blocks, keyed by containing block.
+    stack: list[tuple[int, int]] = []
+    for block in pairs:
+        while stack and not (stack[-1][0] < block[0] < stack[-1][1]):
+            stack.pop()
+        if stack:
+            children.setdefault(stack[-1][0], []).append(block)
+        stack.append(block)
+
+    def nested(a: int, pos: int) -> bool:
+        return any(x < pos < z for x, z in children.get(a, ()))
+
+    for y in YIELD.finditer(code):
+        chain = enclosing(code, y.start(), pairs)
+        # Inspect the rest of each enclosing block, including outer blocks
+        # after the yield block closes.
+        line_start = code.rfind("\n", 0, y.start()) + 1
+        prefix = code[line_start : y.start()].strip()
+        if prefix and re.fullmatch(r"(?:(?:inline|static|constexpr)\s+)*(?:void|auto)", prefix):
+            continue
+        end_switch = code.find(";", y.end())
+        if end_switch < 0:
+            end_switch = y.end()
+        cursor = end_switch + 1
+        for a, b in reversed(chain):
+            exit_at = None
+            for ex in re.finditer(r"\b(?:return|throw)\b", code[cursor:b]):
+                pos = cursor + ex.start()
+                if nested(a, pos):
+                    continue
+                before = code[a + 1 : pos].rstrip()
+                if before.endswith(")") or re.search(r"\belse$", before):
+                    # A brace-less conditional exit is not unconditional.
+                    continue
+                exit_at = pos
+                break
+            report_tls(cursor, exit_at if exit_at is not None else b)
+            terminated = exit_at is not None
+            h = header(code, a)
+            kind = scope_kind(h)
+            if kind == "loop":
+                # Loop back-edge: the condition and body run again on resume.
+                report_tls(max(0, a - len(h)), a)
+                report_tls(a, y.start())
+            cursor = b + 1
+            if terminated or kind in ("function", "namespace"):
+                break
+            if kind == "control":
+                # Skip mutually exclusive else / else-if branches.
+                while True:
+                    m = re.match(r"\s*else\b", code[cursor:])
+                    if not m:
+                        break
+                    pos = cursor + m.end()
+                    while pos < len(code) and code[pos].isspace():
+                        pos += 1
+                    if code.startswith("if", pos):
+                        par = code.find("(", pos)
+                        if par < 0:
+                            break
+                        depth = 0
+                        q = par
+                        while q < len(code):
+                            if code[q] == "(":
+                                depth += 1
+                            elif code[q] == ")":
+                                depth -= 1
+                                if depth == 0:
+                                    break
+                            q += 1
+                        pos = q + 1
+                        while pos < len(code) and code[pos].isspace():
+                            pos += 1
+                    if pos < len(code) and code[pos] == "{":
+                        blocks = [end for start, end in pairs if start == pos]
+                        if blocks:
+                            cursor = blocks[0] + 1
+                            continue
+                    break
+
+    return sorted(errors)
+
+
+def function(code: str, signature: str) -> tuple[int, str]:
+    m = re.search(signature, code)
+    if not m:
+        return -1, ""
+    return m.start(), source_block_after(code, m.end())
+
+
+def check_core(sources: dict[str, str]) -> list[str]:
+    path = "src/serve/fiber.cpp"
+    code = scrub(sources.get(path, ""))
+    errors: list[str] = []
+    start, body = function(code, r"void\s+rebind_tls_after_swap\s*\([^)]*\)\s*noexcept")
+    if start < 0 or not re.search(r"\[\[\s*gnu\s*::\s*noinline\s*\]\]\s*$", code[max(0, start - 80) : start]):
+        errors.append(f"{path}: rebind_tls_after_swap must be [[gnu::noinline]]")
+
+    for sig in [
+        r"void\s+Fiber\s*::\s*yield\s*\(\s*\)",
+        r"void\s+Fiber\s*::\s*yield\s*\(\s*YieldReason\s+\w+\s*\)",
+        r"void\s+Fiber\s*::\s*yield_completion\s*\(",
+    ]:
+        start, body = function(code, sig)
+        if start < 0 or not body:
+            errors.append(f"{path}: missing switch function {sig}")
+            continue
+        switches = list(DIRECT_SWITCH.finditer(body))
+        if not switches:
+            errors.append(f"{path}: {sig} contains no context switch")
+            continue
+        first = switches[0].start()
+        tail = body[first:]
+        if CORE_TLS.search(tail):
+            errors.append(f"{path}: {sig} accesses TLS directly after switching context")
+        if "rebind_tls_after_swap(" not in tail:
+            errors.append(f"{path}: {sig} must rebind TLS out of line after switching")
+
+    start, body = function(code, r"void\s+Fiber\s*::\s*trampoline\s*\([^)]*\)")
+    if start < 0 or "self->func_()" not in body:
+        errors.append(f"{path}: Fiber::trampoline body call not found")
+    else:
+        tail = body[body.index("self->func_()") :]
+        if CORE_TLS.search(tail) or "rebind_tls_after_swap(" not in tail:
+            errors.append(f"{path}: Fiber::trampoline must rebind TLS out of line after the body")
+    orch = scrub(sources.get("src/orch/agent_spawn.h", ""))
+    if re.search(r"\bm?b\s*->\s*detach\s*\([^)]*\bg_current_fiber\b", orch) or re.search(
+        r"->\s*detach\s*\(\s*(?:::)?(?:aura::)?(?:serve::)?g_current_fiber", orch
+    ):
+        errors.append("src/orch/agent_spawn.h: detach the mailbox using the fiber captured before the agent body")
+    return errors
+
+
+def load(root: Path) -> dict[str, str]:
+    sources: dict[str, str] = {}
+    for p in (root / "src").rglob("*"):
+        if p.is_file() and p.suffix in SUFFIXES:
+            sources[p.relative_to(root).as_posix()] = p.read_text(encoding="utf-8", errors="replace")
+    return sources
+
+
+def run(sources: dict[str, str]) -> list[str]:
+    relevant = {
+        p: scrub(t)
+        for p, t in sources.items()
+        if ("Fiber::yield" in t or "fiber_sleep_ms" in t or "gate_park_ms" in t)
+        or "Fiber :: yield" in t
+        or "swapcontext" in t
+        or "aura_fiber_switch" in t
+        or "setcontext" in t
+        or p.startswith(("src/serve/", "src/offload/", "src/orch/", "src/gc/"))
+    }
+    # Keep original text for later scanning; scrub is idempotent enough.
+    tls = tls_pattern(relevant)
+    errors = check_core(sources)
+    for p, t in sources.items():
+        if p in relevant and (
+            "Fiber::yield" in t
+            or "fiber_sleep_ms" in t
+            or "gate_park_ms" in t
+            or "swapcontext" in t
+            or "aura_fiber_switch" in t
+            or "setcontext" in t
+        ):
+            errors.extend(check_file(p, relevant[p], tls))
+    return sorted(set(errors))
+
+
+def self_test(sources: dict[str, str]) -> list[str]:
+    failures: list[str] = []
+    tls = tls_pattern({})
+    bad = {
+        "after": "void f() { Fiber::yield(); g_current_fiber = nullptr; }",
+        "loop": "void f() { while (run()) { g_worker_ctx->x(); Fiber::yield(r); } }",
+    }
+    good = "void f() { auto* self = g_current_fiber; Fiber::yield(); self->x(); }"
+    for name, text in bad.items():
+        if not check_file("src/selftest.cpp", text, tls):
+            failures.append(f"self-test: failed to detect {name} TLS access")
+    if check_file("src/selftest.cpp", good, tls):
+        failures.append("self-test: rejected migration-stable local")
+    mutated = dict(sources)
+    mutated["src/serve/fiber.cpp"] = re.sub(
+        r"\[\[\s*gnu\s*::\s*noinline\s*\]\]\s*(void\s+rebind_tls_after_swap)",
+        r"\1",
+        sources.get("src/serve/fiber.cpp", ""),
+    )
+    if not check_core(mutated):
+        failures.append("self-test: failed to detect inlinable TLS rebinding")
+    return failures
+
+
+def main() -> int:
+    root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT
+    sources = load(root)
+    errors = run(sources) + self_test(sources)
+    for e in errors:
+        print(e, file=sys.stderr)
+    if errors:
+        return 1
+    print("fiber TLS migration check: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
