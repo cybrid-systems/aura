@@ -16,6 +16,7 @@ module;
 #include <optional>
 #include <map>
 #include <set>
+#include <sstream>
 #include <utility>
 #include <vector>
 #include <unistd.h>
@@ -693,9 +694,10 @@ public:
         };
         if (word.starts_with(":")) {
             static constexpr std::string_view kCommands[] = {
-                ":load",    ":reload", ":ws",    ":worldline", ":history", ":snapshot", ":restore",
-                ":help",    ":type",   ":doc",   ":src",       ":propose", ":gate",     ":fuel",
-                ":context", ":ask",    ":focus", ":undo",      ":redo",    ":at"};
+                ":load",    ":reload", ":ws",      ":worldline", ":history", ":snapshot",
+                ":restore", ":help",   ":type",    ":doc",       ":src",     ":propose",
+                ":gate",    ":fuel",   ":context", ":ask",       ":focus",   ":undo",
+                ":redo",    ":at",     ":print",   ":printer"};
             for (const auto cmd : kCommands)
                 emit(std::string(cmd), word);
             return out;
@@ -1084,13 +1086,59 @@ public:
         capitalize_schema_atoms_(node);
         return render_type_display_(node, false);
     }
+    static std::string trim_copy_(std::string_view s) {
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front())))
+            s.remove_prefix(1);
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back())))
+            s.remove_suffix(1);
+        return std::string(s);
+    }
+    static bool char_literal_input_(std::string_view s) {
+        const std::string t = trim_copy_(s);
+        if (!t.starts_with("#\\") || t.size() <= 2)
+            return false;
+        if (t.size() == 3)
+            return true; // single-character forms, including parentheses and space
+        for (std::size_t i = 2; i < t.size(); ++i) {
+            const char c = t[i];
+            if (std::isspace(static_cast<unsigned char>(c)) || c == '(' || c == ')')
+                return false;
+        }
+        return true;
+    }
+    static std::string char_literal_text_(std::int64_t cp) {
+        static constexpr std::pair<std::int64_t, std::string_view> kNamed[] = {
+            {0, "#\\nul"},      {7, "#\\alarm"},  {8, "#\\backspace"}, {9, "#\\tab"},
+            {10, "#\\newline"}, {11, "#\\vtab"},  {12, "#\\page"},     {13, "#\\return"},
+            {27, "#\\escape"},  {32, "#\\space"}, {127, "#\\delete"},
+        };
+        for (const auto& [code, name] : kNamed) {
+            if (cp == code)
+                return std::string(name);
+        }
+        if (cp >= 32 && cp <= 126)
+            return "#\\" + std::string(1, static_cast<char>(cp));
+        std::string out = "#\\x";
+        std::uint64_t v = cp > 0 ? static_cast<std::uint64_t>(cp) : 0;
+        static constexpr char kHex[] = "0123456789abcdef";
+        std::string digits;
+        do {
+            digits.insert(digits.begin(), kHex[v & 0xF]);
+            v >>= 4;
+        } while (v != 0);
+        return out + digits;
+    }
     struct TypeInfo {
         std::string type = "unknown";
         bool unbound = false;
     };
     TypeInfo type_info_(std::string_view code, bool collapse_single = false) {
-        const auto tr = cs_.typecheck_full(code);
         TypeInfo out;
+        if (char_literal_input_(code)) {
+            out.type = "Char";
+            return out;
+        }
+        const auto tr = cs_.typecheck_full(code);
         for (const auto& d : tr.diagnostics) {
             if (d.kind == aura::diag::ErrorKind::UnboundVariable) {
                 out.unbound = true;
@@ -1238,6 +1286,7 @@ public:
         return true;
     }
     template <class R> void print_record_(const std::string& code, const R& r) {
+        const bool char_lit = char_literal_input_(code);
         std::string wrote = "(";
         // #5239: a parse/eval failure wrote nothing. The old record listed
         // the names the splitter guessed from the broken text ("wrote" ("k")
@@ -1284,10 +1333,13 @@ public:
                 std::string val;
                 if (statement || aura::compiler::types::is_void(v))
                     val.clear();
+                else if (char_lit && aura::compiler::types::is_int(v))
+                    val = char_literal_text_(aura::compiler::types::as_int(v));
                 else
                     val = format_(v);
-                const std::string ty =
-                    (statement || aura::compiler::types::is_void(v)) ? "void" : type_of_(code);
+                const std::string ty = (statement || aura::compiler::types::is_void(v))
+                                           ? "void"
+                                           : (char_lit ? "Char" : type_of_(code));
                 rec = "(hash \"status\" \"ok\" \"value\" \"";
                 rec += repl_record_escape(val);
                 rec += "\" \"type\" \"";
@@ -1307,6 +1359,15 @@ public:
         std::fflush(stdout);
     }
     void eval_and_print_(const std::string& line) {
+        if (line.find('(') != std::string::npos) {
+            const auto forms = split_forms(line);
+            if (forms.size() > 1) {
+                for (const auto& form : forms)
+                    eval_and_print_(form.text);
+                return;
+            }
+        }
+        const bool char_lit = char_literal_input_(line);
         note_requires_(line);
         std::string decl_name;
         std::string decl_type;
@@ -1393,8 +1454,13 @@ public:
         }
         // Issue #5038: the TTY prints the checker's type with the value,
         // in the OCaml shape: "- : Int = 3".
-        const std::string ty = type_of_(line);
-        std::fprintf(stdout, "- : %s = %s\n", ty.c_str(), format_(*r).c_str());
+        std::string ty = type_of_(line);
+        std::string out_val = format_(*r);
+        if (char_lit && aura::compiler::types::is_int(*r)) {
+            ty = "Char";
+            out_val = char_literal_text_(aura::compiler::types::as_int(*r));
+        }
+        std::fprintf(stdout, "- : %s = %s\n", ty.c_str(), out_val.c_str());
         std::fflush(stdout);
     }
     void run() {
@@ -1737,14 +1803,205 @@ public:
             *shown = format_(*r);
         return {};
     }
+    static bool value_matches_printer_type_(const std::string& type,
+                                            const aura::compiler::types::EvalValue& v) {
+        if (type == "Int")
+            return aura::compiler::types::is_int(v);
+        if (type == "String")
+            return aura::compiler::types::is_string(v);
+        if (type == "Bool")
+            return aura::compiler::types::is_bool(v);
+        if (type == "Float")
+            return aura::compiler::types::is_float(v);
+        if (type == "Symbol")
+            return aura::compiler::types::is_symbol(v);
+        if (type == "Keyword")
+            return aura::compiler::types::is_keyword(v);
+        if (type == "Vector")
+            return aura::compiler::types::is_vector(v);
+        if (type == "Hash")
+            return aura::compiler::types::is_hash(v);
+        if (type == "Pair" || type == "List")
+            return aura::compiler::types::is_pair(v) || aura::compiler::types::is_void(v);
+        if (type == "Fn" || type == "Closure" || type == "Function" || type == "Procedure")
+            return aura::compiler::types::is_closure(v) || aura::compiler::types::is_primitive(v);
+        if (type == "Void")
+            return aura::compiler::types::is_void(v);
+        if (type == "Any" || type == "Dynamic")
+            return true;
+        return false;
+    }
+    std::optional<std::string> custom_print_(const aura::compiler::types::EvalValue& v) {
+        if (printers_.empty())
+            return std::nullopt;
+        auto& ev = cs_.evaluator();
+        auto attempt = [&](const std::string& fn_name) -> std::optional<std::string> {
+            auto bound = ev.top_env().lookup(fn_name);
+            if (!bound)
+                return std::nullopt;
+            auto fn = *bound;
+            if (aura::compiler::types::is_cell(fn)) {
+                const auto ci = aura::compiler::types::as_cell_id(fn);
+                if (ci >= ev.cells().size())
+                    return std::nullopt;
+                fn = ev.cells()[ci];
+            }
+            if (!aura::compiler::types::is_closure(fn))
+                return std::nullopt;
+            const aura::compiler::types::EvalValue arg = v;
+            auto result =
+                ev.apply_closure(aura::compiler::types::as_closure_id(fn),
+                                 std::span<const aura::compiler::types::EvalValue>(&arg, 1));
+            if (!result)
+                return std::nullopt;
+            if (aura::compiler::types::is_error(*result) &&
+                !aura::compiler::types::is_string(*result))
+                return std::nullopt;
+            if (!aura::compiler::types::is_string(*result))
+                return std::nullopt;
+            const std::string rendered =
+                aura::compiler::format_value(*result, ev.primitives().string_heap(), ev.pairs());
+            if (rendered.size() < 2 || rendered.front() != '"' || rendered.back() != '"')
+                return std::nullopt;
+            return rendered.substr(1, rendered.size() - 2);
+        };
+        for (const auto& [type, fn] : printers_) {
+            if (type == "Any" || type == "Dynamic")
+                continue;
+            if (value_matches_printer_type_(type, v))
+                if (auto out = attempt(fn); out)
+                    return out;
+        }
+        for (const auto& [type, fn] : printers_) {
+            if (type != "Any" && type != "Dynamic")
+                continue;
+            if (auto out = attempt(fn); out)
+                return out;
+        }
+        return std::nullopt;
+    }
+    std::string truncate_lines_(std::string s) const {
+        if (print_lines_ <= 0)
+            return s;
+        std::size_t lines = 1;
+        for (const char c : s)
+            if (c == '\n')
+                ++lines;
+        if (lines <= static_cast<std::size_t>(print_lines_))
+            return s;
+        std::size_t pos = 0;
+        for (int i = 0; i < print_lines_ && pos < s.size(); ++i) {
+            pos = s.find('\n', pos);
+            if (pos == std::string::npos)
+                return s;
+            ++pos;
+        }
+        const std::size_t remaining = lines - static_cast<std::size_t>(print_lines_);
+        std::string out = s.substr(0, pos);
+        if (!out.empty() && out.back() != '\n')
+            out += '\n';
+        return out + "... (" + std::to_string(remaining) + " more lines)";
+    }
+    std::string format_limited_(aura::compiler::types::EvalValue v, int depth,
+                                const std::vector<std::string>& keywords,
+                                const std::vector<std::string>& symbols) {
+        auto& ev = cs_.evaluator();
+        auto default_fmt = [&] {
+            return aura::compiler::format_value(v, ev.primitives().string_heap(), ev.pairs(), 0,
+                                                &ev.primitives(), keywords, ev.vector_heap(),
+                                                symbols);
+        };
+        if (depth >= print_depth_ &&
+            (aura::compiler::types::is_pair(v) || aura::compiler::types::is_vector(v)))
+            return "...";
+        if (aura::compiler::types::is_pair(v)) {
+            std::vector<std::string> parts;
+            auto cur = v;
+            std::size_t shown = 0;
+            std::size_t more = 0;
+            bool malformed = false;
+            const std::size_t max_items =
+                print_length_ > 0 ? static_cast<std::size_t>(print_length_) : 0;
+            while (aura::compiler::types::is_pair(cur)) {
+                const auto idx = aura::compiler::types::as_pair_idx(cur);
+                const auto car = ev.eval_pair_field_for_tier(idx, true);
+                const auto cdr = ev.eval_pair_field_for_tier(idx, false);
+                if (!car || !cdr) {
+                    malformed = true;
+                    break;
+                }
+                if (shown < max_items) {
+                    parts.push_back(format_limited_(*car, depth + 1, keywords, symbols));
+                    ++shown;
+                } else {
+                    ++more;
+                }
+                cur = *cdr;
+            }
+            if (more > 0)
+                parts.push_back("... (" + std::to_string(more) + " more)");
+            std::string result = "(";
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                if (i > 0)
+                    result += ' ';
+                result += parts[i];
+            }
+            if (malformed) {
+                if (!parts.empty())
+                    result += ' ';
+                result += "...";
+            } else if (!aura::compiler::types::is_pair(cur) &&
+                       !aura::compiler::types::is_void(cur)) {
+                if (!parts.empty())
+                    result += " . ";
+                result += format_limited_(cur, depth + 1, keywords, symbols);
+            }
+            return result + ")";
+        }
+        if (aura::compiler::types::is_vector(v)) {
+            const auto idx = aura::compiler::types::as_vector_idx(v);
+            const auto vecs = ev.vector_heap();
+            if (idx >= vecs.size())
+                return default_fmt();
+            const auto& elems = vecs[idx];
+            const std::size_t total = elems.size();
+            const std::size_t keep =
+                print_length_ > 0 ? std::min(total, static_cast<std::size_t>(print_length_)) : 0;
+            std::string out = "#(";
+            for (std::size_t i = 0; i < keep; ++i) {
+                if (i > 0)
+                    out += ' ';
+                out += format_limited_(elems[i], depth + 1, keywords, symbols);
+            }
+            if (total > keep) {
+                if (keep > 0)
+                    out += ' ';
+                out += "... (" + std::to_string(total - keep) + " more)";
+            }
+            return out + ")";
+        }
+        if (aura::compiler::types::is_string(v) && print_length_ > 0) {
+            const std::string rendered = default_fmt();
+            if (rendered.size() >= 2 && rendered.front() == '"' && rendered.back() == '"') {
+                const std::string content = rendered.substr(1, rendered.size() - 2);
+                if (content.size() > static_cast<std::size_t>(print_length_)) {
+                    const std::size_t rem =
+                        content.size() - static_cast<std::size_t>(print_length_);
+                    return "\"" + content.substr(0, static_cast<std::size_t>(print_length_)) +
+                           "... (" + std::to_string(rem) + " more chars)\"";
+                }
+            }
+        }
+        return default_fmt();
+    }
     std::string format_(aura::compiler::types::EvalValue v) {
+        if (auto custom = custom_print_(v); custom)
+            return truncate_lines_(std::move(*custom));
         // Issue #5476: snapshot the append-only tables like main's fmt_val so
         // fiber bodies cannot reallocate them while this formats.
         const auto keywords = cs_.evaluator().keyword_table_snapshot();
         const auto symbols = cs_.evaluator().symbol_table_snapshot();
-        return aura::compiler::format_value(
-            v, cs_.evaluator().primitives().string_heap(), cs_.evaluator().pairs(), 0,
-            &cs_.evaluator().primitives(), keywords, cs_.evaluator().vector_heap(), symbols);
+        return truncate_lines_(format_limited_(v, 0, keywords, symbols));
     }
     static std::optional<std::string> slurp_(const std::string& path) {
         std::FILE* f = std::fopen(path.c_str(), "rb");
@@ -2108,6 +2365,57 @@ private:
                 std::fprintf(stdout, "gate: (none)\n");
             else
                 std::fprintf(stdout, "gate: %s\n", gate_.c_str());
+        } else if (cmd == ":print") {
+            std::istringstream iss(arg);
+            std::string key, value;
+            iss >> key >> value;
+            if (arg.empty()) {
+                std::fprintf(stdout, "print depth %d length %d lines %d\n", print_depth_,
+                             print_length_, print_lines_);
+            } else if ((key == "depth" || key == "length" || key == "lines") && !value.empty()) {
+                try {
+                    const int n = std::stoi(value);
+                    if (n < 1)
+                        throw std::invalid_argument("non-positive");
+                    if (key == "depth")
+                        print_depth_ = n;
+                    else if (key == "length")
+                        print_length_ = n;
+                    else
+                        print_lines_ = n;
+                    std::fprintf(stdout, "print %s %d\n", key.c_str(), n);
+                } catch (...) {
+                    std::fprintf(stdout, ":print: invalid value '%s' for %s\n", value.c_str(),
+                                 key.c_str());
+                }
+            } else {
+                std::fprintf(stdout, ":print: usage: :print depth|length|lines N\n");
+            }
+        } else if (cmd == ":printer") {
+            std::istringstream iss(arg);
+            std::string type_name, fn_name;
+            iss >> type_name >> fn_name;
+            if (type_name.empty()) {
+                if (printers_.empty())
+                    std::fprintf(stdout, ":printer: no printers registered\n");
+                else
+                    for (const auto& [type, fn] : printers_)
+                        std::fprintf(stdout, "printer %s = %s\n", type.c_str(), fn.c_str());
+            } else if (type_name == "--remove") {
+                if (fn_name.empty()) {
+                    std::fprintf(stdout, ":printer: usage: :printer --remove TYPE\n");
+                } else if (printers_.erase(fn_name) > 0) {
+                    std::fprintf(stdout, "printer %s removed\n", fn_name.c_str());
+                } else {
+                    std::fprintf(stdout, "printer %s not found\n", fn_name.c_str());
+                }
+            } else if (fn_name.empty()) {
+                std::fprintf(stdout,
+                             ":printer: usage: :printer TYPE FN | :printer --remove TYPE\n");
+            } else {
+                printers_[type_name] = fn_name;
+                std::fprintf(stdout, "printer %s = %s\n", type_name.c_str(), fn_name.c_str());
+            }
         } else if (cmd == ":fuel") {
             if (!arg.empty()) {
                 try {
@@ -2194,6 +2502,9 @@ private:
                          "  :restore ID     put changed defines back as of snapshot ID\n"
                          "  :type EXPR      print EXPR's type without running it\n"
                          "  :doc NAME       print a primitive's description\n"
+                         "  :print [depth|length|lines N]  show or set result truncation\n"
+                         "  :printer TYPE FN  register a custom top-level value printer\n"
+                         "  :printer --remove TYPE  remove a custom printer\n"
                          "  :focus [NAME]   name the definition the prompt shows\n"
                          "  :src [NAME]     live workspace source of NAME (or the focus)\n"
                          "  :propose NAME CODE  snapshot, rebind, eval, keep or roll back\n"
@@ -2242,6 +2553,10 @@ private:
     std::unordered_map<std::string, std::string> explicit_sigs_;             // Issue #6277
     std::unordered_map<std::string, std::string> std_type_sigs_;             // Issue #6277
     bool std_type_loaded_ = false;                                           // Issue #6277
+    std::unordered_map<std::string, std::string> printers_;                  // Issue #6278
+    int print_depth_ = 8;                                                    // Issue #6278
+    int print_length_ = 64;                                                  // Issue #6278
+    int print_lines_ = 24;                                                   // Issue #6278
     std::set<std::string> required_mods_;                                    // Issue #5040
     std::unordered_map<std::string, std::vector<std::string>> export_cache_; // Issue #5040
     std::string exports_key_;                                                // Issue #5040
